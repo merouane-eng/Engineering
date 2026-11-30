@@ -1,0 +1,116 @@
+.stock-qr-dialog {
+  width: min(700px, calc(100% - 24px));
+  max-height: min(88vh, 780px);
+  max-height: min(88dvh, 780px);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  box-sizing: border-box;
+  color: var(--skin-text);
+  background: var(--skin-surface);
+  border: 1px solid var(--skin-line);
+  border-radius: 16px;
+}
+.stock-qr-dialog::backdrop { background: #05101abe; }
+.stock-qr-dialog-header, .stock-qr-dialog-actions, .stock-qr-pagination {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 20px;
+}
+.stock-qr-dialog-header { justify-content: space-between; border-bottom: 1px solid var(--skin-line); }
+.stock-qr-dialog-header h2 { margin: 0 0 3px; font-size: clamp(18px, 4vw, 24px); }
+.stock-qr-dialog-header p, .stock-qr-dialog-actions > span { margin: 0; color: var(--skin-muted); font-size: 13px; }
+.stock-qr-dialog-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  justify-content: flex-end;
+  border-top: 1px solid var(--skin-line);
+  background: var(--skin-surface);
+}
+.stock-qr-dialog-actions button:disabled { opacity: .6; }
+.stock-qr-download {
+  color: var(--skin-text);
+  border: 1px solid var(--skin-line);
+  border-radius: 8px;
+  padding: 6px 12px;
+  text-decoration: none;
+}
+.stock-qr-download:is(:hover, :focus-visible) { border-color: var(--skin-blue); }
+.stock-qr-preview { padding: 16px 20px; background: color-mix(in srgb, var(--skin-line), var(--skin-surface) 55%); }
+.stock-qr-pagination { justify-content: center; padding-block: 8px; }
+.stock-qr-pagination button:disabled { opacity: .45; }
+.stock-qr-error { margin: 10px 20px; color: var(--skin-text); }
+.stock-qr-sheet-page {
+  display: grid;
+  grid-template-columns: repeat(var(--stock-qr-columns), minmax(0, 1fr));
+  gap: 10px;
+}
+.stock-qr-sheet-label {
+  display: flex;
+  box-sizing: border-box;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  padding: 10px;
+  color: #13243a;
+  background: #fff;
+  border: 1px dashed #77889a;
+  text-align: center;
+}
+.stock-qr-sheet-label svg { flex: none; width: min(100%, 114px); height: auto; }
+.stock-qr-sheet-label > :not(svg) { max-width: 100%; overflow-wrap: anywhere; }
+.stock-qr-sheet-label strong { font-size: 14px; line-height: 1.2; }
+.stock-qr-sheet-label span, .stock-qr-sheet-label small { font-size: 12px; line-height: 1.18; }
+.stock-qr-sheet-label small { color: #42566d; }
+.stock-qr-paper { display: none; }
+@media screen and (max-width: 520px) {
+  .stock-qr-dialog-header, .stock-qr-dialog-actions, .stock-qr-preview { padding-inline: 12px; }
+  .stock-qr-dialog-header { gap: 6px; }
+  .stock-qr-preview .stock-qr-sheet-page { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+}
+
+@page stock-qr-labels { size: A4 portrait; margin: 12mm; }
+@media print {
+  :root body.stock-qr-print-active {
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+  body.stock-qr-print-active > :not(#stock-qr-print-preview),
+  #stock-qr-print-preview > .stock-qr-dialog {
+    display: none !important;
+  }
+  .stock-qr-paper {
+    display: block;
+    page: stock-qr-labels;
+    font-family: Arial, sans-serif;
+  }
+  .stock-qr-paper .stock-qr-sheet-page { gap: var(--stock-qr-gap); }
+  .stock-qr-paper .stock-qr-sheet-page + .stock-qr-sheet-page { break-before: page; }
+  .stock-qr-paper .stock-qr-sheet-label {
+    height: var(--stock-qr-label-height);
+    gap: .7mm;
+    padding: 2.5mm;
+    border: .2mm dashed #617082;
+    break-inside: avoid;
+    overflow: hidden;
+  }
+  .stock-qr-paper .stock-qr-sheet-label svg { width: var(--stock-qr-code-size); height: var(--stock-qr-code-size); }
+  .stock-qr-paper .stock-qr-sheet-label strong { min-height: 4.5mm; font-size: 10.5pt; }
+  .stock-qr-paper .stock-qr-sheet-label span { font-size: 8.5pt; }
+  .stock-qr-paper .stock-qr-sheet-label small { margin-top: auto; font-size: 8pt; }
+  .stock-qr-paper .stock-qr-sheet-label strong,
+  .stock-qr-paper .stock-qr-sheet-label span {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+}

@@ -24,6 +24,7 @@ const EN = {
   "Dossier PDF":"PDF dossier",
   "Imprimer l’étiquette QR":"Print QR label",
   "Imprimer les QR":"Print QR codes",
+  "Sélectionner les résultats":"Select the results",
   "Lien direct du dossier équipement":"Direct link to the equipment dossier",
   "Lien direct":"Direct link",
   "Informations techniques":"Technical information",

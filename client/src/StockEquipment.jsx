@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, ExternalLink, FileDown, Printer, Search } from "lucide-react";
-import qrcode from "qrcode-generator";
 import { normAccess } from "./accessPolicy.js";
 import { localisationLabel, localisationSite } from "./locationModel.js";
 import { stockEquipmentUrl } from "./stockEquipmentLink.js";
+import { qrMatrix } from "./stockEquipmentQr.js";
+import StockQrPrint from "./StockQrPrint.jsx";
 import { StockGrid } from "./StockProRecords.jsx";
 import "./stockProWorkspace.css";
 import "./stockEquipment.css";
@@ -40,18 +41,10 @@ function qrLink(id) {
   return stockEquipmentUrl(origin, id);
 }
 
-function qrMatrix(value) {
-  const matrix = qrcode(0, "M");
-  matrix.addData(value, "Byte");
-  matrix.make();
-  const size = matrix.getModuleCount();
-  let path = "";
-  for (let row = 0; row < size; row++) {
-    for (let column = 0; column < size; column++) {
-      if (matrix.isDark(row, column)) path += "M" + (column + 4) + " " + (row + 4) + "h1v1h-1z";
-    }
-  }
-  return {path, size: size + 8};
+function equipmentLabel(row) {
+  const url = qrLink(row.id);
+  return {id: row.id, tag: row.tag, designation: row.designation, site: equipmentSite(row),
+    location: localisationLabel(row.unite), url, qr: qrMatrix(url)};
 }
 
 function EquipmentQr({url, tag}) {
@@ -109,7 +102,7 @@ function dossierTables(data, locale) {
   ];
 }
 
-function printEquipment(rows, dossier, locale) {
+function printDossier(dossier, locale) {
   const child = window.open("", "_blank", "popup");
   if (!child) throw new Error("Autorisez l’ouverture de la fenêtre d’impression.");
   child.opener = null;
@@ -120,7 +113,8 @@ function printEquipment(rows, dossier, locale) {
     parent.append(element);
     return element;
   };
-  doc.title = dossier ? "Dossier • " + dossier.machine.tag : "Étiquettes QR équipements";
+  const {machine} = dossier;
+  doc.title = "Dossier • " + machine.tag;
   doc.documentElement.lang = locale === "en-GB" ? "en" : "fr";
   make("style", `
     @page{size:A4;margin:12mm}body{font:12px system-ui;color:#132943;margin:0}h1{font-size:23px;margin:0 0 4px}
@@ -128,49 +122,48 @@ function printEquipment(rows, dossier, locale) {
     .labels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5mm}.label{border:1px solid #193f61;text-align:center;padding:4mm;break-inside:avoid}
     .information{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:10px;border:1px solid #98a9bb}
     .information small,.information strong{display:block}.information strong{white-space:pre-wrap}
-    table{border-collapse:collapse;width:100%;font-size:10px}th,td{border:1px solid #9dacbb;padding:4px;text-align:left}thead{display:table-header-group}tr{break-inside:avoid}`, doc.head);
+    table{border-collapse:collapse;width:100%;font-size:10px}th,td{border:1px solid #9dacbb;padding:4px;text-align:left}thead{display:table-header-group}tr{break-inside:avoid}
+    .print-action{margin-bottom:10px;padding:8px 12px}@media print{.print-action{display:none}}`, doc.head);
+  const printButton = make("button", locale === "en-GB" ? "Print dossier" : "Imprimer le dossier", doc.body);
+  printButton.className = "print-action";
+  printButton.type = "button";
+  printButton.onclick = () => child.print();
+  make("h1", "Dossier équipement · " + machine.tag, doc.body);
   const labels = make("div", null, doc.body);
   labels.className = "labels";
-  for (const row of rows) {
-    const label = make("article", null, labels);
-    label.className = "label";
-    const {path, size} = qrMatrix(qrLink(row.id));
-    const svg = doc.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("viewBox", "0 0 " + size + " " + size);
-    svg.setAttribute("shape-rendering", "crispEdges");
-    const shape = doc.createElementNS(svg.namespaceURI, "path");
-    shape.setAttribute("d", path);
-    svg.append(shape);
-    label.append(svg);
-    make("h3", row.tag, label);
-    make("p", row.designation || "", label);
-    make("small", [equipmentSite(row), localisationLabel(row.unite)].filter(Boolean).join(" · "), label);
+  const {tag, designation, site, location, qr} = equipmentLabel(machine);
+  const label = make("article", null, labels);
+  label.className = "label";
+  const svg = doc.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", `0 0 ${qr.size} ${qr.size}`);
+  svg.setAttribute("shape-rendering", "crispEdges");
+  const shape = doc.createElementNS(svg.namespaceURI, "path");
+  shape.setAttribute("d", qr.path);
+  svg.append(shape);
+  label.append(svg);
+  make("h3", tag, label);
+  make("p", designation || "", label);
+  make("small", [site, location].filter(Boolean).join(" · "), label);
+  const fields = make("div", null, doc.body);
+  fields.className = "information";
+  for (const [key, value] of equipmentFields(machine, locale)) {
+    const item = make("div", null, fields);
+    make("small", key, item);
+    make("strong", display(value), item);
   }
-  if (dossier) {
-    const {machine} = dossier;
-    const title = make("h1", "Dossier équipement · " + machine.tag, doc.body);
-    doc.body.prepend(title);
-    const fields = make("div", null, doc.body);
-    fields.className = "information";
-    for (const [key, value] of equipmentFields(machine, locale)) {
-      const item = make("div", null, fields);
-      make("small", key, item);
-      make("strong", display(value), item);
+  for (const {title: heading, columns, records} of dossierTables(dossier, locale)) {
+    make("h2", heading, doc.body);
+    if (!records.length) {
+      make("p", "Aucun enregistrement.", doc.body);
+      continue;
     }
-    for (const {title: heading, columns, records} of dossierTables(dossier, locale)) {
-      make("h2", heading, doc.body);
-      if (!records.length) {
-        make("p", "Aucun enregistrement.", doc.body);
-        continue;
-      }
-      const table = make("table", null, doc.body);
-      const headers = make("tr", null, make("thead", null, table));
-      columns.forEach(column => make("th", column, headers));
-      const body = make("tbody", null, table);
-      for (const [, ...values] of records) {
-        const row = make("tr", null, body);
-        values.forEach(value => make("td", display(value), row));
-      }
+    const table = make("table", null, doc.body);
+    const headers = make("tr", null, make("thead", null, table));
+    columns.forEach(column => make("th", column, headers));
+    const body = make("tbody", null, table);
+    for (const [, ...values] of records) {
+      const row = make("tr", null, body);
+      values.forEach(value => make("td", display(value), row));
     }
   }
   child.requestAnimationFrame(() => child.print());
@@ -189,6 +182,7 @@ function EquipmentDossier({id, api, locale, onBack}) {
   const [data, setData] = useState(null);
   const [failure, setFailure] = useState("");
   const [printError, setPrintError] = useState("");
+  const [qrLabels, setQrLabels] = useState(null);
   useEffect(() => {
     const controller = new AbortController();
     api("/api/stock/equipment/" + id, {signal: controller.signal}).then(result => {
@@ -198,9 +192,9 @@ function EquipmentDossier({id, api, locale, onBack}) {
     });
     return () => controller.abort();
   }, [api, id]);
-  const print = dossier => {
+  const print = () => {
     setPrintError("");
-    try {printEquipment([data.machine], dossier, locale);} catch (error) {setPrintError(error.message);}
+    try {printDossier(data, locale);} catch (error) {setPrintError(error.message);}
   };
   return <div className="stock-equipment-dossier">
     <div><button type="button" className="secondary stock-button" onClick={onBack}><ArrowLeft size={16} /> Retour aux équipements</button></div>
@@ -213,8 +207,8 @@ function EquipmentDossier({id, api, locale, onBack}) {
           <h3 id="stock-equipment-name" data-i18n-skip>{data.machine.designation || data.machine.tag}</h3>
           <strong data-i18n-skip>{data.machine.tag}</strong>
           <div className="stock-equipment-actions">
-            <button type="button" className="primary stock-button" onClick={() => print(data)}><FileDown size={16} /> Dossier PDF</button>
-            <button type="button" className="secondary stock-button" onClick={() => print(null)}><Printer size={16} /> Imprimer l’étiquette QR</button>
+            <button type="button" className="primary stock-button" onClick={print}><FileDown size={16} /> Dossier PDF</button>
+            <button type="button" className="secondary stock-button" onClick={() => setQrLabels([equipmentLabel(data.machine)])}><Printer size={16} /> Imprimer l’étiquette QR</button>
           </div>
         </div>
         <a className="stock-equipment-qr-link" href={qrLink(id)} aria-label="Lien direct du dossier équipement">
@@ -230,6 +224,7 @@ function EquipmentDossier({id, api, locale, onBack}) {
       </section>
       {dossierTables(data, locale).map(table => <EquipmentTable key={table.title} {...table} />)}
     </>}
+    {qrLabels && <StockQrPrint labels={qrLabels} locale={locale} onClose={() => setQrLabels(null)} />}
   </div>;
 }
 
@@ -240,7 +235,7 @@ export default function StockEquipment({inventory, api, selectedId, onSelect, la
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
   const [labels, setLabels] = useState(new Set());
-  const [printError, setPrintError] = useState("");
+  const [qrLabels, setQrLabels] = useState(null);
   const locale = language === "en" ? "en-GB" : "fr-FR";
   if (selectedId) return <EquipmentDossier key={selectedId} id={selectedId} api={api} locale={locale} onBack={() => onSelect("")} />;
 
@@ -249,10 +244,6 @@ export default function StockEquipment({inventory, api, selectedId, onSelect, la
   const rows = basedOnUnit.filter(row => (!department || row.departement === department) &&
     normAccess([row.tag, row.designation, row.marque, row.modele, row.numero_serie].join(" ")).includes(normAccess(query)));
   const selection = inventory.equipment.filter(row => labels.has(row.id));
-  const print = () => {
-    setPrintError("");
-    try {printEquipment(selection, null, locale);} catch (error) {setPrintError(error.message);}
-  };
   const setLabel = (id, checked) => setLabels(current => {
     const next = new Set(current);
     if (checked) next.add(id);
@@ -283,15 +274,16 @@ export default function StockEquipment({inventory, api, selectedId, onSelect, la
         </select></label>
       </div>
     </div>
-    {printError && <p className="formError" role="alert">{printError}</p>}
     {inventory.error && <p className="formError" role="alert">{inventory.error}</p>}
     {inventory.loading && <p role="status">Chargement…</p>}
     {!inventory.loading && !inventory.error && <>
       <div className="stock-equipment-actions">
         <span>{rows.length} / {inventory.equipment.length} équipements</span>
-        <button type="button" className="secondary stock-button" onClick={print} disabled={!selection.length}>
+        <button type="button" className="secondary stock-button" onClick={() => setQrLabels(selection.map(equipmentLabel))} disabled={!selection.length}>
           <Printer size={16} /> Imprimer les QR {selection.length > 0 && "(" + selection.length + ")"}
         </button>
+        <button type="button" className="secondary stock-button" disabled={!rows.some(row => !labels.has(row.id))}
+          onClick={() => setLabels(current => new Set([...current, ...rows.map(row => row.id)]))}>Sélectionner les résultats</button>
         {!!selection.length && <button type="button" className="stock-link" onClick={() => setLabels(new Set())}>Effacer la sélection</button>}
       </div>
       <StockGrid columns={columns} rows={rows} rowKey={row => row.id} page={page} setPage={setPage}
@@ -302,6 +294,7 @@ export default function StockEquipment({inventory, api, selectedId, onSelect, la
           <button type="button" className="secondary" onClick={() => onSelect(row.id)} aria-label={"Ouvrir le dossier " + row.tag}>Dossier</button>
         </>} />
     </>}
+    {qrLabels && <StockQrPrint labels={qrLabels} locale={locale} onClose={() => setQrLabels(null)} />}
   </div>;
 }
 
