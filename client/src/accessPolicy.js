@@ -21,6 +21,7 @@ export const ACCESS_MODULES=[
   ["liste","Liste des pannes",["view","edit"]],
   ["pm","Maintenance préventive",["view","create","edit"]],
   ["operating","Operating Time",["view","create","edit"]],
+  ["stock","Stock et Magasin",["view"]],
   ["sop","SOP",["view","create","edit"]],
   ["stats","Statistiques",["view"]],
   ["parametres","Paramètres",["view"]]
@@ -33,6 +34,7 @@ export function defaultPermission(user,module,action="view"){
   // Les paramètres et la gestion des comptes restent strictement réservés aux admins.
   if(module==="sop")return false; // SOP désactivé pour tous, administrateurs compris.
   if(module==="parametres")return isAdmin(user);
+  if(module==="stock")return isAdmin(user);
   if(module==="effectif")return isAdmin(user)||(action==="view"&&isLead(user));
   if(module==="operating"&&isInstrumentation(user))return false;
   if(isAdmin(user))return true;

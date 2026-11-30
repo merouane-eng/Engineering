@@ -114,6 +114,7 @@ const modules = {
   liste: ["admin", "superviseur", "technicien"],
   pm: ["admin", "superviseur", "technicien"],
   operating: ["admin", "superviseur", "technicien"],
+  stock: ["admin", "superviseur", "technicien"],
   stats: ["admin", "superviseur", "technicien"],
   sop: [], // SOP désactivé pour tous les comptes.
   parametres: ["admin"]
@@ -1065,6 +1066,33 @@ app.put("/api/operating/:id",requireAuth,requirePermission("operating","edit"),a
     });
     return res.json(updated?.[0]||{...entry,heures_marche:running});
   }catch(e){return res.status(502).json({error:"Modification Operating Time impossible : "+e.message});}
+});
+
+app.get("/api/stock/context", requireAuth, requireModule("stock"), async (req, res) => {
+  try {
+    const user = req.user;
+    const admin = isAdmin(user);
+    const showMachines = permittedModule(user, "machines");
+    const showHistory = showMachines && permittedModule(user, "liste");
+    const [parts, machines, links, history, pannes] = await Promise.all([
+      supabaseReadAll("pieces", "?select=id,reference,nom,description,actif&order=nom.asc,id.asc"),
+      showMachines ? visibleMachineRows(user) : [],
+      showMachines ? supabaseReadAll("machine_pieces", "?select=id,piece_id,reference,nom,machine&order=nom.asc,id.asc") : [],
+      showHistory ? supabaseReadAll("panne_pieces", "?select=id,panne_id,piece_id,machine,wo,reference,nom,quantite,date_utilisation&order=date_utilisation.desc.nullslast,id.desc") : [],
+      showHistory && !admin ? remoteModuleRows("liste", user) : []
+    ]);
+    const scopedMachines = machines.filter(machine => machineInDepartment(user, machine));
+    const machineTags = new Set(scopedMachines.map(machine => machine.tag));
+    const visiblePanneIds = new Set(pannes.map(panne => String(panne.id)));
+    res.json({
+      parts, showMachines, showHistory,
+      machines: scopedMachines.map(({ tag, designation, unite, site }) => ({ tag, designation, unite, site })),
+      links: admin ? links : links.filter(link => machineTags.has(link.machine)),
+      history: admin ? history : history.filter(row => machineTags.has(row.machine) && visiblePanneIds.has(String(row.panne_id)))
+    });
+  } catch {
+    res.status(502).json({ error: "Chargement du magasin impossible." });
+  }
 });
 
 app.get("/api/pieces/context", requireAuth, requireModule("saisie"), async (req, res) => {

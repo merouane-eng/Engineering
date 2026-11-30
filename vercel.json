@@ -1,6 +1,11 @@
 {
   "buildCommand": "npm run build",
   "outputDirectory": "client/dist",
+  "git": {
+    "deploymentEnabled": {
+      "develop/apk-web-test": false
+    }
+  },
   "rewrites": [
     {
       "source": "/api/(.*)",

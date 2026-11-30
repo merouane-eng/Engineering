@@ -18,6 +18,7 @@ import DesktopSettings from "./DesktopSettings.jsx";
 import AccessPermissions from "./AccessPermissions.jsx";
 import AdminExcelBar from "./AdminExcelBar.jsx";
 import PMPlanning from "./PMPlanning.jsx";
+import StockPage from "./StockPage.jsx";
 import {mergeRealizations} from "./pmCalendarModel.js";
 import { useLanguage, LanguageSwitch } from "./i18n.jsx";
 
@@ -31,6 +32,7 @@ const modules = [
   ["liste", "Liste des pannes", ClipboardList],
   ["pm", "Maintenance préventive", CalendarClock],
   ["operating", "Operating Time", Gauge],
+  ["stock", "Stock et Magasin", Boxes],
   // SOP masqué pour tous les comptes, y compris les administrateurs.
   ["stats", "Statistiques", Activity],
   ["parametres", "Paramètres", Settings]
@@ -980,7 +982,7 @@ function App() {
   const allowed = item => permittedModule(user,item);
   const visibleModule=allowed(module)?module:modules.find(([id])=>allowed(id))?.[0]||"";
   const content = !visibleModule?<div className="formError">Aucun module autorisé pour ce compte. Contactez un administrateur.</div>:visibleModule === "accueil" ? <Dashboard user={user} onNavigate={setModule} /> : visibleModule === "stats" ? <StatsMaster theme={theme} onThemeChange={setTheme} language={language} /> : visibleModule === "machines" ? <MachinePage user={user} /> : visibleModule === "saisie" ? <FailureEntry user={user} /> : visibleModule === "pm" ? <PreventiveMaintenance user={user} /> : visibleModule === "operating" ? <OperatingTime user={user} /> : visibleModule === "effectif" ? <Effectif user={user} api={api} /> :
-    visibleModule === "parametres" ? <AccessSettings user={user} /> : <DataPage key={visibleModule} module={visibleModule} user={user} />;
+    visibleModule === "stock" ? <StockPage key={user.id} api={api} language={language} /> : visibleModule === "parametres" ? <AccessSettings user={user} /> : <DataPage key={visibleModule} module={visibleModule} user={user} />;
   return <div className="appShell">
     <aside id="engineering-sidebar" className={menuOpen ? "sidebar open" : "sidebar"}>
       <div className="brand"><img src="/engineering-logo.svg" alt="" /><span><strong>Engineering</strong><small>GMAO · Maintenance</small></span></div>
