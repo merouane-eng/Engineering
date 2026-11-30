@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import "./statsMaster.css";
 import {localisationSite,localisationName,SITES} from "./locationModel.js";
+import {isClosedPanne} from "./panneStatus.js";
 
 const empty={pannes:[],pm:[],operating:[],machines:[],units:[],scope:{}};
 const number=v=>new Intl.NumberFormat(localStorage.getItem("engineering_language")==="en"?"en-GB":"fr-FR",{maximumFractionDigits:1}).format(Number(v)||0);
@@ -16,7 +17,7 @@ const iso=v=>String(v||"").slice(0,10);
 const dateOK=d=>/^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d+"T12:00:00Z"));
 const dateFR=(d,lang="fr")=>dateOK(iso(d))?new Intl.DateTimeFormat(lang==="en"?"en-GB":"fr-FR",{day:"2-digit",month:"short",year:"numeric"}).format(new Date(iso(d)+"T12:00:00Z")):"—";
 const norm=t=>String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
-const isClosed=p=>["close","closed","cloture","cloturee","termine","terminee"].includes(norm(p.statut));
+const isClosed=p=>isClosedPanne(p.statut);
 const isPMDone=p=>["realisee","realise","non conforme"].includes(norm(p.statut));
 const isPMCancelled=p=>["annulee","annule"].includes(norm(p.statut));
 const unitSite=localisationSite;
