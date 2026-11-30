@@ -1,9 +1,11 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Boxes, ClipboardList, History, LayoutDashboard, RefreshCw, Search, Wrench, X } from "lucide-react";
-import { normAccess } from "./accessPolicy.js";
+import { isAdmin, normAccess } from "./accessPolicy.js";
 import { localisationLabel, localisationSite } from "./locationModel.js";
+import { supportsStockProTest } from "./stockProAvailability.js";
 import "./stockPage.css";
 
+const StockProWorkspace = lazy(() => import("./StockProWorkspace.jsx"));
 const tabs = [
   ["overview", "Vue d’ensemble", LayoutDashboard],
   ["catalog", "Catalogue", Boxes],
@@ -68,7 +70,7 @@ function displayDate(value, locale) {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString(locale, { timeZone: "UTC" });
 }
 
-export default function StockPage({ api, language }) {
+export default function StockPage({ user, api, language }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -78,6 +80,8 @@ export default function StockPage({ api, language }) {
   const [site, setSite] = useState("");
   const [machine, setMachine] = useState("");
   const [part, setPart] = useState(null);
+  const [proOpen, setProOpen] = useState(false);
+  const proAvailable = isAdmin(user) && supportsStockProTest(window.location.hostname);
   const locale = language === "en" ? "en-GB" : "fr-FR";
 
   useEffect(() => {
@@ -136,10 +140,17 @@ export default function StockPage({ api, language }) {
   </td>;
   const locationCell = row => <td data-i18n-skip>{[row.equipment?.site, row.equipment?.location].filter(Boolean).join(" · ") || "—"}</td>;
 
+  if (proOpen && proAvailable) return <Suspense fallback={<div className="stock-empty empty" role="status">Chargement…</div>}>
+    <StockProWorkspace userId={user.id} language={language} goBack={() => setProOpen(false)} />
+  </Suspense>;
+
   return <section className="stock-page" aria-labelledby="stock-title">
     <header className="pageTitle stock-heading">
       <div><h2 id="stock-title">Stock et Magasin</h2><p>Pièces de rechange et consommations de maintenance</p></div>
-      <button type="button" className="secondary stock-button" disabled={loading} onClick={reload}><RefreshCw size={16} /> Actualiser</button>
+      <div className="stock-actions">
+        {proAvailable && <button type="button" className="primary stock-button" onClick={() => setProOpen(true)}><Boxes size={16} /> Ouvrir Gestion Stock Pro</button>}
+        <button type="button" className="secondary stock-button" disabled={loading} onClick={reload}><RefreshCw size={16} /> Actualiser</button>
+      </div>
     </header>
     {loading && <div className="stock-empty empty" role="status">Chargement…</div>}
     {error && <div className="formError" role="alert">Chargement du magasin impossible.</div>}

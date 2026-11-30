@@ -6,6 +6,7 @@
 }
 .stock-page { min-width: 0; }
 .stock-heading { gap: 12px; }
+.stock-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .stock-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; }
 .stock-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
 .stock-tabs button {
