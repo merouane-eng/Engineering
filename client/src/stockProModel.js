@@ -51,8 +51,7 @@ export function createStockProDemo() {
     ],
     suppliers: [{id: "supplier-1", name: "Équipements Démo", code: "FOU-01"}],
     customers: [{id: "customer-1", name: "Atelier partenaire Démo", code: "CLI-01"}],
-    equipment: [{id: "equipment-1", name: "Pompe d’essai", code: "P-TEST-01", site: "site-1", status: "Actif"}],
-    compatibility: [{id: "compat-1", item: "item-1", equipment: "equipment-1"}],
+    equipment: [], compatibility: [],
     movements: [
       {id: "mov-1", warehouse: "wh-1", item: "item-1", qty: 20, date, type: "Stock initial", reference: "INIT-01"},
       {id: "mov-2", warehouse: "wh-2", item: "item-2", qty: 2, date, type: "Stock initial", reference: "INIT-02"}

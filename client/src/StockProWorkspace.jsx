@@ -1,9 +1,10 @@
 import React, { useState } from "react";
-import { ArrowLeft, RotateCcw } from "lucide-react";
-import { applyDemoAction, createStockProDemo, documentTotal, today } from "./stockProModel.js";
+import { ArrowLeft } from "lucide-react";
+import { applyDemoAction, createStockProDemo, today } from "./stockProModel.js";
 import { navigation, pageTitles, recordPages } from "./stockProPages.js";
-import { money, recordName, StockGrid, StockRecordForm, StockRecords } from "./StockProRecords.jsx";
-import { StockFiles, StockGuide, StockLinks, StockMap, StockMobile, StockOverview, StockProjectTimeline, StockScanner } from "./StockProViews.jsx";
+import { StockRecordForm, StockRecords } from "./StockProRecords.jsx";
+import { StockLinks, StockMap, StockMobile, StockOverview, StockProjectTimeline, StockScanner } from "./StockProViews.jsx";
+import StockEquipment, { useStockEquipment } from "./StockEquipment.jsx";
 import "./stockProWorkspace.css";
 
 const projectPages = [["projects", "Projets"], ["tasks", "Tâches et échéances"], ["timeline", "Planning Gantt"],
@@ -16,13 +17,13 @@ const related = {
   sites: [["sites", "Sites"], ["teams", "Services"], ["assignments", "Affectations"]],
   teams: [["sites", "Sites"], ["teams", "Services"], ["assignments", "Affectations"]],
   assignments: [["sites", "Sites"], ["teams", "Services"], ["assignments", "Affectations"]],
-  equipment: [["equipment", "Équipements"], ["compatibility", "Compatibilités article–équipement"]],
-  compatibility: [["equipment", "Équipements"], ["compatibility", "Compatibilités article–équipement"]]
+  scanner: [["mobile", "Assistant magasin mobile"], ["scanner", "Scanner"]],
+  reservations: [["mobile", "Assistant magasin mobile"], ["reservations", "Réservations"]]
 };
-const heading = {...pageTitles, ...Object.fromEntries(projectPages), sites: "Sites", teams: "Services",
-  assignments: "Affectations", compatibility: "Compatibilités article–équipement"};
+const heading = {...Object.fromEntries(projectPages), ...pageTitles, sites: "Sites", teams: "Services",
+  assignments: "Affectations", scanner: "Scanner", reservations: "Réservations"};
 const groupForChild = {...Object.fromEntries(projectPages.map(([id]) => [id, "projects"])), sites: "organization", teams: "organization",
-  assignments: "organization", compatibility: "equipment"};
+  assignments: "organization", scanner: "mobile", reservations: "mobile"};
 const operation = () => ({operationId: crypto.randomUUID(), date: today()});
 
 function readSession(key) {
@@ -37,89 +38,55 @@ function readSession(key) {
   }
 }
 
-function printDocument(kind, row, data, locale) {
-  const target = window.open("", "_blank", "popup");
-  if (!target) throw new Error("Autorisez l’ouverture de la fenêtre d’impression.");
-  target.opener = null;
-  const doc = target.document;
-  const title = (kind === "sales" ? "Facture de vente" : "Bon d’achat") + " · " + row.reference;
-  doc.title = title;
-  const append = (tag, text) => {
-    const node = doc.createElement(tag);
-    node.textContent = text;
-    doc.body.append(node);
-  };
-  append("h1", title);
-  append("p", "Document d’essai · " + data.settings.company + " · " + row.date);
-  append("p", kind === "sales" ? recordName(data, "customers", row.customer) : recordName(data, "suppliers", row.supplier));
-  append("p", recordName(data, "warehouses", row.warehouse) + " · " + row.status);
-  for (const line of row.lines) append("p", recordName(data, "items", line.item) + " · " + line.qty + " × " + money(line.price, data, locale));
-  append("h2", "Total " + money(documentTotal(row), data, locale));
-  target.requestAnimationFrame(() => target.print());
-}
-
-export default function StockProWorkspace({userId, language, goBack}) {
+export default function StockProWorkspace({userId, language, goBack, api, initialEquipmentId, onClearEquipmentLink}) {
   const key = "engineering.stock-pro.demo.v1:" + userId;
   const [data, setData] = useState(() => readSession(key));
-  const [screen, setScreen] = useState({id: "dashboard", query: ""});
+  const [screen, setScreen] = useState({id: initialEquipmentId ? "equipment" : "dashboard", query: ""});
+  const [equipmentId, setEquipmentId] = useState(initialEquipmentId);
   const [message, setMessage] = useState("");
-  const [alert, setAlert] = useState("");
-  const [activityPage, setActivityPage] = useState(0);
   const locale = language === "en" ? "en-GB" : "fr-FR";
   const page = screen.id;
   const rootPage = groupForChild[page] || page;
+  const inventory = useStockEquipment(api, ["equipment", "requests", "scanner"].includes(page));
+  const workspaceData = {...data, equipment: inventory.equipment.map(row => ({id: row.id, name: row.designation, code: row.tag}))};
 
-  const navigate = (id, query = "") => {
+  const navigate = (id, query = "", selected = "") => {
     if (!Object.hasOwn(heading, id)) return;
+    if (initialEquipmentId && (id !== "equipment" || selected !== initialEquipmentId)) onClearEquipmentLink();
+    setEquipmentId(selected);
     setScreen({id, query});
     setMessage("");
-    setAlert("");
   };
   const persist = (next, label) => {
-    setData(next);
-    try {sessionStorage.setItem(key, JSON.stringify(next));} catch {}
+    const demo = {...next, equipment: []};
+    setData(demo);
+    try {sessionStorage.setItem(key, JSON.stringify(demo));} catch {}
     setMessage(label);
-    setAlert("");
   };
-  const save = (kind, input, id) => persist(applyDemoAction(data, {
+  const save = (kind, input, id) => persist(applyDemoAction(workspaceData, {
     type: "save", kind, input, id, ...operation()
   }), "Enregistrement d’essai sauvegardé.");
   const transition = (kind, id, action) => persist(applyDemoAction(data, {
     type: "transition", kind, id, action, ...operation()
   }), "Statut mis à jour.");
-  const importItems = items => persist(items.reduce((next, input) => applyDemoAction(next, {
-    type: "save", kind: "items", input, ...operation()
-  }), data), "Articles d’essai importés.");
-  const print = (kind, row) => {
-    setAlert("");
-    try {printDocument(kind, row, data, locale);} catch (failure) {setAlert(failure.message);}
-  };
 
   function content() {
+    if (page === "equipment") return <StockEquipment inventory={inventory} api={api} language={language} selectedId={equipmentId}
+      onSelect={id => {if (!id) onClearEquipmentLink();setEquipmentId(id);}} />;
     if (page === "settings") return <StockRecordForm kind="settings" title="Préférences d’essai" data={data} initial={data.settings}
       onSave={input => save("settings", input)} />;
-    if (recordPages[page]) return <StockRecords key={page + "|" + screen.query} kind={page} data={data}
-      locale={locale} initialQuery={screen.query} onSave={save} onTransition={transition} onPrint={print} />;
+    if (recordPages[page]) return <>
+      {page === "requests" && inventory.error && <p className="formError" role="alert">{inventory.error}</p>}
+      <StockRecords key={page + "|" + screen.query} kind={page} data={workspaceData}
+        locale={locale} initialQuery={screen.query} onSave={save} onTransition={transition} />
+    </>;
     if (["dashboard", "control", "reports"].includes(page)) return <StockOverview key={page} kind={page} data={data} locale={locale} navigate={navigate} />;
     if (page === "map") return <StockMap data={data} navigate={navigate} />;
     if (page === "mobile") return <StockMobile data={data} navigate={navigate} />;
-    if (page === "scanner") return <StockScanner data={data} navigate={navigate} />;
-    if (page === "assistant") return <StockGuide navigate={navigate} />;
+    if (page === "scanner") return <StockScanner data={workspaceData} navigate={navigate} inventory={inventory} />;
     if (page === "timeline" || page === "projectReports") return <StockProjectTimeline key={page} data={data} locale={locale} kind={page} />;
-    if (page === "files") return <StockFiles data={data} onImport={importItems} />;
     if (page === "organization") return <StockLinks navigate={navigate} pages={related.organization} />;
-    return <div className="stock-pro-card">
-      <div className="stock-pro-card-head"><h3>Journal des opérations d’essai</h3>
-        <button type="button" className="secondary stock-button" onClick={() => {
-          if (window.confirm("Réinitialiser les données fictives de cet onglet ?")) {
-            setActivityPage(0);
-            persist(createStockProDemo(), "Données d’essai réinitialisées.");
-          }
-        }}><RotateCcw size={16} /> Réinitialiser l’essai</button></div>
-      <StockGrid columns={[["date", "Date"], ["module", "Module"], ["action", "Action"]]}
-        rows={data.activity} rowKey={row => row.id} renderCell={(row, kind) => row[kind]}
-        page={activityPage} setPage={setActivityPage} />
-    </div>;
+    return null;
   }
 
   return <section className="stock-pro" aria-labelledby="stock-pro-title">
@@ -128,7 +95,7 @@ export default function StockProWorkspace({userId, language, goBack}) {
       <button type="button" className="secondary stock-button" onClick={goBack}><ArrowLeft size={17} /> Données Engineering</button>
     </header>
     <div className="stock-pro-demo">
-      <strong>Mode essai</strong><span>Les opérations utilisent des données fictives conservées dans cet onglet.</span>
+      <strong>Mode essai</strong><span>Les équipements et leurs dossiers proviennent d’Engineering. Les opérations de magasin sont simulées dans cet onglet.</span>
     </div>
     <div className="stock-pro-layout">
       <nav className="stock-pro-nav" aria-label="Sous-modules Gestion Stock Pro">
@@ -153,7 +120,6 @@ export default function StockProWorkspace({userId, language, goBack}) {
             aria-current={id === page ? "page" : undefined} onClick={() => navigate(id)}>{label}</button>)}
         </div>}
         {message && <p className="stock-pro-message" role="status">{message}</p>}
-        {alert && <div className="formError" role="alert">{alert}</div>}
         {content()}
       </div>
     </div>

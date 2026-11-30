@@ -2,9 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { applyDemoAction, balanceFor, createStockProDemo, transitionOptions } from "../client/src/stockProModel.js";
 import { supportsStockProTest } from "../client/src/stockProAvailability.js";
+import { navigation } from "../client/src/stockProPages.js";
+import { readStockEquipmentLink, removeStockEquipmentLink, stockEquipmentId, stockEquipmentUrl } from "../client/src/stockEquipmentLink.js";
 
 function demo() {
   let state = createStockProDemo();
+  state.equipment = [{id: "41", name: "Machine de test", code: "M-41"}];
   let counter = 0;
   const date = "2026-11-30";
   const change = action => {
@@ -21,6 +24,23 @@ function demo() {
 }
 const source = {warehouse: "wh-1", item: "item-1"};
 
+test("Le menu correspond aux modules visibles pour un administrateur Gestion Stock Pro", () => {
+  assert.deepEqual(navigation.flatMap(([, screens]) => screens.map(([id]) => id)), [
+    "dashboard", "projects", "items", "mobile", "categories", "requests", "equipment", "movements", "warehouses",
+    "locations", "map", "control", "transfers", "counts", "reports", "members", "organization", "settings"
+  ]);
+});
+
+test("Le lien QR cible un identifiant machine stable et son retrait préserve les autres paramètres", () => {
+  const url = stockEquipmentUrl("https://engineering-apk-test-essais.vercel.app", "41");
+  assert.equal(url, "https://engineering-apk-test-essais.vercel.app/?stock-equipment=41");
+  assert.equal(readStockEquipmentLink(url), "41");
+  assert.equal(readStockEquipmentLink("M-41"), "");
+  assert.equal(stockEquipmentId("41&select=*"), "");
+  assert.equal(stockEquipmentId("9223372036854775808"), "");
+  assert.equal(removeStockEquipmentLink(url + "&keep=1"), "https://engineering-apk-test-essais.vercel.app/?keep=1");
+});
+
 test("Le mode d’essai est réservé aux adresses TEST et locales", () => {
   assert.equal(supportsStockProTest("engineering-apk-test-essais.vercel.app"), true);
   assert.equal(supportsStockProTest("engineering-apk-test-abc-merouane4.vercel.app"), true);
@@ -30,7 +50,7 @@ test("Le mode d’essai est réservé aux adresses TEST et locales", () => {
 
 test("Une demande approuvée réserve le stock, puis la distribution écrit une seule sortie", () => {
   const flow = demo();
-  const id = flow.save("requests", {...source, qty: 12, equipment: "equipment-1"});
+  const id = flow.save("requests", {...source, qty: 12, equipment: "41"});
   flow.move("requests", id, "Approuver");
   assert.deepEqual(transitionOptions("reservations", flow.rows("reservations")[0]), []);
   assert.equal(flow.balance("wh-1").available, 8);
@@ -43,7 +63,7 @@ test("Une demande approuvée réserve le stock, puis la distribution écrit une 
 
 test("Annuler une demande approuvée libère sa réservation et préserve le stock physique", () => {
   const flow = demo();
-  const id = flow.save("requests", {...source, qty: 12, equipment: "equipment-1"});
+  const id = flow.save("requests", {...source, qty: 12, equipment: "41"});
   flow.move("requests", id, "Approuver");
   flow.move("requests", id, "Annuler");
   assert.deepEqual(flow.balance("wh-1"), {item: "item-1", warehouse: "wh-1", onHand: 20, reserved: 0, available: 20});

@@ -1,11 +1,12 @@
 import React, { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Boxes, ClipboardList, History, LayoutDashboard, RefreshCw, Search, Wrench, X } from "lucide-react";
-import { isAdmin, normAccess } from "./accessPolicy.js";
+import { isAdmin, normAccess, permittedModule } from "./accessPolicy.js";
 import { localisationLabel, localisationSite } from "./locationModel.js";
 import { supportsStockProTest } from "./stockProAvailability.js";
 import "./stockPage.css";
 
 const StockProWorkspace = lazy(() => import("./StockProWorkspace.jsx"));
+const LiveStockEquipment = lazy(() => import("./StockEquipment.jsx").then(module => ({default: module.LiveStockEquipment})));
 const tabs = [
   ["overview", "Vue d’ensemble", LayoutDashboard],
   ["catalog", "Catalogue", Boxes],
@@ -70,7 +71,7 @@ function displayDate(value, locale) {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString(locale, { timeZone: "UTC" });
 }
 
-export default function StockPage({ user, api, language }) {
+export default function StockPage({ user, api, language, initialEquipmentId, onClearEquipmentLink }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -80,8 +81,12 @@ export default function StockPage({ user, api, language }) {
   const [site, setSite] = useState("");
   const [machine, setMachine] = useState("");
   const [part, setPart] = useState(null);
-  const [proOpen, setProOpen] = useState(false);
-  const proAvailable = isAdmin(user) && supportsStockProTest(window.location.hostname);
+  const [equipmentOpen, setEquipmentOpen] = useState(Boolean(initialEquipmentId));
+  const [selectedEquipment, setSelectedEquipment] = useState(initialEquipmentId);
+  const testHost = supportsStockProTest(window.location.hostname);
+  const proAvailable = isAdmin(user) && testHost;
+  const [proOpen, setProOpen] = useState(proAvailable);
+  const equipmentAvailable = permittedModule(user, "machines") && testHost;
   const locale = language === "en" ? "en-GB" : "fr-FR";
 
   useEffect(() => {
@@ -140,8 +145,15 @@ export default function StockPage({ user, api, language }) {
   </td>;
   const locationCell = row => <td data-i18n-skip>{[row.equipment?.site, row.equipment?.location].filter(Boolean).join(" · ") || "—"}</td>;
 
-  if (proOpen && proAvailable) return <Suspense fallback={<div className="stock-empty empty" role="status">Chargement…</div>}>
-    <StockProWorkspace userId={user.id} language={language} goBack={() => setProOpen(false)} />
+  const fallback = <div className="stock-empty empty" role="status">Chargement…</div>;
+  if (proOpen && proAvailable) return <Suspense fallback={fallback}>
+    <StockProWorkspace userId={user.id} language={language} api={api} initialEquipmentId={initialEquipmentId}
+      onClearEquipmentLink={onClearEquipmentLink} goBack={() => {setProOpen(false);setEquipmentOpen(false);onClearEquipmentLink();}} />
+  </Suspense>;
+  if (equipmentOpen && equipmentAvailable) return <Suspense fallback={fallback}>
+    <LiveStockEquipment api={api} language={language} selectedId={selectedEquipment}
+      onSelect={id => {if (!id) onClearEquipmentLink();setSelectedEquipment(id);}}
+      onBack={() => {setEquipmentOpen(false);setSelectedEquipment("");onClearEquipmentLink();}} />
   </Suspense>;
 
   return <section className="stock-page" aria-labelledby="stock-title">
@@ -149,9 +161,11 @@ export default function StockPage({ user, api, language }) {
       <div><h2 id="stock-title">Stock et Magasin</h2><p>Pièces de rechange et consommations de maintenance</p></div>
       <div className="stock-actions">
         {proAvailable && <button type="button" className="primary stock-button" onClick={() => setProOpen(true)}><Boxes size={16} /> Ouvrir Gestion Stock Pro</button>}
+        {equipmentAvailable && <button type="button" className="secondary stock-button" onClick={() => {setSelectedEquipment("");setEquipmentOpen(true);}}><Wrench size={16} /> Équipements</button>}
         <button type="button" className="secondary stock-button" disabled={loading} onClick={reload}><RefreshCw size={16} /> Actualiser</button>
       </div>
     </header>
+    {initialEquipmentId && !equipmentAvailable && <div className="formError" role="alert">Accès au dossier équipement non autorisé.</div>}
     {loading && <div className="stock-empty empty" role="status">Chargement…</div>}
     {error && <div className="formError" role="alert">Chargement du magasin impossible.</div>}
     {!loading && stock && <>

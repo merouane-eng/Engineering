@@ -128,26 +128,14 @@ export const recordPages = {
 };
 
 export const navigation = [
-  ["Pilotage", [
-    ["dashboard", "Tableau de bord"], ["control", "Centre de contrôle"], ["reports", "Rapports"],
-    ["mobile", "Assistant magasin mobile"], ["scanner", "Scanner"], ["assistant", "Guide stock"]
+  ["Espace de travail", [
+    ["dashboard", "Tableau de bord"], ["projects", "Gestion des projets"], ["items", "Pièces de rechange"],
+    ["mobile", "Assistant magasin mobile"], ["categories", "Catégories"], ["requests", "Demande de pièces"],
+    ["equipment", "Équipements"], ["movements", "Mouvements de stock"], ["warehouses", "Entrepôts"],
+    ["locations", "Emplacements de stockage"], ["map", "Cartographie des magasins"], ["control", "Centre de contrôle"],
+    ["transfers", "Transferts"], ["counts", "Inventaires"], ["reports", "Rapports"]
   ]],
-  ["Référentiels", [
-    ["items", "Articles et pièces de rechange"], ["categories", "Catégories"], ["equipment", "Équipements"],
-    ["suppliers", "Fournisseurs"], ["customers", "Clients"], ["quotes", "Offres fournisseurs"], ["repairs", "Réparations"]
-  ]],
-  ["Magasin", [
-    ["warehouses", "Magasins"], ["locations", "Emplacements"], ["map", "Plan des magasins"], ["movements", "Mouvements de stock"],
-    ["requests", "Demandes de pièces"], ["reservations", "Réservations"], ["transfers", "Transferts"], ["counts", "Inventaires"],
-    ["lots", "Lots et péremption"], ["serials", "Numéros de série"]
-  ]],
-  ["Achats et ventes", [
-    ["purchases", "Achats"], ["sales", "Ventes"], ["returns", "Retours"], ["expenses", "Dépenses"], ["payments", "Paiements"]
-  ]],
-  ["Organisation", [
-    ["projects", "Projets"], ["organization", "Organisation et affectations"], ["members", "Utilisateurs"],
-    ["files", "Import / export"], ["settings", "Paramètres"], ["owner", "Centre administrateur"]
-  ]]
+  ["Administration", [["members", "Utilisateurs"], ["organization", "Organisation & affectations"], ["settings", "Paramètres"]]]
 ];
 export const pageTitles = Object.fromEntries(navigation.flatMap(([, pages]) => pages));
 export const columnTitles = {

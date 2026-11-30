@@ -19,6 +19,7 @@ import AccessPermissions from "./AccessPermissions.jsx";
 import AdminExcelBar from "./AdminExcelBar.jsx";
 import PMPlanning from "./PMPlanning.jsx";
 import StockPage from "./StockPage.jsx";
+import { readStockEquipmentLink, removeStockEquipmentLink } from "./stockEquipmentLink.js";
 import {mergeRealizations} from "./pmCalendarModel.js";
 import { useLanguage, LanguageSwitch } from "./i18n.jsx";
 
@@ -961,7 +962,8 @@ function App() {
   // Afficher immédiatement l'écran de connexion ou l'application.
   const saved = localStorage.getItem("engineering_user");
   const [user, setUser] = useState(saved ? JSON.parse(saved) : null);
-  const [module, setModule] = useState("accueil");
+  const [equipmentLink, setEquipmentLink] = useState(() => readStockEquipmentLink(window.location.href));
+  const [module, setModule] = useState(equipmentLink ? "stock" : "accueil");
   const [menuOpen, setMenuOpen] = useState(false);
   const [excelRefreshKey,setExcelRefreshKey] = useState(0);
   useEffect(()=>{
@@ -980,13 +982,19 @@ function App() {
   if (!user) return <Login onLogin={login} language={language} setLanguage={setLanguage} />;
   if(user.must_change_password)return <FirstPasswordChange onComplete={login} onLogout={logout}/>;
   const allowed = item => permittedModule(user,item);
+  const clearEquipmentLink = () => {
+    if (!equipmentLink) return;
+    window.history.replaceState(window.history.state, "", removeStockEquipmentLink(window.location.href));
+    setEquipmentLink("");
+  };
   const visibleModule=allowed(module)?module:modules.find(([id])=>allowed(id))?.[0]||"";
-  const content = !visibleModule?<div className="formError">Aucun module autorisé pour ce compte. Contactez un administrateur.</div>:visibleModule === "accueil" ? <Dashboard user={user} onNavigate={setModule} /> : visibleModule === "stats" ? <StatsMaster theme={theme} onThemeChange={setTheme} language={language} /> : visibleModule === "machines" ? <MachinePage user={user} /> : visibleModule === "saisie" ? <FailureEntry user={user} /> : visibleModule === "pm" ? <PreventiveMaintenance user={user} /> : visibleModule === "operating" ? <OperatingTime user={user} /> : visibleModule === "effectif" ? <Effectif user={user} api={api} /> :
-    visibleModule === "stock" ? <StockPage key={user.id} user={user} api={api} language={language} /> : visibleModule === "parametres" ? <AccessSettings user={user} /> : <DataPage key={visibleModule} module={visibleModule} user={user} />;
+  const content = equipmentLink && !allowed("stock") ? <div className="formError" role="alert">Accès au dossier équipement non autorisé.</div> : !visibleModule?<div className="formError">Aucun module autorisé pour ce compte. Contactez un administrateur.</div>:visibleModule === "accueil" ? <Dashboard user={user} onNavigate={setModule} /> : visibleModule === "stats" ? <StatsMaster theme={theme} onThemeChange={setTheme} language={language} /> : visibleModule === "machines" ? <MachinePage user={user} /> : visibleModule === "saisie" ? <FailureEntry user={user} /> : visibleModule === "pm" ? <PreventiveMaintenance user={user} /> : visibleModule === "operating" ? <OperatingTime user={user} /> : visibleModule === "effectif" ? <Effectif user={user} api={api} /> :
+    visibleModule === "stock" ? <StockPage key={user.id} user={user} api={api} language={language}
+      initialEquipmentId={equipmentLink} onClearEquipmentLink={clearEquipmentLink} /> : visibleModule === "parametres" ? <AccessSettings user={user} /> : <DataPage key={visibleModule} module={visibleModule} user={user} />;
   return <div className="appShell">
     <aside id="engineering-sidebar" className={menuOpen ? "sidebar open" : "sidebar"}>
       <div className="brand"><img src="/engineering-logo.svg" alt="" /><span><strong>Engineering</strong><small>GMAO · Maintenance</small></span></div>
-      <nav>{modules.filter(([id]) => allowed(id)).map(([id, label, Icon]) => <button key={id} className={`moduleNav module-${id} ${module === id ? "active" : ""}`} onClick={() => { setModule(id); setMenuOpen(false); }}><span className="moduleNavIcon"><Icon /></span><span>{label}</span></button>)}</nav>
+      <nav>{modules.filter(([id]) => allowed(id)).map(([id, label, Icon]) => <button key={id} className={`moduleNav module-${id} ${module === id ? "active" : ""}`} onClick={() => { if (id !== "stock") clearEquipmentLink(); setModule(id); setMenuOpen(false); }}><span className="moduleNavIcon"><Icon /></span><span>{label}</span></button>)}</nav>
       <div className="themePicker" role="group" aria-label="Thème de l’application"><span className="themePickerLabel">APPARENCE</span><div className="themePickerOptions"><button type="button" className={theme === "dark" ? "selected" : ""} aria-pressed={theme === "dark"} onClick={() => setTheme("dark")}><Moon /> Sombre</button><button type="button" className={theme === "light" ? "selected" : ""} aria-pressed={theme === "light"} onClick={() => setTheme("light")}><Sun /> Clair</button></div></div>
       <div className="userBlock"><div className="avatar">{user.nom?.[0]}{user.prenom?.[0]}</div><div><strong>{user.nom} {user.prenom || ""}</strong><small>{user.role}</small></div><button title="Déconnexion" onClick={logout}><LogOut /></button></div>
     </aside>

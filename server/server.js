@@ -15,6 +15,7 @@ import {isAdmin,isLead,isInstrumentation,pmLocationsForUser,permittedModule,perm
 import {createAccessManager} from "./accessSettings.js";
 import {pmVisibility} from "../client/src/pmVisibility.js";
 import { createSettingsHandlers } from "./desktopSettings.js";
+import { stockEquipmentId } from "../client/src/stockEquipmentLink.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -1066,6 +1067,64 @@ app.put("/api/operating/:id",requireAuth,requirePermission("operating","edit"),a
     });
     return res.json(updated?.[0]||{...entry,heures_marche:running});
   }catch(e){return res.status(502).json({error:"Modification Operating Time impossible : "+e.message});}
+});
+
+const stockEquipmentFields = "id,tag,designation,unite,site,departement,zone,marque,modele,numero_serie,actif";
+
+app.get("/api/stock/equipment", requireAuth, requireModule("stock"), requireModule("machines"), async (req, res) => {
+  try {
+    const equipment = await visibleMachineRows(req.user);
+    const fields = stockEquipmentFields.split(",");
+    const rows = equipment.filter(row => machineInDepartment(req.user, row)).map(row =>
+      Object.fromEntries(fields.map(field => [field, field === "id" ? String(row.id) : row[field]])));
+    res.set("Cache-Control", "private, no-store").json(rows);
+  } catch {
+    res.status(502).json({ error: "Chargement des équipements impossible." });
+  }
+});
+
+app.get("/api/stock/equipment/:id", requireAuth, requireModule("stock"), requireModule("machines"), async (req, res) => {
+  const id = stockEquipmentId(req.params.id);
+  if (!id) return res.status(404).json({ error: "Équipement introuvable ou hors de votre périmètre." });
+  try {
+    const user = req.user;
+    const admin = isAdmin(user);
+    const [equipment, units] = await Promise.all([
+      supabaseRequest("machines", { query: "?select=" + stockEquipmentFields + ",groupe,date_mise_service,date_creation,commentaire&id=eq." + id + "&limit=1" }),
+      admin ? [] : allowedUnitsForUser(user)
+    ]);
+    const machine = equipment[0];
+    if (!machine || (!admin && (!units.includes(machine.unite) || !machineInDepartment(user, machine)))) {
+      return res.status(404).json({ error: "Équipement introuvable ou hors de votre périmètre." });
+    }
+    const showHistory = permittedModule(user, "liste");
+    const showPM = permittedModule(user, "pm");
+    if (!String(machine.tag || "").trim()) {
+      return res.set("Cache-Control", "private, no-store").json({
+        machine: {...machine, id}, parts: [], showHistory, showPM, pannes: [], consommations: [], planned: [], completed: []
+      });
+    }
+    const tag = encodeURIComponent(machine.tag);
+    const [parts, pannes, consommations, planned, completed] = await Promise.all([
+      supabaseReadAll("machine_pieces", "?select=id,piece_id,reference,nom&machine=eq." + tag + "&order=nom.asc,id.asc"),
+      showHistory ? supabaseReadAll("pannes", "?select=id,unite,service,wo,date_panne,probleme,statut,downtime&machine=eq." + tag + "&order=date_panne.desc.nullslast,id.desc") : [],
+      showHistory ? supabaseReadAll("panne_pieces", "?select=id,panne_id,wo,reference,nom,quantite,date_utilisation&machine=eq." + tag + "&order=date_utilisation.desc.nullslast,id.desc") : [],
+      showPM ? supabaseReadAll("pm_programmees", "?select=id,unite,service_intervenant,date_prevue,frequence,statut&machine_tag=eq." + tag + "&order=date_prevue.desc.nullslast,id.desc") : [],
+      showPM ? supabaseReadAll("pm_realisees", "?select=id,id_pm_prog,date_fin,statut,downtime&machine_tag=eq." + tag + "&order=date_fin.desc.nullslast,id.desc") : []
+    ]);
+    const visiblePannes = admin ? pannes : pannes.filter(row => units.includes(row.unite) && panneInDepartment(user, row));
+    const panneIds = new Set(visiblePannes.map(row => String(row.id)));
+    const pmUnits = pmLocationsForUser(user, units);
+    const visiblePlans = admin ? planned : planned.filter(row => pmVisibility(user, row, pmUnits, machine).visible);
+    const planIds = new Set(visiblePlans.map(row => String(row.id)));
+    res.set("Cache-Control", "private, no-store").json({
+      machine: {...machine, id}, parts, showHistory, showPM, pannes: visiblePannes,
+      consommations: admin ? consommations : consommations.filter(row => panneIds.has(String(row.panne_id))),
+      planned: visiblePlans, completed: admin ? completed : completed.filter(row => planIds.has(String(row.id_pm_prog)))
+    });
+  } catch {
+    res.status(502).json({ error: "Chargement du dossier équipement impossible." });
+  }
 });
 
 app.get("/api/stock/context", requireAuth, requireModule("stock"), async (req, res) => {

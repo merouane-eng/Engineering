@@ -1,5 +1,5 @@
 import React, { useId, useState } from "react";
-import { Plus, Printer, Search, X } from "lucide-react";
+import { Plus, Search, X } from "lucide-react";
 import { normAccess } from "./accessPolicy.js";
 import { amountPaid, documentTotal, stockBalances, today, transitionOptions } from "./stockProModel.js";
 import { columnTitles, recordPages } from "./stockProPages.js";
@@ -160,7 +160,7 @@ export function StockGrid({columns, rows, rowKey, renderCell, actions, page = 0,
   </> : <div className="stock-empty empty">Aucun enregistrement correspondant.</div>;
 }
 
-export function StockRecords({kind, data, locale, onSave, onTransition, onPrint, initialQuery = ""}) {
+export function StockRecords({kind, data, locale, onSave, onTransition, initialQuery = ""}) {
   const spec = recordPages[kind];
   const [editing, setEditing] = useState(null);
   const [details, setDetails] = useState(null);
@@ -215,8 +215,6 @@ export function StockRecords({kind, data, locale, onSave, onTransition, onPrint,
         {spec.lines && <button type="button" className="secondary" onClick={() => setDetails(row.id)}>Détails</button>}
         {transitionOptions(kind, row).map(action => <button type="button" className="secondary"
           key={action} onClick={() => change(action, row)}>{action}</button>)}
-        {spec.print && <button type="button" className="secondary stock-button"
-          onClick={() => onPrint(kind, row)}><Printer size={15} /> Imprimer</button>}
       </> : undefined} />
   </div>;
 }
