@@ -151,7 +151,7 @@ export default function StockPage({ user, api, language, initialEquipmentId, onC
       onClearEquipmentLink={onClearEquipmentLink} goBack={() => {setProOpen(false);setEquipmentOpen(false);onClearEquipmentLink();}} />
   </Suspense>;
   if (equipmentOpen && equipmentAvailable) return <Suspense fallback={fallback}>
-    <LiveStockEquipment api={api} language={language} selectedId={selectedEquipment}
+    <LiveStockEquipment api={api} language={language} userId={user.id} selectedId={selectedEquipment}
       onSelect={id => {if (!id) onClearEquipmentLink();setSelectedEquipment(id);}}
       onBack={() => {setEquipmentOpen(false);setSelectedEquipment("");onClearEquipmentLink();}} />
   </Suspense>;

@@ -5,11 +5,12 @@ import { localisationLabel, localisationSite } from "./locationModel.js";
 import { stockEquipmentUrl } from "./stockEquipmentLink.js";
 import { qrMatrix } from "./stockEquipmentQr.js";
 import StockQrPrint from "./StockQrPrint.jsx";
+import { STOCK_PRO_TEST_ORIGIN } from "./stockProAvailability.js";
+import { readStockSettings } from "./stockProSettings.js";
 import { StockGrid } from "./StockProRecords.jsx";
 import "./stockProWorkspace.css";
 import "./stockEquipment.css";
 
-const testOrigin = "https://engineering-apk-test-essais.vercel.app";
 const equipmentSite = row => row.site || (row.unite && localisationSite(row.unite));
 const unique = values => [...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b, "fr"));
 const display = value => value == null || value === "" ? "—" : String(value);
@@ -37,7 +38,7 @@ export function useStockEquipment(api, enabled) {
 }
 
 function qrLink(id) {
-  const origin = ["localhost", "127.0.0.1"].includes(window.location.hostname) ? window.location.origin : testOrigin;
+  const origin = ["localhost", "127.0.0.1"].includes(window.location.hostname) ? window.location.origin : STOCK_PRO_TEST_ORIGIN;
   return stockEquipmentUrl(origin, id);
 }
 
@@ -102,7 +103,7 @@ function dossierTables(data, locale) {
   ];
 }
 
-function printDossier(dossier, locale) {
+function printDossier(dossier, locale, settings) {
   const child = window.open("", "_blank", "popup");
   if (!child) throw new Error("Autorisez l’ouverture de la fenêtre d’impression.");
   child.opener = null;
@@ -120,6 +121,8 @@ function printDossier(dossier, locale) {
     @page{size:A4;margin:12mm}body{font:12px system-ui;color:#132943;margin:0}h1{font-size:23px;margin:0 0 4px}
     h2{font-size:16px;margin-top:16px}h3,p{margin:3px 0}svg{width:36mm;height:36mm}strong{overflow-wrap:anywhere}
     .labels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5mm}.label{border:1px solid #193f61;text-align:center;padding:4mm;break-inside:avoid}
+    .organization{display:flex;align-items:center;gap:12px;border-bottom:2px solid #193f61;padding-bottom:8px;margin-bottom:10px}
+    .organization img{width:44px;height:44px;object-fit:contain}.organization p{white-space:pre-wrap;overflow-wrap:anywhere}
     .information{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:10px;border:1px solid #98a9bb}
     .information small,.information strong{display:block}.information strong{white-space:pre-wrap}
     table{border-collapse:collapse;width:100%;font-size:10px}th,td{border:1px solid #9dacbb;padding:4px;text-align:left}thead{display:table-header-group}tr{break-inside:avoid}
@@ -128,6 +131,20 @@ function printDossier(dossier, locale) {
   printButton.className = "print-action";
   printButton.type = "button";
   printButton.onclick = () => child.print();
+  const {branding, company} = settings;
+  const header = make("header", null, doc.body);
+  header.className = "organization";
+  header.style.borderColor = branding.primary;
+  const logo = make("img", null, header);
+  logo.alt = "";
+  const identity = make("div", null, header);
+  make("strong", branding.displayName || company.name, identity);
+  const legal = [company.legalName, company.taxNumber && "NIF " + company.taxNumber].filter(Boolean);
+  const address = [company.address, company.city, company.country].filter(Boolean);
+  const contact = [company.phone, company.email].filter(Boolean);
+  for (const info of [legal, address, contact]) {
+    if (info.length) make("p", info.join(" · "), identity);
+  }
   make("h1", "Dossier équipement · " + machine.tag, doc.body);
   const labels = make("div", null, doc.body);
   labels.className = "labels";
@@ -166,7 +183,10 @@ function printDossier(dossier, locale) {
       values.forEach(value => make("td", display(value), row));
     }
   }
-  child.requestAnimationFrame(() => child.print());
+  const readyToPrint = () => child.requestAnimationFrame(() => child.print());
+  logo.addEventListener("load", readyToPrint, {once: true});
+  logo.addEventListener("error", readyToPrint, {once: true});
+  logo.src = branding.logo || new URL("/engineering-logo.svg", window.location.origin).href;
 }
 
 function EquipmentTable({title, columns, records}) {
@@ -178,7 +198,7 @@ function EquipmentTable({title, columns, records}) {
   </section>;
 }
 
-function EquipmentDossier({id, api, locale, onBack}) {
+function EquipmentDossier({id, api, locale, settings, onBack}) {
   const [data, setData] = useState(null);
   const [failure, setFailure] = useState("");
   const [printError, setPrintError] = useState("");
@@ -194,7 +214,7 @@ function EquipmentDossier({id, api, locale, onBack}) {
   }, [api, id]);
   const print = () => {
     setPrintError("");
-    try {printDossier(data, locale);} catch (error) {setPrintError(error.message);}
+    try {printDossier(data, locale, settings);} catch (error) {setPrintError(error.message);}
   };
   return <div className="stock-equipment-dossier">
     <div><button type="button" className="secondary stock-button" onClick={onBack}><ArrowLeft size={16} /> Retour aux équipements</button></div>
@@ -228,7 +248,7 @@ function EquipmentDossier({id, api, locale, onBack}) {
   </div>;
 }
 
-export default function StockEquipment({inventory, api, selectedId, onSelect, language}) {
+export default function StockEquipment({inventory, api, selectedId, onSelect, language, settings}) {
   const [site, setSite] = useState("");
   const [unit, setUnit] = useState("");
   const [department, setDepartment] = useState("");
@@ -237,7 +257,7 @@ export default function StockEquipment({inventory, api, selectedId, onSelect, la
   const [labels, setLabels] = useState(new Set());
   const [qrLabels, setQrLabels] = useState(null);
   const locale = language === "en" ? "en-GB" : "fr-FR";
-  if (selectedId) return <EquipmentDossier key={selectedId} id={selectedId} api={api} locale={locale} onBack={() => onSelect("")} />;
+  if (selectedId) return <EquipmentDossier key={selectedId} id={selectedId} api={api} locale={locale} settings={settings} onBack={() => onSelect("")} />;
 
   const basedOnSite = inventory.equipment.filter(row => !site || equipmentSite(row) === site);
   const basedOnUnit = basedOnSite.filter(row => !unit || row.unite === unit);
@@ -298,13 +318,14 @@ export default function StockEquipment({inventory, api, selectedId, onSelect, la
   </div>;
 }
 
-export function LiveStockEquipment({api, selectedId, onSelect, onBack, language}) {
+export function LiveStockEquipment({api, selectedId, onSelect, onBack, language, userId}) {
   const inventory = useStockEquipment(api, true);
+  const [settings] = useState(() => readStockSettings(userId));
   return <section aria-labelledby="stock-live-equipment">
     <header className="pageTitle stock-heading">
       <div><h2 id="stock-live-equipment">Équipements</h2><p>Stock et Magasin</p></div>
       <button type="button" className="secondary stock-button" onClick={onBack}><ArrowLeft size={16} /> Stock et Magasin</button>
     </header>
-    <StockEquipment inventory={inventory} api={api} selectedId={selectedId} onSelect={onSelect} language={language} />
+    <StockEquipment inventory={inventory} api={api} selectedId={selectedId} onSelect={onSelect} language={language} settings={settings} />
   </section>;
 }

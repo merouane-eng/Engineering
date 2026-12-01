@@ -1,5 +1,13 @@
 .stock-pro { min-width: 0; }
 .stock-pro-heading { gap: 12px; }
+.stock-pro-brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.stock-pro-brand img {
+  width: 50px; height: 50px; flex: 0 0 50px; object-fit: contain; padding: 3px; border-radius: 8px;
+  border: 1px solid var(--stock-pro-secondary); border-top: 3px solid var(--stock-pro-primary);
+}
+.stock-pro-brand-name { overflow-wrap: anywhere; }
+.stock-pro .stock-pro-demo { border-inline-start: 3px solid var(--stock-pro-accent); }
+.stock-pro .stock-pro-group button[aria-current="page"] { border-inline-start: 3px solid var(--stock-pro-primary); }
 .stock-pro-demo {
   display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; padding: 12px 15px; margin-bottom: 20px;
   background: color-mix(in srgb, var(--skin-blue) 8%, var(--skin-surface)); border: 1px solid var(--skin-line); border-radius: 11px;

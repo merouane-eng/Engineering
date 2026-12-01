@@ -120,10 +120,6 @@ export const recordPages = {
   assignments: {
     fields: [relation("member", "Utilisateur d’essai", "members"), relation("team", "Service", "teams"), warehouse],
     columns: ["member", "team", "warehouse"]
-  },
-  settings: {
-    fields: [field("company", "Nom de l’espace d’essai"), choice("currency", "Devise", ["DZD", "EUR", "USD"]),
-      choice("notifications", "Alertes dans le centre de contrôle", ["Oui", "Non"])]
   }
 };
 
