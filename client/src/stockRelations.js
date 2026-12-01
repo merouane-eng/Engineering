@@ -1,0 +1,39 @@
+export function stockRelationsTestHost(hostname) {
+  return ["localhost", "127.0.0.1", "engineering-apk-test.vercel.app", "engineering-apk-test-essais.vercel.app"].includes(hostname) ||
+    /^engineering-apk-test-[a-z\d-]+-merouane4\.vercel\.app$/.test(hostname);
+}
+
+export function relationCode(value) {
+  return typeof value === "string"
+    ? value.normalize("NFKC").trim().toUpperCase().replace(/[\u2010-\u2015\u2212]/g, "-")
+    : "";
+}
+
+export function matchStockEquipment(tag, candidates) {
+  const code = relationCode(tag);
+  const matches = code ? candidates.filter(row => relationCode(row.equipment_tag) === code) : [];
+  if (matches.length !== 1) return {status: matches.length ? "ambiguous" : "missing"};
+  return {status: "matched", equipment: matches[0]};
+}
+
+export function joinCompatibleParts(compatibilities, products, engineeringParts) {
+  const productsById = new Map(products.map(row => [row.id, row]));
+  return compatibilities.map(row => {
+    const product = productsById.get(row.product_id);
+    const reference = product?.sku?.trim() || row.part_reference?.trim() || "";
+    const codes = new Set([product?.sku, row.part_reference].map(relationCode).filter(Boolean));
+    const links = engineeringParts.filter(part => codes.has(relationCode(part.reference)));
+    return {
+      id: row.id,
+      reference,
+      name: product?.name || row.part_designation || "Pièce sans désignation",
+      oemReference: row.oem_reference,
+      quantity: row.quantity_per_equipment,
+      unit: row.unit_of_measure || product?.unit || "",
+      critical: row.is_critical === true,
+      inactive: product?.is_active === false,
+      engineeringLink: links.length === 1 ? links[0] : null,
+      ambiguous: links.length > 1
+    };
+  });
+}

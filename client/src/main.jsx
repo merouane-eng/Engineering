@@ -12,6 +12,8 @@ import Effectif from "./EffectifRH.jsx";
 import {isClosedPanne,isOpenPanne,panneStatusLabel,canonicalPanneStatus} from "./panneStatus.js";
 import StatsMaster from "./StatsMaster.jsx";
 import MachineForm from "./MachineForm.jsx";
+import StockCompatibility from "./StockCompatibility.jsx";
+import { stockRelationsEnabled } from "./stockRelationsApi.js";
 import {SITES, localisationSite, localisationLabel, localisationName, localisationsForSite} from "./locationModel.js";
 import {isAdmin,isLead,canManageMachines,canPlanPM,permittedModule,permissionAllowed} from "./accessPolicy.js";
 import DesktopSettings from "./DesktopSettings.jsx";
@@ -294,6 +296,7 @@ function PageTitle({ title, subtitle }) {
 function MachinePage({ user }) {
   const [rows,setRows]=useState([]),[query,setQuery]=useState(""),[site,setSite]=useState(""),[unit,setUnit]=useState(""),[area,setArea]=useState(""),[editing,setEditing]=useState(null),[loading,setLoading]=useState(true),[error,setError]=useState("");
   const [referenceOptions,setReferenceOptions]=useState({});
+  const [compatibilityMachine, setCompatibilityMachine] = useState(null);
   const load=async()=>{setLoading(true);setError("");try{const data=await api("/api/modules/machines");setRows(Array.isArray(data)?data:[]);}catch(e){setError(e.message||"Chargement impossible");}finally{setLoading(false);}};
   useEffect(()=>{load();api("/api/references/active").then(refs=>{const get=type=>refs.filter(r=>r.type_liste===type).map(r=>r.valeur);setReferenceOptions({unite:get("unite"),zone:get("zone"),service:get("service")});}).catch(()=>{});},[]);
   const unique=values=>[...new Set(values.map(v=>String(v||"").trim()).filter(Boolean))].sort((x,y)=>x.localeCompare(y,"fr"));
@@ -340,12 +343,13 @@ function MachinePage({ user }) {
         <div className="mm-machineTop"><span className="mm-tag">{row.tag||"SANS TAG"}</span><span className={active(row.actif)?"mm-status":"mm-status off"}><i/>{active(row.actif)?"En service":"Inactive"}</span></div>
         <h4>{row.designation||"Machine sans désignation"}</h4><div className="mm-machineMeta"><span><MapPin/>{row.site||localisationSite(row.unite)}</span><span><Layers/>{localisationLabel(row.unite)||"Localisation non définie"}</span><span><MapPin/>{row.zone||"Zone non définie"}</span><span><Users/>{row.departement||"Équipement partagé"}</span></div>
         {(row.marque||row.modele)&&<div className="mm-machineMeta"><span>{[row.marque,row.modele].filter(Boolean).join(" · ")}</span></div>}
-        {(permissionAllowed(user,"machines","edit")||isAdmin(user))&&<div className="mm-machineFoot">{permissionAllowed(user,"machines","edit")&&<button onClick={()=>setEditing(row)}>Modifier</button>}{isAdmin(user)&&<button className="dangerText" onClick={()=>remove(row.id)}>Supprimer</button>}</div>}
+        {(stockRelationsEnabled||permissionAllowed(user,"machines","edit")||isAdmin(user))&&<div className="mm-machineFoot">{stockRelationsEnabled&&row.id&&row.tag&&active(row.actif)&&<button type="button" onClick={()=>setCompatibilityMachine(row)}>Pièces compatibles</button>}{permissionAllowed(user,"machines","edit")&&<button onClick={()=>setEditing(row)}>Modifier</button>}{isAdmin(user)&&<button className="dangerText" onClick={()=>remove(row.id)}>Supprimer</button>}</div>}
       </article>)}</div>:<div className="mm-empty"><Wrench/>Aucune machine ne correspond à ces filtres.</div>}
     </article><aside className="mm-sidePanel"><h3>Répartition par localisation</h3><p>Nombre d'équipements par localisation et site</p>
       {byUnit.length?byUnit.map(item=><div className="mm-unitRow" key={item.name}><div className="mm-unitLabel"><span>{item.name}</span><strong>{item.count}</strong></div><div className="mm-track"><i style={{width:(item.count/maxUnit*100)+"%"}}/></div></div>):<div className="mm-empty">Aucune donnée</div>}
       <div className="mm-sideStats"><div><strong>{siteCount}</strong><span>Sites</span></div><div><strong>{inactiveCount}</strong><span>Inactives</span></div></div>
     </aside></section>
+    {stockRelationsEnabled&&<StockCompatibility machine={compatibilityMachine} api={api} onClose={()=>setCompatibilityMachine(null)}/>}
     {editing&&<MachineForm user={user} values={editing} locations={[...(referenceOptions.unite||[]),...rows.map(r=>r.unite)]} zones={[...(referenceOptions.zone||[]),...rows.map(r=>r.zone).filter(Boolean)]} departments={referenceOptions.service||[]} onClose={()=>setEditing(null)} onSave={save}/>}
   </div>;
 }

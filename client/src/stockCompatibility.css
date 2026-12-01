@@ -1,0 +1,34 @@
+.stock-compatibility {
+  width: min(850px, calc(100vw - 28px));
+  max-height: calc(100dvh - 28px);
+  padding: clamp(16px, 3vw, 24px);
+  border: 1px solid var(--skin-line, #dce6f2);
+  border-radius: 16px;
+  background: var(--skin-surface, #fff);
+  color: var(--skin-text, #1b3150);
+  box-shadow: 0 18px 50px #0b203e54;
+  overflow: auto;
+}
+.stock-compatibility::backdrop { background: #0a1c37a1; }
+.stock-compatibility-heading, .stock-compatibility-actions, .stock-compatibility-match {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+}
+.stock-compatibility-heading h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 1.2rem; }
+.stock-compatibility-heading p { margin: 6px 0 0; }
+.stock-compatibility-actions, .stock-compatibility-results, .stock-compatibility-signin { margin-top: 18px; }
+.stock-compatibility-signin { display: grid; gap: 12px; max-width: 460px; }
+.stock-compatibility label { display: grid; gap: 6px; }
+.stock-compatibility input, .stock-compatibility select { width: 100%; min-height: 40px; }
+.stock-compatibility button { min-height: 38px; }
+.stock-compatibility-match { justify-content: flex-start; }
+.stock-compatibility-match button { margin-inline-start: auto; }
+.stock-compatibility-table { margin-top: 14px; overflow: auto; }
+.stock-compatibility-table table { border-collapse: collapse; min-width: 560px; width: 100%; }
+.stock-compatibility-table caption { text-align: start; padding-bottom: 8px; font-weight: 650; }
+.stock-compatibility-table :is(th, td) { padding: 10px; text-align: start; border-bottom: 1px solid var(--skin-line, #dce6f2); }
+.stock-compatibility-table small { display: block; margin-top: 3px; }
+.stock-compatibility-critical { display: inline-block; margin-inline-start: 6px; padding: 2px 5px; border-radius: 4px; color: #8b301a; background: #fdebdc; font-size: .74rem; }
+@media (max-width: 600px) {
+  .stock-compatibility-actions > label { width: 100%; }
+  .stock-compatibility-match button { margin-inline-start: 0; }
+}

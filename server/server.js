@@ -15,6 +15,7 @@ import {isAdmin,isLead,isInstrumentation,pmLocationsForUser,permittedModule,perm
 import {createAccessManager} from "./accessSettings.js";
 import {pmVisibility} from "../client/src/pmVisibility.js";
 import { createSettingsHandlers } from "./desktopSettings.js";
+import { relationCode, stockRelationsTestHost } from "../client/src/stockRelations.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -683,9 +684,9 @@ async function allowedUnitsForUser(user){
   return [...new Set(units)].sort();
 }
 
-async function visibleMachineRows(user){
+async function visibleMachineRows(user, machineRows){
   const units=new Set(await allowedUnitsForUser(user));
-  const rows=await supabaseReadAll("machines","?select=*&order=tag.asc,id.asc");
+  const rows=machineRows ?? await supabaseReadAll("machines","?select=*&order=tag.asc,id.asc");
   return rows.filter(row=>isAdmin(user)||(units.has(row.unite)&&(String(user.service||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase()==="electricite"||machineInDepartment(user,row))));
 }
 
@@ -1065,6 +1066,39 @@ app.put("/api/operating/:id",requireAuth,requirePermission("operating","edit"),a
     });
     return res.json(updated?.[0]||{...entry,heures_marche:running});
   }catch(e){return res.status(502).json({error:"Modification Operating Time impossible : "+e.message});}
+});
+
+app.get("/api/machines/:id/stock-compatibility", (req, res, next) => {
+  res.set("Cache-Control", "private, no-store");
+  if (!stockRelationsTestHost(req.hostname)) return res.sendStatus(404);
+  next();
+}, requireAuth, requireModule("machines"), async (req, res) => {
+  const id = req.params.id;
+  if (!/^[1-9][0-9]{0,18}$/.test(id)) return res.status(404).json({error: "Machine introuvable."});
+  try {
+    const machines = await supabaseReadAll("machines", "?select=id,tag,unite,departement&order=id.asc");
+    const machine = (await visibleMachineRows(req.user, machines)).find(row => String(row.id) === id);
+    if (!machine) return res.status(404).json({error: "Machine introuvable."});
+    const tag = relationCode(machine.tag);
+    if (!tag || machines.filter(row => relationCode(row.tag) === tag).length !== 1) {
+      return res.json({matchable: false, parts: []});
+    }
+    const links = await supabaseReadAll("machine_pieces", "?select=id,piece_id,reference,nom&machine=eq." +
+      encodeURIComponent(machine.tag) + "&order=id.asc");
+    const ids = [...new Set(links.map(link => String(link.piece_id)).filter(value => /^[1-9][0-9]{0,18}$/.test(value)))];
+    const catalog = new Map();
+    for (let offset = 0; offset < ids.length; offset += 50) {
+      const partIds = ids.slice(offset, offset + 50);
+      const pieces = await supabaseReadAll("pieces", "?select=id,reference,nom&id=in.(" + partIds.join(",") + ")&order=id.asc");
+      for (const piece of pieces) catalog.set(String(piece.id), piece);
+    }
+    return res.json({matchable: true, parts: links.map(link => {
+      const piece = catalog.get(String(link.piece_id));
+      return {id: link.id, reference: piece?.reference || link.reference, name: piece?.nom || link.nom};
+    })});
+  } catch {
+    return res.status(502).json({error: "Le référentiel Engineering est temporairement indisponible."});
+  }
 });
 
 app.get("/api/pieces/context", requireAuth, requireModule("saisie"), async (req, res) => {
