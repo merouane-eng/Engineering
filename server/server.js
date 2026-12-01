@@ -16,6 +16,7 @@ import {createAccessManager} from "./accessSettings.js";
 import {pmVisibility} from "../client/src/pmVisibility.js";
 import { createSettingsHandlers } from "./desktopSettings.js";
 import { stockEquipmentId } from "../client/src/stockEquipmentLink.js";
+import { createStockProGateway } from "./stockProGateway.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -933,6 +934,7 @@ app.post("/api/auth/logout", requireAuth, (req, res) => {
 });
 
 app.get("/api/me", requireAuth, (req, res) => res.json(req.user));
+app.use("/api/stock-pro", createStockProGateway(requireAuth, requireModule("stock"), {supabaseUrl: SUPABASE_URL}));
 
 app.get("/api/saisie/context", requireAuth, requireModule("saisie"), async (req, res) => {
   try {

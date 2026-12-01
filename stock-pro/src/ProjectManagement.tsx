@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import ModalPortal from "./ModalPortal";
 import { Activity, AlertTriangle, Bell, CalendarDays, CheckCircle2, Clock3, FolderKanban, Plus, Search, Users, X, Pencil, Trash2, Volume2, VolumeX, Gauge, Layers3, ChevronDown } from "lucide-react";
-import { STOCK_SCHEMA, supabase } from "./lib/supabase";
+import { stockUser, supabase } from "./lib/supabase";
 import { resolveAssignedContext } from "./lib/assignmentScope";
 import ProjectManagementSuite from "./ProjectManagementSuite";
 import ProjectGantt from "./ProjectGantt";
@@ -47,7 +47,6 @@ export default function ProjectManagement({companyId,companyName,currentUserId,c
  const onlyServiceCreateScopes=effectiveCreateScopes.length>0&&effectiveCreateScopes.every(x=>x.scope_type==="service");
  const projectServices=onlyServiceCreateScopes?services.filter(x=>createServiceScopeIds.includes(x.id)):services;
  useEffect(()=>{if(showProjectForm&&!editingProjectId)setProjectForm(v=>({...v,...assignedContext.values,management_id:v.management_id||managements.find(x=>x.code==="PRJ-SPH")?.id||"",site:siteName(assignedContext.values.site_id)}));},[showProjectForm,editingProjectId,assignedContext,sites,managements]);
- const playProjectSound=useCallback(()=>{if(!projectSoundEnabled||typeof window==="undefined")return;try{const AC=(window as any).AudioContext||(window as any).webkitAudioContext;if(!AC)return;const ctx=new AC(),now=ctx.currentTime;[660,830,990].forEach((hz,i)=>{const osc=ctx.createOscillator(),gain=ctx.createGain();osc.frequency.value=hz;osc.type="sine";gain.gain.setValueAtTime(.0001,now+i*.12);gain.gain.exponentialRampToValueAtTime(.10,now+i*.12+.025);gain.gain.exponentialRampToValueAtTime(.0001,now+i*.12+.17);osc.connect(gain);gain.connect(ctx.destination);osc.start(now+i*.12);osc.stop(now+i*.12+.19);});window.setTimeout(()=>void ctx.close(),800);}catch(e){console.warn("Project sound unavailable",e);}},[projectSoundEnabled]);
   const money=(v:number)=>new Intl.NumberFormat(lang==="en"?"en-US":lang==="ar"?"ar-DZ":"fr-DZ",{style:"currency",currency:currency||"DZD",maximumFractionDigits:0}).format(v||0);
  const load=useCallback(async()=>{
   const client=supabase;if(!client)return;
@@ -69,14 +68,7 @@ export default function ProjectManagement({companyId,companyName,currentUserId,c
   }
   if(!n.error)setNotifications(n.data||[]);
  },[companyId,currentUserId,currentRole,myScopes]);
- useEffect(()=>{void load();const client=supabase;if(!client)return;const channel=client.channel("project-live-"+companyId+"-"+currentUserId)
-  .on("postgres_changes",{event:"*",schema:STOCK_SCHEMA,table:"projects",filter:"company_id=eq."+companyId},()=>void load())
-  .on("postgres_changes",{event:"*",schema:STOCK_SCHEMA,table:"project_tasks",filter:"company_id=eq."+companyId},()=>void load())
-  .on("postgres_changes",{event:"INSERT",schema:STOCK_SCHEMA,table:"notifications",filter:"recipient_user_id=eq."+currentUserId},(payload:any)=>{if(["project_update","project_task"].includes(payload.new?.notification_type)){playProjectSound();void load();}})
-  .subscribe();
-  const timer=window.setInterval(()=>void load(),60000);
-  return()=>{window.clearInterval(timer);void client.removeChannel(channel);};
- },[load,companyId,currentUserId,playProjectSound]);
+ useEffect(()=>{void load();},[load]);
  const selectedProject=selected==="__all__"?null:(projects.find(p=>p.id===selected)||projects[0]||null);
  useEffect(()=>{if(!selected&&projects.length)setSelected(projects[0].id);},[projects,selected]);
  const projectTasks=useMemo(()=>selected==="__all__"?tasks:tasks.filter(x=>x.project_id===selectedProject?.id),[tasks,selected,selectedProject?.id]);
@@ -142,7 +134,7 @@ export default function ProjectManagement({companyId,companyName,currentUserId,c
  async function saveProject(e:React.FormEvent){
   e.preventDefault();if(!supabase||(editingProjectId?!canManage:!canCreateProject))return;setBusy(true);
   try{
-   const {data:{user:authenticatedUser},error:authUserError}=await supabase.auth.getUser();
+   const {data:{user:authenticatedUser},error:authUserError}=await stockUser();
    if(authUserError)throw authUserError;
    if(!authenticatedUser?.id)throw new Error(lang==="en"?"Your session has expired. Please sign in again.":lang==="ar"?"انتهت جلسة الدخول. أعد تسجيل الدخول.":"Votre session a expiré. Veuillez vous reconnecter.");
    // Verify that the active company really belongs to the authenticated session before INSERT.

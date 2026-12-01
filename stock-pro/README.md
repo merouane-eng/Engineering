@@ -8,7 +8,9 @@ Depuis la racine, `npm ci` installe les deux espaces, et `npm run build` compile
 
 ## Connexion à la base
 
-Les variables Vercel `VITE_STOCK_PRO_SUPABASE_URL` et `VITE_STOCK_PRO_SUPABASE_PUBLISHABLE_KEY` sont destinées au projet Vercel TEST après validation du schéma de destination. Le client accepte uniquement l’URL du projet Supabase Engineering et une clé de type `sb_publishable_`. Le client demande le schéma `stock_pro` et conserve sa propre session Supabase Auth. Sans cette configuration, l’écran d’accueil original est visible et les actions de connexion sont désactivées.
+L’interface consulte le schéma `stock_pro` du projet Supabase Engineering via `/api/stock-pro`. Elle utilise la session Engineering en cours. La passerelle est limitée aux administrateurs Engineering autorisés pour le module Stock et aux hôtes de TEST. Les clés `STOCK_PRO_PUBLISHABLE_KEY` et `STOCK_PRO_API_TOKEN` restent dans l’environnement du serveur. `VITE_STOCK_PRO_ENGINEERING_AUTH=1` active le parcours de connexion Engineering à la compilation.
+
+Le schéma et les règles de la passerelle sont conservés dans `engineering/`. L’export d’entreprise servant au chargement et le secret de passerelle restent hors de Git. La copie ne reprend ni les mots de passe, ni les invitations, ni les abonnements push source. Les identifiants des auteurs historiques sont conservés dans le schéma privé pour les relations existantes.
 
 ## Dépendances de la migration
 
