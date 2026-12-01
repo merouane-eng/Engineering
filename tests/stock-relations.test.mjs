@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { createServer, get } from "node:http";
 import { test } from "node:test";
-import { joinCompatibleParts, matchStockEquipment } from "../client/src/stockRelations.js";
+import { joinCompatibleParts, matchStockEquipment, resolveStockCompatibility } from "../client/src/stockRelations.js";
 
 test("Equipment tags only match when the standardized tag identifies one record", () => {
   const a = {id: "a", equipment_tag: "P-100"};
@@ -10,6 +10,23 @@ test("Equipment tags only match when the standardized tag identifies one record"
   assert.deepEqual(matchStockEquipment(" p–100 ", [a, b]), {status: "matched", equipment: a});
   assert.deepEqual(matchStockEquipment("P-101", [a, b]), {status: "missing"});
   assert.deepEqual(matchStockEquipment("P-100", [a, {...a, id: "duplicate"}]), {status: "ambiguous"});
+});
+
+
+test("Compatibility follows the source equipment ID or the tag on standalone declarations", () => {
+  const equipment = {id: "source", equipment_tag: "CAM-0007"};
+  const rows = [
+    {id: "by-id", equipment_id: "source", equipment_tag: "old-tag"},
+    {id: "by-tag", equipment_id: null, equipment_tag: " cam–0007 "},
+    {id: "different-equipment", equipment_id: "another", equipment_tag: "CAM-0007"}
+  ];
+  assert.deepEqual(resolveStockCompatibility("CAM-0007", [equipment], rows).rows.map(row => row.id), ["by-id", "by-tag"]);
+  assert.deepEqual(resolveStockCompatibility("CAM-0007", [], rows.slice(0, 2)).rows.map(row => row.id), ["by-tag"]);
+  assert.equal(resolveStockCompatibility("CAM-0007", [], [
+    {...rows[0], equipment_tag: "CAM-0007"}, rows[2]
+  ]).status, "ambiguous");
+  assert.equal(resolveStockCompatibility("CAM-0007", [], [rows[2]]).rows[0].id, "different-equipment");
+  assert.equal(resolveStockCompatibility("CAM-9999", [], rows).status, "missing");
 });
 
 test("Compatible parts retain free references and only link to an exact unambiguous Engineering reference", () => {

@@ -37,3 +37,23 @@ export function joinCompatibleParts(compatibilities, products, engineeringParts)
     };
   });
 }
+
+export function resolveStockCompatibility(tag, equipmentRows, compatibilityRows) {
+  const match = matchStockEquipment(tag, equipmentRows);
+  if (match.status === "ambiguous" || !relationCode(tag)) return match;
+  const code = relationCode(tag);
+  const tagged = compatibilityRows.filter(row => relationCode(row.equipment_tag) === code);
+  if (match.status === "matched") {
+    const id = match.equipment.id;
+    return {...match, rows: compatibilityRows.filter(row =>
+      row.equipment_id === id || (!row.equipment_id && relationCode(row.equipment_tag) === code))};
+  }
+  const ids = new Set(tagged.map(row => row.equipment_id).filter(Boolean));
+  if (ids.size > 1) return {status: "ambiguous"};
+  if (!tagged.length) return match;
+  return {
+    status: "matched",
+    equipment: {equipment_tag: tag, name: tagged.find(row => row.equipment_name)?.equipment_name},
+    rows: tagged
+  };
+}

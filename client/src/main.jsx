@@ -13,6 +13,8 @@ import {isClosedPanne,isOpenPanne,panneStatusLabel,canonicalPanneStatus} from ".
 import StatsMaster from "./StatsMaster.jsx";
 import MachineForm from "./MachineForm.jsx";
 import StockCompatibility from "./StockCompatibility.jsx";
+import StockRelationsPage from "./StockRelationsPages.jsx";
+import { StockRelationsProvider } from "./StockRelationsSession.jsx";
 import { stockRelationsEnabled } from "./stockRelationsApi.js";
 import {SITES, localisationSite, localisationLabel, localisationName, localisationsForSite} from "./locationModel.js";
 import {isAdmin,isLead,canManageMachines,canPlanPM,permittedModule,permissionAllowed} from "./accessPolicy.js";
@@ -28,6 +30,7 @@ const languageForUI=()=>localStorage.getItem("engineering_language")==="en"?"en-
 const modules = [
   ["accueil", "Accueil", LayoutDashboard],
   ["machines", "Machines", Wrench],
+  ...(stockRelationsEnabled ? [["stockParts", "Pièces de rechange", Boxes], ["stockRequests", "Demandes de pièces", ClipboardList]] : []),
   ["effectif", "Effectif", Users],
   ["saisie", "Saisie panne", ClipboardPlus],
   ["liste", "Liste des pannes", ClipboardList],
@@ -293,7 +296,7 @@ function PageTitle({ title, subtitle }) {
   return <header className="pageTitle"><div><span className="eyebrow">ENGINEERING</span><h2>{title}</h2><p>{subtitle}</p></div></header>;
 }
 
-function MachinePage({ user }) {
+function MachinePage({ user, onCatalogue }) {
   const [rows,setRows]=useState([]),[query,setQuery]=useState(""),[site,setSite]=useState(""),[unit,setUnit]=useState(""),[area,setArea]=useState(""),[editing,setEditing]=useState(null),[loading,setLoading]=useState(true),[error,setError]=useState("");
   const [referenceOptions,setReferenceOptions]=useState({});
   const [compatibilityMachine, setCompatibilityMachine] = useState(null);
@@ -349,7 +352,7 @@ function MachinePage({ user }) {
       {byUnit.length?byUnit.map(item=><div className="mm-unitRow" key={item.name}><div className="mm-unitLabel"><span>{item.name}</span><strong>{item.count}</strong></div><div className="mm-track"><i style={{width:(item.count/maxUnit*100)+"%"}}/></div></div>):<div className="mm-empty">Aucune donnée</div>}
       <div className="mm-sideStats"><div><strong>{siteCount}</strong><span>Sites</span></div><div><strong>{inactiveCount}</strong><span>Inactives</span></div></div>
     </aside></section>
-    {stockRelationsEnabled&&<StockCompatibility machine={compatibilityMachine} api={api} onClose={()=>setCompatibilityMachine(null)}/>}
+    {stockRelationsEnabled&&<StockCompatibility machine={compatibilityMachine} api={api} onClose={()=>setCompatibilityMachine(null)} onCatalogue={onCatalogue}/>}
     {editing&&<MachineForm user={user} values={editing} locations={[...(referenceOptions.unite||[]),...rows.map(r=>r.unite)]} zones={[...(referenceOptions.zone||[]),...rows.map(r=>r.zone).filter(Boolean)]} departments={referenceOptions.service||[]} onClose={()=>setEditing(null)} onSave={save}/>}
   </div>;
 }
@@ -981,11 +984,12 @@ function App() {
   const logout = async () => { try { await api("/api/auth/logout", { method: "POST" }); } catch {} localStorage.removeItem("engineering_token"); localStorage.removeItem("engineering_user"); setUser(null); };
   if (!user) return <Login onLogin={login} language={language} setLanguage={setLanguage} />;
   if(user.must_change_password)return <FirstPasswordChange onComplete={login} onLogout={logout}/>;
-  const allowed = item => permittedModule(user,item);
+  const allowed = item => permittedModule(user, item === "stockParts" || item === "stockRequests" ? "machines" : item);
   const visibleModule=allowed(module)?module:modules.find(([id])=>allowed(id))?.[0]||"";
-  const content = !visibleModule?<div className="formError">Aucun module autorisé pour ce compte. Contactez un administrateur.</div>:visibleModule === "accueil" ? <Dashboard user={user} onNavigate={setModule} /> : visibleModule === "stats" ? <StatsMaster theme={theme} onThemeChange={setTheme} language={language} /> : visibleModule === "machines" ? <MachinePage user={user} /> : visibleModule === "saisie" ? <FailureEntry user={user} /> : visibleModule === "pm" ? <PreventiveMaintenance user={user} /> : visibleModule === "operating" ? <OperatingTime user={user} /> : visibleModule === "effectif" ? <Effectif user={user} api={api} /> :
+  const content = !visibleModule?<div className="formError">Aucun module autorisé pour ce compte. Contactez un administrateur.</div>:visibleModule === "accueil" ? <Dashboard user={user} onNavigate={setModule} /> : visibleModule === "stats" ? <StatsMaster theme={theme} onThemeChange={setTheme} language={language} /> : visibleModule === "machines" ? <MachinePage user={user} onCatalogue={()=>setModule("stockParts")} /> : visibleModule === "saisie" ? <FailureEntry user={user} /> : visibleModule === "pm" ? <PreventiveMaintenance user={user} /> : visibleModule === "operating" ? <OperatingTime user={user} /> : visibleModule === "effectif" ? <Effectif user={user} api={api} /> :
+    visibleModule === "stockParts" || visibleModule === "stockRequests" ? <StockRelationsPage key={visibleModule} requests={visibleModule==="stockRequests"} /> :
     visibleModule === "parametres" ? <AccessSettings user={user} /> : <DataPage key={visibleModule} module={visibleModule} user={user} />;
-  return <div className="appShell">
+  return <StockRelationsProvider key={user.id}><div className="appShell">
     <aside id="engineering-sidebar" className={menuOpen ? "sidebar open" : "sidebar"}>
       <div className="brand"><img src="/engineering-logo.svg" alt="" /><span><strong>Engineering</strong><small>GMAO · Maintenance</small></span></div>
       <nav>{modules.filter(([id]) => allowed(id)).map(([id, label, Icon]) => <button key={id} className={`moduleNav module-${id} ${module === id ? "active" : ""}`} onClick={() => { setModule(id); setMenuOpen(false); }}><span className="moduleNavIcon"><Icon /></span><span>{label}</span></button>)}</nav>
@@ -994,7 +998,7 @@ function App() {
     </aside>
     {menuOpen && <button className="backdrop" aria-label="Fermer" onClick={() => setMenuOpen(false)} />}
     <main className="main"><header className="mobileTopbar"><button type="button" className="mobileMenu" aria-label="Ouvrir le menu" aria-expanded={menuOpen} aria-controls="engineering-sidebar" onClick={() => setMenuOpen(true)}><Menu /></button><div className="mobileTopbarBrand"><img src="/engineering-logo.svg" alt="" /><span><strong>Engineering</strong><small>{modules.find(item => item[0] === visibleModule)?.[1] || "GMAO"}</small></span></div><LanguageSwitch language={language} setLanguage={setLanguage} className="appLanguage" /></header><div className="mainContent">{user.role === "admin" && <AdminExcelBar module={module} onSuccess={()=>setExcelRefreshKey(x=>x+1)} />}<div key={excelRefreshKey}>{content}</div></div></main>
-  </div>;
+  </div></StockRelationsProvider>;
 }
 
 createRoot(document.getElementById("root")).render(<App />);

@@ -50,12 +50,16 @@ async function list(table, filters, session, signal) {
   }
 }
 
-async function fetchByIds(table, ids, filters, session, signal) {
+function fetchByIds(table, ids, filters, session, signal) {
+  return fetchByIdsForColumn(table, "id", ids, filters, session, signal);
+}
+
+async function fetchByIdsForColumn(table, column, ids, filters, session, signal) {
   const unique = [...new Set(ids.filter(validId))];
   const rows = [];
   for (let i = 0; i < unique.length; i += 50) {
     const idsForPage = unique.slice(i, i + 50);
-    rows.push(...await list(table, {...filters, id: "in.(" + idsForPage.join(",") + ")"}, session, signal));
+    rows.push(...await list(table, {...filters, [column]: "in.(" + idsForPage.join(",") + ")"}, session, signal));
   }
   return rows;
 }
@@ -77,20 +81,48 @@ export function readStockEquipment(company, session, signal) {
   if (!validId(company)) throw new Error("Entreprise Gestion Stock Pro invalide.");
   return list("org_equipment", {
     select: "id,equipment_tag,name",
-    company_id: "eq." + company, is_active: "eq.true", status: "eq.active"
+    company_id: "eq." + company
   }, session, signal);
 }
 
-export async function readStockCompatibility(company, equipment, session, signal) {
-  if (!validId(company) || !validId(equipment)) throw new Error("Équipement Gestion Stock Pro invalide.");
-  const companyFilter = {company_id: "eq." + company};
-  const compatibilities = await list("spare_part_equipment_compatibility", {
-    ...companyFilter,
-    select: "id,product_id,part_designation,part_reference,oem_reference,quantity_per_equipment,is_critical,unit_of_measure",
-    equipment_id: "eq." + equipment
+export function readStockCompatibilities(company, session, signal) {
+  if (!validId(company)) throw new Error("Entreprise Gestion Stock Pro invalide.");
+  return list("spare_part_equipment_compatibility", {
+    company_id: "eq." + company,
+    select: "id,equipment_id,equipment_tag,equipment_name,product_id,part_designation,part_reference,oem_reference,quantity_per_equipment,is_critical,unit_of_measure"
   }, session, signal);
-  const products = await fetchByIds("products", compatibilities.map(row => row.product_id), {
-    ...companyFilter, select: "id,sku,name,unit,is_active"
+}
+
+export function readStockProducts(company, ids, session, signal) {
+  return fetchByIds("products", ids, {
+    company_id: "eq." + company, select: "id,sku,name,unit,is_active"
   }, session, signal);
-  return {compatibilities, products};
+}
+
+export async function readStockParts(company, session, signal) {
+  const [details, compatibility] = await Promise.all([
+    list("spare_part_details", {
+      company_id: "eq." + company, is_active: "eq.true",
+      select: "id,product_id,part_number,manufacturer,manufacturer_reference,criticality,unit_of_measure"
+    }, session, signal),
+    readStockCompatibilities(company, session, signal)
+  ]);
+  const products = await readStockProducts(company, details.map(row => row.product_id), session, signal);
+  return {details, products, compatibility};
+}
+
+export async function readStockRequests(company, session, signal) {
+  const relation = {company_id: "eq." + company};
+  const headers = await list("spare_part_requests", {
+    ...relation,
+    select: "id,request_number,work_order_reference,equipment_tag,priority,required_date,status,created_at"
+  }, session, signal);
+  const items = await fetchByIdsForColumn("spare_part_request_items", "request_id", headers.map(row => row.id), {
+    ...relation, select: "id,request_id,product_id,warehouse_id,requested_quantity,approved_quantity,issued_quantity"
+  }, session, signal);
+  const [products, warehouses] = await Promise.all([
+    readStockProducts(company, items.map(row => row.product_id), session, signal),
+    fetchByIds("warehouses", items.map(row => row.warehouse_id), {...relation, select: "id,name"}, session, signal)
+  ]);
+  return {headers, items, products, warehouses};
 }
