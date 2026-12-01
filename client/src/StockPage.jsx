@@ -71,7 +71,7 @@ function displayDate(value, locale) {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString(locale, { timeZone: "UTC" });
 }
 
-export default function StockPage({ user, api, language, initialEquipmentId, onClearEquipmentLink }) {
+export default function StockPage({ user, api, language, initialEquipmentId, onClearEquipmentLink, onOpenEngineeringSettings }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -148,6 +148,7 @@ export default function StockPage({ user, api, language, initialEquipmentId, onC
   const fallback = <div className="stock-empty empty" role="status">Chargement…</div>;
   if (proOpen && proAvailable) return <Suspense fallback={fallback}>
     <StockProWorkspace userId={user.id} language={language} api={api} initialEquipmentId={initialEquipmentId}
+      stockReference={{stock: data, loading, error, onReload: reload}} onOpenEngineeringSettings={onOpenEngineeringSettings}
       onClearEquipmentLink={onClearEquipmentLink} goBack={() => {setProOpen(false);setEquipmentOpen(false);onClearEquipmentLink();}} />
   </Suspense>;
   if (equipmentOpen && equipmentAvailable) return <Suspense fallback={fallback}>

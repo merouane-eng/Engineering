@@ -990,7 +990,8 @@ function App() {
   const visibleModule=allowed(module)?module:modules.find(([id])=>allowed(id))?.[0]||"";
   const content = equipmentLink && !allowed("stock") ? <div className="formError" role="alert">Accès au dossier équipement non autorisé.</div> : !visibleModule?<div className="formError">Aucun module autorisé pour ce compte. Contactez un administrateur.</div>:visibleModule === "accueil" ? <Dashboard user={user} onNavigate={setModule} /> : visibleModule === "stats" ? <StatsMaster theme={theme} onThemeChange={setTheme} language={language} /> : visibleModule === "machines" ? <MachinePage user={user} /> : visibleModule === "saisie" ? <FailureEntry user={user} /> : visibleModule === "pm" ? <PreventiveMaintenance user={user} /> : visibleModule === "operating" ? <OperatingTime user={user} /> : visibleModule === "effectif" ? <Effectif user={user} api={api} /> :
     visibleModule === "stock" ? <StockPage key={user.id} user={user} api={api} language={language}
-      initialEquipmentId={equipmentLink} onClearEquipmentLink={clearEquipmentLink} /> : visibleModule === "parametres" ? <AccessSettings user={user} /> : <DataPage key={visibleModule} module={visibleModule} user={user} />;
+      initialEquipmentId={equipmentLink} onClearEquipmentLink={clearEquipmentLink}
+      onOpenEngineeringSettings={() => {clearEquipmentLink();setModule("parametres");}} /> : visibleModule === "parametres" ? <AccessSettings user={user} /> : <DataPage key={visibleModule} module={visibleModule} user={user} />;
   return <div className="appShell">
     <aside id="engineering-sidebar" className={menuOpen ? "sidebar open" : "sidebar"}>
       <div className="brand"><img src="/engineering-logo.svg" alt="" /><span><strong>Engineering</strong><small>GMAO · Maintenance</small></span></div>

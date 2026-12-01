@@ -1145,7 +1145,7 @@ app.get("/api/stock/context", requireAuth, requireModule("stock"), async (req, r
     const visiblePanneIds = new Set(pannes.map(panne => String(panne.id)));
     res.json({
       parts, showMachines, showHistory,
-      machines: scopedMachines.map(({ tag, designation, unite, site }) => ({ tag, designation, unite, site })),
+      machines: scopedMachines.map(({ id, tag, designation, unite, site }) => ({ id: String(id), tag, designation, unite, site })),
       links: admin ? links : links.filter(link => machineTags.has(link.machine)),
       history: admin ? history : history.filter(row => machineTags.has(row.machine) && visiblePanneIds.has(String(row.panne_id)))
     });

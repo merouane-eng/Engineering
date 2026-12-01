@@ -12,6 +12,7 @@
     "tunnel": "..\\cloudflared.exe tunnel --url http://localhost:5173"
   },
   "dependencies": {
+    "@zxing/browser": "0.1.5",
     "bcryptjs": "^3.0.2",
     "express": "^4.21.2",
     "jspdf": "4.2.1",

@@ -1,8 +1,6 @@
-import React, { useEffect, useRef, useState } from "react";
-import { ArrowUpRight, Barcode, Package, Search } from "lucide-react";
-import { normAccess } from "./accessPolicy.js";
-import { warehouseSummary } from "./stockProModel.js";
-import { readStockEquipmentLink } from "./stockEquipmentLink.js";
+import React, { useState } from "react";
+import { ArrowUpRight, Package } from "lucide-react";
+import { stockRequestLines, warehouseSummary } from "./stockProModel.js";
 import { money, recordName, StockGrid } from "./StockProRecords.jsx";
 
 const number = (value, locale) => Number(value).toLocaleString(locale, {maximumFractionDigits: 3});
@@ -126,7 +124,7 @@ export function StockMobile({data, navigate}) {
     <div className="stock-pro-card">
       <h3>Demandes à traiter</h3>
       {pending.length ? <ul>{pending.slice(0, 8).map(row =>
-        <li key={row.id}>{row.reference} · {recordName(data, "items", row.item)} · {row.status}</li>)}</ul>
+        <li key={row.id}>{row.reference} · {stockRequestLines(row).map(line => recordName(data, "items", line.item)).join(", ")} · {row.status}</li>)}</ul>
         : <p>Aucune demande à traiter.</p>}
     </div>
   </>;
@@ -164,80 +162,6 @@ export function StockProjectTimeline({data, locale, kind}) {
           }} /></div>
         </div>)}
       </div> : <p>Aucune tâche planifiée.</p>}
-  </div>;
-}
-
-export function StockScanner({data, navigate, inventory}) {
-  const [code, setCode] = useState("");
-  const [active, setActive] = useState(false);
-  const [error, setError] = useState("");
-  const video = useRef(null);
-  const supported = Boolean(window.BarcodeDetector && navigator.mediaDevices?.getUserMedia);
-
-  useEffect(() => {
-    if (!active || !supported) return;
-    let stream, timer, stopped = false;
-    async function start() {
-      try {
-        const detector = new window.BarcodeDetector();
-        stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: "environment"}}});
-        if (stopped) {
-          stream.getTracks().forEach(track => track.stop());
-          return;
-        }
-        video.current.srcObject = stream;
-        await video.current.play();
-        async function detect() {
-          if (stopped) return;
-          let result = [];
-          try { result = await detector.detect(video.current); } catch {}
-          if (stopped) return;
-          const value = result[0]?.rawValue;
-          if (value) {setCode(value);setActive(false);}
-          else timer = window.setTimeout(detect, 250);
-        }
-        detect();
-      } catch {
-        if (!stopped) {
-          setError("Caméra indisponible. Saisissez le code directement.");
-          setActive(false);
-        }
-      }
-    }
-    start();
-    return () => {
-      stopped = true;
-      if (timer) window.clearTimeout(timer);
-      stream?.getTracks().forEach(track => track.stop());
-    };
-  }, [active, supported]);
-
-  const search = event => {
-    event.preventDefault();
-    setError("");
-    const value = normAccess(code);
-    if (!value) return;
-    const id = readStockEquipmentLink(code.trim());
-    const machine = id ? inventory.equipment.find(row => row.id === id) : inventory.equipment.find(row => normAccess(row.tag) === value);
-    const item = data.items.find(row => [row.barcode, row.code].map(normAccess).includes(value));
-    if (machine) navigate("equipment", "", machine.id);
-    else if (item) navigate("items", item.code);
-    else setError("Aucun article ou équipement accessible ne correspond à ce code.");
-  };
-
-  return <div className="stock-pro-card">
-    {inventory.error && <div className="formError" role="alert">{inventory.error}</div>}
-    {error && <div className="formError" role="alert">{error}</div>}
-    <form className="stock-pro-toolbar" onSubmit={search}>
-      <label className="stock-pro-field"><span>Code-barres, référence ou tag</span>
-        <input value={code} onChange={event => setCode(event.target.value)} required /></label>
-      <button type="submit" className="primary stock-button" disabled={inventory.loading}><Search size={17} /> Rechercher</button>
-      {supported && <button type="button" className="secondary stock-button" onClick={() => setActive(value => !value)}>
-        <Barcode size={18} /> {active ? "Arrêter la caméra" : "Ouvrir la caméra"}
-      </button>}
-    </form>
-    {active && <video className="stock-pro-video" ref={video} muted playsInline />}
-    {!supported && <p>La saisie manuelle et les lecteurs USB sont disponibles sur cet appareil.</p>}
   </div>;
 }
 

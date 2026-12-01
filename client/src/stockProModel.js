@@ -105,10 +105,15 @@ export function transitionOptions(kind, row) {
   if (kind === "reservations" && row.request) return [];
   const next = phases[kind]?.find(([status]) => status === row.status);
   const options = next ? [next[1]] : [];
+  if (kind === "requests" && row.status === "En attente") options.push("Refuser");
   if (row.status === "Brouillon" || (kind === "transfers" && row.status === "Approuvé") ||
     (kind === "requests" && ["En attente", "Approuvée"].includes(row.status)) ||
     (kind === "reservations" && row.status === "Réservée" && !row.request)) options.push("Annuler");
   return options;
+}
+
+export function stockRequestLines(row) {
+  return Array.isArray(row.lines) ? row.lines : [{item: row.item, qty: row.qty}];
 }
 
 const requireValue = (condition, message) => {
@@ -187,12 +192,21 @@ function saveRecord(state, {kind, input, id, operationId}) {
     return writeMovements(state, [{item: input.item, warehouse: input.warehouse, qty}], { ...input, reference, operationId });
   }
   if (kind === "reservations") return addReservation(state, {...input, reference}, operationId);
-  if (multiLine.has(kind)) {
+  if (kind === "requests") {
+    requireRow(state, "warehouses", input.warehouse, "Entrepôt introuvable.");
+    input.lines = stockRequestLines(input);
+    if (input.requiredDate) requireValue(input.requiredDate >= input.date, "La date de besoin doit suivre la date de demande.");
+  }
+  if (multiLine.has(kind) || kind === "requests") {
     requireValue(input.lines?.length, "Ajoutez au moins un article.");
     requireValue(new Set(input.lines.map(line => line.item)).size === input.lines.length, "Un même article apparaît plusieurs fois.");
     const balances = kind === "counts" ? stockBalances(state) : null;
     input.lines = input.lines.map(line => {
       validateFields(state, line);
+      if (kind === "requests") {
+        requireRow(state, "items", line.item, "Article introuvable.");
+        requireValue(Number.isFinite(line.qty) && line.qty > 0, "Saisissez une quantité positive.");
+      }
       return balances ? {...line, expected: balances.get(stockKey(line.item, input.warehouse))?.onHand || 0} : line;
     });
   }
@@ -241,20 +255,26 @@ function setStatus(state, kind, id, status) {
 function moveDocument(state, {kind, id, action, operationId, date}) {
   const row = requireRow(state, kind, id, "Document introuvable.");
   requireValue(transitionOptions(kind, row).includes(action), "Cette action a déjà été effectuée ou n’est pas disponible.");
-  const status = action === "Annuler" ? "Annulé" : phases[kind].find(([from]) => row.status === from)[2];
+  const status = action === "Annuler" ? "Annulé" : action === "Refuser" ? "Refusée" : phases[kind].find(([from]) => row.status === from)[2];
   let result = setStatus(state, kind, id, status);
   const move = lines => {
     result = writeMovements(result, lines, {type: rowLabels[kind] + " · " + action, reference: row.reference, date, operationId});
   };
   const forLines = (sign, warehouse = row.warehouse) => row.lines.map(line => ({item: line.item, warehouse, qty: sign * line.qty}));
   if (kind === "requests" && action === "Approuver") {
-    result = addReservation(result, {item: row.item, warehouse: row.warehouse, qty: row.qty, date, reference: row.reference, request: row.id}, operationId);
+    result = stockRequestLines(row).reduce((next, {item, qty}, index) => addReservation(next,
+      {item, warehouse: row.warehouse, qty, date, reference: row.reference, request: row.id}, operationId + "-" + index), result);
   }
   if (kind === "requests" && row.status === "Approuvée") {
-    const reservation = result.reservations.find(item => item.request === row.id && item.status === "Réservée");
-    requireValue(reservation, "La réservation associée est introuvable.");
-    result = setStatus(result, "reservations", reservation.id, status === "Annulé" ? "Annulé" : "Distribuée");
-    if (action === "Distribuer") move([{item: row.item, warehouse: row.warehouse, qty: -row.qty}]);
+    const reservations = result.reservations.filter(item => item.request === row.id && item.status === "Réservée");
+    const lines = stockRequestLines(row);
+    requireValue(reservations.length === lines.length && lines.every(line => reservations.some(reservation =>
+      reservation.item === line.item && reservation.qty === line.qty && reservation.warehouse === row.warehouse)),
+    "Les réservations de la demande sont incomplètes.");
+    const ids = new Set(reservations.map(item => item.id));
+    result = {...result, reservations: result.reservations.map(reservation => ids.has(reservation.id)
+      ? {...reservation, status: status === "Annulé" ? "Annulé" : "Distribuée"} : reservation)};
+    if (action === "Distribuer") move(lines.map(line => ({item: line.item, warehouse: row.warehouse, qty: -line.qty})));
   }
   if (kind === "reservations" && action === "Distribuer") move([{item: row.item, warehouse: row.warehouse, qty: -row.qty}]);
   if (kind === "transfers" && action === "Expédier") move(forLines(-1));

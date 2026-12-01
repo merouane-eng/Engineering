@@ -54,8 +54,9 @@ export const recordPages = {
     columns: ["reference", "item", "warehouse", "location", "status"], edit: true
   },
   requests: {
-    fields: [equipment, item, warehouse, quantity, date, choice("priority", "Priorité", ["Normale", "Urgente"]), ref, note],
-    columns: ["reference", "date", "equipment", "item", "warehouse", "qty", "priority", "status"]
+    fields: [equipment, warehouse, date, field("requiredDate", "Date de besoin", "date", {optional: true}),
+      choice("priority", "Priorité", ["Normale", "Urgente"]), ref, optional("workOrder", "N° d’ordre de travail"), optional("note", "Justification")],
+    lines: itemLines, columns: ["reference", "date", "requiredDate", "equipment", "warehouse", "workOrder", "lines", "priority", "status"]
   },
   reservations: {fields: [item, warehouse, quantity, date, ref, note], columns: ["reference", "date", "item", "warehouse", "qty", "status"]},
   suppliers: {fields: [code, name, optional("email", "E-mail"), optional("phone", "Téléphone"), note], columns: ["code", "name", "email", "phone"], edit: true},

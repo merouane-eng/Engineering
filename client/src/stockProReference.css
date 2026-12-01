@@ -1,0 +1,31 @@
+.stock-reference { min-width: 0; }
+.stock-reference-heading { display: grid; gap: 5px; min-width: 0; }
+.stock-reference-heading h4 { font-size: 16px; }
+.stock-reference-heading p, .stock-reference-count { color: var(--skin-muted); font-size: 13px; }
+.stock-reference-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.stock-reference-actions strong { min-width: 0; overflow-wrap: anywhere; }
+.stock-reference-tabs { padding-block: 5px; }
+.stock-reference-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.stock-reference-summary > div {
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--skin-line);
+  background: var(--skin-surface);
+}
+.stock-reference-summary dt { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--skin-muted); }
+.stock-reference-summary dd { margin: 4px 0 0; font-size: 20px; font-weight: 650; }
+.stock-ref-active, .stock-ref-inactive {
+  display: inline-flex;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--skin-line);
+  color: var(--skin-muted);
+  white-space: nowrap;
+}
+.stock-ref-active { color: var(--skin-blue); }

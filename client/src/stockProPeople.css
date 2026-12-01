@@ -1,0 +1,12 @@
+.stock-pro-people { display: grid; min-width: 0; gap: 15px; }
+.stock-people-note { margin: 0; color: var(--skin-muted); font-size: 13px; line-height: 1.55; }
+.stock-people-actions,.stock-people-views { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.stock-people-views button[aria-pressed="true"] { border-color: var(--skin-blue); color: var(--skin-blue); }
+.stock-people-filters { display: grid; grid-template-columns: minmax(150px, 2fr) repeat(3, minmax(105px, 1fr)); gap: 10px; }
+.stock-people-filters label { display: grid; gap: 5px; min-width: 0; color: var(--skin-muted); font-size: 13px; }
+.stock-people-filters :is(input,select) { width: 100%; min-width: 0; min-height: 40px; }
+.people-status { color: var(--skin-muted); font-weight: 600; }
+.people-status.is-active { color: var(--skin-text); }
+@media (max-width: 680px) {
+  .stock-people-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

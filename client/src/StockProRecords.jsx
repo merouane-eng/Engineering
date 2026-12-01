@@ -1,7 +1,7 @@
 import React, { useId, useState } from "react";
 import { Plus, Search, X } from "lucide-react";
 import { normAccess } from "./accessPolicy.js";
-import { amountPaid, documentTotal, stockBalances, today, transitionOptions } from "./stockProModel.js";
+import { amountPaid, documentTotal, stockBalances, stockRequestLines, today, transitionOptions } from "./stockProModel.js";
 import { columnTitles, recordPages } from "./stockProPages.js";
 
 export const money = (value, data, locale) => new Intl.NumberFormat(locale, {
@@ -9,7 +9,7 @@ export const money = (value, data, locale) => new Intl.NumberFormat(locale, {
 }).format(value);
 
 const formatNumber = (value, locale) => Number(value).toLocaleString(locale, {maximumFractionDigits: 3});
-const dateKeys = new Set(["date", "start", "due", "expiry"]);
+const dateKeys = new Set(["date", "start", "due", "expiry", "requiredDate"]);
 const paginateAt = 14;
 
 export function recordName(data, source, id) {
@@ -123,7 +123,7 @@ function displayCell(data, kind, row, key, locale, availability) {
   const detail = recordPages[kind].fields.find(field => field.key === key);
   if (detail?.type === "relation") return recordName(data, detail.source, row[key]);
   if (key === "available") return formatNumber(availability.get(row.id) || 0, locale);
-  if (key === "lines") return formatNumber(row.lines.length, locale);
+  if (key === "lines") return formatNumber((kind === "requests" ? stockRequestLines(row) : row.lines).length, locale);
   if (key === "total") return money(documentTotal(row), data, locale);
   if (key === "remaining") return money(Math.max(0, documentTotal(row) - amountPaid(data, kind, row.id)), data, locale);
   if (key === "document") return data[documentKind(row)]?.find(record => record.id === row.document)?.reference || "—";
@@ -203,7 +203,8 @@ export function StockRecords({kind, data, locale, onSave, onTransition, initialQ
     {document && <div className="stock-pro-card">
       <div className="stock-pro-card-head"><h3>{document.reference}</h3>
         <button type="button" className="secondary stock-button" onClick={() => setDetails(null)}>Fermer</button></div>
-      <ol>{document.lines.map(line => <li key={line.item}>{recordName(data, "items", line.item)} · {
+      {kind === "requests" && document.note && <p>{document.note}</p>}
+      <ol>{(kind === "requests" ? stockRequestLines(document) : document.lines).map(line => <li key={line.item}>{recordName(data, "items", line.item)} · {
         kind === "counts" ? line.counted + " / " + line.expected : line.qty
       }{line.price != null && " · " + money(line.price, data, locale)}</li>)}</ol>
     </div>}

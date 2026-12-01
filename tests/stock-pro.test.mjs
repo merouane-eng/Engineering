@@ -24,6 +24,23 @@ function demo() {
 }
 const source = {warehouse: "wh-1", item: "item-1"};
 
+test("Une demande multiligne est réservée intégralement ou refusée faute de disponible", () => {
+  const flow = demo();
+  const id = flow.save("requests", {warehouse: "wh-1", equipment: "41", lines: [
+    {item: "item-1", qty: 4}, {item: "item-2", qty: 3}
+  ]});
+  assert.throws(() => flow.move("requests", id, "Approuver"), /insuffisant/);
+  assert.equal(flow.rows("reservations").length, 0);
+  assert.equal(flow.rows("requests")[0].status, "En attente");
+  flow.save("movements", {warehouse: "wh-1", item: "item-2", qty: 5, type: "Entrée"});
+  flow.move("requests", id, "Approuver");
+  assert.equal(flow.rows("reservations").length, 2);
+  flow.move("requests", id, "Distribuer");
+  assert.equal(flow.balance("wh-1").onHand, 16);
+  assert.equal(flow.rows("movements").filter(row => row.type.includes("Distribuer")).length, 2);
+  assert.equal(flow.rows("reservations").every(row => row.status === "Distribuée"), true);
+});
+
 test("Le menu correspond aux modules visibles pour un administrateur Gestion Stock Pro", () => {
   assert.deepEqual(navigation.flatMap(([, screens]) => screens.map(([id]) => id)), [
     "dashboard", "projects", "items", "mobile", "categories", "requests", "equipment", "movements", "warehouses",
