@@ -3,6 +3,7 @@ import { Plus, Search, X } from "lucide-react";
 import { normAccess } from "./accessPolicy.js";
 import { amountPaid, documentTotal, stockBalances, stockRequestLines, today, transitionOptions } from "./stockProModel.js";
 import { columnTitles, recordPages } from "./stockProPages.js";
+import StockIssueSlip from "./StockIssueSlip.jsx";
 
 export const money = (value, data, locale) => new Intl.NumberFormat(locale, {
   style: "currency", currency: data.settings.currency
@@ -68,7 +69,8 @@ export function StockRecordForm({kind, title, data, initial = {}, onSave, onClos
     ? [{id: crypto.randomUUID(), values: startFields(page.lines)}] : []);
   const [error, setError] = useState("");
 
-  const submit = event => {
+  const [saving, setSaving] = useState(false);
+  const submit = async event => {
     event.preventDefault();
     const input = coerce(page.fields, values);
     if (page.fields.some(field => !field.optional && input[field.key] === "")) {
@@ -76,9 +78,12 @@ export function StockRecordForm({kind, title, data, initial = {}, onSave, onClos
       return;
     }
     if (page.lines) input.lines = lines.map(line => coerce(page.lines, line.values));
+    if (saving) return;
+    setSaving(true);
     try {
-      onSave(input, initial.id);
+      await onSave(input, initial.id);
     } catch (failure) { setError(failure.message); }
+    finally { setSaving(false); }
   };
 
   const setField = (key, value) => setValues(previous => ({
@@ -115,7 +120,7 @@ export function StockRecordForm({kind, title, data, initial = {}, onSave, onClos
         <Plus size={16} /> Ajouter une ligne
       </button>
     </div>}
-    <button type="submit" className="primary stock-button">Enregistrer</button>
+    <button type="submit" className="primary stock-button" disabled={saving}>Enregistrer</button>
   </form>;
 }
 
@@ -125,6 +130,7 @@ function displayCell(data, kind, row, key, locale, availability) {
   if (detail?.type === "relation") return recordName(data, detail.source, row[key]);
   if (key === "available") return formatNumber(availability.get(row.id) || 0, locale);
   if (key === "lines") return formatNumber((kind === "requests" ? stockRequestLines(row) : row.lines).length, locale);
+  if (kind === "requests" && key === "equipment") return row.equipmentLabel || recordName(data, "equipment", row.equipment);
   if (key === "total") return money(documentTotal(row), data, locale);
   if (key === "remaining") return money(Math.max(0, documentTotal(row) - amountPaid(data, kind, row.id)), data, locale);
   if (key === "document") return data[documentKind(row)]?.find(record => record.id === row.document)?.reference || "—";
@@ -161,7 +167,7 @@ export function StockGrid({columns, rows, rowKey, renderCell, actions, page = 0,
   </> : <div className="stock-empty empty">Aucun enregistrement correspondant.</div>;
 }
 
-export function StockRecords({kind, data, locale, onSave, onTransition, initialQuery = ""}) {
+export function StockRecords({kind, data, locale, onSave, onTransition, printSettings, initialQuery = ""}) {
   const spec = recordPages[kind];
   const [editing, setEditing] = useState(null);
   const [details, setDetails] = useState(null);
@@ -180,9 +186,9 @@ export function StockRecords({kind, data, locale, onSave, onTransition, initialQ
   const rows = data[kind].filter(row => (!status || row.status === status) && (!query ||
     normAccess(spec.columns.map(key => renderCell(row, key)).join(" ") + " " + (row.barcode || "")).includes(normAccess(query))));
   const document = data[kind].find(row => row.id === details);
-  const change = (action, row) => {
+  const change = async (action, row) => {
     setError("");
-    try { onTransition(kind, row.id, action); } catch (failure) { setError(failure.message); }
+    try { await onTransition(kind, row.id, action); } catch (failure) { setError(failure.message); }
   };
 
   return <div className="stock-pro-records">
@@ -200,11 +206,13 @@ export function StockRecords({kind, data, locale, onSave, onTransition, initialQ
     </div>
     {error && <div className="formError" role="alert">{error}</div>}
     {editing && <StockRecordForm key={editing.id || "new"} kind={kind} title={editing.id ? "Modifier" : "Nouvel enregistrement"}
-      data={data} initial={editing} onSave={(input, id) => {onSave(kind, input, id);setEditing(null);}} onClose={() => setEditing(null)} />}
+      data={data} initial={editing} onSave={async (input, id) => {await onSave(kind, input, id);setEditing(null);}} onClose={() => setEditing(null)} />}
     {document && <div className="stock-pro-card">
       <div className="stock-pro-card-head"><h3>{document.reference}</h3>
         <button type="button" className="secondary stock-button" onClick={() => setDetails(null)}>Fermer</button></div>
       {kind === "requests" && document.note && <p>{document.note}</p>}
+      {kind === "requests" && ["Approuvée", "Distribuée"].includes(document.status) &&
+        <StockIssueSlip request={document} data={data} settings={printSettings} locale={locale} />}
       <ol>{(kind === "requests" ? stockRequestLines(document) : document.lines).map(line => <li key={line.item}>{recordName(data, "items", line.item)} · {
         kind === "counts" ? line.counted + " / " + line.expected : line.qty
       }{line.price != null && " · " + money(line.price, data, locale)}</li>)}</ol>
@@ -215,7 +223,7 @@ export function StockRecords({kind, data, locale, onSave, onTransition, initialQ
       actions={spec.edit || spec.lines || data[kind].some(row => transitionOptions(kind, row).length) ? row => <>
         {spec.edit && <button type="button" className="secondary" onClick={() => setEditing(row)}>Modifier</button>}
         {spec.lines && <button type="button" className="secondary" onClick={() => setDetails(row.id)}>Détails</button>}
-        {transitionOptions(kind, row).map(action => <button type="button" className="secondary"
+        {onTransition && transitionOptions(kind, row).map(action => <button type="button" className="secondary"
           key={action} onClick={() => change(action, row)}>{action}</button>)}
       </> : undefined} />
   </div>;

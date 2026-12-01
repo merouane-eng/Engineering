@@ -6,11 +6,13 @@ L’application Stock Pro est compilée séparément et servie sous `/stock-pro/
 
 Depuis la racine, `npm ci` installe les deux espaces, et `npm run build` compile les deux applications. `npm run dev --workspace stock-pro` permet de charger le module localement sous `/stock-pro/`.
 
-## Connexion à la base
+## Magasin opérationnel TEST
 
-L’interface consulte le schéma `stock_pro` du projet Supabase Engineering via `/api/stock-pro`. Elle utilise la session Engineering en cours. La passerelle est limitée aux administrateurs Engineering autorisés pour le module Stock et aux hôtes de TEST. Les clés `STOCK_PRO_PUBLISHABLE_KEY` et `STOCK_PRO_API_TOKEN` restent dans l’environnement du serveur. `VITE_STOCK_PRO_ENGINEERING_AUTH=1` active le parcours de connexion Engineering à la compilation.
+Le magasin intégré dans Engineering est activé par `VITE_STOCK_TEST_SHARED=1`. Une connexion PostgreSQL TLS côté serveur utilise le rôle `engineering_stock_test`, limité à la table privée `stock_pro_private.engineering_test_workspace`. `STOCK_TEST_DATABASE_URL` et `SESSION_SECRET` doivent être configurés dans la prévisualisation Vercel de `develop/apk-web-test`. Les API de ce magasin recalculent les permissions Engineering et sont limitées aux hôtes TEST.
 
-Le schéma et les règles de la passerelle sont conservés dans `engineering/`. L’export d’entreprise servant au chargement et le secret de passerelle restent hors de Git. La copie ne reprend ni les mots de passe, ni les invitations, ni les abonnements push source. Les identifiants des auteurs historiques sont conservés dans le schéma privé pour les relations existantes.
+Les utilisateurs autorisés à Stock et Machines voient leurs propres demandes et peuvent en saisir pour leurs équipements. Les administrateurs peuvent traiter les demandes, valider la distribution et enregistrer les paramètres partagés. Chaque opération verrouille l’état du magasin, valide sa révision et conserve le compte Engineering à l’origine de l’action.
+
+Le magasin est initialisé depuis la copie isolée de Sophal SPA. Les anciennes demandes restent disponibles comme historique. Les états d’essai locaux du navigateur restent distincts du magasin partagé. L’application source servie sous `/stock-pro/` conserve le design d’origine et son ancien parcours de consultation séparé.
 
 ## Dépendances de la migration
 

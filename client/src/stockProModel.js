@@ -102,7 +102,7 @@ export function amountPaid(state, kind, id) {
 }
 
 export function transitionOptions(kind, row) {
-  if (kind === "reservations" && row.request) return [];
+  if (row.archived || (kind === "reservations" && row.request)) return [];
   const next = phases[kind]?.find(([status]) => status === row.status);
   const options = next ? [next[1]] : [];
   if (kind === "requests" && row.status === "En attente") options.push("Refuser");

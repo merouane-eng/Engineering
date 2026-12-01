@@ -136,10 +136,14 @@ export function readStockSettings(userId, legacy) {
   }
 }
 
+export function validateStockSettings(settings) {
+  return sanitize(settings, defaults(), true);
+}
+
 export function saveStockSettings(userId, settings) {
   const key = userKey(userId);
   if (!key) throw new Error("Connectez-vous pour enregistrer vos paramètres de stock.");
-  const saved = sanitize(settings, defaults(), true);
+  const saved = validateStockSettings(settings);
   try {
     globalThis.localStorage.setItem(key, JSON.stringify(saved));
   } catch (error) {

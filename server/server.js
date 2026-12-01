@@ -17,6 +17,7 @@ import {pmVisibility} from "../client/src/pmVisibility.js";
 import { createSettingsHandlers } from "./desktopSettings.js";
 import { stockEquipmentId } from "../client/src/stockEquipmentLink.js";
 import { createStockProGateway } from "./stockProGateway.js";
+import { createStockTestWorkspace } from "./stockTestWorkspace.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -935,6 +936,9 @@ app.post("/api/auth/logout", requireAuth, (req, res) => {
 
 app.get("/api/me", requireAuth, (req, res) => res.json(req.user));
 app.use("/api/stock-pro", createStockProGateway(requireAuth, requireModule("stock"), {supabaseUrl: SUPABASE_URL}));
+app.use("/api/stock-test/workspace", createStockTestWorkspace(requireAuth, requireModule("stock"), {
+  visibleEquipment: visibleMachineRows, sessionSecret: process.env.SESSION_SECRET, anonKey: SUPABASE_ANON_KEY
+}));
 
 app.get("/api/saisie/context", requireAuth, requireModule("saisie"), async (req, res) => {
   try {

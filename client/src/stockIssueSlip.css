@@ -1,0 +1,19 @@
+.stock-request-print-sheet { display: none; }
+@media print {
+  @page { size: A4; margin: 15mm; }
+  body:has(> .stock-request-print-sheet) > :not(.stock-request-print-sheet) { display: none !important; }
+  body:has(> .stock-request-print-sheet) { background: white !important; color: #14243a !important; }
+  .stock-request-print-sheet { display: block; font: 11pt/1.45 Arial, sans-serif; color: #14243a; }
+  .stock-request-print-sheet header { display: flex; gap: 12pt; align-items: center; padding-bottom: 12pt; border-bottom: 2pt solid var(--slip-primary); }
+  .stock-request-print-sheet header img { width: 40pt; height: 40pt; object-fit: contain; }
+  .stock-request-print-sheet header small { display: block; }
+  .stock-request-print-sheet header span { margin-left: auto; font-weight: bold; }
+  .stock-request-print-sheet h1 { font-size: 23pt; margin: 17pt 0 0; }
+  .stock-request-print-sheet dl { display: grid; grid-template-columns: 1fr 1fr; gap: 5pt 12pt; margin: 12pt 0; }
+  .stock-request-print-sheet dd { margin: 0; }
+  .stock-request-print-sheet dt { font-weight: bold; }
+  .stock-request-print-sheet table { width: 100%; border-collapse: collapse; }
+  .stock-request-print-sheet td, .stock-request-print-sheet th { padding: 6pt; border: 0.5pt solid #8593a6; text-align: left; }
+  .stock-request-print-sheet tr { break-inside: avoid; }
+  .stock-request-print-sheet footer { display: flex; justify-content: space-between; margin-top: 24pt; break-inside: avoid; }
+}

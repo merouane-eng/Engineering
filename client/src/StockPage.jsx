@@ -84,7 +84,8 @@ export default function StockPage({ user, api, language, initialEquipmentId, onC
   const [equipmentOpen, setEquipmentOpen] = useState(Boolean(initialEquipmentId));
   const [selectedEquipment, setSelectedEquipment] = useState(initialEquipmentId);
   const testHost = supportsStockProTest(window.location.hostname);
-  const proAvailable = isAdmin(user) && testHost;
+  const shared = import.meta.env.VITE_STOCK_TEST_SHARED === "1";
+  const proAvailable = testHost && (isAdmin(user) || (shared && permittedModule(user, "stock") && permittedModule(user, "machines")));
   const [proOpen, setProOpen] = useState(proAvailable);
   const equipmentAvailable = permittedModule(user, "machines") && testHost;
   const locale = language === "en" ? "en-GB" : "fr-FR";
@@ -147,7 +148,7 @@ export default function StockPage({ user, api, language, initialEquipmentId, onC
 
   const fallback = <div className="stock-empty empty" role="status">Chargement…</div>;
   if (proOpen && proAvailable) return <Suspense fallback={fallback}>
-    <StockProWorkspace userId={user.id} language={language} api={api} initialEquipmentId={initialEquipmentId}
+    <StockProWorkspace userId={user.id} canManage={isAdmin(user)} language={language} api={api} initialEquipmentId={initialEquipmentId}
       stockReference={{stock: data, loading, error, onReload: reload}} onOpenEngineeringSettings={onOpenEngineeringSettings}
       onClearEquipmentLink={onClearEquipmentLink} goBack={() => {setProOpen(false);setEquipmentOpen(false);onClearEquipmentLink();}} />
   </Suspense>;

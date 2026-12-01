@@ -43,10 +43,10 @@ export default function StockProjectTransfer({projects, onImport, locale}) {
     }
   }
 
-  function confirmImport() {
+  async function confirmImport() {
     setError("");
     try {
-      const {imported, skipped} = onImport(batches);
+      const {imported, skipped} = await onImport(batches);
       if (!imported) throw new Error("Tous les codes projet sont déjà présents.");
       setResult(`${imported} projet${imported > 1 ? "s" : ""} importé${imported > 1 ? "s" : ""}.` +
         (skipped.length ? " Codes déjà présents : " + skipped.join(", ") + "." : ""));

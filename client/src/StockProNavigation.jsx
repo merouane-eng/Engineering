@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Activity, Boxes, ClipboardCheck, ClipboardList, FolderKanban, Gauge, LayoutDashboard, Map, MapPin,
-  ScanLine, Search, Smartphone, Tags, Users, Warehouse, Workflow, Wrench, ArrowLeftRight, BarChart3 } from "lucide-react";
+  ScanLine, Search, Settings, Smartphone, Tags, Users, Warehouse, Workflow, Wrench, ArrowLeftRight, BarChart3 } from "lucide-react";
 import { normAccess } from "./accessPolicy.js";
 import { navigation } from "./stockProPages.js";
 
@@ -8,7 +8,7 @@ const icons = {
   dashboard: LayoutDashboard, projects: FolderKanban, items: Boxes, mobile: Smartphone, categories: Tags,
   requests: ClipboardList, equipment: Wrench, movements: Activity, warehouses: Warehouse, locations: MapPin,
   map: Map, control: Gauge, transfers: ArrowLeftRight, counts: ClipboardCheck, reports: BarChart3,
-  members: Users, organization: Workflow
+  members: Users, organization: Workflow, settings: Settings
 };
 
 export default function StockProNavigation({active, onNavigate}) {
