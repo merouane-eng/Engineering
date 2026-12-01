@@ -1,0 +1,122 @@
+/* Project management Gantt timeline */
+.pgantt-panel{overflow:hidden;border:1px solid #e1e8f1;background:linear-gradient(145deg,#fff,#f8fafd);box-shadow:0 12px 34px rgba(25,48,82,.07)}.pgantt-head{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:20px 22px;border-bottom:1px solid #e8edf4}.pgantt-heading{display:flex;align-items:center;gap:12px}.pgantt-icon{display:grid;place-items:center;width:42px;height:42px;border-radius:13px;color:#fff;background:linear-gradient(135deg,#244d82,#5488cf);box-shadow:0 7px 18px #315b9430}.pgantt-heading h3{margin:0;color:#1d304b;font-size:16px;font-weight:800}.pgantt-heading p{margin:4px 0 0;color:#8190a5;font-size:11px}.pgantt-tools{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.pgantt-switch{display:flex;padding:3px;border-radius:10px;background:#edf2f8}.pgantt-switch button,.pgantt-today,.pgantt-nav{border:0;border-radius:8px;background:transparent;color:#61738c;padding:8px 11px;font-size:11px;font-weight:750;cursor:pointer}.pgantt-switch button.active{color:#fff;background:#315f9d;box-shadow:0 3px 9px #315f9d35}.pgantt-today{background:#edf3fb;color:#315f9d}.pgantt-nav{display:grid;place-items:center;width:32px;height:32px;padding:0;background:#f0f4f9}.pgantt-period{min-width:120px;text-align:center;color:#334761;font-size:12px}.pgantt-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;padding:14px 20px}.pgantt-kpis>div{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:11px 13px;border:1px solid #e9eef5;border-radius:12px;background:#fbfcfe}.pgantt-kpis span{display:flex;align-items:center;gap:6px;color:#8491a3;font-size:10px;font-weight:700}.pgantt-kpis b{color:#243c5c;font-size:18px;font-weight:850;font-variant-numeric:tabular-nums}.pgantt-kpis b.is-late{color:#d94e5a}.pgantt-scroll{overflow-x:auto;padding:0 18px 14px}.pgantt-layout{min-width:900px;display:grid;grid-template-columns:230px minmax(560px,1fr) 100px;align-items:stretch}.pgantt-label-head,.pgantt-meta-head{display:flex;align-items:center;padding:12px;color:#8190a5;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;border-bottom:1px solid #e8edf4}.pgantt-meta-head{justify-content:flex-end}.pgantt-axis{grid-column:2;grid-row:1;display:grid;grid-template-columns:repeat(var(--pgantt-days),minmax(20px,1fr));border-bottom:1px solid #dfe7f1}.pgantt-axis>div{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:48px;border-left:1px solid #edf1f6}.pgantt-axis b{color:#465a76;font-size:11px}.pgantt-axis small{color:#9aa6b6;font-size:9px}.pgantt-axis .weekend{background:#f7f9fc}.pgantt-axis .today{background:#eaf2ff}.pgantt-row{display:contents}.pgantt-task-label{display:flex;flex-direction:column;justify-content:center;gap:5px;min-width:0;padding:10px 12px;text-align:left;border:0;border-bottom:1px solid #edf1f6;background:transparent;cursor:pointer}.pgantt-task-label b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#2c405c;font-size:11px}.pgantt-task-label small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#8b98aa;font-size:9px}.pgantt-track{position:relative;display:grid;grid-template-columns:repeat(var(--pgantt-days),minmax(20px,1fr));min-height:56px;border-bottom:1px solid #edf1f6}.pgantt-track>i{border-left:1px solid #f0f3f7}.pgantt-track>i.weekend{background:#fafbfd}.pgantt-track>i.today{background:#edf4ff}.pgantt-bar{position:absolute;top:14px;z-index:2;display:flex;align-items:center;gap:8px;overflow:hidden;min-width:16px;height:28px;padding:0 9px;border:1px solid #ffffff80;border-radius:8px;color:#fff;box-shadow:0 4px 10px #1d35551c;cursor:pointer;animation:pgantt-in .45s cubic-bezier(.2,.8,.2,1) both}.pgantt-bar-fill{position:absolute;inset:0 auto 0 0;max-width:100%;border-radius:7px;background:#ffffff35;pointer-events:none;transition:width .55s ease}.pgantt-bar b,.pgantt-bar strong{position:relative;z-index:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:9px}.pgantt-bar strong{margin-left:auto;font-size:10px}.pgantt-row-meta{display:flex;flex-direction:column;align-items:flex-end;justify-content:center;gap:3px;padding:7px 6px;border-bottom:1px solid #edf1f6;color:#8a97a9;font-size:9px}.pgantt-row-meta b{font-size:10px}.pgantt-row-meta .bad{color:#d94e5a}.pgantt-row-meta .mid{color:#c58a2c}.pgantt-row-meta .good{color:#159b78}.pgantt-empty{display:flex;flex-direction:column;align-items:center;gap:9px;padding:45px 18px;color:#98a5b6;text-align:center}.pgantt-empty b{font-size:12px;font-weight:600}.pgantt-foot{display:flex;align-items:center;gap:18px;flex-wrap:wrap;padding:13px 22px;border-top:1px solid #e8edf4;color:#78889e;font-size:10px}.pgantt-foot span{display:flex;align-items:center;gap:6px}.pgantt-foot i{width:8px;height:8px;border-radius:50%}.pgantt-foot .blue{background:#477bd0}.pgantt-foot .green{background:#159b78}.pgantt-foot .red{background:#dc5964}.pgantt-foot small{margin-left:auto;color:#9aa6b6}@keyframes pgantt-in{from{opacity:0;transform:translateY(5px) scaleX(.98)}to{opacity:1;transform:translateY(0) scaleX(1)}}@media(max-width:900px){.pgantt-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.pgantt-head{align-items:flex-start}.pgantt-tools{width:100%;justify-content:flex-start}}@media(max-width:560px){.pgantt-kpis{padding:10px;gap:7px}.pgantt-kpis>div{padding:9px}.pgantt-kpis span{font-size:9px}.pgantt-kpis b{font-size:15px}.pgantt-head{padding:15px}.pgantt-period{min-width:90px}.pgantt-foot{gap:10px;padding:12px}.pgantt-foot small{margin-left:0}}@media(prefers-reduced-motion:reduce){.pgantt-bar{animation:none}.pgantt-bar-fill{transition:none}}
+
+.pgantt-project-filter{display:flex;align-items:center;gap:7px;padding:4px 8px 4px 10px;border:1px solid #e2e9f2;border-radius:10px;background:#fff}.pgantt-project-filter span{color:#8190a5;font-size:10px;font-weight:750;white-space:nowrap}.pgantt-project-filter select{max-width:220px;min-width:135px;padding:6px 24px 6px 8px;border:0;outline:0;background:transparent;color:#304764;font-size:11px;font-weight:750;cursor:pointer}.pgantt-project-filter:focus-within{border-color:#7da4d8;box-shadow:0 0 0 3px #477bd014}@media(max-width:560px){.pgantt-project-filter{width:100%}.pgantt-project-filter select{flex:1;max-width:none}}
+
+/* Compact duration KPI values and clearer month calendar */
+.pgantt-kpis>div{min-width:0;flex-direction:column;align-items:flex-start;justify-content:center;gap:5px;padding:10px 12px}
+.pgantt-kpis span{min-width:0;white-space:nowrap;line-height:1.2}
+.pgantt-kpis b{max-width:100%;white-space:nowrap;font-size:13px;line-height:1.25;letter-spacing:-.025em}
+.pgantt-axis>div.other-month{background:#f7f8fa}
+.pgantt-axis>div.other-month b,.pgantt-axis>div.other-month small{color:#c1c9d3}
+.pgantt-track>i.other-month{background:#f8f9fb}
+.pgantt-track>i.other-month.weekend{background:#f5f6f8}
+.pgantt-layout{--pgantt-day-min:24px}
+.pgantt-axis{grid-template-columns:repeat(var(--pgantt-days),minmax(var(--pgantt-day-min),1fr))}
+.pgantt-track{grid-template-columns:repeat(var(--pgantt-days),minmax(var(--pgantt-day-min),1fr))}
+@media(max-width:900px){.pgantt-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:560px){.pgantt-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.pgantt-kpis>div{min-height:62px}.pgantt-kpis b{font-size:12px}}
+
+
+/* Precise task bars: neutral schedule rail, blue progress fill, independent compliance status */
+.pgantt-track{isolation:isolate;overflow:hidden}
+.pgantt-bar{top:12px;height:32px;min-width:3px;padding:0 8px;border:1px solid #cbd8e8;border-radius:9px;background:#e8eef6;color:#29415f;box-shadow:0 3px 9px rgba(30,55,88,.12);transform-origin:left center;transition:box-shadow .2s ease,filter .2s ease}
+.pgantt-bar:hover{z-index:4;filter:brightness(.98);box-shadow:0 5px 14px rgba(30,55,88,.2)}
+.pgantt-bar-fill{z-index:0;inset:0 auto 0 0;max-width:100%;border-radius:7px 0 0 7px;background:linear-gradient(90deg,#3478d4,#63a2ed);opacity:.95;transition:width .55s cubic-bezier(.2,.8,.2,1)}
+.pgantt-bar b{color:#203957;text-shadow:0 1px 0 rgba(255,255,255,.55);font-size:9px;font-weight:800}
+.pgantt-bar strong{color:#173d70;font-size:10px;font-weight:900}
+.pgantt-row-meta .pgantt-compliance{display:inline-flex;align-items:center;justify-content:center;min-width:42px;padding:3px 7px;border-radius:999px;font-size:10px;font-weight:850;font-variant-numeric:tabular-nums}
+.pgantt-row-meta .pgantt-compliance.bad{color:#b42332;background:#fde8ea}
+.pgantt-row-meta .pgantt-compliance.mid{color:#9a620c;background:#fff2d8}
+.pgantt-row-meta .pgantt-compliance.good{color:#087b58;background:#ddf5eb}
+.pgantt-task-label.child{padding-left:25px}
+.pgantt-track>i.other-month{background:#f7f8fa}
+.pgantt-track>i.other-month.weekend{background:#f2f4f7}
+@media(max-width:560px){.pgantt-bar{height:29px;top:13px;padding:0 5px}.pgantt-bar b{font-size:8px}.pgantt-bar strong{font-size:9px}}
+@media(prefers-reduced-motion:reduce){.pgantt-bar,.pgantt-bar-fill{transition:none}}
+
+
+/* Gantt: each task gets its own stable color; bar geometry follows exact datetime */
+.pgantt-track{position:relative;min-width:0;overflow:hidden}
+.pgantt-bar{
+  box-sizing:border-box;
+  min-width:1px;
+  padding:0 8px;
+  border:1px solid color-mix(in srgb,var(--task-color) 42%,white);
+  border-radius:8px;
+  background:color-mix(in srgb,var(--task-color) 18%,white);
+  color:color-mix(in srgb,var(--task-color) 72%,#172b45);
+  box-shadow:0 2px 7px color-mix(in srgb,var(--task-color) 18%,transparent);
+}
+.pgantt-bar:hover{filter:saturate(1.12);box-shadow:0 4px 12px color-mix(in srgb,var(--task-color) 30%,transparent)}
+.pgantt-bar-fill{
+  background:var(--task-color);
+  opacity:.92;
+  border-radius:6px 0 0 6px;
+}
+.pgantt-bar b{color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.3)}
+.pgantt-bar strong{color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.35)}
+.pgantt-row-meta .pgantt-compliance{font-variant-numeric:tabular-nums}
+
+
+/* Calendar-locked task bars: use the exact same CSS grid columns as the day cells.
+   This avoids percentage rounding and intrinsic-width drift between the axis and task tracks. */
+.pgantt-track{display:grid;grid-auto-flow:row;grid-auto-rows:1fr;align-items:center;overflow:hidden}
+.pgantt-track>i{grid-row:1;min-width:0}
+.pgantt-bar{
+  position:relative;
+  top:auto;
+  grid-row:1;
+  align-self:center;
+  justify-self:stretch;
+  width:auto;
+  min-width:0;
+  height:32px;
+  margin:0;
+  box-sizing:border-box;
+  transform:none;
+  z-index:2;
+}
+.pgantt-bar b{min-width:0}
+@media(max-width:560px){.pgantt-bar{height:29px;top:auto}}
+
+/* Professional annual project calendar: month scale, exact task date positioning */
+.pgantt-year-panel{border:1px solid #dce6f2!important;background:linear-gradient(145deg,#fff 0%,#f8fbff 100%)!important}
+.pgantt-year-scroll{padding:0 18px 18px!important}
+.pgantt-year-layout{--pgantt-months:12;display:grid;grid-template-columns:235px minmax(1200px,1fr) 94px;align-items:stretch;min-width:1530px}
+.pgantt-year-axis{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));min-height:58px;border-bottom:1px solid #dce6f1}
+.pgantt-year-axis>div{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-width:0;border-left:1px solid #e8eef6;background:linear-gradient(180deg,#f5f8fc,#fff)}
+.pgantt-year-axis b{color:#385575;font-size:11px;font-weight:850;text-transform:capitalize}
+.pgantt-year-axis small{color:#98a6b7;font-size:9px}
+.pgantt-year-row{display:contents}
+.pgantt-year-task-label{display:flex;min-width:0;flex-direction:column;justify-content:center;align-items:flex-start;gap:4px;padding:9px 12px;border:0;border-bottom:1px solid #e9eef5;background:#fff;text-align:left;cursor:pointer;transition:background .2s}
+.pgantt-year-task-label:hover{background:#f2f7ff}
+.pgantt-year-task-label b{max-width:100%;overflow:hidden;color:#294461;font-size:11px;font-weight:850;text-overflow:ellipsis;white-space:nowrap}
+.pgantt-year-task-label small{max-width:100%;overflow:hidden;color:#8192a7;font-size:9px;text-overflow:ellipsis;white-space:nowrap}
+.pgantt-task-type{display:inline-flex;padding:2px 6px;border-radius:5px;background:#eaf1fa;color:#55749a;font-size:8px;font-weight:900;letter-spacing:.045em}
+.pgantt-year-task-label.child{padding-left:25px;border-left:3px solid #a78bce}
+.pgantt-year-task-label.child .pgantt-task-type{background:#f1eafb;color:#8055a9}
+.pgantt-year-track{position:relative;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));align-items:center;min-height:59px;overflow:hidden;border-bottom:1px solid #e9eef5;background:#fff}
+.pgantt-year-track>i:not(.pgantt-year-today){height:100%;min-width:0;border-left:1px solid #e8edf4;background:transparent}
+.pgantt-year-track>i.alt{background:#f8fafd}
+.pgantt-year-today{position:absolute;z-index:1;top:0;bottom:0;width:2px;background:#e49a35;box-shadow:0 0 0 3px #e49a351c;pointer-events:none}
+.pgantt-year-bar{position:absolute;z-index:2;top:13px;display:flex;align-items:center;gap:7px;min-width:0;height:33px;padding:0 9px;overflow:hidden;border:1px solid color-mix(in srgb,var(--task-color) 42%,white);border-radius:8px;background:color-mix(in srgb,var(--task-color) 20%,white);color:#fff;text-align:left;box-shadow:0 3px 9px color-mix(in srgb,var(--task-color) 20%,transparent);cursor:pointer;transition:filter .2s,box-shadow .2s}
+.pgantt-year-bar:hover{z-index:4;filter:saturate(1.15);box-shadow:0 5px 14px color-mix(in srgb,var(--task-color) 30%,transparent)}
+.pgantt-year-bar-fill{position:absolute;inset:0 auto 0 0;z-index:0;max-width:100%;border-radius:6px;background:var(--task-color);opacity:.9;transition:width .5s ease}
+.pgantt-year-bar b,.pgantt-year-bar strong{position:relative;z-index:1;min-width:0;overflow:hidden;color:#fff;font-size:9px;font-weight:900;text-overflow:ellipsis;text-shadow:0 1px 2px #142b49a6;white-space:nowrap}
+.pgantt-year-bar b{flex:1}
+.pgantt-year-bar em{margin-left:5px;font-size:8px;font-style:normal;font-weight:700;opacity:.94}
+.pgantt-year-bar strong{flex:0 0 auto;font-size:10px}
+.pgantt-year-bar.is-live{border-color:#f0b44e;box-shadow:0 0 0 2px #e8a83d30,0 3px 10px #c98b2b2b}
+.pgantt-year-bar.is-live:after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 25%,#ffffff55 48%,transparent 70%);transform:translateX(-100%);animation:pganttLiveShimmer 3.4s ease-in-out infinite;pointer-events:none}
+.pgantt-year-bar.is-subtask{border-style:dashed;border-width:2px}
+.pgantt-year-row.is-secondary .pgantt-year-track{background-color:#fcfbfe}
+.pgantt-year-row.is-secondary .pgantt-year-meta{background:#fcfbfe}
+.pgantt-year-meta{display:flex;flex-direction:column;align-items:flex-end;justify-content:center;gap:5px;padding:6px;border-bottom:1px solid #e9eef5;background:#fff;color:#8a98aa;font-size:9px}
+.pgantt-year-meta .pgantt-compliance{display:inline-flex;align-items:center;justify-content:center;min-width:42px;padding:3px 7px;border-radius:99px;font-size:10px;font-weight:900;font-variant-numeric:tabular-nums}
+.pgantt-year-meta .pgantt-compliance.bad{background:#fde8ea;color:#b42332}
+.pgantt-year-meta .pgantt-compliance.mid{background:#fff2d8;color:#9a620c}
+.pgantt-year-meta .pgantt-compliance.good{background:#ddf5eb;color:#087b58}
+@keyframes pganttLiveShimmer{0%,55%{transform:translateX(-110%)}100%{transform:translateX(110%)}}
+@media(max-width:760px){.pgantt-year-scroll{padding-left:8px!important;padding-right:8px!important}.pgantt-year-layout{grid-template-columns:190px minmax(1200px,1fr) 82px;min-width:1472px}.pgantt-year-task-label{padding-left:8px}.pgantt-year-task-label b{font-size:10px}}
+@media(prefers-reduced-motion:reduce){.pgantt-year-bar,.pgantt-year-bar-fill,.pgantt-year-task-label{transition:none}.pgantt-year-bar.is-live:after{animation:none}}

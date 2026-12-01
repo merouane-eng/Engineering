@@ -7,7 +7,7 @@
     "dev": "concurrently \"npm:dev:server\" \"npm:dev:client\"",
     "dev:server": "nodemon server/server.js",
     "dev:client": "vite --config client/vite.config.js",
-    "build": "vite build --config client/vite.config.js",
+    "build": "vite build --config client/vite.config.js && npm run build --workspace stock-pro",
     "start": "node server/server.js",
     "tunnel": "..\\cloudflared.exe tunnel --url http://localhost:5173"
   },
@@ -30,5 +30,8 @@
     "nodemon": "^3.1.9",
     "vite": "^6.0.5",
     "vite-plugin-pwa": "^0.21.2"
-  }
+  },
+  "workspaces": [
+    "stock-pro"
+  ]
 }

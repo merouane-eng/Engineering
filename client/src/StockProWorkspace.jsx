@@ -164,6 +164,7 @@ export default function StockProWorkspace({userId, language, goBack, api, initia
         <div><h2 id="stock-pro-title">Gestion Stock Pro</h2><p className="stock-pro-brand-name" data-i18n-skip>{brandName}</p></div>
       </div>
       <div className="stock-pro-heading-actions">
+        <a className="secondary stock-button" href="/stock-pro/">Ouvrir l’interface originale</a>
         <button type="button" className="secondary stock-button stock-pro-desktop-scan" onClick={() => navigate("scanner")}><ScanLine size={17} /> Scanner</button>
         <button type="button" className="secondary stock-button" onClick={goBack}><ArrowLeft size={17} /> Données Engineering</button>
       </div>

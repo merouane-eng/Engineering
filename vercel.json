@@ -12,6 +12,10 @@
       "destination": "/api/index.js"
     },
     {
+      "source": "/stock-pro",
+      "destination": "/stock-pro/index.html"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }
