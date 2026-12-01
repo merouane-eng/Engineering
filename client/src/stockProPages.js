@@ -131,7 +131,7 @@ export const navigation = [
   ["Référentiels", [["items", "Pièces de rechange"], ["equipment", "Équipements"], ["categories", "Catégories"],
     ["warehouses", "Entrepôts"], ["locations", "Emplacements de stockage"], ["map", "Cartographie des magasins"]
   ]],
-  ["Administration", [["members", "Utilisateurs"], ["organization", "Organisation & affectations"], ["settings", "Paramètres"]]]
+  ["Administration", [["members", "Utilisateurs"], ["organization", "Organisation & affectations"]]]
 ];
 export const pageTitles = Object.fromEntries(navigation.flatMap(([, pages]) => pages));
 export const columnTitles = {

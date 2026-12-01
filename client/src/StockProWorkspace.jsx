@@ -9,10 +9,9 @@ import StockProScanner from "./StockProScanner.jsx";
 import StockProPeople from "./StockProPeople.jsx";
 import { StockProCatalog, StockProOrganization } from "./StockProReference.jsx";
 import StockEquipment, { useStockEquipment } from "./StockEquipment.jsx";
-import StockProSettings from "./StockProSettings.jsx";
 import StockProjectTransfer from "./StockProjectTransfer.jsx";
 import { mergeStockProjectReports } from "./stockProjectImport.js";
-import { readStockSettings, saveStockSettings } from "./stockProSettings.js";
+import { readStockSettings } from "./stockProSettings.js";
 import { playStockNotificationSound, showStockBrowserNotification } from "./stockProNotifications.js";
 import "./stockProWorkspace.css";
 
@@ -67,7 +66,7 @@ export default function StockProWorkspace({userId, language, goBack, api, initia
   onOpenEngineeringSettings, stockReference}) {
   const key = "engineering.stock-pro.demo.v1:" + userId;
   const [data, setData] = useState(() => readSession(key));
-  const [settings, setSettings] = useState(() => readStockSettings(userId, data.settings));
+  const [settings] = useState(() => readStockSettings(userId, data.settings));
   const [screen, setScreen] = useState({id: initialEquipmentId ? "equipment" : "dashboard", query: ""});
   const [equipmentId, setEquipmentId] = useState(initialEquipmentId);
   const [simulationCatalogue, setSimulationCatalogue] = useState(false);
@@ -121,12 +120,6 @@ export default function StockProWorkspace({userId, language, goBack, api, initia
   const transition = (kind, id, action) => persist(kind, applyDemoAction(data, {
     type: "transition", kind, id, action, ...operation()
   }), "Statut mis à jour.");
-  const saveSettings = (group, value) => {
-    const current = readStockSettings(userId, data.settings);
-    const saved = saveStockSettings(userId, {...current, [group]: {...current[group], ...value}});
-    setSettings(saved);
-    return saved[group];
-  };
   const importProjects = batches => {
     const result = mergeStockProjectReports(data, batches);
     if (result.imported) {
@@ -141,7 +134,6 @@ export default function StockProWorkspace({userId, language, goBack, api, initia
     if (page === "importProjects") return <StockProjectTransfer projects={data.projects} onImport={importProjects} locale={locale} />;
     if (page === "equipment") return <StockEquipment inventory={inventory} api={api} language={language} selectedId={equipmentId} settings={settings}
       onSelect={id => {if (!id) onClearEquipmentLink();setEquipmentId(id);}} />;
-    if (page === "settings") return <StockProSettings settings={settings} onSave={saveSettings} />;
     if (page === "members") return <StockProPeople api={api} onOpenEngineeringSettings={onOpenEngineeringSettings} />;
     if (page === "organization") return <StockProOrganization {...stockReference} locale={locale} onOpenPeople={() => navigate("members")} />;
     if (page === "items" && !simulationCatalogue) return <StockProCatalog key={screen.query} {...stockReference} locale={locale}
@@ -185,7 +177,7 @@ export default function StockProWorkspace({userId, language, goBack, api, initia
         <header className="stock-pro-section-heading">
           <h3 className="stock-pro-subtitle">{heading[page]}</h3>
           <span className={isEngineeringPage ? "stock-pro-scope is-live" : "stock-pro-scope"}>
-            {isEngineeringPage ? "Données Engineering" : page === "settings" ? "Réglages du navigateur" : "Simulation"}
+            {isEngineeringPage ? "Données Engineering" : "Simulation"}
           </span>
         </header>
         {rootPage === "projects" && <ProjectNavigation page={page} navigate={navigate} />}
