@@ -10,16 +10,20 @@ import StockProPeople from "./StockProPeople.jsx";
 import { StockProCatalog, StockProOrganization } from "./StockProReference.jsx";
 import StockEquipment, { useStockEquipment } from "./StockEquipment.jsx";
 import StockProSettings from "./StockProSettings.jsx";
+import StockProjectTransfer from "./StockProjectTransfer.jsx";
+import { mergeStockProjectReports } from "./stockProjectImport.js";
 import { readStockSettings, saveStockSettings } from "./stockProSettings.js";
 import { playStockNotificationSound, showStockBrowserNotification } from "./stockProNotifications.js";
 import "./stockProWorkspace.css";
 
-const projectPages = [["projects", "Projets"], ["tasks", "Tâches et échéances"], ["timeline", "Planning Gantt"],
-  ["milestones", "Jalons"], ["risks", "Risques"], ["issues", "Incidents"], ["meetings", "Réunions"],
-  ["projectDocuments", "Documents projet"], ["changeRequests", "Demandes de changement"], ["projectRoles", "Matrice RACI"],
-  ["comments", "Commentaires"], ["dependencies", "Dépendances"], ["projectReports", "Rapports projets"]];
+const projectGroups = [
+  ["Portefeuille", [["projects", "Projets"], ["importProjects", "Import de projets"], ["projectReports", "Rapports projets"]]],
+  ["Planification", [["tasks", "Tâches et échéances"], ["timeline", "Planning Gantt"], ["milestones", "Jalons"], ["dependencies", "Dépendances"]]],
+  ["Suivi", [["risks", "Risques"], ["issues", "Incidents"], ["meetings", "Réunions"], ["comments", "Commentaires"]]],
+  ["Gouvernance", [["projectDocuments", "Documents projet"], ["changeRequests", "Demandes de changement"], ["projectRoles", "Matrice RACI"]]]
+];
+const projectPages = projectGroups.flatMap(([, routes]) => routes);
 const related = {
-  ...Object.fromEntries(projectPages.map(([id]) => [id, projectPages])),
   scanner: [["mobile", "Assistant magasin mobile"], ["scanner", "Scanner"]],
   reservations: [["mobile", "Assistant magasin mobile"], ["reservations", "Réservations"]]
 };
@@ -27,6 +31,25 @@ const heading = {...Object.fromEntries(projectPages), ...pageTitles, scanner: "S
 const groupForChild = {...Object.fromEntries(projectPages.map(([id]) => [id, "projects"])), scanner: "mobile", reservations: "mobile"};
 const engineeringPages = new Set(["items", "equipment", "members", "organization", "scanner"]);
 const operation = () => ({operationId: crypto.randomUUID(), date: today()});
+
+function ProjectNavigation({page, navigate}) {
+  return <nav className="stock-project-navigation" aria-label="Navigation des projets">
+    <div className="stock-project-groups stock-pro-tabs">
+      {projectGroups.map(([title, routes]) => <div key={title} className="stock-project-nav-group">
+        <span>{title}</span>
+        <div className="stock-pro-tabs">{routes.map(([id, name]) => <button key={id} type="button" className="secondary"
+          aria-current={id === page ? "page" : undefined} onClick={() => navigate(id)}>{name}</button>)}</div>
+      </div>)}
+    </div>
+    <label className="stock-project-mobile stock-pro-field">Vue du projet
+      <select aria-label="Vue du projet" value={page} onChange={event => navigate(event.target.value)}>
+        {projectGroups.map(([title, routes]) => <optgroup key={title} label={title}>
+          {routes.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+        </optgroup>)}
+      </select>
+    </label>
+  </nav>;
+}
 
 function readSession(key) {
   const initial = createStockProDemo();
@@ -104,8 +127,18 @@ export default function StockProWorkspace({userId, language, goBack, api, initia
     setSettings(saved);
     return saved[group];
   };
+  const importProjects = batches => {
+    const result = mergeStockProjectReports(data, batches);
+    if (result.imported) {
+      try {sessionStorage.setItem(key, JSON.stringify(result.data));}
+      catch {throw new Error("Le navigateur ne peut pas conserver ces projets dans l’onglet d’essai.");}
+      setData(result.data);
+    }
+    return result;
+  };
 
   function content() {
+    if (page === "importProjects") return <StockProjectTransfer projects={data.projects} onImport={importProjects} locale={locale} />;
     if (page === "equipment") return <StockEquipment inventory={inventory} api={api} language={language} selectedId={equipmentId} settings={settings}
       onSelect={id => {if (!id) onClearEquipmentLink();setEquipmentId(id);}} />;
     if (page === "settings") return <StockProSettings settings={settings} onSave={saveSettings} />;
@@ -155,6 +188,7 @@ export default function StockProWorkspace({userId, language, goBack, api, initia
             {isEngineeringPage ? "Données Engineering" : page === "settings" ? "Réglages du navigateur" : "Simulation"}
           </span>
         </header>
+        {rootPage === "projects" && <ProjectNavigation page={page} navigate={navigate} />}
         {related[page] && <div className="stock-pro-tabs">
           {related[page].map(([id, label]) => <button type="button" className="secondary" key={id}
             aria-current={id === page ? "page" : undefined} onClick={() => navigate(id)}>{label}</button>)}

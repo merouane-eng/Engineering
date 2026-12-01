@@ -121,6 +121,7 @@ export function StockRecordForm({kind, title, data, initial = {}, onSave, onClos
 
 function displayCell(data, kind, row, key, locale, availability) {
   const detail = recordPages[kind].fields.find(field => field.key === key);
+  if (key === "assignee" && !row[key] && row.sourceResponsible) return row.sourceResponsible;
   if (detail?.type === "relation") return recordName(data, detail.source, row[key]);
   if (key === "available") return formatNumber(availability.get(row.id) || 0, locale);
   if (key === "lines") return formatNumber((kind === "requests" ? stockRequestLines(row) : row.lines).length, locale);

@@ -42,10 +42,10 @@ test("Une demande multiligne est réservée intégralement ou refusée faute de 
 });
 
 test("Le menu correspond aux modules visibles pour un administrateur Gestion Stock Pro", () => {
-  assert.deepEqual(navigation.flatMap(([, screens]) => screens.map(([id]) => id)), [
+  assert.deepEqual(navigation.flatMap(([, screens]) => screens.map(([id]) => id)).sort(), [
     "dashboard", "projects", "items", "mobile", "categories", "requests", "equipment", "movements", "warehouses",
     "locations", "map", "control", "transfers", "counts", "reports", "members", "organization", "settings"
-  ]);
+  ].sort());
 });
 
 test("Le lien QR cible un identifiant machine stable et son retrait préserve les autres paramètres", () => {

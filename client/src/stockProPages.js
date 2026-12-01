@@ -125,12 +125,11 @@ export const recordPages = {
 };
 
 export const navigation = [
-  ["Espace de travail", [
-    ["dashboard", "Tableau de bord"], ["projects", "Gestion des projets"], ["items", "Pièces de rechange"],
-    ["mobile", "Assistant magasin mobile"], ["categories", "Catégories"], ["requests", "Demande de pièces"],
-    ["equipment", "Équipements"], ["movements", "Mouvements de stock"], ["warehouses", "Entrepôts"],
-    ["locations", "Emplacements de stockage"], ["map", "Cartographie des magasins"], ["control", "Centre de contrôle"],
-    ["transfers", "Transferts"], ["counts", "Inventaires"], ["reports", "Rapports"]
+  ["Pilotage", [["dashboard", "Tableau de bord"], ["control", "Centre de contrôle"], ["reports", "Rapports"], ["projects", "Gestion des projets"]]],
+  ["Opérations magasin", [["mobile", "Assistant magasin mobile"], ["requests", "Demande de pièces"],
+    ["movements", "Mouvements de stock"], ["transfers", "Transferts"], ["counts", "Inventaires"]]],
+  ["Référentiels", [["items", "Pièces de rechange"], ["equipment", "Équipements"], ["categories", "Catégories"],
+    ["warehouses", "Entrepôts"], ["locations", "Emplacements de stockage"], ["map", "Cartographie des magasins"]
   ]],
   ["Administration", [["members", "Utilisateurs"], ["organization", "Organisation & affectations"], ["settings", "Paramètres"]]]
 ];

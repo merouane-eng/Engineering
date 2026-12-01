@@ -20,6 +20,7 @@
     "qrcode-generator": "2.0.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
+    "read-excel-file": "9.3.20",
     "sql.js": "^1.13.0"
   },
   "devDependencies": {

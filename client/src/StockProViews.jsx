@@ -4,6 +4,7 @@ import { stockRequestLines, warehouseSummary } from "./stockProModel.js";
 import { money, recordName, StockGrid } from "./StockProRecords.jsx";
 
 const number = (value, locale) => Number(value).toLocaleString(locale, {maximumFractionDigits: 3});
+const numberKeys = new Set(["done", "open", "sourceBudget", "sourceCost"]);
 
 export function StockLinks({pages, navigate}) {
   return <div className="stock-pro-links">{pages.map(([id, label]) => <button type="button" key={id} onClick={() => navigate(id)}>
@@ -140,8 +141,10 @@ export function StockProjectTimeline({data, locale, kind}) {
   const last = dated.length ? Math.max(...dated.map(row => row.end), first + 86400000) : 0;
   const label = value => new Date(value).toLocaleDateString(locale, {timeZone: "UTC"});
   const columns = [["title", "Projet"], ["done", "Tâches terminées"], ["open", "Tâches ouvertes"], ["due", "Échéance"]];
+  const sourceColumns = [["sourceProgress", "Avancement source"], ["sourceBudget", "Budget source"], ["sourceCost", "Coût réel source"]]
+    .filter(([key]) => data.projects.some(row => row[key] != null));
   const reports = data.projects.filter(row => !project || row.id === project).map(row => ({
-    id: row.id, title: row.name, due: row.due,
+    id: row.id, title: row.name, due: row.due, sourceProgress: row.sourceProgress, sourceBudget: row.sourceBudget, sourceCost: row.sourceCost,
     done: tasks.filter(task => task.project === row.id && task.status === "Terminé").length,
     open: tasks.filter(task => task.project === row.id && task.status !== "Terminé").length
   }));
@@ -150,8 +153,10 @@ export function StockProjectTimeline({data, locale, kind}) {
       <option value="">Tous les projets</option>
       {data.projects.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
     </select></label>
-    {kind === "projectReports" ? <StockGrid columns={columns} rows={reports} rowKey={row => row.id}
-      renderCell={(row, value) => value === "due" ? label(toTime(row.due)) : row[value]} page={page} setPage={setPage} /> :
+    {kind === "projectReports" ? <StockGrid columns={[...columns, ...sourceColumns]} rows={reports} rowKey={row => row.id}
+      renderCell={(row, value) => value === "due" ? row.due && label(toTime(row.due)) || "—" : row[value] == null ? "—" :
+        value === "sourceProgress" ? number(row[value], locale) + " %" : numberKeys.has(value) ? number(row[value], locale) : row[value]}
+      page={page} setPage={setPage} /> :
       dated.length ? <div className="stock-pro-timeline">
         <div className="stock-pro-timeline-axis"><span>{label(first)}</span><span>{label(last)}</span></div>
         {dated.map(row => <div key={row.id} className="stock-pro-timeline-row">
