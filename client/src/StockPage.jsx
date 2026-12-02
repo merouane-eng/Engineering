@@ -85,7 +85,8 @@ export default function StockPage({ user, api, language, initialEquipmentId, onC
   const [selectedEquipment, setSelectedEquipment] = useState(initialEquipmentId);
   const testHost = supportsStockProTest(window.location.hostname);
   const shared = import.meta.env.VITE_STOCK_TEST_SHARED === "1";
-  const proAvailable = testHost && (isAdmin(user) || (shared && permittedModule(user, "stock") && permittedModule(user, "machines")));
+  const canManageStock = isAdmin(user);
+  const proAvailable = testHost && (canManageStock || (shared && permittedModule(user, "stock") && permittedModule(user, "machines")));
   const [proOpen, setProOpen] = useState(proAvailable);
   const equipmentAvailable = permittedModule(user, "machines") && testHost;
   const locale = language === "en" ? "en-GB" : "fr-FR";
@@ -147,8 +148,8 @@ export default function StockPage({ user, api, language, initialEquipmentId, onC
   const locationCell = row => <td data-i18n-skip>{[row.equipment?.site, row.equipment?.location].filter(Boolean).join(" · ") || "—"}</td>;
 
   const fallback = <div className="stock-empty empty" role="status">Chargement…</div>;
-  if (proOpen && proAvailable) return <Suspense fallback={fallback}>
-    <StockProWorkspace originalShell={originalShell} userId={user.id} canManage={isAdmin(user)} language={language} api={api} initialEquipmentId={initialEquipmentId}
+  if (proOpen && proAvailable && (canManageStock || !equipmentOpen)) return <Suspense fallback={fallback}>
+    <StockProWorkspace originalShell={originalShell} userId={user.id} canManage={canManageStock} language={language} api={api} initialEquipmentId={initialEquipmentId}
       stockReference={{stock: data, loading, error, onReload: reload}} onOpenEngineeringSettings={onOpenEngineeringSettings}
       onClearEquipmentLink={onClearEquipmentLink} goBack={() => {setProOpen(false);setEquipmentOpen(false);onClearEquipmentLink();}} />
   </Suspense>;
