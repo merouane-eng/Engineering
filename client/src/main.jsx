@@ -852,35 +852,65 @@ function OperatingTime({ user }) {
 }
 
 function StockIntegration() {
-  const cards = [
-    ["Articles & pièces", "Référentiel unique des pièces, références, codes-barres et compatibilités machines."],
-    ["Entrepôts & disponibilité", "Quantités par entrepôt, seuils minimum, transferts et inventaires."],
-    ["Demandes & réservations", "Demandes liées aux techniciens, machines et ordres de travail, avec validation."],
-    ["Sorties liées aux WO / PM", "Une délivrance confirmée crée un mouvement traçable et empêche le double débit."],
-    ["Scanner QR / Barcode", "Recherche rapide des pièces et équipements depuis le mobile."],
-    ["Historique & audit", "Traçabilité des demandes, validations, délivrances et consommations."]
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState("all");
+  const features = [
+    { id: "catalogue", title: "Articles & pièces de rechange", description: "Références, désignations, unités, codes-barres et compatibilités avec les machines.", group: "Référentiel", priority: "P1", state: "planned" },
+    { id: "warehouses", title: "Entrepôts & disponibilité", description: "Consultation des stocks par dépôt, seuils minimum, transferts et inventaires.", group: "Stock", priority: "P1", state: "planned" },
+    { id: "requests", title: "Demandes de pièces", description: "Demandes rattachées au technicien, à l’unité, à la machine et au WO.", group: "Workflow", priority: "P1", state: "planned" },
+    { id: "reservations", title: "Réservations & approbations", description: "Validation, réservation des quantités et suivi des reliquats.", group: "Workflow", priority: "P2", state: "planned" },
+    { id: "issues", title: "Sorties liées aux WO / PM", description: "Délivrance contrôlée, mouvement atomique, anti-doublon et traçabilité.", group: "Stock", priority: "P2", state: "blocked" },
+    { id: "scanner", title: "Scanner QR / code-barres", description: "Recherche mobile d’une pièce ou d’un équipement à partir de son étiquette.", group: "Mobile", priority: "P2", state: "planned" },
+    { id: "history", title: "Historique & audit", description: "Historique des demandes, validations, réservations et consommations.", group: "Pilotage", priority: "P2", state: "planned" },
+    { id: "sso", title: "Connexion unique (SSO)", description: "Association vérifiée des comptes Engineering et Gestion Stock Pro.", group: "Sécurité", priority: "P0", state: "blocked" }
   ];
+  const visible = features.filter(item => {
+    const matchesQuery = `${item.title} ${item.description} ${item.group}`.toLocaleLowerCase("fr").includes(query.trim().toLocaleLowerCase("fr"));
+    const matchesFilter = filter === "all" || (filter === "blocked" ? item.state === "blocked" : item.priority === filter);
+    return matchesQuery && matchesFilter;
+  });
+  const blockedCount = features.filter(item => item.state === "blocked").length;
   return <section className="stockIntegrationPage">
     <div className="stockIntegrationHero">
-      <span className="eyebrow">ENGINEERING · MODULE CONNECTÉ</span>
-      <h1>Gestion de stock</h1>
-      <p>Le stock sera accessible depuis votre espace Engineering, avec une identité utilisateur unifiée et des droits contrôlés côté serveur.</p>
-      <div className="stockIntegrationStatus"><span /> Connexion unique en préparation · environnement de test</div>
+      <div className="stockHeroCopy">
+        <span className="eyebrow">ENGINEERING · ESPACE D’INTÉGRATION</span>
+        <h1>Gestion de stock</h1>
+        <p>Centralisez les pièces de rechange et préparez leur utilisation depuis les machines, les demandes de maintenance et les ordres de travail.</p>
+        <div className="stockIntegrationStatus"><span /> Environnement de test · intégration en préparation</div>
+      </div>
+      <div className="stockHeroMark"><Boxes size={54} strokeWidth={1.25} /><span>STOCK<br/>CONTROL</span></div>
+    </div>
+    <div className="stockOverview">
+      <article><span className="stockOverviewIcon"><Layers /></span><div><strong>{features.length}</strong><small>Fonctionnalités prévues</small></div></article>
+      <article><span className="stockOverviewIcon"><CheckCircle2 /></span><div><strong>0</strong><small>Flux stock activés</small></div></article>
+      <article><span className="stockOverviewIcon warning"><CircleAlert /></span><div><strong>{blockedCount}</strong><small>Prérequis bloquants</small></div></article>
     </div>
     <div className="stockIntegrationNotice">
-      <strong>Phase d’intégration sécurisée</strong>
-      <p>Les comptes Engineering resteront le point d’entrée. Avant d’activer les opérations, le service d’identité doit associer chaque compte Engineering à un utilisateur et à une entreprise Gestion Stock Pro. Aucune quantité ne sera modifiée tant que cette association et les autorisations ne sont pas validées.</p>
+      <div className="stockNoticeIcon"><CircleAlert /></div>
+      <div><strong>Mode sécurisé — aucune opération réelle n’est encore exécutée</strong><p>Cette interface est une Preview. Le SSO, la lecture des stocks, les réservations et les sorties ne seront activés qu’après validation de l’identité, des permissions, de la persistance et des contrôles multi-entreprises. Aucune quantité de stock n’est modifiée depuis cet écran.</p></div>
+    </div>
+    <div className="stockFeatureHeader">
+      <div><h2>Modules d’intégration</h2><p>Suivez les fonctionnalités prévues et leurs prérequis.</p></div>
+      <label className="stockSearch"><Search size={17}/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Rechercher une fonctionnalité…" aria-label="Rechercher une fonctionnalité"/></label>
+    </div>
+    <div className="stockFilters" role="group" aria-label="Filtrer les fonctionnalités">
+      <button className={filter === "all" ? "selected" : ""} onClick={() => setFilter("all")}>Tout <span>{features.length}</span></button>
+      <button className={filter === "P0" ? "selected" : ""} onClick={() => setFilter("P0")}>Priorité P0</button>
+      <button className={filter === "P1" ? "selected" : ""} onClick={() => setFilter("P1")}>Priorité P1</button>
+      <button className={filter === "P2" ? "selected" : ""} onClick={() => setFilter("P2")}>Priorité P2</button>
+      <button className={filter === "blocked" ? "selected" : ""} onClick={() => setFilter("blocked")}>Bloquants</button>
     </div>
     <div className="stockIntegrationGrid">
-      {cards.map(([title, description], index) => <article className="stockIntegrationCard" key={title}>
-        <span className="stockIntegrationNumber">{String(index + 1).padStart(2, "0")}</span>
-        <div><h3>{title}</h3><p>{description}</p></div>
+      {visible.map((item, index) => <article className="stockIntegrationCard" key={item.id}>
+        <div className="stockCardTop"><span className="stockIntegrationNumber">{String(index + 1).padStart(2, "0")}</span><span className={`stockPriority ${item.priority.toLowerCase()}`}>{item.priority}</span></div>
+        <div className="stockCardBody"><small>{item.group}</small><h3>{item.title}</h3><p>{item.description}</p></div>
+        <div className="stockCardBottom"><span className={`stockFeatureState ${item.state}`}>{item.state === "blocked" ? "Prérequis à lever" : "À intégrer"}</span><span className="stockCardArrow"><ArrowUpRight size={16}/></span></div>
       </article>)}
+      {visible.length === 0 && <div className="stockEmpty">Aucune fonctionnalité ne correspond à votre recherche.</div>}
     </div>
-    <div className="stockIntegrationFooter">Les fonctions de stock seront activées après mise en place du broker SSO, du contrôle des rôles et des tests de mouvements atomiques.</div>
+    <div className="stockIntegrationFooter"><strong>Ordre de réalisation recommandé</strong><span>1. Sécuriser l’identité et le stockage · 2. API en lecture seule · 3. Demandes et réservations · 4. Sorties de stock avec validation atomique.</span></div>
   </section>;
 }
-
 function App() {
   const { language, setLanguage } = useLanguage();
   const [theme, setTheme] = useState(() => localStorage.getItem("engineering_theme") === "light" ? "light" : "dark");
