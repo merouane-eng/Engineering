@@ -409,3 +409,24 @@ input:focus, select:focus { border-color:#57c7ff; box-shadow:0 0 0 3px rgba(87,1
   .themePicker {padding:11px 5px}
   .themePickerOptions button{min-height:38px}
 }
+
+/* Gestion de stock — espace d'intégration */
+.stockIntegrationPage{display:grid;gap:22px;max-width:1180px;margin:0 auto;padding:8px 0 36px}
+.stockIntegrationHero{position:relative;overflow:hidden;border:1px solid var(--border);border-radius:24px;padding:clamp(24px,4vw,42px);background:linear-gradient(135deg,#102b49 0%,#123b5c 58%,#15506b 100%);color:#fff;box-shadow:0 18px 44px rgba(5,20,38,.2)}
+.stockIntegrationHero:after{content:"";position:absolute;width:260px;height:260px;border:1px solid rgba(255,255,255,.14);border-radius:50%;right:-70px;top:-110px;box-shadow:0 0 0 28px rgba(255,255,255,.035),0 0 0 58px rgba(255,255,255,.025)}
+.stockIntegrationHero .eyebrow{color:#a9d7f4;font-size:11px;font-weight:800;letter-spacing:.13em}
+.stockIntegrationHero h1{position:relative;z-index:1;margin:12px 0 8px;font-size:clamp(28px,4vw,40px);font-weight:850;letter-spacing:-.04em}
+.stockIntegrationHero p{position:relative;z-index:1;max-width:720px;margin:0;color:#d7e8f5;line-height:1.7}
+.stockIntegrationStatus{position:relative;z-index:1;display:inline-flex;align-items:center;gap:9px;margin-top:22px;padding:9px 13px;border:1px solid rgba(255,255,255,.2);border-radius:999px;background:rgba(255,255,255,.09);font-size:12px;font-weight:700}
+.stockIntegrationStatus span{width:8px;height:8px;border-radius:50%;background:#f5c56b;box-shadow:0 0 0 4px rgba(245,197,107,.14)}
+.stockIntegrationNotice{padding:19px 21px;border:1px solid rgba(214,156,57,.28);border-radius:16px;background:rgba(214,156,57,.08)}
+.stockIntegrationNotice strong{display:block;margin-bottom:6px;font-size:14px}
+.stockIntegrationNotice p{margin:0;color:var(--muted);font-size:13px;line-height:1.7}
+.stockIntegrationGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.stockIntegrationCard{display:flex;gap:14px;min-height:136px;padding:19px;border:1px solid var(--border);border-radius:17px;background:var(--surface,rgba(255,255,255,.035));box-shadow:0 6px 20px rgba(0,0,0,.035)}
+.stockIntegrationNumber{flex:0 0 34px;display:grid;place-items:center;width:34px;height:34px;border-radius:11px;background:rgba(46,137,202,.13);color:#58a9e8;font-size:11px;font-weight:850}
+.stockIntegrationCard h3{margin:2px 0 7px;font-size:14px;font-weight:800}
+.stockIntegrationCard p{margin:0;color:var(--muted);font-size:12px;line-height:1.65}
+.stockIntegrationFooter{padding:4px 2px;color:var(--muted);font-size:12px;line-height:1.6}
+@media(max-width:900px){.stockIntegrationGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.stockIntegrationPage{gap:15px}.stockIntegrationGrid{grid-template-columns:1fr}.stockIntegrationCard{min-height:unset;padding:16px}.stockIntegrationHero{border-radius:18px}}
