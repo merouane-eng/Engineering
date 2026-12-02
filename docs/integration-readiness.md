@@ -54,3 +54,26 @@ Chaque liaison doit associer explicitement un compte Engineering à un compte Su
 ## État fonctionnel actuel
 
 Le menu Engineering affiche « Gestion de stock » et ouvre une page de présentation d'intégration. Cette page est volontairement un squelette : aucune opération réelle de stock ni authentification unique n'est activée. Conserver cet état jusqu'à ce que les critères ci-dessus soient satisfaits.
+
+
+## Vérification complémentaire du projet Supabase Stock Pro
+
+Vérification en lecture seule du projet Supabase actif (région `eu-west-1`, PostgreSQL 17) le 2026-12-02 :
+
+- Le schéma `public` contient les tables métier nécessaires ; RLS est activé sur toutes les tables publiques listées lors de l'audit.
+- Les tables de stock existantes comprennent notamment `products`, `warehouses`, `stock_movements`, `spare_part_details`, `spare_part_reservations`, `spare_part_requests` et `spare_part_request_items`.
+- Les liens organisationnels existent déjà : `companies`, `company_members`, `user_module_permissions`, `org_equipment`, `org_sites`, `org_units` et `org_services`.
+- Les contraintes multi-entreprise observées relient plusieurs données par `company_id`, notamment produits ↔ détails de pièces, mouvements ↔ produits/entrepôts, demandes ↔ lignes de demande.
+- Données présentes au moment de l'audit : 54 produits, 41 fiches de pièces, 75 compatibilités pièce-équipement, 26 mouvements, 9 demandes de pièces et 72 équipements. Ces nombres sont des instantanés et peuvent évoluer.
+- Sept Edge Functions sont actuellement listées comme actives. Aucune fonction SSO Engineering dédiée n'a été confirmée pendant cet audit.
+- Les contrôles Supabase de sécurité ont été exécutés ; aucune modification de schéma, donnée, politique RLS, clé ou fonction n'a été effectuée.
+
+### Conséquence pour l'intégration
+
+Il n'est pas nécessaire de recopier les produits, les entrepôts ou les mouvements dans une nouvelle base Engineering. Stock Pro doit rester la source de vérité de ces données. Engineering doit consommer une API d'intégration authentifiée qui référence les identifiants UUID existants et respecte le contexte `company_id`, les permissions de module et les scopes organisationnels.
+
+Pour les Work Orders et PM, prévoir un identifiant externe stable et une clé d'idempotence par opération. La réservation et la délivrance doivent passer par les workflows Stock Pro existants (validation, autorisation, mouvement et audit), et non par une écriture directe de quantité depuis Engineering.
+
+## État des vérifications du commit d'audit
+
+Le commit `53efe12d9760acf4672942263a77f7860180164f` a été vérifié après publication : GitHub Actions `build = success`, et les deux statuts Vercel Preview = `success`. Cela confirme la construction et le déploiement Preview du frontend/backend Engineering existant, pas la validation fonctionnelle du SSO ni des flux de stock.
