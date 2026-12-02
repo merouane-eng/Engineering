@@ -852,6 +852,15 @@ function OperatingTime({ user }) {
 }
 
 function StockIntegration() {
+  const [readiness, setReadiness] = useState({ state: "checking", message: "Vérification de la passerelle sécurisée…" });
+  const [readinessRetry, setReadinessRetry] = useState(0);
+  useEffect(() => {
+    let active = true;
+    api("/api/stock/readiness")
+      .then(result => { if (active) setReadiness({ state: result.ready ? "ready" : "blocked", message: result.message || "Passerelle non activée." }); })
+      .catch(error => { if (active) setReadiness({ state: "blocked", message: error.message || "Passerelle non disponible." }); });
+    return () => { active = false; };
+  }, [readinessRetry]);
   const [query, setQuery] = useState("");
   const [group, setGroup] = useState("Tous");
   const groups = ["Tous", "Pilotage", "Référentiel", "Stock", "Achats & ventes", "Workflow", "Finance", "Administration", "Mobile", "Sécurité"];
@@ -911,6 +920,11 @@ function StockIntegration() {
       <article><span className="stockOverviewIcon"><Layers /></span><div><strong>{features.length}</strong><small>Domaines fonctionnels recensés</small></div></article>
       <article><span className="stockOverviewIcon"><CheckCircle2 /></span><div><strong>{done}</strong><small>Flux stock déclarés opérationnels</small></div></article>
       <article><span className="stockOverviewIcon warning"><CircleAlert /></span><div><strong>{features.length-done}</strong><small>Domaines restant à porter / valider</small></div></article>
+    </div>
+    <div className={`stockReadinessPanel ${readiness.state}`}>
+      <div className="stockReadinessIcon">{readiness.state === "checking" ? <RefreshCw size={19}/> : <ShieldCheck size={19}/>}</div>
+      <div className="stockReadinessCopy"><strong>{readiness.state === "checking" ? "Contrôle de connexion" : readiness.state === "ready" ? "Passerelle stock disponible" : "Connexion stock non activée"}</strong><p>{readiness.message}</p></div>
+      <button type="button" onClick={() => { setReadiness({ state: "checking", message: "Nouvelle vérification…" }); setReadinessRetry(value => value + 1); }} disabled={readiness.state === "checking"}><RefreshCw size={14}/> Réessayer</button>
     </div>
     <div className="stockIntegrationNotice">
       <div className="stockNoticeIcon"><CircleAlert /></div>
