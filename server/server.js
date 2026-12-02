@@ -672,6 +672,17 @@ function requireModule(module) {
 
 app.get("/api/health", (_req, res) => res.set("Cache-Control", "no-store").json({ ok: true }));
 
+// Fail-closed readiness endpoint: stock data access stays disabled until a
+// verified server-side SSO exchange and durable stock data boundary exist.
+app.get("/api/stock/readiness", requireAuth, (_req, res) => {
+  res.set("Cache-Control", "no-store").json({
+    ready: false,
+    state: "blocked",
+    code: "STOCK_SSO_NOT_CONFIGURED",
+    message: "La lecture du stock reste désactivée : le SSO serveur et les contrôles d'accès multi-entreprises ne sont pas encore configurés."
+  });
+});
+
 app.get("/api/supabase/status", requireAuth, async (_req, res) => {
   if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
     return res.json({ linked: false, reason: "Configuration manquante" });
