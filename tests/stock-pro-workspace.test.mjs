@@ -65,6 +65,10 @@ test("The server validates source rows and locks the shared revision before savi
   const submit = (data, user) => fetch(origin + "/action", {
     method: "POST", headers: {Authorization: user, "Content-Type": "application/json"}, body: JSON.stringify(data)
   });
+  const ask = (question, user) => fetch(origin + "/assistant", {
+    method: "POST", headers: {"Content-Type": "application/json", ...(user ? {Authorization: user} : {})},
+    body: JSON.stringify({question})
+  });
   try {
     assert.equal((await fetch(origin)).status, 401);
     assert.equal((await fetch(origin, {headers: {Authorization: "reader"}})).status, 403);
@@ -88,6 +92,16 @@ test("The server validates source rows and locks the shared revision before savi
     const other = await (await fetch(origin, {headers: {Authorization: "worker2"}})).json();
     assert.deepEqual(other.data.requests, []);
     assert.deepEqual(other.data.movements, []);
+    assert.equal((await ask("demandes")).status, 401);
+    assert.equal((await ask("demandes", "reader")).status, 403);
+    assert.equal((await ask("a".repeat(1001), "worker1")).status, 400);
+    const workerRequests = await (await ask("demandes", "worker1")).json();
+    assert.equal(workerRequests.mode, "local");
+    assert.match(workerRequests.answer, /BS-OWN/);
+    assert.doesNotMatch(workerRequests.answer, /BS-TEST/);
+    const code = first.data.items[0].code;
+    assert.doesNotMatch((await (await ask(code, "worker1")).json()).answer, /disponible/);
+    assert.match((await (await ask(code, "Admin A")).json()).answer, /disponible 16/);
     assert.ok(requests.some(sql => sql.includes("for update")));
   } finally {
     await new Promise(resolve => server.close(resolve));

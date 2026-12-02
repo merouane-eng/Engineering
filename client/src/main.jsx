@@ -963,8 +963,11 @@ function App() {
   const saved = localStorage.getItem("engineering_user");
   const [user, setUser] = useState(saved ? JSON.parse(saved) : null);
   const [equipmentLink, setEquipmentLink] = useState(() => readStockEquipmentLink(window.location.href));
-  const [module, setModule] = useState(() =>
-    equipmentLink || new URLSearchParams(window.location.search).get("module") === "stock" ? "stock" : "accueil");
+  const [module, setModule] = useState(() => {
+    const requested = new URLSearchParams(window.location.search).get("module");
+    if (equipmentLink || requested === "stock") return "stock";
+    return requested === "parametres" ? "parametres" : "accueil";
+  });
   const [menuOpen, setMenuOpen] = useState(false);
   const [excelRefreshKey,setExcelRefreshKey] = useState(0);
   useEffect(()=>{

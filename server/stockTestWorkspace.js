@@ -2,6 +2,7 @@ import { isIP } from "node:net";
 import { Router } from "express";
 import pg from "pg";
 import {supabaseDatabaseCa} from "./supabaseDatabaseCa.js";
+import {answerStockTestQuestion} from "./stockTestAssistant.js";
 import { isAdmin, machineInDepartment, permittedModule } from "../client/src/accessPolicy.js";
 import { applyDemoAction, createStockProDemo, today } from "../client/src/stockProModel.js";
 import { supportsStockProTest } from "../client/src/stockProAvailability.js";
@@ -184,6 +185,22 @@ export function createStockTestWorkspace(requireAuth, requireStock, {visibleEqui
       return res.json(result.rows.map(row => row.item));
     } catch {
       return res.status(503).json({error: "Les compatibilités Stock Pro sont temporairement indisponibles."});
+    }
+  });
+
+  router.post("/assistant", async (req, res) => {
+    const {question, language} = req.body || {};
+    if (typeof question !== "string" || !question.trim() || question.length > 1000) {
+      return res.status(400).json({error: "Saisis une question de 1 à 1 000 caractères."});
+    }
+    try {
+      const result = await pool.query(`select state, revision from ${table} where singleton`);
+      const {data} = forUser(snapshot(result.rows[0]), req.user);
+      return res.json({mode: "local", answer: answerStockTestQuestion(data, question, {
+        manager: isAdmin(req.user), language
+      })});
+    } catch {
+      return res.status(503).json({error: "Les données de l’assistant Stock Pro sont indisponibles."});
     }
   });
 

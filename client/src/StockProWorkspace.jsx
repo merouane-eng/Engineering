@@ -64,7 +64,7 @@ function readSession(key) {
   }
 }
 
-export default function StockProWorkspace({userId, canManage, language, goBack, api, initialEquipmentId, onClearEquipmentLink,
+export default function StockProWorkspace({originalShell = false, userId, canManage, language, goBack, api, initialEquipmentId, onClearEquipmentLink,
   onOpenEngineeringSettings, stockReference}) {
   const key = "engineering.stock-pro.demo.v1:" + userId;
   const [localData, setData] = useState(() => readSession(key));
@@ -109,7 +109,7 @@ export default function StockProWorkspace({userId, canManage, language, goBack, 
     if (initialEquipmentId && (id !== "equipment" || selected !== initialEquipmentId)) onClearEquipmentLink();
     setEquipmentId(selected);
     setScreen({id, query});
-    setSimulationCatalogue(source === "simulation");
+    setSimulationCatalogue(source === "simulation" || (originalShell && id === "items" && source !== "engineering"));
     setMessage("");
   };
   function notify(kind, next) {
@@ -191,7 +191,7 @@ export default function StockProWorkspace({userId, canManage, language, goBack, 
         if (machine?.id) navigate("equipment", "", machine.id);
       }} />;
     if (recordPages[page]) return <>
-      {page === "items" && <div><button type="button" className="secondary stock-button" onClick={() => navigate("items")}>Catalogue Engineering</button></div>}
+      {page === "items" && <div><button type="button" className="secondary stock-button" onClick={() => navigate("items", "", "", "engineering")}>Catalogue Engineering</button></div>}
       {page === "requests" && inventory.error && <p className="formError" role="alert">{inventory.error}</p>}
       <StockRecords key={page + "|" + screen.query} kind={page} data={workspaceData}
         locale={locale} initialQuery={screen.query} onSave={save} onTransition={canManage ? transition : undefined} printSettings={settings} />
@@ -213,7 +213,9 @@ export default function StockProWorkspace({userId, canManage, language, goBack, 
         <div><h2 id="stock-pro-title">Gestion Stock Pro</h2><p className="stock-pro-brand-name" data-i18n-skip>{brandName}</p></div>
       </div>
       <div className="stock-pro-heading-actions">
-        <a className="secondary stock-button" href="/stock-pro/">Équipements · interface Stock Pro</a>
+        <a className="secondary stock-button" href={originalShell ? "/stock-pro/?view=equipment" : "/stock-pro/"}>
+          {originalShell ? "Dossiers équipements Stock Pro" : "Ouvrir l’interface Stock Pro"}
+        </a>
         {sharedStock && <button type="button" className="secondary stock-button" onClick={() => setReloadCount(value => value + 1)}>Actualiser le magasin</button>}
         {canManage && <button type="button" className="secondary stock-button stock-pro-desktop-scan" onClick={() => navigate("scanner")}><ScanLine size={17} /> Scanner</button>}
         <button type="button" className="secondary stock-button" onClick={goBack}><ArrowLeft size={17} /> Données Engineering</button>
@@ -225,7 +227,7 @@ export default function StockProWorkspace({userId, canManage, language, goBack, 
         : "Les pièces, équipements et comptes utilisent les données Engineering. Les opérations de magasin sont simulées dans cet onglet."}</span>
     </div>
     <div className={canManage ? "stock-pro-layout" : undefined}>
-      {canManage && <StockProNavigation active={rootPage} onNavigate={navigate} />}
+      {canManage && <StockProNavigation active={rootPage} onNavigate={navigate} originalShell={originalShell} />}
       <div className="stock-pro-content">
         <header className="stock-pro-section-heading">
           <h3 className="stock-pro-subtitle">{heading[page]}</h3>

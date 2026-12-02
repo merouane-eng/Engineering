@@ -2,17 +2,21 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
 import EngineeringEquipment from "./EngineeringEquipment";
+import EngineeringStockShell from "./EngineeringStockShell";
 import AppErrorBoundary from "./AppErrorBoundary";
 import { supportsStockProTest } from "../../client/src/stockProAvailability.js";
 import { isSupabaseConfigured } from "./lib/supabase";
 import "./styles.css";
+import "./engineeringStockShell.css";
 
+const params = new URLSearchParams(window.location.search);
+const equipmentView = params.has("equipment") || params.get("view") === "equipment";
 const root = document.getElementById("root");
 if (root) {
   ReactDOM.createRoot(root).render(
     <React.StrictMode>
       <AppErrorBoundary>
-        {supportsStockProTest(window.location.hostname) ? (isSupabaseConfigured ? <App /> : <EngineeringEquipment />) :
+        {supportsStockProTest(window.location.hostname) ? (isSupabaseConfigured ? <App /> : (equipmentView ? <EngineeringEquipment /> : <EngineeringStockShell />)) :
           <main><p>Gestion Stock Pro est disponible sur Engineering TEST.</p><a href="/">Retour à Engineering</a></main>}
       </AppErrorBoundary>
     </React.StrictMode>

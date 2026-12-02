@@ -12,6 +12,7 @@ type Props = {
   role: string;
   userId: string;
   accessKey: string;
+  requestAnswer?: (question: string) => Promise<{answer: string; mode?: string}>;
 };
 
 const words = {
@@ -20,7 +21,7 @@ const words = {
   ar: { title:"المساعد الذكي", sub:"مساعدك في التسيير", hello:"مرحباً! أنا مساعدك في Stock Pro. يمكنني مساعدتك في فهم المخزون والمشتريات والمبيعات والتقارير واستعمال البرنامج.", placeholder:"اكتب سؤالك…", send:"إرسال", listen:"تحدث", stop:"إيقاف", voiceOn:"تم تفعيل القراءة الصوتية", voiceOff:"تم إيقاف القراءة الصوتية", thinking:"أفكر…", error:"تعذر الاتصال بالمساعد. حاول مرة أخرى.", temp:"خدمة الذكاء الاصطناعي مشغولة مؤقتاً. عاود بعد ثوانٍ.", config:"المساعد الذكي غير مهيأ بعد. أضف مفتاح Gemini في أسرار Supabase لتفعيل الإجابات.", hint:"Enter للإرسال · Shift + Enter لسطر جديد", clear:"مسح المحادثة", online:"متصل" }
 };
 
-export default function StockAIAssistant({ companyName, companyId, lang, page, role, userId, accessKey }: Props) {
+export default function StockAIAssistant({ companyName, companyId, lang, page, role, userId, accessKey, requestAnswer }: Props) {
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
@@ -69,13 +70,19 @@ export default function StockAIAssistant({ companyName, companyId, lang, page, r
 
   const send = async (raw?: string) => {
     const text = (raw ?? input).trim();
-    if (!text || busy) return;
+    if (!text || busy || text.length > 1000) return;
     setError("");
     const next = [...messages, { role: "user" as const, content: text }];
     setMessages(next);
     setInput("");
     setBusy(true);
     try {
+      if (requestAnswer) {
+        const {answer} = await requestAnswer(text);
+        setMessages(current => [...current, {role: "assistant", content: answer}]);
+        speak(answer);
+        return;
+      }
       if (!supabase) throw new Error("SUPABASE_NOT_CONFIGURED");
       const { data, error: invokeError } = await supabase.functions.invoke("stock-ai-assistant", {
         body: {
@@ -133,6 +140,7 @@ export default function StockAIAssistant({ companyName, companyId, lang, page, r
       {!open && <span className="stock-ai-fab-pulse"/>}
     </button>
     {open && <section className="stock-ai-panel" dir={direction} aria-label={t.title}>
+      {requestAnswer && <div className="stock-ai-local-mode">{lang === "en" ? "Live warehouse lookup" : "Consultation du magasin · mode local"}</div>}
       <header className="stock-ai-head">
         <div className="stock-ai-avatar"><Bot size={22}/><i/></div>
         <div className="stock-ai-head-copy"><b>{t.title}</b><span><i/> {t.online} · {t.sub}</span></div>
@@ -140,12 +148,14 @@ export default function StockAIAssistant({ companyName, companyId, lang, page, r
         <button className="stock-ai-head-action" onClick={() => setOpen(false)} aria-label="Close"><X size={18}/></button>
       </header>
       <div className="stock-ai-messages" ref={listRef}>
-        <div className="stock-ai-welcome"><span className="stock-ai-welcome-icon"><Sparkles size={18}/></span><b>{t.title}</b><p>{t.hello}</p><small>{companyName}</small></div>
+        <div className="stock-ai-welcome"><span className="stock-ai-welcome-icon"><Sparkles size={18}/></span><b>{t.title}</b><p>{requestAnswer
+          ? (lang === "en" ? "Look up a part by reference or check your visible requests." : "Recherche une pièce par référence ou consulte tes demandes accessibles.")
+          : t.hello}</p><small>{companyName}</small></div>
         {messages.map((m, i) => <div key={i} className={"stock-ai-message " + m.role}><div className="stock-ai-message-avatar">{m.role === "assistant" ? <Bot size={15}/> : <span>U</span>}</div><div className="stock-ai-bubble">{m.content}{m.role === "assistant" && <button className="stock-ai-speak" onClick={() => speak(m.content)} title={t.listen}><Volume2 size={13}/></button>}</div></div>)}
         {busy && <div className="stock-ai-typing"><span/><span/><span/>{t.thinking}</div>}
       </div>
       {error && <div className="stock-ai-error">{error}</div>}
-      <div className="stock-ai-controls"><button className={"stock-ai-tool " + (listening ? "active" : "")} onClick={toggleMic} title={listening ? t.stop : t.listen} aria-label={listening ? t.stop : t.listen}>{listening ? <MicOff size={18}/> : <Mic size={18}/>}</button><button className={"stock-ai-tool " + (!voiceEnabled ? "muted" : "")} onClick={() => { setVoiceEnabled(v => !v); if (voiceEnabled) window.speechSynthesis?.cancel?.(); }} title={voiceEnabled ? t.voiceOn : t.voiceOff} aria-label={t.voiceOn}>{voiceEnabled ? <Volume2 size={17}/> : <VolumeX size={17}/>}</button><textarea ref={inputRef} rows={1} value={input} onChange={e => setInput(e.target.value)} placeholder={listening ? (lang === "ar" ? "استمع إليك..." : lang === "en" ? "Listening…" : "Je vous écoute…") : t.placeholder} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(); } }} /><button className="stock-ai-send" onClick={() => void send()} disabled={!input.trim() || busy} aria-label={t.send}>{busy ? <LoaderCircle size={17} className="stock-ai-spin"/> : <Send size={17}/>}</button></div>
+      <div className="stock-ai-controls"><button className={"stock-ai-tool " + (listening ? "active" : "")} onClick={toggleMic} title={listening ? t.stop : t.listen} aria-label={listening ? t.stop : t.listen}>{listening ? <MicOff size={18}/> : <Mic size={18}/>}</button><button className={"stock-ai-tool " + (!voiceEnabled ? "muted" : "")} onClick={() => { setVoiceEnabled(v => !v); if (voiceEnabled) window.speechSynthesis?.cancel?.(); }} title={voiceEnabled ? t.voiceOn : t.voiceOff} aria-label={t.voiceOn}>{voiceEnabled ? <Volume2 size={17}/> : <VolumeX size={17}/>}</button><textarea maxLength={1000} ref={inputRef} rows={1} value={input} onChange={e => setInput(e.target.value)} placeholder={listening ? (lang === "ar" ? "استمع إليك..." : lang === "en" ? "Listening…" : "Je vous écoute…") : t.placeholder} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(); } }} /><button className="stock-ai-send" onClick={() => void send()} disabled={!input.trim() || busy} aria-label={t.send}>{busy ? <LoaderCircle size={17} className="stock-ai-spin"/> : <Send size={17}/>}</button></div>
       <div className="stock-ai-hint">{t.hint}</div>
     </section>}
   </>;
