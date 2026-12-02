@@ -19,6 +19,7 @@ const modules = [
   ["pm", "Maintenance préventive", CalendarClock],
   ["operating", "Operating Time", Gauge],
   ["stats", "Statistiques", Activity],
+  ["stock", "Gestion de stock", Boxes],
   ["parametres", "Paramètres", Settings]
 ];
 
@@ -850,6 +851,36 @@ function OperatingTime({ user }) {
   </div>;
 }
 
+function StockIntegration() {
+  const cards = [
+    ["Articles & pièces", "Référentiel unique des pièces, références, codes-barres et compatibilités machines."],
+    ["Entrepôts & disponibilité", "Quantités par entrepôt, seuils minimum, transferts et inventaires."],
+    ["Demandes & réservations", "Demandes liées aux techniciens, machines et ordres de travail, avec validation."],
+    ["Sorties liées aux WO / PM", "Une délivrance confirmée crée un mouvement traçable et empêche le double débit."],
+    ["Scanner QR / Barcode", "Recherche rapide des pièces et équipements depuis le mobile."],
+    ["Historique & audit", "Traçabilité des demandes, validations, délivrances et consommations."]
+  ];
+  return <section className="stockIntegrationPage">
+    <div className="stockIntegrationHero">
+      <span className="eyebrow">ENGINEERING · MODULE CONNECTÉ</span>
+      <h1>Gestion de stock</h1>
+      <p>Le stock sera accessible depuis votre espace Engineering, avec une identité utilisateur unifiée et des droits contrôlés côté serveur.</p>
+      <div className="stockIntegrationStatus"><span /> Connexion unique en préparation · environnement de test</div>
+    </div>
+    <div className="stockIntegrationNotice">
+      <strong>Phase d’intégration sécurisée</strong>
+      <p>Les comptes Engineering resteront le point d’entrée. Avant d’activer les opérations, le service d’identité doit associer chaque compte Engineering à un utilisateur et à une entreprise Gestion Stock Pro. Aucune quantité ne sera modifiée tant que cette association et les autorisations ne sont pas validées.</p>
+    </div>
+    <div className="stockIntegrationGrid">
+      {cards.map(([title, description], index) => <article className="stockIntegrationCard" key={title}>
+        <span className="stockIntegrationNumber">{String(index + 1).padStart(2, "0")}</span>
+        <div><h3>{title}</h3><p>{description}</p></div>
+      </article>)}
+    </div>
+    <div className="stockIntegrationFooter">Les fonctions de stock seront activées après mise en place du broker SSO, du contrôle des rôles et des tests de mouvements atomiques.</div>
+  </section>;
+}
+
 function App() {
   const { language, setLanguage } = useLanguage();
   const [theme, setTheme] = useState(() => localStorage.getItem("engineering_theme") === "light" ? "light" : "dark");
@@ -863,7 +894,7 @@ function App() {
   const logout = async () => { try { await api("/api/auth/logout", { method: "POST" }); } catch {} localStorage.removeItem("engineering_token"); localStorage.removeItem("engineering_user"); setUser(null); };
   if (!user) return <Login onLogin={login} language={language} setLanguage={setLanguage} />;
   const allowed = item => item === "parametres" ? user.role === "admin" : true;
-  const content = module === "accueil" ? <Dashboard user={user} onNavigate={setModule} /> : module === "stats" ? <Stats /> : module === "machines" ? <MachinePage user={user} /> : module === "saisie" ? <FailureEntry user={user} /> : module === "pm" ? <PreventiveMaintenance user={user} /> : module === "operating" ? <OperatingTime user={user} /> : module === "effectif" ? <Effectif user={user} /> :
+  const content = module === "accueil" ? <Dashboard user={user} onNavigate={setModule} /> : module === "stock" ? <StockIntegration /> : module === "stats" ? <Stats /> : module === "machines" ? <MachinePage user={user} /> : module === "saisie" ? <FailureEntry user={user} /> : module === "pm" ? <PreventiveMaintenance user={user} /> : module === "operating" ? <OperatingTime user={user} /> : module === "effectif" ? <Effectif user={user} /> :
     module === "parametres" ? <AccessSettings user={user} /> : <DataPage key={module} module={module} user={user} />;
   return <div className="appShell">
     <LanguageSwitch language={language} setLanguage={setLanguage} className="appLanguage" />
