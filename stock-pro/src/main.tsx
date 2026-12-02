@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
+import EngineeringEquipment from "./EngineeringEquipment";
 import AppErrorBoundary from "./AppErrorBoundary";
 import { supportsStockProTest } from "../../client/src/stockProAvailability.js";
 import { isSupabaseConfigured } from "./lib/supabase";
@@ -11,7 +12,7 @@ if (root) {
   ReactDOM.createRoot(root).render(
     <React.StrictMode>
       <AppErrorBoundary>
-        {supportsStockProTest(window.location.hostname) ? <App /> :
+        {supportsStockProTest(window.location.hostname) ? (isSupabaseConfigured ? <App /> : <EngineeringEquipment />) :
           <main><p>Gestion Stock Pro est disponible sur Engineering TEST.</p><a href="/">Retour à Engineering</a></main>}
       </AppErrorBoundary>
     </React.StrictMode>

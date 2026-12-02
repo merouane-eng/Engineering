@@ -1,6 +1,7 @@
 import { isIP } from "node:net";
 import { Router } from "express";
 import pg from "pg";
+import {supabaseDatabaseCa} from "./supabaseDatabaseCa.js";
 import { isAdmin, permittedModule } from "../client/src/accessPolicy.js";
 import { applyDemoAction, createStockProDemo, today } from "../client/src/stockProModel.js";
 import { supportsStockProTest } from "../client/src/stockProAvailability.js";
@@ -117,7 +118,7 @@ function readConfig(databaseUrl) {
     if (url.protocol === "postgresql:" && url.hostname.endsWith(".pooler.supabase.com") &&
       url.username === "engineering_stock_test.ceetfduiikmnbahpmxbp" && url.password &&
       !isIP(url.hostname) && url.pathname === "/postgres" && !url.search && ["5432", "6543"].includes(url.port)) {
-      return {connectionString: databaseUrl, ssl: {rejectUnauthorized: true}, max: 2,
+      return {connectionString: databaseUrl, ssl: {rejectUnauthorized: true, ca: supabaseDatabaseCa}, max: 2,
         connectionTimeoutMillis: 6000, idleTimeoutMillis: 15000};
     }
   } catch {}
