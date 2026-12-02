@@ -5,6 +5,7 @@ import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import path from "path";
 import { fileURLToPath } from "url";
+import { getStockReadiness } from "./stock-readiness.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -672,15 +673,9 @@ function requireModule(module) {
 
 app.get("/api/health", (_req, res) => res.set("Cache-Control", "no-store").json({ ok: true }));
 
-// Fail-closed readiness endpoint: stock data access stays disabled until a
-// verified server-side SSO exchange and durable stock data boundary exist.
+// Fail closed until the server-side SSO broker and tenant authorization are implemented.
 app.get("/api/stock/readiness", requireAuth, (_req, res) => {
-  res.set("Cache-Control", "no-store").json({
-    ready: false,
-    state: "blocked",
-    code: "STOCK_SSO_NOT_CONFIGURED",
-    message: "La lecture du stock reste désactivée : le SSO serveur et les contrôles d'accès multi-entreprises ne sont pas encore configurés."
-  });
+  res.set("Cache-Control", "no-store").json(getStockReadiness());
 });
 
 app.get("/api/supabase/status", requireAuth, async (_req, res) => {
