@@ -3,13 +3,18 @@
   "outputDirectory": "client/dist",
   "git": {
     "deploymentEnabled": {
-      "develop/apk-web-test": false
+      "develop/apk-web-test": false,
+      "test-02-STC-ENG": false
     }
   },
   "rewrites": [
     {
       "source": "/api/(.*)",
       "destination": "/api/index.js"
+    },
+    {
+      "source": "/suite",
+      "destination": "/suite/index.html"
     },
     {
       "source": "/stock-pro",

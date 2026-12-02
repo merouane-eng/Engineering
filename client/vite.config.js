@@ -15,7 +15,7 @@ export default defineConfig({
       workbox: {
         globPatterns: ["**/*.{html,js,css,svg,ico,png,woff2,json}"],
         navigateFallback: "/index.html",
-        navigateFallbackDenylist: [/^\/stock-pro(?:\/|$)/],
+        navigateFallbackDenylist: [/^\/(?:stock-pro|suite)(?:\/|$)/],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024
       },
       includeAssets: [

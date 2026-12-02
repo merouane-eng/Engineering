@@ -1,4 +1,3 @@
-import { equipmentLink, stockQrImage } from "./lib/stockQr";
 import { useEffect, useMemo, useState, useRef } from "react";
 import ModalPortal from "./ModalPortal";
 import type { FormEvent } from "react";
@@ -89,7 +88,8 @@ export default function EquipmentManagement({companyId,lang,equipmentSeed,autoPr
  useEffect(()=>{if(equipmentSeed&&equipment.some(e=>e.id===equipmentSeed))setSelected(equipmentSeed);},[equipmentSeed,equipment]);
  useEffect(()=>{if(current&&equipment.length)void loadDetail(current.id);},[current?.id,equipment,products]);
  const consumed=history.reduce((n:number,r:any)=>n+(r.spare_part_request_items||[]).reduce((s:number,i:any)=>s+Number(i.issued_quantity||0),0),0);
- const qrImage=current ? stockQrImage(equipmentLink(current.id)) : "";
+ const qrUrl=current?.equipment_tag||selected;
+ const qrImage="https://api.qrserver.com/v1/create-qr-code/?size=180x180&margin=1&ecc=M&data="+encodeURIComponent(qrUrl);
  async function createEquipment(event:FormEvent<HTMLFormElement>){
   event.preventDefault();if(!supabase)return;
   const tag=newEquipment.equipment_tag.trim();const name=newEquipment.name.trim();
@@ -116,9 +116,9 @@ export default function EquipmentManagement({companyId,lang,equipmentSeed,autoPr
   try{
    const {data:brand}=await supabase!.from("companies").select("name,brand_display_name,brand_logo_url,brand_primary_color").eq("id",companyId).maybeSingle();
    const brandName=brand?.brand_display_name||brand?.name||"Gestion Stock Pro",logo=brand?.brand_logo_url||"",primary=/^#[0-9a-f]{6}$/i.test(brand?.brand_primary_color||"")?brand!.brand_primary_color!:"#315FAE";
-   const esc=(v:any)=>String(v??"").replace(/[&<>"']/g,(m:string)=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]??m));
+   const esc=(v:any)=>String(v??"").replace(/[&<>"]/g,(m:string)=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m]??m));
    const labelsHtml=items.map(e=>{
-    const src=stockQrImage(equipmentLink(e.id),8),unit=orgNames[e.unit_id||""]||"";
+    const src="https://api.qrserver.com/v1/create-qr-code/?size=320x320&margin=1&ecc=H&data="+encodeURIComponent(e.equipment_tag),unit=orgNames[e.unit_id||""]||"";
     return "<article class='label'><div class='brand'>"+(logo?"<img class='company-logo' src='"+esc(logo)+"'>":"")+"<span>"+esc(brandName)+"</span></div><img src='"+src+"' alt='QR "+esc(e.equipment_tag)+"'><h2>"+esc(e.name)+"</h2><p>"+esc(e.equipment_tag)+"</p>"+(unit?"<small>"+esc(unit)+"</small>":"")+"</article>";
    }).join("");
    w.document.write("<!doctype html><html lang='fr'><head><meta charset='utf-8'><title>Étiquettes QR équipements</title><style>@page{size:A4;margin:9mm}*{box-sizing:border-box}body{font:10px Arial,sans-serif;color:#17233b;margin:0}.sheet{display:grid;grid-template-columns:repeat(3,1fr);gap:5mm;align-content:start}.label{height:61mm;border:1.5px solid "+primary+";border-radius:3mm;padding:3mm;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;text-align:center;break-inside:avoid;overflow:hidden;background:linear-gradient(145deg,#fff 70%,#f3f6fc)}.brand{width:100%;display:flex;align-items:center;justify-content:center;gap:2mm;color:"+primary+";font-size:6.5pt;font-weight:800;letter-spacing:.4px;border-bottom:1px solid #dce4f0;padding-bottom:1.5mm}.company-logo{width:9mm;height:9mm;object-fit:contain}.label img:not(.company-logo){width:29mm;height:29mm;object-fit:contain;margin:2mm auto 1mm}.label h2{font-size:10pt;line-height:1.2;margin:0 0 1mm;max-width:100%;overflow-wrap:anywhere;color:#172b4d}.label p{font-size:8pt;font-weight:800;letter-spacing:.5px;margin:0;color:"+primary+";overflow-wrap:anywhere}.label small{font-size:7pt;color:#66758c;margin-top:1mm}@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style></head><body><main class='sheet'>"+labelsHtml+"</main><script>window.onload=async()=>{const imgs=[...document.images];await Promise.all(imgs.map(i=>i.decode?i.decode().catch(()=>{}):new Promise(r=>{i.onload=r;i.onerror=r})));window.focus();window.print()}</script></body></html>");
@@ -131,7 +131,7 @@ export default function EquipmentManagement({companyId,lang,equipmentSeed,autoPr
 
  async function exportDossierPdf(targetWindow?:Window|null){
   if(!current)return;
-  const esc=(v:any)=>String(v??"—").replace(/[&<>"']/g,(m:string)=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]??m));
+  const esc=(v:any)=>String(v??"—").replace(/[&<>"]/g,(m:string)=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m]??m));
   const partRows=parts.map((p:any)=>"<tr><td>"+esc(p.product?.sku)+"</td><td>"+esc(p.product?.name)+"</td><td>"+esc(p.quantity_per_equipment)+"</td><td>"+esc(p.available)+"</td><td>"+esc((p.stockLocations||[]).join(" | "))+"</td></tr>").join("");
   const historyRows=history.flatMap((r:any)=>(r.spare_part_request_items||[]).map((i:any)=>"<tr><td>"+esc(new Date(r.created_at).toLocaleDateString("fr-FR"))+"</td><td>"+esc(r.request_number)+"</td><td>"+esc(r.work_order_reference)+"</td><td>"+esc(i.products?.sku)+" · "+esc(i.products?.name)+"</td><td>"+esc(i.requested_quantity)+"</td><td>"+esc(i.issued_quantity)+"</td><td>"+esc(r.status)+"</td></tr>")).join("");
   const fields=[[t.site,orgNames[current.site_id]],[t.unit,orgNames[current.unit_id||""]],[t.service,orgNames[current.service_id||""]],[t.manufacturer,current.manufacturer],[t.model,current.model],[t.serial,current.serial_number],[t.status,current.status],[t.location,current.location],[t.created,current.created_at?new Date(current.created_at).toLocaleDateString("fr-FR"):"—"],[t.notes,current.notes]];

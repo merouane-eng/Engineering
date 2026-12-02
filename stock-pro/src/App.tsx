@@ -7,9 +7,9 @@ import {
   Truck, Users, Warehouse, Smartphone, X, Languages, ShieldCheck, ArrowLeftRight, ClipboardCheck, BarChart3, Printer, ScanBarcode, Wrench, Trash2, PlayCircle
 } from "lucide-react";
 import ModuleErrorBoundary from "./ModuleErrorBoundary";
-import { stockUser, isSupabaseConfigured, supabase } from "./lib/supabase";
+import { isSupabaseConfigured, supabase } from "./lib/supabase";
 import { resolveAssignedContext, applyAssignedScopeFilter } from "./lib/assignmentScope";
-import { reportPlatformError } from "./lib/platformTelemetry";
+import { reportFailedLogin, reportPlatformError } from "./lib/platformTelemetry";
 import type { Company, Product } from "./lib/supabase";
 
 type Page = "dashboard" | "projects" | "requests" | "products" | "categories" | "stock" | "warehouses" | "suppliers" | "customers" | "purchases" | "sales" | "transfers" | "inventory" | "locations" | "lots" | "spareParts" | "returns" | "expenses" | "payments" | "reports" | "users" | "settings" | "organization" | "equipment" | "warehouseMap" | "mobileAssistant" | "controlCenter" | "ownerCenter";
@@ -150,6 +150,9 @@ export default function App() {
   const [pushEnabled,setPushEnabled]=useState(false);
   const [pushBusy,setPushBusy]=useState(false);
   const seenNotificationIdsRef=useRef<Set<string>|null>(null);
+  const [authMode, setAuthMode] = useState<"login"|"signup">("login");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [companyName, setCompanyName] = useState("");
   const [companies, setCompanies] = useState<Company[]>([]);
   const [company, setCompany] = useState<Company|null>(null);
@@ -171,13 +174,38 @@ export default function App() {
   const [purchases, setPurchases] = useState<any[]>([]);
   const [sales, setSales] = useState<any[]>([]);
   const [members, setMembers] = useState<any[]>([]);
-  const onlineTeamUsers: Record<string,{name:string;since:string}> = {};
+  const [onlineTeamUsers,setOnlineTeamUsers]=useState<Record<string,{name:string;since:string}>>({});
   const [myScopeAssignments,setMyScopeAssignments]=useState<any[]>([]);
   const [companyRoles, setCompanyRoles] = useState<Record<string,string>>({});
   const [currentRole, setCurrentRole] = useState("viewer");
-
+  useEffect(()=>{
+    if(!supabase||!session?.user?.id||!company?.id){setOnlineTeamUsers({});return;}
+    const client=supabase;
+    const channel=client.channel("team-presence:"+company.id);
+    channel.on("presence",{event:"sync"},()=>{
+      const state=channel.presenceState<any>();
+      const next:Record<string,{name:string;since:string}>={};
+      for(const entries of Object.values(state)){
+        for(const entry of (entries as any[])){
+          if(entry?.user_id)next[entry.user_id]={name:entry.full_name||"Utilisateur",since:entry.online_at||new Date().toISOString()};
+        }
+      }
+      setOnlineTeamUsers(next);
+    });
+    channel.subscribe(async status=>{
+      if(status==="SUBSCRIBED"){
+        await channel.track({
+          user_id:session.user.id,
+          full_name:session.user.user_metadata?.full_name||session.user.email||"Utilisateur",
+          online_at:new Date().toISOString()
+        });
+      }
+    });
+    return()=>{setOnlineTeamUsers({});void client.removeChannel(channel);};
+  },[session?.user?.id,session?.user?.email,company?.id]);
 
   const [isAdmin, setIsAdmin] = useState(false);
+  const [inviteFlow] = useState(() => new URLSearchParams(window.location.search).get("invite") === "1");
   const [search, setSearch] = useState("");
   const [spareFocusId,setSpareFocusId]=useState<string|null>(null);
   useEffect(()=>{
@@ -229,6 +257,16 @@ export default function App() {
   useEffect(()=>{localStorage.setItem("gsp_notification_sound",soundEnabled?"on":"off");},[soundEnabled]);
   useEffect(()=>{localStorage.setItem("gsp_desktop_notifications",desktopNotificationsEnabled?"on":"off");},[desktopNotificationsEnabled]);
 
+  useEffect(()=>{
+    let active=true;
+    async function checkPushSubscription(){
+      if(!supabase||!company?.id||!session?.user?.id){if(active)setPushEnabled(false);return;}
+      const {data,error}=await supabase.from("push_subscriptions").select("id").eq("company_id",company.id).eq("user_id",session.user.id).limit(1);
+      if(active)setPushEnabled(!error&&Boolean(data?.length));
+    }
+    void checkPushSubscription();
+    return()=>{active=false;};
+  },[company?.id,session?.user?.id]);
 
   async function enablePushNotifications(){
     if(!supabase||!company?.id||!session?.user?.id)return;
@@ -283,7 +321,7 @@ export default function App() {
     const permission=await Notification.requestPermission();
     if(permission==="granted"){
       setDesktopNotificationsEnabled(true);
-      if("serviceWorker" in navigator){const registration=await navigator.serviceWorker.ready;await registration.showNotification("Stock & Project Management",{body:lang==="ar"?"تم تفعيل الإشعارات بنجاح":"Notifications activées avec succès",icon:import.meta.env.BASE_URL+"icon-192.svg"});}
+      if("serviceWorker" in navigator){const registration=await navigator.serviceWorker.ready;await registration.showNotification("Stock & Project Management",{body:lang==="ar"?"تم تفعيل الإشعارات بنجاح":"Notifications activées avec succès",icon:import.meta.env.BASE_URL + "icon-192.svg"});}
     } else {
       setDesktopNotificationsEnabled(false);
       flash("error",lang==="ar"?"يرجى السماح بالإشعارات من إعدادات المتصفح":"Autorisez les notifications dans les paramètres du navigateur");
@@ -318,7 +356,7 @@ export default function App() {
 
   const loadWorkspace = useCallback(async (companyId: string, mode:"full"|"scopes"="full") => {
     if (!supabase) return;
-    const {data:{user:scopeUser}}=await stockUser();
+    const {data:{user:scopeUser}}=await supabase.auth.getUser();
     const {data:membership}=scopeUser?await supabase.from("company_members").select("role").eq("company_id",companyId).eq("user_id",scopeUser.id).maybeSingle():{data:null};
     const forceScoped=mode==="scopes"||!["owner","admin"].includes(membership?.role||"");
     if(forceScoped){
@@ -417,7 +455,7 @@ export default function App() {
 
         supabase.from("org_equipment").select("id,equipment_tag,name,site_id,unit_id,service_id,status").eq("company_id",companyId).eq("status","active").order("name")
       ]),
-      stockUser()
+      supabase.auth.getUser()
     ]);
     const [p,w,s,c,m,b,po,sa] = workspaceResults;
     const [os,ou,ov,oe] = orgResults;
@@ -487,9 +525,9 @@ export default function App() {
         if(desktopNotificationsEnabled && "Notification" in window && Notification.permission==="granted"){
           const latest=fresh[0];
           if("serviceWorker" in navigator){
-            void navigator.serviceWorker.ready.then(reg=>reg.showNotification(latest.title,{body:latest.message,icon:import.meta.env.BASE_URL+"icon-192.svg",badge:import.meta.env.BASE_URL+"icon-192.svg",tag:latest.id,data:{url:import.meta.env.BASE_URL} })).catch(()=>{});
+            void navigator.serviceWorker.ready.then(reg=>reg.showNotification(latest.title,{body:latest.message,icon:import.meta.env.BASE_URL + "icon-192.svg",badge:import.meta.env.BASE_URL + "icon-192.svg",tag:latest.id,data:{url:import.meta.env.BASE_URL} })).catch(()=>{});
           } else {
-            new Notification(latest.title,{body:latest.message,icon:import.meta.env.BASE_URL+"icon-192.svg"});
+            new Notification(latest.title,{body:latest.message,icon:import.meta.env.BASE_URL + "icon-192.svg"});
           }
         }
       }
@@ -548,27 +586,49 @@ export default function App() {
 
   useEffect(() => {
     if (!supabase) { setLoading(false); return; }
-    let active = true;
-    void stockUser().then(async ({data, error}) => {
-      if (!active) return;
-      try {
-        if (error) throw error;
-        if (data.user) {
-          setSession({user: data.user});
-          await loadCompanies(data.user.id);
-        }
-      } catch (error) {
-        if (active) flash("error", error instanceof Error ? error.message : "Session Engineering indisponible.");
-      } finally {
-        if (active) setLoading(false);
+    supabase.auth.getSession().then(async ({data}) => {
+      setSession(data.session);
+      if (data.session?.user) {
+        try { await loadCompanies(data.session.user.id); } catch (e:any) { flash("error",e.message); }
       }
+      setLoading(false);
     });
-    return () => { active = false; };
+    const {data:{subscription}} = supabase.auth.onAuthStateChange((_event,next) => {
+      setSession(next);
+      if (!next) { setCompanies([]); setCompany(null); setProducts([]); setModulePermissions({});setHasProjectAccess(false); }
+    });
+    return () => subscription.unsubscribe();
   }, [loadCompanies]);
 
   useEffect(()=>{if(!company||!session?.user?.id)return;void loadNotifications();const timer=window.setInterval(()=>void loadNotifications(),30000);return()=>window.clearInterval(timer)},[company?.id,session?.user?.id,loadNotifications]);
 
-
+  // Realtime delivery; periodic refresh remains as a fallback.
+  useEffect(()=>{
+    if(!supabase||!company?.id||!session?.user?.id)return;
+    const client=supabase;
+    const userId=session.user.id;
+    const channel=client.channel("user-notifications:"+company.id+":"+userId);
+    const handleInsert=(payload:any)=>{
+      const row=payload.new as AppNotification;
+      if(!row?.id||row.recipient_user_id!==userId)return;
+      setNotifications(current=>current.some(item=>item.id===row.id)?current:[row,...current].slice(0,30));
+      playNotificationSound();
+      if(desktopNotificationsEnabled&&"Notification" in window&&Notification.permission==="granted"){
+        if("serviceWorker" in navigator)void navigator.serviceWorker.ready.then(reg=>reg.showNotification(row.title,{body:row.message,icon:import.meta.env.BASE_URL + "icon-192.svg",badge:import.meta.env.BASE_URL + "icon-192.svg",tag:row.id,data:{url:import.meta.env.BASE_URL}})).catch(()=>{});
+        else new Notification(row.title,{body:row.message,icon:import.meta.env.BASE_URL + "icon-192.svg"});
+      }
+    };
+    const handleUpdate=(payload:any)=>{
+      const row=payload.new as AppNotification;
+      if(!row?.id||row.recipient_user_id!==userId)return;
+      setNotifications(current=>current.map(item=>item.id===row.id?{...item,...row}:item));
+    };
+    channel
+      .on("postgres_changes",{event:"INSERT",schema:"public",table:"notifications",filter:"company_id=eq."+company.id},handleInsert)
+      .on("postgres_changes",{event:"UPDATE",schema:"public",table:"notifications",filter:"company_id=eq."+company.id},handleUpdate)
+      .subscribe();
+    return()=>{void client.removeChannel(channel);};
+  },[company?.id,session?.user?.id,playNotificationSound,desktopNotificationsEnabled]);
 
   async function markNotificationRead(item:AppNotification){
     if(!supabase||!session?.user?.id)return;
@@ -618,6 +678,28 @@ export default function App() {
     const url=URL.createObjectURL(blob);const link=document.createElement("a");link.href=url;link.download="mouvements-stock-"+new Date().toISOString().slice(0,10)+".csv";link.click();URL.revokeObjectURL(url);
   }
 
+  async function submitAuth(e: FormEvent) {
+    e.preventDefault();
+    if (!supabase) return;
+    setBusy(true);
+    try {
+      if (authMode === "signup" && !inviteFlow) throw new Error("Les inscriptions sont sur invitation uniquement.");
+      const result = authMode === "login"
+        ? await supabase.auth.signInWithPassword({email,password})
+        : await supabase.auth.signUp({email,password});
+      if (result.error) throw result.error;
+      if (authMode === "signup" && !result.data.session) {
+        flash("success", lang==="ar" ? "تحقق من بريدك الإلكتروني لتفعيل الحساب." : "Vérifiez votre e-mail pour confirmer votre compte.");
+      } else if (result.data.user) {
+        await loadCompanies(result.data.user.id);
+      }
+    } catch (e:any) {
+      if (authMode === "login") void reportFailedLogin();
+      flash("error",e.message);
+    }
+    finally { setBusy(false); }
+  }
+
   useEffect(() => {
     if (!session?.user?.id) return;
     const report = (kind: string, message: string) => {
@@ -653,6 +735,34 @@ export default function App() {
       window.removeEventListener("unhandledrejection", onRejection);
     };
   }, [session?.user?.id, company?.id, page]);
+
+  async function startDemoAccess() {
+    if (!supabase) return;
+    setBusy(true);
+    try {
+      const { data, error } = await supabase.auth.signInAnonymously();
+      if (error) {
+        if (/anonymous.*disabled|anonymous sign.?ins.*disabled/i.test(error.message)) {
+          throw new Error("L’accès Démo doit être activé dans Supabase : Authentication → Sign In / Providers → Allow anonymous sign-ins.");
+        }
+        throw error;
+      }
+      const user = data.user;
+      if (!user) throw new Error("La session de démonstration n’a pas pu être créée.");
+      const { data: demoCompanyId, error: demoError } = await supabase.rpc("start_demo_workspace");
+      if (demoError) {
+        await supabase.auth.signOut();
+        throw demoError;
+      }
+      await loadCompanies(user.id, demoCompanyId as string);
+      setPage("dashboard");
+      flash("success", "Bienvenue dans l’espace de démonstration. Toutes les données sont fictives.");
+    } catch (e: any) {
+      flash("error", e.message || "Impossible de démarrer la démonstration.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function switchCompany(companyId: string) {
     if (!session?.user?.id) return;
@@ -809,7 +919,8 @@ export default function App() {
   }
 
   async function signOut() {
-    window.location.assign("/?module=stock");
+    if (supabase) await supabase.auth.signOut();
+    setSession(null); setCompany(null); setCompanies([]); setProducts([]); setMembers([]); setCompanyRoles({}); setCurrentRole("viewer"); setIsAdmin(false);
   }
 
   async function refreshTeam(){if(!supabase||!company)return;const team=await supabase.rpc("list_company_users_with_names",{p_company_id:company.id});if(team.error)flash("error",team.error.message);else setMembers((team.data??[]).filter((m:any)=>String(m.email||"").toLowerCase()!=="gnnamine@gmail.com"));}
@@ -878,8 +989,7 @@ export default function App() {
   const canManageUsers = ["owner","admin","director","manager","supervisor"].includes(currentRole);
   const isDemoSession = session?.user?.is_anonymous === true;
   const isFieldMobileUser=isMobileViewport&&["technician","shift_leader","shiftleader","shift leader"].includes(String(currentRole||"").toLowerCase().replace(/-/g,"_"));
-  const isPlatformOwner = !isDemoSession && session?.user?.app_metadata?.engineering_stock_platform_owner === true;
-  const visibleNav = isFieldMobileUser ? nav.filter(item=>item.id==="mobileAssistant") : nav.filter(item=>{if(item.id==="ownerCenter")return isPlatformOwner;if(isDemoSession&&["users","organization","settings","ownerCenter"].includes(item.id))return false;if(isDemoSession&&item.id==="projects")return true;if(item.id==="dashboard")return true;if(item.id==="users")return isAdmin||canManageUsers;if(item.id==="organization")return isAdmin;if(item.id==="settings")return isAdmin||modulePermissions.settings?.can_view===true;if(isAdmin)return true;if(item.id==="projects")return accessFor("projects").canView;if(item.id==="warehouseMap")return accessFor("locations").canView;if(item.id==="controlCenter")return accessFor("reports").canView;if(item.id==="mobileAssistant")return accessFor("requests").canView;return accessFor(item.id).canView;});
+  const visibleNav = isFieldMobileUser ? nav.filter(item=>item.id==="mobileAssistant") : nav.filter(item=>{if(item.id==="ownerCenter")return session?.user?.id==="710901a9-7967-45ab-8e5a-038da8081ce2";if(isDemoSession&&["users","organization","settings","ownerCenter"].includes(item.id))return false;if(isDemoSession&&item.id==="projects")return true;if(item.id==="dashboard")return true;if(item.id==="users")return isAdmin||canManageUsers;if(item.id==="organization")return isAdmin;if(item.id==="settings")return isAdmin||modulePermissions.settings?.can_view===true;if(isAdmin)return true;if(item.id==="projects")return accessFor("projects").canView;if(item.id==="warehouseMap")return accessFor("locations").canView;if(item.id==="controlCenter")return accessFor("reports").canView;if(item.id==="mobileAssistant")return accessFor("requests").canView;return accessFor(item.id).canView;});
   const visiblePageIds=visibleNav.map(item=>item.id).join("|");
   useEffect(()=>{if(company&&isFieldMobileUser&&page!=="mobileAssistant")setPage("mobileAssistant");else if(company&&!visibleNav.some(item=>item.id===page)){setPage((visibleNav[0]?.id||"dashboard") as Page);}},[company?.id,page,visiblePageIds,hasProjectAccess,isFieldMobileUser]);
   const title = page==="ownerCenter" ? t.ownerCenter : t[page];
@@ -888,39 +998,34 @@ export default function App() {
   const documentLineDiscount=documentLines.reduce((sum,line)=>sum+Math.max(0,Number(line.discount||0)),0);
   const documentNet=Math.max(0,documentGross-documentLineDiscount);
   const documentTotal=Math.max(0,documentNet-(modal==="sale"?Math.max(0,Number(form.discount||0)):0));
+  if (!isSupabaseConfigured) return <div className="config-screen"><div className="auth-card"><div className="brand-mark"><Boxes size={26}/></div><h1>Stock & Project Management</h1><p>{t.configError}</p><code>VITE_STC_STOCK_SUPABASE_URL<br/>VITE_STC_STOCK_SUPABASE_PUBLISHABLE_KEY</code></div></div>;
   if (loading) return <div className="loading-screen"><div className="spinner"/><span>{t.loading}</span></div>;
 
   if (!session) return <div className="auth-screen" dir={rtl?"rtl":"ltr"}>
-    <div className="auth-visual"><div className="auth-brand"><span className="brand-mark app-brand-mark"><img className="app-brand-image" src={import.meta.env.BASE_URL+"brand-mark.svg"} alt="Stock & Project Management" /></span><b>Stock & Project Management</b></div><div className="visual-copy"><span className="eyebrow">{lang==="ar"?"الصيانة · قطع الغيار · مراقبة المخزون":"MAINTENANCE · SPARE PARTS · STOCK CONTROL"}</span><h1>{lang==="ar"?"تحكم أفضل في مخزونك.":"Votre stock, enfin sous contrôle."}</h1><p>{lang==="ar"?"منصة لإدارة مخزون قطع غيار الصيانة والمعدات.":"Une plateforme dédiée au stock des pièces de rechange de maintenance."}</p><div className="visual-stats"><div><b>01</b><span>{lang==="ar"?"مساحة العمل":lang==="en"?"Workspace":"Espace"}</span></div><div><b>02</b><span>{lang==="ar"?"المخزون":lang==="en"?"Inventory":"Stock"}</span></div><div><b>03</b><span>{lang==="ar"?"التحليلات":lang==="en"?"Insights":"Analyses"}</span></div></div></div><div className="visual-footer">Stock & Project Management · {new Date().getFullYear()}</div></div>
-    <div className="auth-panel"><div className="auth-form">
-      <span className="eyebrow">ENGINEERING TEST</span>
-      <h2>Accès Stock Pro</h2>
-      <p>{isSupabaseConfigured
-        ? "Ouvre Stock et Magasin depuis ton compte Engineering."
-        : "Le module Stock Pro n’est pas activé sur ce déploiement."}</p>
-      <a className="primary-btn full" href="/?module=stock">Ouvrir Engineering</a>
-    </div></div>
+    <div className="auth-visual"><div className="auth-brand"><span className="brand-mark app-brand-mark"><img className="app-brand-image" src={import.meta.env.BASE_URL + "brand-mark.svg"} alt="Stock & Project Management" /></span><b>Stock & Project Management</b></div><div className="visual-copy"><span className="eyebrow">{lang==="ar"?"الصيانة · قطع الغيار · مراقبة المخزون":"MAINTENANCE · SPARE PARTS · STOCK CONTROL"}</span><h1>{lang==="ar"?"تحكم أفضل في مخزونك.":"Votre stock, enfin sous contrôle."}</h1><p>{lang==="ar"?"منصة لإدارة مخزون قطع غيار الصيانة والمعدات.":"Une plateforme dédiée au stock des pièces de rechange de maintenance."}</p><div className="visual-stats"><div><b>01</b><span>{lang==="ar"?"مساحة العمل":lang==="en"?"Workspace":"Espace"}</span></div><div><b>02</b><span>{lang==="ar"?"المخزون":lang==="en"?"Inventory":"Stock"}</span></div><div><b>03</b><span>{lang==="ar"?"التحليلات":lang==="en"?"Insights":"Analyses"}</span></div></div></div><div className="visual-footer">Stock & Project Management · {new Date().getFullYear()}</div></div>
+    <div className="auth-panel"><div className="lang-switch"><Languages size={16}/><select value={lang} onChange={e=>setLang(e.target.value as Lang)}><option value="fr">Français</option><option value="en">English</option><option value="ar">العربية</option></select></div><form className="auth-form" onSubmit={submitAuth}><span className="eyebrow">{authMode==="login"?"ESPACE SÉCURISÉ":"NOUVEAU COMPTE"}</span><h2>{authMode==="login"?t.login:t.signup}</h2><p>{t.authSubtitle}</p><label>{t.email}<input type="email" value={email} onChange={e=>setEmail(e.target.value)} required autoComplete="email"/></label><label>{t.password}<input type="password" value={password} onChange={e=>setPassword(e.target.value)} required minLength={8} autoComplete={authMode==="login"?"current-password":"new-password"}/></label><button className="primary-btn full" disabled={busy}>{busy?t.loading:authMode==="login"?t.login:t.signup}</button>{authMode==="login"&&<button type="button" className="demo-access-btn" onClick={()=>void startDemoAccess()} disabled={busy}><PlayCircle size={17}/><span>{busy?(lang==="ar"?"جارٍ التحضير...":lang==="en"?"Preparing demo...":"Préparation de la démo..."):(lang==="ar"?"جرّب النسخة التجريبية":lang==="en"?"Try the demo version":"Essayer la version démo")}</span><small>{lang==="ar"?"دخول مباشر دون حساب":lang==="en"?"Instant access · No account":"Accès direct · Sans compte"}</small></button>}{inviteFlow&&<div className="auth-toggle">{authMode==="login"?t.haveAccount:t.login} <button type="button" onClick={()=>setAuthMode(authMode==="login"?"signup":"login")}>{authMode==="login"?t.signup:t.login}</button></div>}
+      {!inviteFlow&&<div className="auth-toggle">Accès réservé aux utilisateurs invités par l’administrateur.</div>}<div className="secure-note"><ShieldCheck size={15}/> Connexion sécurisée · Supabase Auth</div></form></div>
     {notice&&<div className={"toast "+notice.type}>{notice.text}</div>}
   </div>;
 
+  const isPlatformOwner = session?.user?.id === "710901a9-7967-45ab-8e5a-038da8081ce2" && session?.user?.email?.toLowerCase() === "gnnamine@gmail.com";
   if (!company) return <div className="setup-screen" dir={rtl?"rtl":"ltr"}><div className="setup-card"><span className="brand-mark"><Building2/></span><h1>{t.companySetup}</h1><p>{isPlatformOwner ? (lang==="ar"?"أنشئ أول شركة لإعداد مساحة العمل.":"Créez la première société pour initialiser votre espace.") : (lang==="ar"?"لا يوجد حساب شركة مرتبط بك. يرجى الاتصال بمالك المنصة.":lang==="en"?"No company is linked to your account. Please contact the platform owner.":"Aucune société n'est associée à votre compte. Contactez le propriétaire de la plateforme.")}</p>{isPlatformOwner&&<form onSubmit={createCompany}><label>{t.company}<input value={companyName} onChange={e=>setCompanyName(e.target.value)} required minLength={2}/></label><button className="primary-btn full" disabled={busy}>{busy?t.loading:t.createCompany}</button></form>}<button className="text-btn" onClick={signOut}>{t.logout}</button></div>{notice&&<div className={"toast "+notice.type}>{notice.text}</div>}</div>;
 
   return <div className={"app-shell "+(isFieldMobileUser?"field-mobile-shell":"")} dir={rtl?"rtl":"ltr"} style={{"--company-primary":company?.brand_primary_color||"#315FAE","--company-secondary":company?.brand_secondary_color||"#1E3A5F","--company-accent":company?.brand_accent_color||"#38A6A0"} as any}>
     <aside className="sidebar">
-      <div className="brand"><span className="brand-mark app-brand-mark"><img className="app-brand-image" src={company?.brand_logo_url||import.meta.env.BASE_URL+"brand-mark.svg"} alt={company?.brand_display_name||company?.name||"Company logo"} /></span><div><b>{company?.brand_display_name||company?.name||"Stock"}</b><small>STOCK & PROJECT MANAGEMENT</small></div></div>
+      <div className="brand"><span className="brand-mark app-brand-mark"><img className="app-brand-image" src={company?.brand_logo_url||import.meta.env.BASE_URL + "brand-mark.svg"} alt={company?.brand_display_name||company?.name||"Company logo"} /></span><div><b>{company?.brand_display_name||company?.name||"Stock"}</b><small>STOCK & PROJECT MANAGEMENT</small></div></div>
       <nav className="sidebar-navigation">{(["workspace","administration"] as const).map(group=>{const items=visibleNav.filter(item=>item.group===group);if(!items.length)return null;const groupLabel=group==="workspace"?(lang==="ar"?"مساحة العمل":lang==="en"?"WORKSPACE":"ESPACE DE TRAVAIL"):(lang==="ar"?"إدارة النظام":lang==="en"?"ADMINISTRATION":"ADMINISTRATION");return <div className="nav-group" key={group}><div className="nav-group-title">{groupLabel}</div>{items.map(item=>{const Icon=item.icon;const label=t[item.id];return <button key={item.id} type="button" title={label} aria-label={label} aria-current={page===item.id?"page":undefined} className={"nav-item "+(page===item.id?"active":"")} onClick={()=>setPage(item.id)}><Icon size={18}/><span>{label}</span>{item.id==="stock"&&<i className="nav-dot"/>}</button>})}</div>})}</nav>
-      <div className="sidebar-bottom"><a className="help-card" href="/?module=stock"><CircleHelp size={18}/><b>Engineering</b><span>Stock et Magasin</span></a><button className="nav-item" onClick={()=>setLang(lang==="fr"?"en":lang==="en"?"ar":"fr")}><Languages size={18}/><span>{t.language}: {lang.toUpperCase()}</span></button><button className="nav-item" onClick={signOut}><LogOut size={18}/><span>{t.logout}</span></button><div className="user-mini"><div className="avatar">{isDemoSession?"D":session.user.email?.slice(0,1).toUpperCase()}</div><div><b>{isDemoSession?"Demo invité":session.user.email?.split("@")[0]}</b><small>{isDemoSession?"Session de démonstration":session.user.email}</small></div>{!isDemoSession&&<Settings size={16}/>}</div></div>
+      <div className="sidebar-bottom"><a className="help-card" href="https://wa.me/213540155485" target="_blank" rel="noopener noreferrer" aria-label="Contacter le support sur WhatsApp"><CircleHelp size={18}/><b>Besoin d'aide ?</b><span>Votre gestion, simplifiée.</span></a><button className="nav-item" onClick={()=>setLang(lang==="fr"?"en":lang==="en"?"ar":"fr")}><Languages size={18}/><span>{t.language}: {lang.toUpperCase()}</span></button><button className="nav-item" onClick={signOut}><LogOut size={18}/><span>{t.logout}</span></button><div className="user-mini"><div className="avatar">{isDemoSession?"D":session.user.email?.slice(0,1).toUpperCase()}</div><div><b>{isDemoSession?"Demo invité":session.user.email?.split("@")[0]}</b><small>{isDemoSession?"Session de démonstration":session.user.email}</small></div>{!isDemoSession&&<Settings size={16}/>}</div></div>
     </aside>
     <main className="main-area">
-      <div className="notice notice-info" role="status">Copie des données Sophal SPA · Consultation sur Engineering TEST</div>
-      <header className="topbar"><div className="mobile-brand"><span className="brand-mark app-brand-mark"><img className="app-brand-image" src={import.meta.env.BASE_URL+"brand-mark.svg"} alt="Stock & Project Management" /></span><b>Stock & Project Management</b></div>{isDemoSession&&<span className="demo-session-badge"><PlayCircle size={14}/> MODE DÉMO · DONNÉES FICTIVES</span>}{!isFieldMobileUser&&companies.length>1&&<select className="top-company-select" aria-label={lang==="ar"?"الشركة الحالية":lang==="en"?"Current company":"Société active"} value={company.id} onChange={e=>void switchCompany(e.target.value)}>{companies.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select>}{companies.length>1&&<div className="mobile-company-switch"><Building2 size={16}/><select aria-label={lang==="ar"?"تغيير الشركة":lang==="en"?"Switch company":"Changer de société"} value={company.id} onChange={e=>void switchCompany(e.target.value)}>{companies.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select><ChevronDown size={14}/></div>}<div className="breadcrumbs">{lang==="ar"?"مساحة العمل":lang==="en"?"Workspace":"Espace de travail"} <span>/</span> <b>{title}</b></div><div className="mobile-user-identity" title={members.find((m:any)=>m.user_id===session.user.id)?.full_name||session.user.user_metadata?.full_name||session.user.email||""}><span className="mobile-user-avatar">{(members.find((m:any)=>m.user_id===session.user.id)?.full_name||session.user.user_metadata?.full_name||session.user.email?.split("@")[0]||"U").trim().split(/\s+/).slice(0,2).map((v:string)=>v[0]?.toUpperCase()).join("")}</span><span className="mobile-user-copy"><b>{members.find((m:any)=>m.user_id===session.user.id)?.full_name||session.user.user_metadata?.full_name||session.user.email?.split("@")[0]||"Utilisateur"}</b><small><i className="mobile-user-online-dot"/>{lang==="ar"?"متصل الآن":lang==="en"?"Online now":"En ligne"}</small></span></div><div className="top-actions">{!isFieldMobileUser&&<><div className="global-search"><Search size={16}/><input placeholder={t.search} value={search} onChange={e=>{const value=e.target.value;setSearch(value);if(!value.trim())setSpareFocusId(null);}}/><kbd>⌘ K</kbd></div></> }<button type="button" className="icon-btn install-trigger" title={lang==="ar"?"تثبيت التطبيق":lang==="en"?"Install app":"Installer l’application"} aria-label={lang==="ar"?"تثبيت التطبيق":lang==="en"?"Install app":"Installer l’application"} onClick={()=>void installApp()}><Download size={17}/><span>{lang==="ar"?"تثبيت":lang==="en"?"Install":"Installer"}</span></button><button type="button" className="icon-btn language-trigger" title={lang==="ar"?"تغيير اللغة":lang==="en"?"Change language":"Changer la langue"} aria-label={lang==="ar"?"تغيير اللغة":lang==="en"?"Change language":"Changer la langue"} onClick={()=>setLang(v=>v==="fr"?"en":v==="en"?"ar":"fr")}><Languages size={17}/><span>{lang.toUpperCase()}</span></button>{!isFieldMobileUser&&<button className="icon-btn" title="Import / Export Excel" aria-label="Import / Export Excel" onClick={()=>setImportExportOpen(true)}><FileSpreadsheet size={18}/></button>} {!isFieldMobileUser&&<button type="button" className="icon-btn scanner-trigger" title={lang==="ar"?"مسح الباركود":lang==="en"?"Scan barcode":"Scanner code-barres"} aria-label={lang==="ar"?"مسح الباركود":lang==="en"?"Scan barcode":"Scanner code-barres"} onClick={()=>setScannerOpen(true)}><ScanBarcode size={18}/><span>{lang==="ar"?"مسح":lang==="en"?"Scan":"Scanner"}</span></button>}<div className="notification-wrap"><button className={"icon-btn notification-trigger "+(notificationsOpen?"is-open":"")} title={lang==="ar"?"الإشعارات":lang==="en"?"Notifications":"Notifications"} aria-label={lang==="ar"?"الإشعارات":lang==="en"?"Notifications":"Notifications"} aria-expanded={notificationsOpen} onClick={()=>setNotificationsOpen(v=>!v)}><Bell size={18}/>{notifications.some(n=>!n.is_read)&&<i className="notification-badge">{notifications.filter(n=>!n.is_read).length>99?"99+":notifications.filter(n=>!n.is_read).length}</i>}</button>{notificationsOpen&&<><button className="notification-dismiss" aria-label="Close notifications" onClick={()=>setNotificationsOpen(false)}/><section className="notification-popover"><div className="notification-popover-head"><div><b>{lang==="ar"?"الإشعارات":lang==="en"?"Notifications":"Notifications"}</b><small>{notifications.filter(n=>!n.is_read).length} {lang==="ar"?"غير مقروء":lang==="en"?"unread":"non lues"}</small></div><div className="notification-head-actions"><button type="button" className="gsp-notification-action" onClick={()=>void markAllNotificationsRead()} disabled={!notifications.some(n=>!n.is_read)} title={lang==="ar"?"قراءة الكل":lang==="en"?"Mark all read":"Tout lire"}><CheckCheck size={14}/>{lang==="ar"?"قراءة الكل":lang==="en"?"Mark all read":"Tout lire"}</button><button type="button" className="gsp-notification-action" onClick={()=>void deleteReadNotifications()} title={lang==="ar"?"حذف الإشعارات المقروءة":lang==="en"?"Delete read notifications":"Supprimer les notifications lues"}><Trash2 size={14}/>{lang==="ar"?"حذف المقروءة":lang==="en"?"Delete read":"Supprimer lues"}</button><button type="button" className="gsp-notification-action is-danger" onClick={()=>void deleteAllNotifications()} disabled={!notifications.length} title={lang==="ar"?"حذف جميع الإشعارات":lang==="en"?"Delete all notifications":"Supprimer toutes les notifications"}><Trash2 size={14}/>{lang==="ar"?"حذف الكل":lang==="en"?"Delete all":"Tout supprimer"}</button><button type="button" className="gsp-notification-action is-icon" onClick={()=>setNotificationsMinimized(v=>!v)} title={notificationsMinimized?(lang==="ar"?"توسيع الإشعارات":lang==="en"?"Expand notifications":"Développer les notifications"):(lang==="ar"?"تصغير نافذة الإشعارات":lang==="en"?"Minimize notifications":"Réduire les notifications")} aria-label="Minimize or expand notifications"><ChevronDown size={15} style={{transform:notificationsMinimized?"rotate(180deg)":"none"}}/>{notificationsMinimized?(lang==="ar"?"توسيع":lang==="en"?"Expand":"Développer"):(lang==="ar"?"تصغير":lang==="en"?"Minimize":"Réduire")}</button></div></div>{!notificationsMinimized&&<div className="notification-list">{notifications.length?notifications.map(item=><button type="button" key={item.id} className={"notification-item "+(!item.is_read?"unread":"")} onClick={()=>void markNotificationRead(item)}><span className="notification-item-icon"><Bell size={15}/></span><span className="notification-item-copy"><b>{item.title}</b><small>{item.message}</small><time>{new Date(item.created_at).toLocaleString(lang==="ar"?"ar-DZ":lang==="en"?"en-US":"fr-FR",{dateStyle:"short",timeStyle:"short"})}</time></span>{!item.is_read&&<i className="notification-unread-dot"/>}</button>):<div className="notification-empty"><Bell size={22}/><b>{lang==="ar"?"لا توجد إشعارات":lang==="en"?"You’re all caught up":"Aucune notification"}</b><small>{lang==="ar"?"ستظهر هنا آخر التحديثات":lang==="en"?"New updates will appear here":"Les nouvelles activités apparaîtront ici"}</small></div>}</div>}</section></>}</div><button className="icon-btn mobile-logout" type="button" title={t.logout} aria-label={t.logout} onClick={signOut}><LogOut size={18}/></button><div className="top-avatar">{session.user.email?.slice(0,1).toUpperCase()}</div></div></header>
+      <header className="topbar"><div className="mobile-brand"><span className="brand-mark app-brand-mark"><img className="app-brand-image" src={import.meta.env.BASE_URL + "brand-mark.svg"} alt="Stock & Project Management" /></span><b>Stock & Project Management</b></div>{isDemoSession&&<span className="demo-session-badge"><PlayCircle size={14}/> MODE DÉMO · DONNÉES FICTIVES</span>}{!isFieldMobileUser&&companies.length>1&&<select className="top-company-select" aria-label={lang==="ar"?"الشركة الحالية":lang==="en"?"Current company":"Société active"} value={company.id} onChange={e=>void switchCompany(e.target.value)}>{companies.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select>}{companies.length>1&&<div className="mobile-company-switch"><Building2 size={16}/><select aria-label={lang==="ar"?"تغيير الشركة":lang==="en"?"Switch company":"Changer de société"} value={company.id} onChange={e=>void switchCompany(e.target.value)}>{companies.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select><ChevronDown size={14}/></div>}<div className="breadcrumbs">{lang==="ar"?"مساحة العمل":lang==="en"?"Workspace":"Espace de travail"} <span>/</span> <b>{title}</b></div><div className="mobile-user-identity" title={members.find((m:any)=>m.user_id===session.user.id)?.full_name||session.user.user_metadata?.full_name||session.user.email||""}><span className="mobile-user-avatar">{(members.find((m:any)=>m.user_id===session.user.id)?.full_name||session.user.user_metadata?.full_name||session.user.email?.split("@")[0]||"U").trim().split(/\s+/).slice(0,2).map((v:string)=>v[0]?.toUpperCase()).join("")}</span><span className="mobile-user-copy"><b>{members.find((m:any)=>m.user_id===session.user.id)?.full_name||session.user.user_metadata?.full_name||session.user.email?.split("@")[0]||"Utilisateur"}</b><small><i className="mobile-user-online-dot"/>{lang==="ar"?"متصل الآن":lang==="en"?"Online now":"En ligne"}</small></span></div><div className="top-actions">{!isFieldMobileUser&&<><div className="global-search"><Search size={16}/><input placeholder={t.search} value={search} onChange={e=>{const value=e.target.value;setSearch(value);if(!value.trim())setSpareFocusId(null);}}/><kbd>⌘ K</kbd></div></> }<button type="button" className="icon-btn install-trigger" title={lang==="ar"?"تثبيت التطبيق":lang==="en"?"Install app":"Installer l’application"} aria-label={lang==="ar"?"تثبيت التطبيق":lang==="en"?"Install app":"Installer l’application"} onClick={()=>void installApp()}><Download size={17}/><span>{lang==="ar"?"تثبيت":lang==="en"?"Install":"Installer"}</span></button><button type="button" className="icon-btn language-trigger" title={lang==="ar"?"تغيير اللغة":lang==="en"?"Change language":"Changer la langue"} aria-label={lang==="ar"?"تغيير اللغة":lang==="en"?"Change language":"Changer la langue"} onClick={()=>setLang(v=>v==="fr"?"en":v==="en"?"ar":"fr")}><Languages size={17}/><span>{lang.toUpperCase()}</span></button>{!isFieldMobileUser&&<button className="icon-btn" title="Import / Export Excel" aria-label="Import / Export Excel" onClick={()=>setImportExportOpen(true)}><FileSpreadsheet size={18}/></button>} {!isFieldMobileUser&&<button type="button" className="icon-btn scanner-trigger" title={lang==="ar"?"مسح الباركود":lang==="en"?"Scan barcode":"Scanner code-barres"} aria-label={lang==="ar"?"مسح الباركود":lang==="en"?"Scan barcode":"Scanner code-barres"} onClick={()=>setScannerOpen(true)}><ScanBarcode size={18}/><span>{lang==="ar"?"مسح":lang==="en"?"Scan":"Scanner"}</span></button>}<div className="notification-wrap"><button className={"icon-btn notification-trigger "+(notificationsOpen?"is-open":"")} title={lang==="ar"?"الإشعارات":lang==="en"?"Notifications":"Notifications"} aria-label={lang==="ar"?"الإشعارات":lang==="en"?"Notifications":"Notifications"} aria-expanded={notificationsOpen} onClick={()=>setNotificationsOpen(v=>!v)}><Bell size={18}/>{notifications.some(n=>!n.is_read)&&<i className="notification-badge">{notifications.filter(n=>!n.is_read).length>99?"99+":notifications.filter(n=>!n.is_read).length}</i>}</button>{notificationsOpen&&<><button className="notification-dismiss" aria-label="Close notifications" onClick={()=>setNotificationsOpen(false)}/><section className="notification-popover"><div className="notification-popover-head"><div><b>{lang==="ar"?"الإشعارات":lang==="en"?"Notifications":"Notifications"}</b><small>{notifications.filter(n=>!n.is_read).length} {lang==="ar"?"غير مقروء":lang==="en"?"unread":"non lues"}</small></div><div className="notification-head-actions"><button type="button" className="gsp-notification-action" onClick={()=>void markAllNotificationsRead()} disabled={!notifications.some(n=>!n.is_read)} title={lang==="ar"?"قراءة الكل":lang==="en"?"Mark all read":"Tout lire"}><CheckCheck size={14}/>{lang==="ar"?"قراءة الكل":lang==="en"?"Mark all read":"Tout lire"}</button><button type="button" className="gsp-notification-action" onClick={()=>void deleteReadNotifications()} title={lang==="ar"?"حذف الإشعارات المقروءة":lang==="en"?"Delete read notifications":"Supprimer les notifications lues"}><Trash2 size={14}/>{lang==="ar"?"حذف المقروءة":lang==="en"?"Delete read":"Supprimer lues"}</button><button type="button" className="gsp-notification-action is-danger" onClick={()=>void deleteAllNotifications()} disabled={!notifications.length} title={lang==="ar"?"حذف جميع الإشعارات":lang==="en"?"Delete all notifications":"Supprimer toutes les notifications"}><Trash2 size={14}/>{lang==="ar"?"حذف الكل":lang==="en"?"Delete all":"Tout supprimer"}</button><button type="button" className="gsp-notification-action is-icon" onClick={()=>setNotificationsMinimized(v=>!v)} title={notificationsMinimized?(lang==="ar"?"توسيع الإشعارات":lang==="en"?"Expand notifications":"Développer les notifications"):(lang==="ar"?"تصغير نافذة الإشعارات":lang==="en"?"Minimize notifications":"Réduire les notifications")} aria-label="Minimize or expand notifications"><ChevronDown size={15} style={{transform:notificationsMinimized?"rotate(180deg)":"none"}}/>{notificationsMinimized?(lang==="ar"?"توسيع":lang==="en"?"Expand":"Développer"):(lang==="ar"?"تصغير":lang==="en"?"Minimize":"Réduire")}</button></div></div>{!notificationsMinimized&&<div className="notification-list">{notifications.length?notifications.map(item=><button type="button" key={item.id} className={"notification-item "+(!item.is_read?"unread":"")} onClick={()=>void markNotificationRead(item)}><span className="notification-item-icon"><Bell size={15}/></span><span className="notification-item-copy"><b>{item.title}</b><small>{item.message}</small><time>{new Date(item.created_at).toLocaleString(lang==="ar"?"ar-DZ":lang==="en"?"en-US":"fr-FR",{dateStyle:"short",timeStyle:"short"})}</time></span>{!item.is_read&&<i className="notification-unread-dot"/>}</button>):<div className="notification-empty"><Bell size={22}/><b>{lang==="ar"?"لا توجد إشعارات":lang==="en"?"You’re all caught up":"Aucune notification"}</b><small>{lang==="ar"?"ستظهر هنا آخر التحديثات":lang==="en"?"New updates will appear here":"Les nouvelles activités apparaîtront ici"}</small></div>}</div>}</section></>}</div><button className="icon-btn mobile-logout" type="button" title={t.logout} aria-label={t.logout} onClick={signOut}><LogOut size={18}/></button><div className="top-avatar">{session.user.email?.slice(0,1).toUpperCase()}</div></div></header>
       <div className="page-content">
         <div className="page-heading"><div><span className="eyebrow">{company.name.toUpperCase()} · {new Date().toLocaleDateString(lang==="ar"?"ar-DZ":lang==="en"?"en-US":"fr-FR",{weekday:"long",day:"numeric",month:"long",year:"numeric"})}</span><h1>{page==="dashboard"?t.welcome:title}</h1><p>{page==="requests"?(lang==="ar"?"إنشاء ومتابعة طلبات قطع الغيار قبل صرفها من المخزن":lang==="en"?"Create and track spare-part requests before warehouse issue":"Créer et suivre les demandes de pièces avant leur délivrance par le magasin"):page==="spareParts"?(lang==="ar"?"المرجع التقني والتوافق مع المعدات والمخزون":lang==="en"?"Technical catalogue, equipment compatibility and stock":"Référentiel technique, compatibilité équipements et disponibilité du stock"):t.subtitle}</p></div>{page==="products"&&accessFor("products").canCreate&&<button className="primary-btn" onClick={()=>{setEditingId(null);setForm({unit:"piece"});setModal("product")}}><Plus size={17}/>{t.addProduct}</button>}{page==="warehouses"&&accessFor("warehouses").canCreate&&<button className="primary-btn" onClick={()=>void openWarehouseEditor()}><Plus size={17}/>{t.addWarehouse}</button>}{page==="suppliers"&&accessFor("suppliers").canCreate&&<button className="primary-btn" onClick={()=>{setEditingId(null);setForm({});setModal("supplier")}}><Plus size={17}/>{t.addSupplier}</button>}{page==="customers"&&["owner","admin","director","manager","sales"].includes(currentRole)&&<button className="primary-btn" onClick={()=>{setEditingId(null);setForm({});setModal("customer")}}><Plus size={17}/>{t.addCustomer}</button>}{page==="stock"&&["owner","admin","director","manager","warehouse"].includes(currentRole)&&<button className="primary-btn" onClick={()=>{setForm({warehouse_id:defaultWarehouseId});setModal("movement");}}><Plus size={17}/>{t.addMovement}</button>}</div>
 
         {!["settings","users","organization","dashboard","projects"].includes(page)&&<ProfessionalModuleReport companyId={company.id} company={company} page={page} title={title} lang={lang}/>}
         <Suspense fallback={<ModuleLoading/>}>
         <ModuleErrorBoundary resetKey={page} lang={lang}>
-        {page==="ownerCenter"&&isPlatformOwner&&<OwnerControlCenter userId={session.user.id} lang={lang}/>}
+        {page==="ownerCenter"&&session.user.id==="710901a9-7967-45ab-8e5a-038da8081ce2"&&<OwnerControlCenter userId={session.user.id} lang={lang}/>}
         {page==="dashboard"&&<SparePartsDashboard companyId={company.id} currency={company.currency_code||"DZD"} lang={lang} warehouses={warehouses} myScopes={myScopeAssignments} isAdmin={isAdmin} onNavigate={setPage}/> }
         {page==="warehouseMap"&&<WarehouseMap companyId={company.id} warehouses={warehouses} lang={lang} access={accessFor("locations")}/>}
          {page==="controlCenter"&&<ControlCenter companyId={company.id} lang={lang} onNavigate={setPage}/>}

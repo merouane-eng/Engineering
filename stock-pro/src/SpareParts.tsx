@@ -1,8 +1,7 @@
-import { stockQrImage } from "./lib/stockQr";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import ModalPortal from "./ModalPortal";
 import { AlertTriangle, Boxes, ClipboardList, PackagePlus, Search, Wrench, CheckCircle2, XCircle, PackageCheck, Printer, Trash2, X, ChevronDown, ChevronUp, Pencil, FileSpreadsheet, Download, Upload } from "lucide-react";
-import { stockUser, supabase } from "./lib/supabase";
+import { supabase } from "./lib/supabase";
 import { resolveAssignedContext, applyAssignedScopeFilter } from "./lib/assignmentScope";
 import * as XLSX from "xlsx";
 
@@ -109,7 +108,7 @@ export default function SpareParts({companyId,warehouses,suppliers,categories,my
   const {data:unitAssignments,error:unitAssignmentsError}=await unitAssignmentQuery;if(unitAssignmentsError)throw unitAssignmentsError;setSparePartUnitAssignments(unitAssignments||[]);
   const [rq,user,users,sites,units,services,equipment,locations,warehouseServices,warehouseUnits,warehouseUsers]=await Promise.all([
    (()=>{let q:any=supabase!.from("spare_part_requests").select("*").eq("company_id",companyId).order("created_at",{ascending:false}).limit(100);if(!isAdmin&&myScopes.length)q=applyAssignedScopeFilter(q,myScopes,{site:"site_id",service:"service_id",unit:"unit_id",equipment:"equipment_id",warehouse:"warehouse_id"});else if(!isAdmin&&!myScopes.length)q=q.eq("id","00000000-0000-0000-0000-000000000000");return q;})(),
-   stockUser(),supabase!.rpc("list_spare_part_requesters",{p_company_id:companyId}),
+   supabase!.auth.getUser(),supabase!.rpc("list_spare_part_requesters",{p_company_id:companyId}),
    supabase!.from("org_sites").select("id,code,name,management_id").eq("company_id",companyId).eq("is_active",true).order("name").limit(300),
    supabase!.from("org_units").select("id,code,name,site_id,service_id").eq("company_id",companyId).eq("is_active",true).order("name").limit(500),
    supabase!.from("org_services").select("id,code,name,site_id,unit_id").eq("company_id",companyId).eq("is_active",true).order("name").limit(300),
@@ -317,7 +316,7 @@ export default function SpareParts({companyId,warehouses,suppliers,categories,my
  async function updateRepair(id:string,status:string){const {error}=await supabase!.from("spare_part_repair_cycles").update({status,...(status==="returned"?{returned_at:new Date().toISOString().slice(0,10)}:{})}).eq("id",id).eq("company_id",companyId);if(error)alert(error.message);else await load();}
  async function addSerial(e:React.FormEvent){e.preventDefault();if(!canReceive)return;setSaving(true);try{const serialList=String(serialForm.serial_number||"").split(/[\n,;]+/).map(x=>x.trim()).filter(Boolean);if(!serialForm.product_id||!serialForm.warehouse_id||serialList.length===0)throw new Error("Sélectionnez une pièce, un entrepôt et au moins un numéro de série.");const unique=[...new Set(serialList)];if(unique.length!==serialList.length)throw new Error("La liste contient des numéros de série en double.");const rows=unique.map(serial_number=>({company_id:companyId,product_id:serialForm.product_id,warehouse_id:serialForm.warehouse_id,serial_number,status:"in_stock",notes:serialForm.notes||null}));const {error}=await supabase!.from("stock_serial_numbers").insert(rows);if(error)throw error;setSerialForm({status:"in_stock"});await load();}catch(e:any){alert(e.message);}finally{setSaving(false);}}
  async function updateSerial(id:string,status:string){if(!canWrite)return;const {error}=await supabase!.from("stock_serial_numbers").update({status}).eq("id",id).eq("company_id",companyId);if(error)alert(error.message);else await load();}
- const qrUrl=(value:string)=>stockQrImage(value);
+ const qrUrl=(value:string)=>`https://api.qrserver.com/v1/create-qr-code/?size=256x256&margin=1&ecc=M&data=${encodeURIComponent(value)}`;
 
   async function getPrintBranding():Promise<any>{if(!supabase)return {};const {data}=await supabase.from("companies").select("name,brand_display_name,brand_logo_url,brand_primary_color,brand_secondary_color").eq("id",companyId).maybeSingle();return data||{};}
   async function printQrBatch(items:any[]){
