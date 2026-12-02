@@ -13,6 +13,7 @@ type Machine = {
   modele?: string;
   numero_serie?: string;
 };
+type Compatibility = {id: string; name?: string; reference?: string; oemReference?: string; qty?: number; critical: boolean};
 type Dossier = {machine: Machine; parts: {id: string; nom: string; reference: string}[]};
 
 async function engineeringEquipment<T>(path: string, signal: AbortSignal): Promise<T> {
@@ -38,7 +39,7 @@ export default function EngineeringEquipment() {
   const [search, setSearch] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-  const [detail, setDetail] = useState<{id: string; dossier?: Dossier; error?: string} | null>(null);
+  const [detail, setDetail] = useState<{id: string; dossier?: Dossier; error?: string; compatibility?: Compatibility[]} | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -52,9 +53,20 @@ export default function EngineeringEquipment() {
   useEffect(() => {
     if (!selected) return;
     const controller = new AbortController();
-    engineeringEquipment<Dossier>("/api/stock/equipment/" + selected, controller.signal)
-      .then(dossier => { if (!controller.signal.aborted) setDetail({id: selected, dossier}); })
-      .catch(error => { if (!controller.signal.aborted) setDetail({id: selected, error: error.message}); });
+    async function load() {
+      try {
+        const dossier = await engineeringEquipment<Dossier>("/api/stock/equipment/" + selected, controller.signal);
+        if (controller.signal.aborted) return;
+        setDetail({id: selected, dossier});
+        const compatibility = await engineeringEquipment<Compatibility[]>("/api/stock-test/workspace/compatibility/" + selected, controller.signal);
+        if (!controller.signal.aborted) setDetail({id: selected, dossier, compatibility});
+      } catch (error) {
+        if (!controller.signal.aborted) setDetail(current => current?.id === selected && current.dossier
+          ? {...current, error: "Les compatibilités Stock Pro sont indisponibles."}
+          : {id: selected, error: error instanceof Error ? error.message : "Équipement indisponible."});
+      }
+    }
+    void load();
     return () => controller.abort();
   }, [selected]);
 
@@ -102,13 +114,24 @@ export default function EngineeringEquipment() {
             {!selected && <p>Choisis un équipement pour ouvrir son dossier.</p>}
             {selected && !result && <p role="status">Chargement du dossier…</p>}
             {result?.error && <p role="alert">{result.error}</p>}
-            {dossier && <>
+            {result && dossier && <>
               <section className="panel equipment-hero">
                 <div className="equipment-hero-copy"><span className="equipment-detail-eyebrow">{dossier.machine.tag}</span>
                   <h2>{dossier.machine.designation}</h2>
                   <p>{[dossier.machine.site, dossier.machine.unite, dossier.machine.departement].filter(Boolean).join(" · ")}</p>
                   <p>{[dossier.machine.marque, dossier.machine.modele, dossier.machine.numero_serie].filter(Boolean).join(" · ")}</p>
                 </div>
+              </section>
+              <section className="panel">
+                <div className="panel-head"><h3>Compatibilités Gestion Stock Pro</h3></div>
+                {!result.compatibility && !result.error && <p role="status">Chargement des compatibilités…</p>}
+                {result.compatibility && (result.compatibility.length ? <div className="table-wrap"><table>
+                  <thead><tr><th scope="col">Référence</th><th scope="col">Pièce</th><th scope="col">Quantité</th></tr></thead>
+                  <tbody>{result.compatibility.map(part => <tr key={part.id}>
+                    <td>{part.reference || part.oemReference || "—"}</td><td>{part.name || "—"}{part.critical && " · Critique"}</td>
+                    <td>{part.qty ?? "—"}</td>
+                  </tr>)}</tbody>
+                </table></div> : <p>Aucune compatibilité Stock Pro rattachée à cet équipement.</p>)}
               </section>
               <section className="panel"><div className="panel-head"><h3>Pièces liées dans Engineering</h3></div>
                 {dossier.parts.length ? <div className="table-wrap"><table>

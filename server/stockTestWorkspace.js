@@ -2,7 +2,7 @@ import { isIP } from "node:net";
 import { Router } from "express";
 import pg from "pg";
 import {supabaseDatabaseCa} from "./supabaseDatabaseCa.js";
-import { isAdmin, permittedModule } from "../client/src/accessPolicy.js";
+import { isAdmin, machineInDepartment, permittedModule } from "../client/src/accessPolicy.js";
 import { applyDemoAction, createStockProDemo, today } from "../client/src/stockProModel.js";
 import { supportsStockProTest } from "../client/src/stockProAvailability.js";
 import { recordPages } from "../client/src/stockProPages.js";
@@ -166,6 +166,25 @@ export function createStockTestWorkspace(requireAuth, requireStock, {visibleEqui
       return res.status(403).json({error: "Le périmètre Machines est requis pour demander des pièces."});
     }
     next();
+  });
+
+  router.get("/compatibility/:equipment", async (req, res) => {
+    const id = req.params.equipment;
+    if (!/^[1-9][0-9]{0,18}$/.test(id) || !permittedModule(req.user, "machines")) {
+      return res.status(404).json({error: "Équipement introuvable."});
+    }
+    try {
+      const machines = await visibleEquipment(req.user);
+      if (!machines.some(row => String(row.id) === id && machineInDepartment(req.user, row))) {
+        return res.status(404).json({error: "Équipement introuvable."});
+      }
+      const result = await pool.query(
+        `select item from ${table} cross join lateral jsonb_array_elements(coalesce(state->'sourceCompatibility','[]')) item
+          where singleton and item->>'equipment'=$1`, [id]);
+      return res.json(result.rows.map(row => row.item));
+    } catch {
+      return res.status(503).json({error: "Les compatibilités Stock Pro sont temporairement indisponibles."});
+    }
   });
 
   router.get("/", async (req, res) => {

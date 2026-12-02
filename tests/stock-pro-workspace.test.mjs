@@ -39,6 +39,7 @@ test("The server validates source rows and locks the shared revision before savi
   const requests = [];
   const query = async (sql, [value] = []) => {
     requests.push(sql.trim().toLowerCase());
+    if (sql.includes("jsonb_array_elements")) return {rows: value === "41" ? [{item: {id: "c1", equipment: "41", name: "Filtre"}}] : []};
     if (sql.startsWith("insert") && !row) row = {state: value, revision: 0};
     if (sql.startsWith("update")) row = {state: value, revision: row.revision + 1};
     return {rows: row ? [row] : []};
@@ -67,6 +68,9 @@ test("The server validates source rows and locks the shared revision before savi
   try {
     assert.equal((await fetch(origin)).status, 401);
     assert.equal((await fetch(origin, {headers: {Authorization: "reader"}})).status, 403);
+    const scoped = {headers: {Authorization: "worker1"}};
+    assert.equal((await fetch(origin + "/compatibility/42", scoped)).status, 404);
+    assert.deepEqual(await (await fetch(origin + "/compatibility/41", scoped)).json(), [{id: "c1", equipment: "41", name: "Filtre"}]);
     assert.equal((await submit({...draft, revision: 0, input: {...draft.input, equipment: "invalide"}}, "Admin A")).status, 422);
     const first = await (await submit({...draft, revision: 0}, "Admin A")).json();
     assert.equal(first.revision, 1);
