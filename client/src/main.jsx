@@ -853,62 +853,79 @@ function OperatingTime({ user }) {
 
 function StockIntegration() {
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState("all");
+  const [group, setGroup] = useState("Tous");
+  const groups = ["Tous", "Pilotage", "Référentiel", "Stock", "Achats & ventes", "Workflow", "Finance", "Administration", "Mobile", "Sécurité"];
   const features = [
-    { id: "catalogue", title: "Articles & pièces de rechange", description: "Références, désignations, unités, codes-barres et compatibilités avec les machines.", group: "Référentiel", priority: "P1", state: "planned" },
-    { id: "warehouses", title: "Entrepôts & disponibilité", description: "Consultation des stocks par dépôt, seuils minimum, transferts et inventaires.", group: "Stock", priority: "P1", state: "planned" },
-    { id: "requests", title: "Demandes de pièces", description: "Demandes rattachées au technicien, à l’unité, à la machine et au WO.", group: "Workflow", priority: "P1", state: "planned" },
-    { id: "reservations", title: "Réservations & approbations", description: "Validation, réservation des quantités et suivi des reliquats.", group: "Workflow", priority: "P2", state: "planned" },
-    { id: "issues", title: "Sorties liées aux WO / PM", description: "Délivrance contrôlée, mouvement atomique, anti-doublon et traçabilité.", group: "Stock", priority: "P2", state: "blocked" },
-    { id: "scanner", title: "Scanner QR / code-barres", description: "Recherche mobile d’une pièce ou d’un équipement à partir de son étiquette.", group: "Mobile", priority: "P2", state: "planned" },
-    { id: "history", title: "Historique & audit", description: "Historique des demandes, validations, réservations et consommations.", group: "Pilotage", priority: "P2", state: "planned" },
-    { id: "sso", title: "Connexion unique (SSO)", description: "Association vérifiée des comptes Engineering et Gestion Stock Pro.", group: "Sécurité", priority: "P0", state: "blocked" }
-  ];
-  const visible = features.filter(item => {
-    const matchesQuery = `${item.title} ${item.description} ${item.group}`.toLocaleLowerCase("fr").includes(query.trim().toLocaleLowerCase("fr"));
-    const matchesFilter = filter === "all" || (filter === "blocked" ? item.state === "blocked" : item.priority === filter);
-    return matchesQuery && matchesFilter;
-  });
-  const blockedCount = features.filter(item => item.state === "blocked").length;
+    ["dashboard","Tableau de bord stock","KPI, alertes de seuil, valorisation et activité des dépôts.","Pilotage"],
+    ["projects","Projets","Affectation et suivi des besoins de pièces par projet.","Pilotage"],
+    ["products","Articles & produits","Références, désignations, unités, SKU, codes-barres et fiches article.","Référentiel"],
+    ["categories","Catégories","Familles, sous-familles et classification des articles.","Référentiel"],
+    ["spare-parts","Pièces de rechange","Détails techniques, compatibilités équipements et pièces critiques.","Référentiel"],
+    ["warehouses","Entrepôts","Dépôts, responsables, capacités et disponibilité par site.","Stock"],
+    ["locations","Emplacements","Zones, rayonnages, bacs et adressage des emplacements.","Stock"],
+    ["movements","Mouvements de stock","Entrées, sorties, ajustements et journal de traçabilité.","Stock"],
+    ["transfers","Transferts","Transferts inter-dépôts avec expédition et réception contrôlées.","Stock"],
+    ["inventory","Inventaires","Comptages, écarts, validation et régularisation des quantités.","Stock"],
+    ["lots","Lots & péremption","Numéros de lots, dates de péremption et traçabilité série.","Stock"],
+    ["suppliers","Fournisseurs","Fiches fournisseurs, coordonnées et historique d'achat.","Achats & ventes"],
+    ["purchases","Achats","Commandes fournisseurs, réceptions partielles et factures d'achat.","Achats & ventes"],
+    ["customers","Clients","Fiches clients et historique commercial.","Achats & ventes"],
+    ["sales","Ventes","Commandes, livraisons, factures et suivi des règlements.","Achats & ventes"],
+    ["requests","Demandes de pièces","Demandes rattachées au demandeur, unité, équipement et WO.","Workflow"],
+    ["approvals","Approbations","Validation, rejet, quantités autorisées et commentaires.","Workflow"],
+    ["reservations","Réservations","Réservation des quantités et suivi des reliquats.","Workflow"],
+    ["preparation","Préparation & délivrance","Préparation partielle, sortie et remise au demandeur.","Workflow"],
+    ["returns","Retours","Retours de pièces, contrôle d'état et remise en stock.","Workflow"],
+    ["expenses","Dépenses","Dépenses opérationnelles et pièces justificatives.","Finance"],
+    ["payments","Paiements","Échéances, règlements et rapprochement des factures.","Finance"],
+    ["reports","Rapports & exports","États de stock, consommation, mouvements et exports.","Pilotage"],
+    ["users","Utilisateurs & rôles","Comptes, rôles et permissions par module.","Administration"],
+    ["organization","Organisation","Entreprises, sites, unités, services et départements.","Administration"],
+    ["settings","Paramètres","Unités, préférences, seuils et paramètres métier.","Administration"],
+    ["scanner","Mobile Warehouse & scanner","QR, code-barres, caméra et recherche rapide mobile.","Mobile"],
+    ["warehouse-map","Carte des dépôts","Visualisation des zones et emplacements de stockage.","Mobile"],
+    ["sso","Connexion unique Engineering","Association d'identités vérifiée et contrôle d'accès multi-entreprises.","Sécurité"]
+  ].map(([id,title,description,category]) => ({id,title,description,category}));
+  const visible = features.filter(item =>
+    (group === "Tous" || item.category === group) &&
+    (item.title + " " + item.description + " " + item.category).toLocaleLowerCase("fr").includes(query.trim().toLocaleLowerCase("fr"))
+  );
+  const done = 0;
   return <section className="stockIntegrationPage">
     <div className="stockIntegrationHero">
       <div className="stockHeroCopy">
-        <span className="eyebrow">ENGINEERING · ESPACE D’INTÉGRATION</span>
+        <span className="eyebrow">ENGINEERING · MODULE GESTION DE STOCK</span>
         <h1>Gestion de stock</h1>
-        <p>Centralisez les pièces de rechange et préparez leur utilisation depuis les machines, les demandes de maintenance et les ordres de travail.</p>
-        <div className="stockIntegrationStatus"><span /> Environnement de test · intégration en préparation</div>
+        <p>Catalogue complet des domaines fonctionnels à intégrer dans Engineering, en conservant les règles métier et les données de Gestion Stock Pro.</p>
+        <div className="stockIntegrationStatus"><span /> Branche de test · inventaire fonctionnel et intégration progressive</div>
       </div>
       <div className="stockHeroMark"><Boxes size={54} strokeWidth={1.25} /><span>STOCK<br/>CONTROL</span></div>
     </div>
     <div className="stockOverview">
-      <article><span className="stockOverviewIcon"><Layers /></span><div><strong>{features.length}</strong><small>Fonctionnalités prévues</small></div></article>
-      <article><span className="stockOverviewIcon"><CheckCircle2 /></span><div><strong>0</strong><small>Flux stock activés</small></div></article>
-      <article><span className="stockOverviewIcon warning"><CircleAlert /></span><div><strong>{blockedCount}</strong><small>Prérequis bloquants</small></div></article>
+      <article><span className="stockOverviewIcon"><Layers /></span><div><strong>{features.length}</strong><small>Domaines fonctionnels recensés</small></div></article>
+      <article><span className="stockOverviewIcon"><CheckCircle2 /></span><div><strong>{done}</strong><small>Flux stock déclarés opérationnels</small></div></article>
+      <article><span className="stockOverviewIcon warning"><CircleAlert /></span><div><strong>{features.length-done}</strong><small>Domaines restant à porter / valider</small></div></article>
     </div>
     <div className="stockIntegrationNotice">
       <div className="stockNoticeIcon"><CircleAlert /></div>
-      <div><strong>Mode sécurisé — aucune opération réelle n’est encore exécutée</strong><p>Cette interface est une Preview. Le SSO, la lecture des stocks, les réservations et les sorties ne seront activés qu’après validation de l’identité, des permissions, de la persistance et des contrôles multi-entreprises. Aucune quantité de stock n’est modifiée depuis cet écran.</p></div>
+      <div><strong>Transparence — ce catalogue n'active pas encore les opérations</strong><p>Les cartes ci-dessous recensent les fonctions du logiciel source. Elles ne prétendent pas être des écrans métier actifs : aucun stock n'est lu, réservé, déplacé ou décrémenté depuis cette page. Les flux seront activés uniquement après migration des modules, SSO vérifié, base durable, contrôles multi-entreprises et tests transactionnels.</p></div>
     </div>
     <div className="stockFeatureHeader">
-      <div><h2>Modules d’intégration</h2><p>Suivez les fonctionnalités prévues et leurs prérequis.</p></div>
-      <label className="stockSearch"><Search size={17}/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Rechercher une fonctionnalité…" aria-label="Rechercher une fonctionnalité"/></label>
+      <div><h2>Catalogue des modules</h2><p>{visible.length} domaine(s) affiché(s) sur {features.length}</p></div>
+      <label className="stockSearch"><Search size={17}/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Rechercher un module ou une opération…" aria-label="Rechercher un module"/></label>
     </div>
-    <div className="stockFilters" role="group" aria-label="Filtrer les fonctionnalités">
-      <button className={filter === "all" ? "selected" : ""} onClick={() => setFilter("all")}>Tout <span>{features.length}</span></button>
-      <button className={filter === "P0" ? "selected" : ""} onClick={() => setFilter("P0")}>Priorité P0</button>
-      <button className={filter === "P1" ? "selected" : ""} onClick={() => setFilter("P1")}>Priorité P1</button>
-      <button className={filter === "P2" ? "selected" : ""} onClick={() => setFilter("P2")}>Priorité P2</button>
-      <button className={filter === "blocked" ? "selected" : ""} onClick={() => setFilter("blocked")}>Bloquants</button>
+    <div className="stockFilters" role="group" aria-label="Filtrer les modules">
+      {groups.map(value => <button key={value} className={group === value ? "selected" : ""} onClick={() => setGroup(value)}>{value}</button>)}
     </div>
     <div className="stockIntegrationGrid">
       {visible.map((item, index) => <article className="stockIntegrationCard" key={item.id}>
-        <div className="stockCardTop"><span className="stockIntegrationNumber">{String(index + 1).padStart(2, "0")}</span><span className={`stockPriority ${item.priority.toLowerCase()}`}>{item.priority}</span></div>
-        <div className="stockCardBody"><small>{item.group}</small><h3>{item.title}</h3><p>{item.description}</p></div>
-        <div className="stockCardBottom"><span className={`stockFeatureState ${item.state}`}>{item.state === "blocked" ? "Prérequis à lever" : "À intégrer"}</span><span className="stockCardArrow"><ArrowUpRight size={16}/></span></div>
+        <div className="stockCardTop"><span className="stockIntegrationNumber">{String(index + 1).padStart(2, "0")}</span><span className="stockPriority p1">{item.category}</span></div>
+        <div className="stockCardBody"><small>{item.id.toUpperCase()}</small><h3>{item.title}</h3><p>{item.description}</p></div>
+        <div className="stockCardBottom"><span className="stockFeatureState planned">À porter et tester</span><span className="stockCardArrow"><ArrowUpRight size={16}/></span></div>
       </article>)}
-      {visible.length === 0 && <div className="stockEmpty">Aucune fonctionnalité ne correspond à votre recherche.</div>}
+      {visible.length === 0 && <div className="stockEmpty">Aucun module ne correspond à votre recherche.</div>}
     </div>
-    <div className="stockIntegrationFooter"><strong>Ordre de réalisation recommandé</strong><span>1. Sécuriser l’identité et le stockage · 2. API en lecture seule · 3. Demandes et réservations · 4. Sorties de stock avec validation atomique.</span></div>
+    <div className="stockIntegrationFooter"><strong>Ordre d'activation</strong><span>1. Portage des écrans et règles métier · 2. Authentification et stockage durables · 3. Lecture en mode contrôlé · 4. Demandes, approbations et réservations · 5. Entrées, sorties, transferts et inventaires transactionnels · 6. Mobile et régression complète.</span></div>
   </section>;
 }
 function App() {
