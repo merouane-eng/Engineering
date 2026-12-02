@@ -463,3 +463,17 @@ input:focus, select:focus { border-color:#57c7ff; box-shadow:0 0 0 3px rgba(87,1
 .stockIntegrationFooter{display:grid;gap:5px;padding:14px 2px 0;border-top:1px solid #1b2940;color:#8294aa;font-size:12px;line-height:1.65}.stockIntegrationFooter strong{color:#c8d9e9}
 @media(max-width:900px){.stockIntegrationGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.stockHeroMark{margin:0 2%}}
 @media(max-width:620px){.stockIntegrationPage{gap:14px;padding-top:0}.stockIntegrationHero{min-height:unset;padding:22px 19px;border-radius:17px}.stockHeroMark{display:none}.stockIntegrationHero h1{font-size:28px}.stockOverview{grid-template-columns:1fr;gap:9px}.stockOverview article{min-height:68px;padding:12px 14px}.stockFeatureHeader{align-items:stretch;flex-direction:column}.stockSearch{width:100%}.stockIntegrationGrid{grid-template-columns:1fr}.stockIntegrationCard{min-height:unset}.stockFilters{gap:6px}.stockFilters button{min-height:32px;padding:0 10px}}
+
+
+.stockReadinessPanel{display:flex;align-items:center;gap:13px;padding:14px 16px;border:1px solid #34465c;border-radius:13px;background:linear-gradient(120deg,rgba(32,54,78,.72),rgba(17,29,45,.82));color:#dce9f6}
+.stockReadinessPanel.blocked{border-color:rgba(222,169,83,.38);background:linear-gradient(120deg,rgba(83,61,29,.25),rgba(17,29,45,.88))}
+.stockReadinessPanel.ready{border-color:rgba(67,174,129,.42)}
+.stockReadinessIcon{display:grid;place-items:center;flex:0 0 38px;width:38px;height:38px;border-radius:11px;background:rgba(83,157,211,.14);color:#79c4f1}
+.stockReadinessPanel.blocked .stockReadinessIcon{background:rgba(222,169,83,.13);color:#e8bd70}
+.stockReadinessPanel.ready .stockReadinessIcon{background:rgba(67,174,129,.13);color:#72d3a5}
+.stockReadinessCopy{min-width:0;flex:1}
+.stockReadinessCopy strong{display:block;color:#e7f1fb;font-size:13px;font-weight:800}
+.stockReadinessCopy p{margin:4px 0 0;color:#9eb1c6;font-size:12px;line-height:1.55}
+.stockReadinessPanel button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:34px;padding:0 11px;border:1px solid #38516c;border-radius:8px;background:#172a40;color:#b8d9f1;font-size:11px;font-weight:750;white-space:nowrap;cursor:pointer}
+.stockReadinessPanel button:disabled{opacity:.55;cursor:wait}
+@media(max-width:620px){.stockReadinessPanel{align-items:flex-start;flex-wrap:wrap;padding:13px}.stockReadinessCopy{flex:1 1 calc(100% - 54px)}.stockReadinessPanel button{margin-left:51px}}
