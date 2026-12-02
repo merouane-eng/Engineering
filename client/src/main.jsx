@@ -884,6 +884,12 @@ function StockIntegration() {
     ["settings","Paramètres","Unités, préférences, seuils et paramètres métier.","Administration"],
     ["scanner","Mobile Warehouse & scanner","QR, code-barres, caméra et recherche rapide mobile.","Mobile"],
     ["warehouse-map","Carte des dépôts","Visualisation des zones et emplacements de stockage.","Mobile"],
+    ["equipment","Équipements & compatibilités","Registre des équipements et correspondance technique avec les pièces de rechange.","Référentiel"],
+    ["control-center","Centre de contrôle","Supervision opérationnelle, alertes et suivi des activités.","Pilotage"],
+    ["owner-center","Owner Control Center","Administration plateforme et supervision des espaces entreprises.","Administration"],
+    ["imports-exports","Import & export","Importation de données, exports CSV/Excel et rapports imprimables.","Pilotage"],
+    ["ai-assistant","Assistant IA stock","Assistance contextuelle pour rechercher et analyser les informations de stock.","Pilotage"],
+    ["notifications","Notifications & présence","Notifications en temps réel et présence des utilisateurs de l’entreprise.","Administration"],
     ["sso","Connexion unique Engineering","Association d'identités vérifiée et contrôle d'accès multi-entreprises.","Sécurité"]
   ].map(([id,title,description,category]) => ({id,title,description,category}));
   const visible = features.filter(item =>
