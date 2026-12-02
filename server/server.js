@@ -670,9 +670,9 @@ function requireModule(module) {
   };
 }
 
-app.get("/api/health", (_req, res) => res.json({ ok: true, database: DB_PATH }));
+app.get("/api/health", (_req, res) => res.set("Cache-Control", "no-store").json({ ok: true }));
 
-app.get("/api/supabase/status", async (_req, res) => {
+app.get("/api/supabase/status", requireAuth, async (_req, res) => {
   if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
     return res.json({ linked: false, reason: "Configuration manquante" });
   }
