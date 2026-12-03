@@ -365,7 +365,9 @@ export function registerStockAccessRoutes(app, { requireAuth, requireModule, sup
       const callback = process.env.STOCK_PRO_SSO_CALLBACK_URL || "";
       let target;
       try { target = new URL(callback); } catch { return res.status(503).json({ error: "URL de retour SSO Stock Pro non configurée." }); }
-      if (target.protocol !== "https:" || !target.hostname.endsWith(".vercel.app")) return res.status(503).json({ error: "URL de retour SSO Stock Pro invalide." });
+      const allowedCallbackHosts = new Set(["gestion-stock-pro.aminegounani9.workers.dev"]);
+      const isVercelPreview = target.hostname.endsWith(".vercel.app");
+      if (target.protocol !== "https:" || (!isVercelPreview && !allowedCallbackHosts.has(target.hostname))) return res.status(503).json({ error: "URL de retour SSO Stock Pro invalide." });
       target.searchParams.set("page", requestedPage);
       target.hash = new URLSearchParams({ sso_token_hash: exchange.token_hash, sso_company_id: SOPHAL_COMPANY_ID }).toString();
       // Equipment context is a prefill hint only; Stock Pro resolves an exact active SOPHAL tag after SSO.
