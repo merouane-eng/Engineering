@@ -122,7 +122,8 @@ function StockRequestForm({company,session,data,onCreated}){
  const equipment=data.equipment||[],selected=equipment.find(x=>x.id===equipmentId);
  const selectScanned=value=>{const raw=String(value||"").trim();let code=raw;try{const url=new URL(raw);code=url.searchParams.get("equipment_tag")||url.searchParams.get("tag")||url.pathname.split("/").filter(Boolean).pop()||raw;}catch{}const normalized=code.trim().toUpperCase();const match=equipment.find(x=>String(x.equipment_tag||"").trim().toUpperCase()===normalized||String(x.id).toUpperCase()===normalized);if(match){setEquipmentId(match.id);setProductId("");setMessage("Équipement identifié : "+match.equipment_tag);setScannerOpen(false);}else setMessage("Code non reconnu ou équipement hors affectation Engineering.");};
  const compatibleIds=new Set((data.compatibility||[]).filter(x=>x.equipment_tag===selected?.equipment_tag&&x.product_id).map(x=>x.product_id));
- const products=(data.products||[]).filter(x=>compatibleIds.has(x.id)&&x.is_active!==false);
+ const assignedIds=new Set((data.unitAssignments||[]).filter(x=>x.unit_id===selected?.unit_id).map(x=>x.product_id));
+ const products=(data.products||[]).filter(x=>compatibleIds.has(x.id)&&assignedIds.has(x.id)&&x.is_active!==false);
  const warehouses=data.warehouses||[];
  useEffect(()=>{if(!equipmentId&&equipment.length===1)setEquipmentId(equipment[0].id);},[equipmentId,equipment]);
  useEffect(()=>{if(!warehouseId&&warehouses.length===1)setWarehouseId(warehouses[0].id);},[warehouseId,warehouses]);
@@ -154,6 +155,7 @@ function StockRequestForm({company,session,data,onCreated}){
 }
 
 export default function StockRelationsPage({requests = false}) {
+  const {account} = useStockRelations();
   const load = requests ? readStockRequests : readStockParts;
   const {company, data, error, refresh} = useStockRelationsData(true, load);
   const [query, setQuery] = useState("");
