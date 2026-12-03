@@ -134,7 +134,7 @@ export function registerStockAccessRoutes(app, { requireAuth, requireModule, sup
       if (Array.isArray(req.body?.warehouseIds) && warehouseIds.length !== req.body.warehouseIds.length) {
         return res.status(400).json({ error: "Un ou plusieurs identifiants de dépôt sont invalides." });
       }
-      if (warehouseIds.length) {
+      if (enabled && warehouseIds.length) {
         if (!stockServiceKey) {
           return res.status(503).json({ error: "La validation des dépôts SOPHAL n'est pas configurée.", code: "STOCK_PRO_READ_KEY_NOT_CONFIGURED" });
         }
