@@ -3,9 +3,10 @@ import crypto from "crypto";
 
 export const SOPHAL_COMPANY_ID = "496c6d2b-df22-4859-af96-48196b0a39c3";
 export const STOCK_MODULES = [
-  "categories", "dashboard", "equipment", "inventory", "locations", "lots",
-  "organization", "products", "projects", "reports", "requests", "settings",
-  "spareParts", "stock", "suppliers", "transfers", "users", "warehouses"
+  "dashboard", "projects", "requests", "products", "categories", "stock", "warehouses",
+  "suppliers", "customers", "purchases", "sales", "transfers", "inventory", "locations",
+  "lots", "spareParts", "returns", "expenses", "payments", "reports", "users", "settings",
+  "organization", "equipment", "warehouseMap", "mobileAssistant", "controlCenter", "ownerCenter"
 ];
 export const STOCK_ACTIONS = [
   "can_view", "can_create", "can_edit", "can_delete", "can_approve",
