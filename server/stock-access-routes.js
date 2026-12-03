@@ -50,14 +50,11 @@ function adminRequest(baseUrl, key, table, options = {}) {
 
 export function registerStockAccessRoutes(app, { requireAuth, requireModule, supabaseRequest }) {
   const router = express.Router();
-  const engineeringUrl = (process.env.SUPABASE_URL || "").replace(/\/$/, "");
-  const engineeringServiceKey = process.env.ENGINEERING_DB_SERVICE_ROLE_KEY || "";
-  const stockServiceKey = process.env.STOCK_PRO_SERVICE_ROLE_KEY || "";
-  const ssoSharedSecret = process.env.ENGINEERING_SSO_SHARED_SECRET || "";
-
   const requireAdmin = [requireAuth, requireModule("parametres")];
+  // Read runtime secrets at request time so preview deployments always use the
+  // environment attached to the running deployment, not a module-load snapshot.
   const engineeringStore = (table, options) =>
-    adminRequest(engineeringUrl, engineeringServiceKey, table, options);
+    adminRequest(process.env.SUPABASE_URL || "", process.env.ENGINEERING_DB_SERVICE_ROLE_KEY || "", table, options);
 
   router.get("/users", ...requireAdmin, async (_req, res) => {
     try {
@@ -210,10 +207,21 @@ export function registerStockAccessRoutes(app, { requireAuth, requireModule, sup
 
   router.post("/sso-ticket", requireAuth, async (req, res) => {
     try {
-      if (!ssoSharedSecret || ssoSharedSecret.length < 32) {
-        return res.status(503).json({ error: "Le secret partagé SSO n'est pas configuré.", code: "SSO_SECRET_NOT_CONFIGURED" });
+      const ssoSharedSecret = String(process.env.ENGINEERING_SSO_SHARED_SECRET || "").trim();
+      const stockServiceKey = String(process.env.STOCK_PRO_SERVICE_ROLE_KEY || "").trim();
+      const engineeringServiceKey = String(process.env.ENGINEERING_DB_SERVICE_ROLE_KEY || "").trim();
+      if (ssoSharedSecret.length < 32) {
+        return res.status(503).json({
+          error: "Le secret SSO est absent ou trop court dans l'environnement de cette Preview Vercel.",
+          code: "SSO_SECRET_NOT_CONFIGURED",
+          diagnostics: { secretPresent: ssoSharedSecret.length > 0, secretLengthValid: ssoSharedSecret.length >= 32, environment: process.env.VERCEL_ENV || "unknown", branch: process.env.VERCEL_GIT_COMMIT_REF || "unknown" }
+        });
       }
-      if (!engineeringServiceKey || !stockServiceKey) return res.status(503).json({ error: "Les connexions serveur ne sont pas configurées." });
+      if (!engineeringServiceKey || !stockServiceKey) return res.status(503).json({
+        error: "Les connexions serveur Engineering / Stock Pro sont incomplètes.",
+        code: "STOCK_SERVER_KEYS_NOT_CONFIGURED",
+        diagnostics: { engineeringKeyPresent: Boolean(engineeringServiceKey), stockKeyPresent: Boolean(stockServiceKey), environment: process.env.VERCEL_ENV || "unknown", branch: process.env.VERCEL_GIT_COMMIT_REF || "unknown" }
+      });
       const username = String(req.user.username || "").trim();
       if (!username) return res.status(403).json({ error: "Identité Engineering non vérifiable." });
       const equipmentTag = String(req.body?.equipmentTag || "").trim().slice(0, 100);
