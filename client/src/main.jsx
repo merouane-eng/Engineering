@@ -1099,7 +1099,7 @@ function StockIntegration({ launchContext }) {
       sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-modals allow-popups allow-popups-to-escape-sandbox"
     />
   </section>;
-  const done = 0;
+  const done = readiness.state === "ready" ? 1 : 0;
   return <section className="stockIntegrationPage">
     <div className="stockIntegrationHero">
       <div className="stockHeroCopy">
@@ -1112,8 +1112,8 @@ function StockIntegration({ launchContext }) {
     </div>
     <div className="stockOverview">
       <article><span className="stockOverviewIcon"><Layers /></span><div><strong>{features.length}</strong><small>Domaines fonctionnels recensés</small></div></article>
-      <article><span className="stockOverviewIcon"><CheckCircle2 /></span><div><strong>{done}</strong><small>Flux stock déclarés opérationnels</small></div></article>
-      <article><span className="stockOverviewIcon warning"><CircleAlert /></span><div><strong>{features.length-done}</strong><small>Domaines restant à porter / valider</small></div></article>
+      <article><span className="stockOverviewIcon"><CheckCircle2 /></span><div><strong>{done ? "OK" : "—"}</strong><small>Passerelle SSO sécurisée</small></div></article>
+      <article><span className="stockOverviewIcon warning"><ShieldCheck /></span><div><strong>{featureItems.length}</strong><small>Modules soumis aux permissions</small></div></article>
     </div>
     <div className={`stockReadinessPanel ${readiness.state}`}>
       <div className="stockReadinessIcon">{readiness.state === "checking" ? <RefreshCw size={19}/> : <ShieldCheck size={19}/>}</div>
