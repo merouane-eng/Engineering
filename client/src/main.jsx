@@ -973,11 +973,9 @@ function StockIntegration() {
     setSsoBusy(true);
     setSsoMessage("");
     try {
-      const issued = await api("/api/stock/access/sso-ticket", { method: "POST" });
-      if (!issued?.ticket) throw new Error("Impossible de créer le ticket SSO.");
-      const exchanged = await api("/api/stock/access/sso-exchange", { method: "POST", body: JSON.stringify({ ticket: issued.ticket }) });
-      if (!exchanged?.redirect_url) throw new Error("URL de retour Stock Pro non configurée.");
-      window.location.assign(exchanged.redirect_url);
+      const launch = await api("/api/stock/access/sso-ticket", { method: "POST" });
+      if (!launch?.redirect_url) throw new Error("Connexion SSO indisponible ou non configurée.");
+      window.location.assign(launch.redirect_url);
     } catch (error) {
       setSsoMessage(error?.message || "Connexion SSO impossible.");
       setSsoBusy(false);
