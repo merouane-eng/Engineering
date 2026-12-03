@@ -342,6 +342,7 @@ function FailureEntry({ user, onRequestParts }) {
   const empty = { wo: "", statut: "Open", service: "", technicien: "", unite: "", machine: "", area: "", probleme: "", commentaire: "", date_panne: "", date_debut: "", date_fin: "", downtime: "" };
   const [context, setContext] = useState({ units: [], machines: [], services: [], zones: [], technicians: [], technician: "", service: "" });
   const [pieceContext, setPieceContext] = useState({ catalog: [], machineParts: [], history: [] });
+  const [workOrderHistory, setWorkOrderHistory] = useState([]);
   const [pieces, setPieces] = useState([]);
   const [pieceDraft, setPieceDraft] = useState({ selected: "", nom_piece: "", reference_piece: "", quantite: 1 });
   const [pieceFormOpen, setPieceFormOpen] = useState(false);
@@ -358,6 +359,14 @@ function FailureEntry({ user, onRequestParts }) {
   useEffect(() => {
     api(`/api/pieces/context${draft.machine ? `?machine=${encodeURIComponent(draft.machine)}` : ""}`)
       .then(setPieceContext).catch(() => setPieceContext({ catalog: [], machineParts: [], history: [] }));
+  }, [draft.machine]);
+  useEffect(() => {
+    if (!draft.machine) { setWorkOrderHistory([]); return; }
+    api("/api/modules/liste").then(rows => {
+      const matching = (Array.isArray(rows) ? rows : []).filter(row => String(row.machine || "").trim() === draft.machine);
+      matching.sort((a, b) => String(b.date_panne || "").localeCompare(String(a.date_panne || "")));
+      setWorkOrderHistory(matching.slice(0, 30));
+    }).catch(() => setWorkOrderHistory([]));
   }, [draft.machine]);
   const machines = context.machines.filter(row => !draft.unite || row.unite === draft.unite);
   const calculatedDowntime = () => {
@@ -475,7 +484,8 @@ function FailureEntry({ user, onRequestParts }) {
         <div className="fm-history"><table><thead><tr><th>Date</th><th>WO</th><th>Machine</th><th>Pièce</th><th>Référence</th><th>Quantité</th></tr></thead><tbody>{pieceContext.history.slice(0,50).map(piece=><tr key={piece.id}><td>{piece.date_utilisation||"—"}</td><td>{piece.wo||"—"}</td><td>{piece.machine}</td><td>{piece.nom}</td><td>{piece.reference||"—"}</td><td>{piece.quantite}</td></tr>)}</tbody></table></div>
         {!draft.machine&&<div className="empty">Sélectionnez une machine pour afficher son historique.</div>}{draft.machine&&!pieceContext.history.length&&<div className="empty">Aucun historique de pièce pour cette machine.</div>}
       </section>
-      <div className="fm-submit"><span>Vérifiez les informations avant de valider la déclaration.</span><div style={{display:"flex",gap:8,flexWrap:"wrap"}}><button className="secondary" type="button" disabled={!draft.machine} onClick={()=>onRequestParts?.({tag:draft.machine,workOrderReference:draft.wo})}><Boxes size={16}/> Demander une pièce dans Stock Pro</button><button className="primary" type="submit"><Save/> Enregistrer la panne</button></div></div>
+      <section className="fm-card"><div className="fm-head"><span className="fm-icon"><ClipboardList/></span><div><h3>Historique des Work Orders</h3><p>Interventions précédentes rattachées à la machine sélectionnée.</p></div></div>{workOrderHistory.length ? <div className="fm-history"><table><thead><tr><th>WO</th><th>Date</th><th>Problème</th><th>Technicien</th><th>Statut</th></tr></thead><tbody>{workOrderHistory.map((row,index)=><tr key={row.uuid || row.id || index}><td>{row.wo || "—"}</td><td>{row.date_panne || "—"}</td><td>{row.probleme || "—"}</td><td>{row.technicien || "—"}</td><td>{row.statut || "—"}</td></tr>)}</tbody></table></div> : <div className="empty">{draft.machine ? "Aucun Work Order précédent trouvé." : "Sélectionnez une machine pour afficher son historique."}</div>}</section>
+      <div className="fm-submit"><span>Vérifiez les informations avant de valider la déclaration.</span><div style={{display:"flex",gap:8,flexWrap:"wrap"}}><button className="secondary" type="button" disabled={!draft.machine} onClick={()=>onRequestParts?.({page:"equipment",tag:draft.machine,workOrderReference:draft.wo})}><Wrench size={16}/> Fiche équipement & historique Stock Pro</button><button className="secondary" type="button" onClick={()=>onRequestParts?.({page:"mobileAssistant",tag:draft.machine,workOrderReference:draft.wo})}><Boxes size={16}/> Scanner mobile Stock Pro</button><button className="secondary" type="button" disabled={!draft.machine} onClick={()=>onRequestParts?.({page:"requests",tag:draft.machine,workOrderReference:draft.wo})}><Boxes size={16}/> Demander une pièce</button><button className="primary" type="submit"><Save/> Enregistrer la panne</button></div></div>
     </form>
     {pieceFormOpen&&<div className="modalBack"><form className="modal" onSubmit={createPiece}><div className="modalHead"><h3>Nouvelle pièce de rechange</h3><button className="iconButton" type="button" onClick={()=>setPieceFormOpen(false)}><X/></button></div><div className="formGrid"><label>Nom<input required value={newPiece.nom} onChange={e=>setNewPiece({...newPiece,nom:e.target.value})}/></label><label>Référence<input value={newPiece.reference} onChange={e=>setNewPiece({...newPiece,reference:e.target.value})}/></label><label>Description<input value={newPiece.description} onChange={e=>setNewPiece({...newPiece,description:e.target.value})}/></label></div><div className="modalActions"><button type="button" onClick={()=>setPieceFormOpen(false)}>Annuler</button><button className="primary" type="submit"><Save/> Ajouter la pièce</button></div></form></div>}
   </div>;
@@ -1013,7 +1023,7 @@ function StockIntegration({ launchContext }) {
     setSsoBusy(true);
     setSsoMessage("");
     try {
-      const carriesEquipmentContext = page === "requests" || page === "spareParts";
+      const carriesEquipmentContext = ["requests", "spareParts", "equipment", "mobileAssistant"].includes(page);
       const launch = await api("/api/stock/access/sso-ticket", {
         method: "POST",
         body: JSON.stringify({
@@ -1170,7 +1180,7 @@ function App() {
   const logout = async () => { try { await api("/api/auth/logout", { method: "POST" }); } catch {} localStorage.removeItem("engineering_token"); localStorage.removeItem("engineering_user"); setUser(null); };
   if (!user) return <Login onLogin={login} language={language} setLanguage={setLanguage} />;
   const allowed = item => item === "parametres" ? user.role === "admin" : true;
-  const content = module === "accueil" ? <Dashboard user={user} onNavigate={setModule} /> : module === "stock" ? <StockIntegration launchContext={stockLaunchContext} /> : module === "stats" ? <Stats /> : module === "machines" ? <MachinePage user={user} onRequestParts={row => { setStockLaunchContext({ tag: String(row.tag || "").trim(), equipmentName: String(row.designation || "").trim(), workOrderReference: "" }); setModule("stock"); }} /> : module === "saisie" ? <FailureEntry user={user} onRequestParts={context => { setStockLaunchContext({ tag: String(context.tag || "").trim(), workOrderReference: String(context.workOrderReference || "").trim() }); setModule("stock"); }} /> : module === "pm" ? <PreventiveMaintenance user={user} /> : module === "operating" ? <OperatingTime user={user} /> : module === "effectif" ? <Effectif user={user} /> :
+  const content = module === "accueil" ? <Dashboard user={user} onNavigate={setModule} /> : module === "stock" ? <StockIntegration launchContext={stockLaunchContext} /> : module === "stats" ? <Stats /> : module === "machines" ? <MachinePage user={user} onRequestParts={row => { setStockLaunchContext({ page: "equipment", tag: String(row.tag || "").trim(), equipmentName: String(row.designation || "").trim(), workOrderReference: "" }); setModule("stock"); }} /> : module === "saisie" ? <FailureEntry user={user} onRequestParts={context => { setStockLaunchContext({ page: context.page || "requests", tag: String(context.tag || "").trim(), workOrderReference: String(context.workOrderReference || "").trim() }); setModule("stock"); }} /> : module === "pm" ? <PreventiveMaintenance user={user} /> : module === "operating" ? <OperatingTime user={user} /> : module === "effectif" ? <Effectif user={user} /> :
     module === "parametres" ? <AccessSettings user={user} /> : <DataPage key={module} module={module} user={user} />;
   return <div className="appShell">
     <LanguageSwitch language={language} setLanguage={setLanguage} className="appLanguage" />
