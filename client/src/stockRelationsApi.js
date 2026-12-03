@@ -4,7 +4,12 @@ const origin = "https://kguywkmfiddztkpotmbo.supabase.co";
 const key = import.meta.env.VITE_STOCK_RELATIONS_SUPABASE_KEY;
 const pageSize = 200;
 
-export const stockRelationsEnabled = stockRelationsTestHost(window.location.hostname) &&
+const previewHosts = (import.meta.env.VITE_STOCK_RELATIONS_ALLOWED_HOSTS || "")
+  .split(",")
+  .map(host => host.trim())
+  .filter(Boolean);
+
+export const stockRelationsEnabled = stockRelationsTestHost(window.location.hostname, previewHosts) &&
   /^sb_publishable_[A-Za-z0-9_-]+$/.test(key || "");
 
 export class StockRelationsSessionExpired extends Error {}
