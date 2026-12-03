@@ -50,11 +50,14 @@ function adminRequest(baseUrl, key, table, options = {}) {
 
 export function registerStockAccessRoutes(app, { requireAuth, requireModule, supabaseRequest }) {
   const router = express.Router();
+  const engineeringUrl = (process.env.SUPABASE_URL || "").replace(/\/$/, "");
+  const engineeringServiceKey = process.env.ENGINEERING_DB_SERVICE_ROLE_KEY || "";
+  const stockServiceKey = process.env.STOCK_PRO_SERVICE_ROLE_KEY || "";
   const requireAdmin = [requireAuth, requireModule("parametres")];
-  // Read runtime secrets at request time so preview deployments always use the
-  // environment attached to the running deployment, not a module-load snapshot.
+  // The SSO route below reads its secret at request time; other admin routes
+  // retain their server-only service credentials for their existing handlers.
   const engineeringStore = (table, options) =>
-    adminRequest(process.env.SUPABASE_URL || "", process.env.ENGINEERING_DB_SERVICE_ROLE_KEY || "", table, options);
+    adminRequest(engineeringUrl, engineeringServiceKey, table, options);
 
   router.get("/users", ...requireAdmin, async (_req, res) => {
     try {
