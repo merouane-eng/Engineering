@@ -501,6 +501,7 @@ function Editor({ fields, values, onClose, onSave }) {
 function AccessSettings({ user }) {
   const [users, setUsers] = useState([]);
   const [warehouses, setWarehouses] = useState([]);
+  const [stockAccessById, setStockAccessById] = useState({});
   const [selectedId, setSelectedId] = useState("");
   const [draft, setDraft] = useState(null);
   const [storeError, setStoreError] = useState("");
@@ -527,10 +528,8 @@ function AccessSettings({ user }) {
   useEffect(() => {
     load().catch(() => setUsers([]));
     api("/api/stock/access/users").then(rows => {
-      setUsers(current => current.map(userRow => {
-        const found = rows.find(row => String(row.id) === String(userRow.id));
-        return found ? { ...userRow, stockAccess: found.stockAccess } : userRow;
-      }));
+      const indexed = Object.fromEntries(rows.map(row => [String(row.id), row.stockAccess]));
+      setStockAccessById(indexed);
       setStoreError("");
     }).catch(error => setStoreError(error.message || "Stockage des affectations non configuré."));
     api("/api/stock/access/warehouses").then(setWarehouses)
@@ -545,7 +544,7 @@ function AccessSettings({ user }) {
   };
   const emptyDraft = () => ({ enabled:false, permissions:{}, warehouseIds:[] });
   const openStockAccess = row => {
-    const access = row.stockAccess || emptyDraft();
+    const access = row.stockAccess || stockAccessById[String(row.id)] || emptyDraft();
     setSelectedId(String(row.id));
     setDraft({
       enabled: Boolean(access.enabled),
@@ -576,6 +575,7 @@ function AccessSettings({ user }) {
         ...row,
         stockAccess: { enabled:draft.enabled, identityLinked:result.identityLinked, permissions:draft.permissions, warehouseIds:draft.warehouseIds }
       } : row));
+      setStockAccessById(current => ({ ...current, [selectedId]: { enabled:draft.enabled, identityLinked:result.identityLinked, permissions:draft.permissions, warehouseIds:draft.warehouseIds } }));
       setSaveMessage("Affectation enregistrée. Le compte Stock Pro reste à relier avant l'ouverture effective de l'accès.");
     } catch(error) { setSaveMessage(error.message || "Enregistrement impossible."); }
     finally { setSaving(false); }
@@ -585,7 +585,7 @@ function AccessSettings({ user }) {
     <div className="tableWrap"><table><thead><tr><th>Nom</th><th>Utilisateur</th><th>Fonction</th><th>Rôle Engineering</th><th>Accès Stock Pro</th><th /></tr></thead><tbody>
       {users.map(row => {
         const role = row.is_admin ? "admin" : /superviseur|supervisor/i.test(row.fonction || "") ? "superviseur" : "technicien";
-        const access = row.stockAccess || emptyDraft();
+        const access = row.stockAccess || stockAccessById[String(row.id)] || emptyDraft();
         return <tr key={row.id}><td>{row.nom} {row.prenom || ""}</td><td>{row.username}</td><td>{row.fonction}</td>
           <td><select value={role} disabled={row.id === user.id} onChange={e => changeRole(row.id, e.target.value)}>
             <option value="technicien">Technicien</option><option value="superviseur">Superviseur</option><option value="admin">Administrateur</option>
