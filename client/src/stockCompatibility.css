@@ -71,3 +71,10 @@
 .stock-sso-admin label{display:flex;flex-direction:column;gap:.4rem}
 .stock-sso-admin select{padding:.65rem .75rem;border:1px solid var(--border,#cbd5e1);border-radius:9px;background:var(--surface,#fff);color:inherit;min-width:0}
 .stock-sso-admin .tableWrap{margin-top:1rem}
+
+.stock-request-lines-editor{margin:1rem 0}
+.stock-request-lines-title{display:flex;justify-content:space-between;align-items:center;gap:.75rem;margin-bottom:.75rem}
+.stock-request-line{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;margin:.65rem 0;padding:.85rem;border:1px solid var(--border,#d8dee8);border-radius:10px}
+.stock-request-line-number{grid-column:1/-1;font-weight:700;color:var(--muted,#64748b)}
+.stock-request-line label{display:flex;flex-direction:column;gap:.35rem}
+@media(max-width:700px){.stock-request-line{grid-template-columns:1fr}.stock-request-line-number{grid-column:auto}.stock-request-lines-title{align-items:flex-start;flex-direction:column}}
