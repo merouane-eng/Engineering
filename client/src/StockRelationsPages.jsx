@@ -118,26 +118,24 @@ function EquipmentQrScanner({onDetected,onClose}){
 }
 
 function StockRequestForm({company,session,data,onCreated}){
- const [equipmentId,setEquipmentId]=useState(""),[productId,setProductId]=useState(""),[warehouseId,setWarehouseId]=useState(""),[quantity,setQuantity]=useState("1"),[priority,setPriority]=useState("normal"),[workOrder,setWorkOrder]=useState(""),[requiredDate,setRequiredDate]=useState(""),[justification,setJustification]=useState(""),[busy,setBusy]=useState(false),[message,setMessage]=useState(""),[scannerOpen,setScannerOpen]=useState(false),[manualTag,setManualTag]=useState("");
+ const [equipmentId,setEquipmentId]=useState(""),[lines,setLines]=useState([{productId:"",warehouseId:"",quantity:"1",notes:""}]),[priority,setPriority]=useState("normal"),[workOrder,setWorkOrder]=useState(""),[requiredDate,setRequiredDate]=useState(""),[justification,setJustification]=useState(""),[busy,setBusy]=useState(false),[message,setMessage]=useState(""),[scannerOpen,setScannerOpen]=useState(false),[manualTag,setManualTag]=useState("");
  const equipment=data.equipment||[],selected=equipment.find(x=>x.id===equipmentId);
- const selectScanned=value=>{const raw=String(value||"").trim();let code=raw;try{const url=new URL(raw);code=url.searchParams.get("equipment_tag")||url.searchParams.get("tag")||url.pathname.split("/").filter(Boolean).pop()||raw;}catch{}const normalized=code.trim().toUpperCase();const match=equipment.find(x=>String(x.equipment_tag||"").trim().toUpperCase()===normalized||String(x.id).toUpperCase()===normalized);if(match){setEquipmentId(match.id);setProductId("");setMessage("Équipement identifié : "+match.equipment_tag);setScannerOpen(false);}else setMessage("Code non reconnu ou équipement hors affectation Engineering.");};
  const compatibleIds=new Set((data.compatibility||[]).filter(x=>x.equipment_tag===selected?.equipment_tag&&x.product_id).map(x=>x.product_id));
  const assignedIds=new Set((data.unitAssignments||[]).filter(x=>x.unit_id===selected?.unit_id).map(x=>x.product_id));
  const products=(data.products||[]).filter(x=>compatibleIds.has(x.id)&&assignedIds.has(x.id)&&x.is_active!==false);
  const warehouses=data.warehouses||[];
+ const selectScanned=value=>{const raw=String(value||"").trim();let code=raw;try{const url=new URL(raw);code=url.searchParams.get("equipment_tag")||url.searchParams.get("tag")||url.pathname.split("/").filter(Boolean).pop()||raw;}catch{}const normalized=code.trim().toUpperCase();const match=equipment.find(x=>String(x.equipment_tag||"").trim().toUpperCase()===normalized||String(x.id).toUpperCase()===normalized);if(match){setEquipmentId(match.id);setLines([{productId:"",warehouseId:warehouses.length===1?warehouses[0].id:"",quantity:"1",notes:""}]);setMessage("Équipement identifié : "+match.equipment_tag);setScannerOpen(false);}else setMessage("Code non reconnu ou équipement hors affectation Engineering.");};
+ const updateLine=(index,key,value)=>setLines(current=>current.map((line,i)=>i===index?{...line,[key]:value}:line));
  useEffect(()=>{if(!equipmentId&&equipment.length===1)setEquipmentId(equipment[0].id);},[equipmentId,equipment]);
- useEffect(()=>{if(!warehouseId&&warehouses.length===1)setWarehouseId(warehouses[0].id);},[warehouseId,warehouses]);
- async function submit(e){e.preventDefault();setMessage("");if(!selected||!productId||!warehouseId||!(Number(quantity)>0)){setMessage("Sélectionnez une machine, une pièce, un magasin et une quantité valide.");return;}
-  setBusy(true);try{await createStockRequest(company,session,{equipment:selected,productId,warehouseId,quantity,priority,workOrder,requiredDate,justification});setMessage("Demande envoyée avec succès.");setProductId("");setQuantity("1");setWorkOrder("");setRequiredDate("");setJustification("");await onCreated();}
+ useEffect(()=>{if(warehouses.length===1)setLines(current=>current.map(line=>line.warehouseId?line:{...line,warehouseId:warehouses[0].id}));},[warehouses]);
+ async function submit(e){e.preventDefault();setMessage("");if(!selected||!lines.length||lines.some(line=>!line.productId||!line.warehouseId||!(Number(line.quantity)>0))){setMessage("Sélectionnez une machine et complétez chaque ligne de pièce, magasin et quantité.");return;}
+  setBusy(true);try{await createStockRequest(company,session,{equipment:selected,lines,priority,workOrder,requiredDate,justification});setMessage("Demande envoyée avec succès.");setLines([{productId:"",warehouseId:warehouses.length===1?warehouses[0].id:"",quantity:"1",notes:""}]);setWorkOrder("");setRequiredDate("");setJustification("");await onCreated();}
   catch(e){setMessage(e.message||"Impossible d’envoyer la demande.");}finally{setBusy(false);}
  }
  return <form className="stock-request-form" onSubmit={submit}>
-  <h3>Nouvelle demande de pièce</h3>
+  <h3>Nouvelle demande de pièces</h3>
   <div className="stock-request-form-grid">
-   <label>Équipement affecté<div className="stock-equipment-select"><select required value={equipmentId} onChange={e=>{setEquipmentId(e.target.value);setProductId("");}}><option value="">Sélectionner un équipement</option>{equipment.map(x=><option key={x.id} value={x.id}>{x.equipment_tag} · {x.name}</option>)}</select><button type="button" onClick={()=>setScannerOpen(true)}>Scanner QR</button></div></label>
-   <label>Pièce compatible<select required value={productId} onChange={e=>setProductId(e.target.value)}><option value="">Sélectionner une pièce</option>{products.map(x=><option key={x.id} value={x.id}>{x.sku} · {x.name}</option>)}</select></label>
-   <label>Magasin autorisé<select required value={warehouseId} onChange={e=>setWarehouseId(e.target.value)}><option value="">Sélectionner un magasin</option>{warehouses.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
-   <label>Quantité<input type="number" min="0.001" step="0.001" required value={quantity} onChange={e=>setQuantity(e.target.value)}/></label>
+   <label>Équipement affecté<div className="stock-equipment-select"><select required value={equipmentId} onChange={e=>{setEquipmentId(e.target.value);setLines([{productId:"",warehouseId:warehouses.length===1?warehouses[0].id:"",quantity:"1",notes:""}]);}}><option value="">Sélectionner un équipement</option>{equipment.map(x=><option key={x.id} value={x.id}>{x.equipment_tag} · {x.name}</option>)}</select><button type="button" onClick={()=>setScannerOpen(true)}>Scanner QR</button></div></label>
    <label>Priorité<select value={priority} onChange={e=>setPriority(e.target.value)}><option value="low">Basse</option><option value="normal">Normale</option><option value="high">Haute</option><option value="urgent">Urgente</option></select></label>
    <label>N° OT / intervention<input value={workOrder} onChange={e=>setWorkOrder(e.target.value)} placeholder="Référence OT"/></label>
    <label>Date souhaitée<input type="date" value={requiredDate} onChange={e=>setRequiredDate(e.target.value)}/></label>
@@ -146,11 +144,22 @@ function StockRequestForm({company,session,data,onCreated}){
   {selected&&<p className="stock-selected-equipment">Équipement sélectionné : <strong>{selected.equipment_tag}</strong> · {selected.name}</p>}
   <label>Code équipement / QR<input value={manualTag} onChange={e=>setManualTag(e.target.value)} placeholder="Saisir ou coller un tag équipement"/><button type="button" disabled={!manualTag.trim()} onClick={()=>selectScanned(manualTag)}>Rechercher le code</button></label>
   {scannerOpen&&<EquipmentQrScanner onDetected={selectScanned} onClose={()=>setScannerOpen(false)}/>}
+  <div className="stock-request-lines-editor">
+   <div className="stock-request-lines-title"><strong>Pièces demandées</strong><button type="button" disabled={!selected||!products.length||lines.length>=30} onClick={()=>setLines(current=>[...current,{productId:"",warehouseId:warehouses.length===1?warehouses[0].id:"",quantity:"1",notes:""}])}>+ Ajouter une pièce</button></div>
+   {lines.map((line,index)=><div className="stock-request-line" key={index}>
+    <span className="stock-request-line-number">Ligne {index+1}</span>
+    <label>Pièce compatible<select required value={line.productId} onChange={e=>updateLine(index,"productId",e.target.value)}><option value="">Sélectionner une pièce</option>{products.map(x=><option key={x.id} value={x.id}>{x.sku} · {x.name}</option>)}</select></label>
+    <label>Magasin autorisé<select required value={line.warehouseId} onChange={e=>updateLine(index,"warehouseId",e.target.value)}><option value="">Sélectionner un magasin</option>{warehouses.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+    <label>Quantité<input type="number" min="0.001" step="0.001" required value={line.quantity} onChange={e=>updateLine(index,"quantity",e.target.value)}/></label>
+    <label>Note<input value={line.notes} onChange={e=>updateLine(index,"notes",e.target.value)} placeholder="Optionnel"/></label>
+    {lines.length>1&&<button type="button" onClick={()=>setLines(current=>current.filter((_,i)=>i!==index))}>Supprimer</button>}
+   </div>)}
+  </div>
   {message&&<p role="status">{message}</p>}
   <button className="primary" type="submit" disabled={busy||!equipment.length||!warehouses.length||!products.length}>{busy?"Envoi…":"Envoyer la demande"}</button>
   {!equipment.length&&<p>Aucun équipement attribué à ce compte Engineering.</p>}
   {!!equipment.length&&!warehouses.length&&<p>Aucun magasin autorisé dans Gestion Stock Pro.</p>}
-  {!!equipment.length&&!!warehouses.length&&!products.length&&<p>Aucune pièce compatible disponible pour cet équipement dans votre périmètre.</p>}
+  {!!equipment.length&&!!warehouses.length&&!products.length&&<p>Aucune pièce compatible et affectée à l’unité de cet équipement.</p>}
  </form>;
 }
 
