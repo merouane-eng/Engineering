@@ -9,7 +9,9 @@
 - Warehouse assignment restricted to active SOPHAL warehouse UUIDs.
 - Admin save route now accepts an existing Stock Pro Auth UUID, verifies that the Auth user already exists and has active SOPHAL membership, and links that UUID through a service-role-only Stock Pro RPC.
 - No Auth account is created, deleted, or edited by the linking flow.
-- `POST /api/stock/access/sso-ticket` issues a 60-second HS256 ticket, audience-bound to SOPHAL Stock Pro, with a random nonce, module permissions and assigned warehouse IDs.
+- `POST /api/stock/access/sso-ticket` issues a 60-second HS256 ticket, audience-bound to SOPHAL Stock Pro, with a random nonce, existing Stock Pro Auth UUID, module permissions and assigned warehouse IDs.
+- `POST /api/stock/access/sso-exchange` proxies the ticket to the Stock Pro Edge Function and returns a one-time callback URL. The callback URL is accepted only from the server-side `STOCK_PRO_SSO_CALLBACK_URL` setting and must be HTTPS on a Vercel hostname.
+- Engineering Stock page has a one-click SSO launch control; no token is stored in browser local storage.
 - Service keys remain server-only.
 - The route fails closed when shared secret or service credentials are missing.
 
@@ -28,7 +30,7 @@ Applied to project ref `kguywkmfiddztkpotmbo`:
   - `admin_set_engineering_sso_identity`
   - `resolve_engineering_sso_identity`
   - `consume_engineering_sso_nonce`
-- Edge Function `engineering-sso-exchange`, active version 3, verifies HS256 signature, 60–90 second ticket expiry, SOPHAL audience/company, one-time nonce, active SOPHAL membership, and intersection of Engineering module/warehouse scope with Stock Pro permissions.
+- Edge Function `engineering-sso-exchange`, active version 4, verifies HS256 signature, 60–90 second ticket expiry, SOPHAL audience/company, one-time nonce, exact existing Auth UUID mapping, active SOPHAL membership, and intersection of Engineering module/warehouse scope with Stock Pro permissions.
 - The Edge Function creates no Auth user. It only requests a magic-link token for a verified existing Auth user, for exchange into a Stock Pro session.
 
 No Stock Pro stock quantities, stock movements, reservations, or product records were modified.
@@ -45,10 +47,17 @@ Required server-only configuration:
 
 The shared secret must be generated privately and set directly in the Engineering deployment environment and Stock Pro Edge Function secrets. Do not paste it into chat or commit it.
 
+Stock Pro callback preview branch: `feature/engineering-sophal-sso-callback`.
+- Vercel preview branch alias: `https://gestion-stock-pro-git-feature-engineering-soph-dced17-amine-gnn.vercel.app` (latest callback commit build is still queued; do not treat the alias as validated until READY).
+- Engineering server setting `STOCK_PRO_SSO_CALLBACK_URL` must point to the preview alias above for preview testing. It must not point to the Production domain until an explicitly approved Production rollout.
+- The Vercel connection currently exposes only `gestion-stock-pro` and `stylepro-manager`; no Engineering Vercel project is linked to this connection, so Engineering environment variables cannot be set through the current Vercel connection.
+
 Remaining before end-to-end activation:
 1. Add/verify the admin UI control for entering an existing Stock Pro Auth UUID; the API rejects unknown users and non-SOPHAL users.
 2. Configure the same shared secret in both server environments and the service credentials in the correct Engineering Vercel project.
-3. Complete the Engineering client flow: request `/api/stock/access/sso-ticket`, POST the ticket to the Stock Pro Edge Function, then verify the returned `token_hash` using the Stock Pro Auth client and retain only the resulting Stock Pro session.
+3. Set `STOCK_PRO_SSO_CALLBACK_URL` to the validated Stock Pro preview alias in the Engineering server environment.
+4. Configure the same shared secret in both server environments and the service credentials in the correct Engineering Vercel project.
+5. Validate successful and denied flows, ticket replay/expiry, disabled mapping, cross-company identity, missing module permission and missing warehouse scope.
 4. Test successful and denied flows, ticket replay/expiry, disabled mapping, cross-company identity, missing module permission and missing warehouse scope.
 5. Keep all stock issue/receive mutations on existing audited atomic Stock Pro RPCs.
 
