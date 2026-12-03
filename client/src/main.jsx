@@ -500,8 +500,42 @@ function Editor({ fields, values, onClose, onSave }) {
 
 function AccessSettings({ user }) {
   const [users, setUsers] = useState([]);
-  const load = () => api("/api/modules/effectif").then(setUsers);
-  useEffect(() => { load().catch(() => setUsers([])); }, []);
+  const [warehouses, setWarehouses] = useState([]);
+  const [selectedId, setSelectedId] = useState("");
+  const [draft, setDraft] = useState(null);
+  const [storeError, setStoreError] = useState("");
+  const [warehouseError, setWarehouseError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [saveMessage, setSaveMessage] = useState("");
+  const moduleLabels = {
+    dashboard:"Tableau de bord", products:"Produits", spareParts:"Pièces de rechange",
+    stock:"Stock", inventory:"Inventaire", warehouses:"Dépôts", locations:"Emplacements",
+    lots:"Lots", requests:"Demandes", transfers:"Transferts", suppliers:"Fournisseurs",
+    categories:"Catégories", equipment:"Équipements", projects:"Projets",
+    reports:"Rapports", users:"Utilisateurs", settings:"Paramètres", organization:"Organisation"
+  };
+  const actionLabels = [
+    ["can_view","Voir"],["can_create","Créer"],["can_edit","Modifier"],
+    ["can_delete","Supprimer"],["can_approve","Approuver"],["can_issue","Sortir"],
+    ["can_receive","Réceptionner"],["can_transfer","Transférer"],["can_inventory","Inventorier"]
+  ];
+  const modules = Object.keys(moduleLabels);
+  const load = async () => {
+    const rows = await api("/api/modules/effectif");
+    setUsers(rows);
+  };
+  useEffect(() => {
+    load().catch(() => setUsers([]));
+    api("/api/stock/access/users").then(rows => {
+      setUsers(current => current.map(userRow => {
+        const found = rows.find(row => String(row.id) === String(userRow.id));
+        return found ? { ...userRow, stockAccess: found.stockAccess } : userRow;
+      }));
+      setStoreError("");
+    }).catch(error => setStoreError(error.message || "Stockage des affectations non configuré."));
+    api("/api/stock/access/warehouses").then(setWarehouses)
+      .catch(error => setWarehouseError(error.message || "Dépôts SOPHAL indisponibles."));
+  }, []);
   const changeRole = async (id, role) => { await api(`/api/users/${id}/role`, { method: "PUT", body: JSON.stringify({ role }) }); load(); };
   const changePassword = async id => {
     const password = window.prompt("Nouveau mot de passe (4 caractères minimum)");
@@ -509,17 +543,94 @@ function AccessSettings({ user }) {
     await api(`/api/users/${id}/password`, { method: "PUT", body: JSON.stringify({ password }) });
     alert("Mot de passe mis à jour.");
   };
+  const emptyDraft = () => ({ enabled:false, permissions:{}, warehouseIds:[] });
+  const openStockAccess = row => {
+    const access = row.stockAccess || emptyDraft();
+    setSelectedId(String(row.id));
+    setDraft({
+      enabled: Boolean(access.enabled),
+      permissions: access.permissions || {},
+      warehouseIds: Array.isArray(access.warehouseIds) ? access.warehouseIds : []
+    });
+    setSaveMessage("");
+  };
+  const updatePermission = (moduleKey, action, checked) => setDraft(current => {
+    const permissions = { ...current.permissions, [moduleKey]: { ...(current.permissions[moduleKey] || {}), [action]: checked } };
+    return { ...current, permissions };
+  });
+  const toggleWarehouse = id => setDraft(current => ({
+    ...current,
+    warehouseIds: current.warehouseIds.includes(id)
+      ? current.warehouseIds.filter(value => value !== id)
+      : [...current.warehouseIds, id]
+  }));
+  const saveStockAccess = async () => {
+    if (!selectedId || !draft) return;
+    setSaving(true); setSaveMessage("");
+    try {
+      const result = await api(`/api/stock/access/users/${selectedId}`, {
+        method:"PUT",
+        body:JSON.stringify(draft)
+      });
+      setUsers(current => current.map(row => String(row.id) === selectedId ? {
+        ...row,
+        stockAccess: { enabled:draft.enabled, identityLinked:result.identityLinked, permissions:draft.permissions, warehouseIds:draft.warehouseIds }
+      } : row));
+      setSaveMessage("Affectation enregistrée. Le compte Stock Pro reste à relier avant l'ouverture effective de l'accès.");
+    } catch(error) { setSaveMessage(error.message || "Enregistrement impossible."); }
+    finally { setSaving(false); }
+  };
   return <div>
-    <PageTitle title="Paramètres & accès" subtitle="Gestion des rôles et comptes" />
-    <div className="tableWrap"><table><thead><tr><th>Nom</th><th>Utilisateur</th><th>Fonction</th><th>Rôle</th><th /></tr></thead><tbody>
+    <PageTitle title="Paramètres & accès" subtitle="Gestion des rôles, comptes et affectations Gestion Stock Pro · SOPHAL uniquement" />
+    <div className="tableWrap"><table><thead><tr><th>Nom</th><th>Utilisateur</th><th>Fonction</th><th>Rôle Engineering</th><th>Accès Stock Pro</th><th /></tr></thead><tbody>
       {users.map(row => {
         const role = row.is_admin ? "admin" : /superviseur|supervisor/i.test(row.fonction || "") ? "superviseur" : "technicien";
+        const access = row.stockAccess || emptyDraft();
         return <tr key={row.id}><td>{row.nom} {row.prenom || ""}</td><td>{row.username}</td><td>{row.fonction}</td>
           <td><select value={role} disabled={row.id === user.id} onChange={e => changeRole(row.id, e.target.value)}>
             <option value="technicien">Technicien</option><option value="superviseur">Superviseur</option><option value="admin">Administrateur</option>
-          </select></td><td><button onClick={() => changePassword(row.id)}>Mot de passe</button></td></tr>;
+          </select></td>
+          <td><span style={{fontWeight:700,color:access.enabled?"#16804a":"#64748b"}}>{access.enabled?"Affecté":"Non affecté"}</span><div style={{fontSize:12,color:"#64748b"}}>{access.identityLinked?"Compte relié":"Compte Stock Pro à relier"}</div></td>
+          <td style={{display:"flex",gap:8,flexWrap:"wrap"}}><button onClick={() => openStockAccess(row)}>Configurer Stock Pro</button><button onClick={() => changePassword(row.id)}>Mot de passe</button></td></tr>;
       })}
     </tbody></table></div>
+    {storeError && <div style={{marginTop:16,padding:14,borderRadius:10,background:"#fff7ed",color:"#9a3412"}}><strong>Stockage durable non configuré.</strong> {storeError} Les affectations ne sont pas enregistrées dans le stockage temporaire.</div>}
+    {warehouseError && <div style={{marginTop:12,padding:14,borderRadius:10,background:"#eff6ff",color:"#1d4ed8"}}>{warehouseError}</div>}
+    {draft && <section style={{marginTop:22,padding:20,border:"1px solid #dbe3ef",borderRadius:16,background:"var(--card, #fff)"}}>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12,flexWrap:"wrap"}}>
+        <div><h2 style={{margin:"0 0 4px"}}>Affectation Gestion Stock Pro</h2><p style={{margin:0,color:"#64748b",fontSize:13}}>Utilisateur : {users.find(row=>String(row.id)===selectedId)?.username || selectedId} · Entreprise autorisée : SOPHAL</p></div>
+        <button onClick={()=>{setDraft(null);setSelectedId("");}}>Fermer</button>
+      </div>
+      <label style={{display:"flex",gap:10,alignItems:"center",margin:"18px 0",fontWeight:700}}>
+        <input type="checkbox" checked={draft.enabled} onChange={e=>setDraft(current=>({...current,enabled:e.target.checked}))}/>
+        Autoriser l'accès après liaison du compte Stock Pro
+      </label>
+      <h3>Permissions par module et opération</h3>
+      <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(260px,1fr))",gap:12}}>
+        {modules.map(moduleKey=><div key={moduleKey} style={{border:"1px solid #e2e8f0",borderRadius:12,padding:12}}>
+          <strong>{moduleLabels[moduleKey]}</strong>
+          <div style={{display:"flex",flexWrap:"wrap",gap:"8px 14px",marginTop:10}}>
+            {actionLabels.map(([action,label])=><label key={action} style={{display:"inline-flex",alignItems:"center",gap:5,fontSize:12}}>
+              <input type="checkbox" checked={Boolean(draft.permissions[moduleKey]?.[action])} onChange={e=>updatePermission(moduleKey,action,e.target.checked)}/>{label}
+            </label>)}
+          </div>
+        </div>)}
+      </div>
+      <h3 style={{marginTop:22}}>Affectation des dépôts SOPHAL</h3>
+      {warehouses.length===0?<p style={{color:"#64748b"}}>La liste des dépôts apparaîtra après configuration sécurisée de la clé de lecture Stock Pro.</p>:
+        <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:8}}>
+          {warehouses.map(warehouse=><label key={warehouse.id} style={{display:"flex",gap:8,alignItems:"center",padding:10,border:"1px solid #e2e8f0",borderRadius:10}}>
+            <input type="checkbox" checked={draft.warehouseIds.includes(warehouse.id)} onChange={()=>toggleWarehouse(warehouse.id)}/>
+            <span><strong>{warehouse.name}</strong><small style={{display:"block",color:"#64748b"}}>{warehouse.code || warehouse.id}</small></span>
+          </label>)}
+        </div>}
+      <div style={{display:"flex",justifyContent:"flex-end",gap:10,marginTop:20,flexWrap:"wrap"}}>
+        <button onClick={()=>{setDraft(null);setSelectedId("");}}>Annuler</button>
+        <button className="primary" disabled={saving || Boolean(storeError)} onClick={saveStockAccess}>{saving?"Enregistrement...":"Enregistrer l'affectation"}</button>
+      </div>
+      {saveMessage && <p role="status" style={{marginTop:12,color:"#475569"}}>{saveMessage}</p>}
+      <p style={{fontSize:12,color:"#64748b",marginTop:12}}>La configuration des droits ne crée pas encore un compte Auth Stock Pro. L'accès reste bloqué tant que l'identité Stock Pro de l'utilisateur n'est pas reliée et vérifiée côté serveur.</p>
+    </section>}
   </div>;
 }
 
