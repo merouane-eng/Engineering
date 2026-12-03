@@ -933,6 +933,53 @@ app.post("/api/auth/logout", requireAuth, (req, res) => {
   res.json({ ok: true });
 });
 
+
+app.post("/api/stock/sso", requireAuth, async (req, res) => {
+  const canParts = permissionAllowed(req.user, "stockParts", "view");
+  const canRequests = permissionAllowed(req.user, "stockRequests", "view");
+  if (!canParts && !canRequests) return res.status(403).json({error:"Accès Gestion Stock Pro non attribué."});
+  const secret = process.env.ENGINEERING_SSO_SHARED_SECRET || "";
+  const stockKey = process.env.VITE_STOCK_RELATIONS_SUPABASE_KEY || process.env.STOCK_SUPABASE_PUBLISHABLE_KEY || "";
+  const stockUrl = (process.env.STOCK_SUPABASE_URL || "https://kguywkmfiddztkpotmbo.supabase.co").replace(/\/$/, "");
+  if (secret.length < 32 || !/^sb_publishable_[A-Za-z0-9_-]+$/.test(stockKey)) {
+    return res.status(503).json({error:"Connexion unique Stock Pro non configurée sur cet environnement."});
+  }
+  try {
+    const equipment = await visibleMachineRows(req.user);
+    const ticketClaims = {
+      iss:"engineering",
+      aud:"gestion-stock-pro-sophal-sso",
+      sub:String(req.user.supabase_id || req.user.id),
+      username:String(req.user.username || req.user.matricule || ""),
+      company_id:"496c6d2b-df22-4859-af96-48196b0a39c3",
+      iat:Math.floor(Date.now()/1000),
+      exp:Math.floor(Date.now()/1000)+60,
+      nonce:crypto.randomBytes(32).toString("base64url"),
+      permissions:{
+        spareParts:{can_view:canParts},
+        requests:{can_view:canRequests,can_create:permissionAllowed(req.user,"stockRequests","create")}
+      },
+      warehouse_ids:[],
+      equipment_tags:[...new Set(equipment.map(row=>String(row.tag||"").trim()).filter(Boolean))]
+    };
+    const b64=value=>Buffer.from(JSON.stringify(value)).toString("base64url");
+    const unsigned=b64({alg:"HS256",typ:"JWT"})+"."+b64(ticketClaims);
+    const signature=crypto.createHmac("sha256",secret).update(unsigned).digest("base64url");
+    const response=await fetch(stockUrl+"/functions/v1/engineering-sso-exchange",{
+      method:"POST",
+      headers:{apikey:stockKey,"Content-Type":"application/json"},
+      body:JSON.stringify({ticket:unsigned+"."+signature}),
+      signal:AbortSignal.timeout(12000)
+    });
+    const payload=await response.json().catch(()=>({error:"Réponse Stock Pro invalide."}));
+    if(!response.ok)return res.status(response.status===401?401:response.status===403?403:502).json({error:payload.error||"Échange SSO refusé."});
+    return res.set("Cache-Control","no-store").json({...payload,equipment_tags:ticketClaims.equipment_tags});
+  } catch(error) {
+    console.error("[STOCK SSO]",error.message);
+    return res.status(502).json({error:"Connexion unique Gestion Stock Pro indisponible."});
+  }
+});
+
 app.get("/api/me", requireAuth, (req, res) => res.json(req.user));
 
 app.get("/api/saisie/context", requireAuth, requireModule("saisie"), async (req, res) => {
