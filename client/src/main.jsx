@@ -569,6 +569,36 @@ function Editor({ fields, values, onClose, onSave, options={} }) {
   </div>;
 }
 
+
+function StockSsoAdmin(){
+  const [data,setData]=useState(null),[engineeringId,setEngineeringId]=useState(""),[stockId,setStockId]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
+  const load=()=>api("/api/settings/stock-sso").then(value=>{setData(value);setError("");}).catch(e=>setError(e.message||"Chargement des associations impossible."));
+  useEffect(()=>{load();},[]);
+  const engineeringUsers=data?.engineering_users||[],stockUsers=(data?.stock_users||[]).filter(x=>x.is_active===true),mappings=data?.mappings||[];
+  const mapped=new Set(mappings.filter(x=>x.is_active).map(x=>x.engineering_user_id));
+  async function save(){
+    if(!engineeringId||!stockId)return;
+    setBusy(true);setError("");setNotice("");
+    try{await api("/api/settings/stock-sso",{method:"PUT",body:JSON.stringify({engineering_user_id:engineeringId,stock_auth_user_id:stockId})});setNotice("Association Engineering → SOPHAL enregistrée.");setEngineeringId("");setStockId("");await load();}
+    catch(e){setError(e.message||"Association impossible.");}
+    finally{setBusy(false);}
+  }
+  return <section className="stock-sso-admin">
+    <h3>Connexion unique · Gestion Stock Pro / SOPHAL</h3>
+    <p>Associez un compte Engineering actif à un compte SOPHAL existant. Les droits d’accès aux modules et les affectations restent pilotés depuis Engineering.</p>
+    {error&&<div className="formError">{error}</div>}{notice&&<p role="status">{notice}</p>}
+    <div className="formGrid">
+      <label>Utilisateur Engineering<select value={engineeringId} onChange={e=>setEngineeringId(e.target.value)}><option value="">Choisir un utilisateur</option>{engineeringUsers.map(x=><option key={x.id} value={x.id}>{[x.prenom,x.nom].filter(Boolean).join(" ")} · {x.username||x.matricule||x.id}</option>)}</select></label>
+      <label>Compte SOPHAL Stock Pro<select value={stockId} onChange={e=>setStockId(e.target.value)}><option value="">Choisir un compte SOPHAL</option>{stockUsers.map(x=><option key={x.stock_auth_user_id} value={x.stock_auth_user_id}>{x.display_name||x.email||x.stock_auth_user_id} · {x.email||x.member_role}</option>)}</select></label>
+    </div>
+    <div className="modalActions"><button type="button" disabled={busy||!engineeringId||!stockId} onClick={save}>{busy?"Association…":"Associer les comptes"}</button><button type="button" onClick={load}>Actualiser</button></div>
+    <div className="tableWrap"><table><thead><tr><th>Utilisateur Engineering</th><th>Compte SOPHAL</th><th>État</th></tr></thead><tbody>
+      {mappings.map(row=><tr key={row.engineering_user_id}><td>{row.engineering_username||row.engineering_user_id}</td><td>{row.stock_display_name||row.stock_email||row.stock_auth_user_id}</td><td>{row.is_active&&row.stock_auth_user_id?"Associé":"Désactivé / à vérifier"}</td></tr>)}
+      {!mappings.length&&<tr><td colSpan="3">Aucune association enregistrée.</td></tr>}
+    </tbody></table></div>
+  </section>;
+}
+
 function AccessSettings({ user }) {
   const [users, setUsers] = useState([]);
   const load = () => api("/api/modules/effectif").then(setUsers);
@@ -591,7 +621,7 @@ function AccessSettings({ user }) {
           </select></td><td><button onClick={() => changePassword(row.id)}>Mot de passe</button></td></tr>;
       })}
     </tbody></table></div>
-    <AccessPermissions api={api} />
+    {stockRelationsEnabled&&<StockSsoAdmin />}\n    <AccessPermissions api={api} />
     <DesktopSettings />
   </div>;
 }
