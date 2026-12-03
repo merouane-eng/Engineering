@@ -621,7 +621,8 @@ function AccessSettings({ user }) {
           </select></td><td><button onClick={() => changePassword(row.id)}>Mot de passe</button></td></tr>;
       })}
     </tbody></table></div>
-    {stockRelationsEnabled&&<StockSsoAdmin />}\n    <AccessPermissions api={api} />
+    {stockRelationsEnabled&&<StockSsoAdmin />}
+    <AccessPermissions api={api} />
     <DesktopSettings />
   </div>;
 }
