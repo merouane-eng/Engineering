@@ -221,10 +221,13 @@ export function registerStockAccessRoutes(app, { requireAuth, requireModule, sup
       if (req.body?.equipmentTag && equipmentTag !== String(req.body.equipmentTag).trim()) return res.status(400).json({ error: "Tag équipement trop long." });
       if (req.body?.workOrderReference && workOrderReference !== String(req.body.workOrderReference).trim()) return res.status(400).json({ error: "Référence WO trop longue." });
       const employees = await engineeringStore("effectif", {
-        query: "?select=id,username&username=eq." + encodeURIComponent(username) + "&limit=1"
+        query: "?select=id,username&username=eq." + encodeURIComponent(username) + "&limit=2"
       });
+      // Never choose an arbitrary identity if legacy data contains duplicate usernames.
+      if (!Array.isArray(employees) || employees.length !== 1 || !employees[0]?.id) {
+        return res.status(403).json({ error: "Identité Engineering absente ou ambiguë. Vérifiez l'unicité du nom utilisateur." });
+      }
       const employee = employees[0];
-      if (!employee) return res.status(403).json({ error: "Utilisateur Engineering introuvable." });
       const rows = await engineeringStore("engineering_stock_access", {
         query: "?select=enabled,stock_auth_user_id,permissions,warehouse_ids,company_id&engineering_user_id=eq." + encodeURIComponent(String(employee.id)) + "&limit=1"
       });
