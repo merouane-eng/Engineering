@@ -1,5 +1,5 @@
 import React, {createContext,useCallback,useContext,useEffect,useRef,useState} from "react";
-import {connectStockRelations,StockRelationsSessionExpired} from "./stockRelationsApi.js";
+import {connectStockRelations,StockRelationsSessionExpired,stockRelationsEnabled} from "./stockRelationsApi.js";
 const StockRelationsContext=createContext(null);
 const expiredMessage="La session Gestion Stock Pro a expiré. Reconnecte-toi à Engineering.";
 export function StockRelationsProvider({children,user}){
