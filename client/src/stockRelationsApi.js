@@ -60,8 +60,7 @@ export async function readStockParts(company,session,signal){
   const details=allDetails.filter(x=>allowedProducts.has(x.product_id));
   const productIds=details.map(x=>x.product_id);
   const products=await readStockProducts(company,productIds,session,signal);
-  const balances=productIds.length&&warehouses.length?await fetchIds("stock_balances","product_id",productIds,{company_id:"eq."+company,warehouse_id:"in.("+warehouses.map(x=>x.id).join(",")+")",select:"product_id,warehouse_id,quantity_on_hand"},session,signal):[];
-  return {details,products,compatibility,equipment,warehouses,balances};
+  return {details,products,compatibility,equipment,warehouses};
 }
 export async function readStockRequests(company,session,signal){
   const relation={company_id:"eq."+company};
