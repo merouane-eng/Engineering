@@ -216,6 +216,10 @@ export function registerStockAccessRoutes(app, { requireAuth, requireModule, sup
       if (!engineeringServiceKey || !stockServiceKey) return res.status(503).json({ error: "Les connexions serveur ne sont pas configurées." });
       const username = String(req.user.username || "").trim();
       if (!username) return res.status(403).json({ error: "Identité Engineering non vérifiable." });
+      const equipmentTag = String(req.body?.equipmentTag || "").trim().slice(0, 100);
+      const workOrderReference = String(req.body?.workOrderReference || "").trim().slice(0, 100);
+      if (req.body?.equipmentTag && equipmentTag !== String(req.body.equipmentTag).trim()) return res.status(400).json({ error: "Tag équipement trop long." });
+      if (req.body?.workOrderReference && workOrderReference !== String(req.body.workOrderReference).trim()) return res.status(400).json({ error: "Référence WO trop longue." });
       const employees = await engineeringStore("effectif", {
         query: "?select=id,username&username=eq." + encodeURIComponent(username) + "&limit=1"
       });
@@ -259,6 +263,9 @@ export function registerStockAccessRoutes(app, { requireAuth, requireModule, sup
       try { target = new URL(callback); } catch { return res.status(503).json({ error: "URL de retour SSO Stock Pro non configurée." }); }
       if (target.protocol !== "https:" || !target.hostname.endsWith(".vercel.app")) return res.status(503).json({ error: "URL de retour SSO Stock Pro invalide." });
       target.hash = new URLSearchParams({ sso_token_hash: exchange.token_hash, sso_company_id: SOPHAL_COMPANY_ID }).toString();
+      // Equipment context is a prefill hint only; Stock Pro resolves an exact active SOPHAL tag after SSO.
+      if (equipmentTag) target.searchParams.set("engineering_equipment_tag", equipmentTag);
+      if (workOrderReference) target.searchParams.set("engineering_work_order", workOrderReference);
       res.set("Cache-Control", "no-store").json({ ok: true, redirect_url: target.toString(), expires_in: 60 });
     } catch (error) {
       res.status(503).json({ error: "Impossible de créer le ticket SSO.", detail: error.message });
