@@ -60,7 +60,7 @@ Remaining before end-to-end activation:
 2. Set `STOCK_PRO_SSO_CALLBACK_URL` to the validated Stock Pro preview branch alias.
 3. Generate a fresh random `ENGINEERING_SSO_SHARED_SECRET` privately and set the exact same value in the Engineering backend and Stock Pro Edge Function secrets.
 4. Configure the Engineering and Stock Pro service credentials as server-only environment variables in the correct Engineering deployment.
-5. Link each existing Stock Pro Auth UUID to the matching Engineering user; then test successful login, disabled/unlinked users, replay/expiry, cross-company identity, missing module permission and missing warehouse scope.
+5. Ensure each Engineering username resolves to exactly one `effectif.id`, then link each existing Stock Pro Auth UUID to that matching Engineering user; then test successful login, disabled/unlinked users, replay/expiry, cross-company identity, missing module permission and missing warehouse scope.
 6. Validate iframe navigation and camera scanning on desktop/mobile preview; some browsers may restrict camera or third-party storage in embedded contexts.
 7. Verify exact Engineering machine-tag ↔ SOPHAL `org_equipment.equipment_tag` mappings; unmatched/duplicate tags are never guessed and leave the request unselected.
 8. Keep all stock issue/receive mutations on existing audited atomic Stock Pro RPCs.
