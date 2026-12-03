@@ -183,7 +183,7 @@ export function registerStockAccessRoutes(app, { requireAuth, requireModule, sup
         company_id: SOPHAL_COMPANY_ID,
         enabled,
         stock_auth_user_id: stockAuthUserId || null,
-        permissions: ticketPermissions,
+        permissions,
         warehouse_ids: warehouseIds,
         updated_by: String(req.user.username || req.user.id || "admin"),
         updated_at: new Date().toISOString()
@@ -267,7 +267,7 @@ export function registerStockAccessRoutes(app, { requireAuth, requireModule, sup
         sub: String(employee.id),
         company_id: SOPHAL_COMPANY_ID,
         stock_auth_user_id: assignment.stock_auth_user_id,
-        permissions,
+        permissions: ticketPermissions,
         warehouse_ids: warehouseIds,
         iat: now,
         exp: now + 60,
