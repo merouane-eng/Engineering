@@ -113,9 +113,11 @@ function EquipmentQrScanner({onDetected,onClose}){
  },[onDetected]);
  return <div className="stock-qr-scanner"><div className="stock-qr-scanner-head"><strong>Scanner l’équipement</strong><button type="button" onClick={onClose}>Fermer</button></div><video ref={videoRef} autoPlay muted playsInline />{error&&<p role="alert">{error}</p>}</div>;
 }
-\nfunction StockRequestForm({company,session,data,onCreated}){
+
+function StockRequestForm({company,session,data,onCreated}){
  const [equipmentId,setEquipmentId]=useState(""),[productId,setProductId]=useState(""),[warehouseId,setWarehouseId]=useState(""),[quantity,setQuantity]=useState("1"),[priority,setPriority]=useState("normal"),[workOrder,setWorkOrder]=useState(""),[requiredDate,setRequiredDate]=useState(""),[justification,setJustification]=useState(""),[busy,setBusy]=useState(false),[message,setMessage]=useState(""),[scannerOpen,setScannerOpen]=useState(false),[manualTag,setManualTag]=useState("");
- const equipment=data.equipment||[],selected=equipment.find(x=>x.id===equipmentId);\n const selectScanned=value=>{const raw=String(value||"").trim();let code=raw;try{const url=new URL(raw);code=url.searchParams.get("equipment_tag")||url.searchParams.get("tag")||url.pathname.split("/").filter(Boolean).pop()||raw;}catch{}const normalized=code.trim().toUpperCase();const match=equipment.find(x=>String(x.equipment_tag||"").trim().toUpperCase()===normalized||String(x.id).toUpperCase()===normalized);if(match){setEquipmentId(match.id);setProductId("");setMessage("Équipement identifié : "+match.equipment_tag);setScannerOpen(false);}else setMessage("Code non reconnu ou équipement hors affectation Engineering.");};
+ const equipment=data.equipment||[],selected=equipment.find(x=>x.id===equipmentId);
+ const selectScanned=value=>{const raw=String(value||"").trim();let code=raw;try{const url=new URL(raw);code=url.searchParams.get("equipment_tag")||url.searchParams.get("tag")||url.pathname.split("/").filter(Boolean).pop()||raw;}catch{}const normalized=code.trim().toUpperCase();const match=equipment.find(x=>String(x.equipment_tag||"").trim().toUpperCase()===normalized||String(x.id).toUpperCase()===normalized);if(match){setEquipmentId(match.id);setProductId("");setMessage("Équipement identifié : "+match.equipment_tag);setScannerOpen(false);}else setMessage("Code non reconnu ou équipement hors affectation Engineering.");};
  const compatibleIds=new Set((data.compatibility||[]).filter(x=>x.equipment_tag===selected?.equipment_tag&&x.product_id).map(x=>x.product_id));
  const products=(data.products||[]).filter(x=>compatibleIds.has(x.id)&&x.is_active!==false);
  const warehouses=data.warehouses||[];
@@ -137,7 +139,10 @@ function EquipmentQrScanner({onDetected,onClose}){
    <label>Date souhaitée<input type="date" value={requiredDate} onChange={e=>setRequiredDate(e.target.value)}/></label>
    <label className="stock-request-wide">Motif / panne<textarea rows="2" value={justification} onChange={e=>setJustification(e.target.value)}/></label>
   </div>
-  {selected&&<p className="stock-selected-equipment">Équipement sélectionné : <strong>{selected.equipment_tag}</strong> · {selected.name}</p>}\n  <label>Code équipement / QR<input value={manualTag} onChange={e=>setManualTag(e.target.value)} placeholder="Saisir ou coller un tag équipement"/><button type="button" disabled={!manualTag.trim()} onClick={()=>selectScanned(manualTag)}>Rechercher le code</button></label>\n  {scannerOpen&&<EquipmentQrScanner onDetected={selectScanned} onClose={()=>setScannerOpen(false)}/>}\n  {message&&<p role="status">{message}</p>}
+  {selected&&<p className="stock-selected-equipment">Équipement sélectionné : <strong>{selected.equipment_tag}</strong> · {selected.name}</p>}
+  <label>Code équipement / QR<input value={manualTag} onChange={e=>setManualTag(e.target.value)} placeholder="Saisir ou coller un tag équipement"/><button type="button" disabled={!manualTag.trim()} onClick={()=>selectScanned(manualTag)}>Rechercher le code</button></label>
+  {scannerOpen&&<EquipmentQrScanner onDetected={selectScanned} onClose={()=>setScannerOpen(false)}/>}
+  {message&&<p role="status">{message}</p>}
   <button className="primary" type="submit" disabled={busy||!equipment.length||!warehouses.length||!products.length}>{busy?"Envoi…":"Envoyer la demande"}</button>
   {!equipment.length&&<p>Aucun équipement attribué à ce compte Engineering.</p>}
   {!!equipment.length&&!warehouses.length&&<p>Aucun magasin autorisé dans Gestion Stock Pro.</p>}
@@ -168,7 +173,8 @@ export default function StockRelationsPage({requests = false}) {
         </div>
         {!data && !error && <p role="status">Chargement des données Gestion Stock Pro…</p>}
         {error && <p className="formError" role="alert">{error}</p>}
-        {data && requests && account?.permissions?.some(p=>p.module_key==="requests"&&p.can_create===true) && <StockRequestForm company={company} session={account.session} data={data} onCreated={refresh}/> }\n        {data && (requests ? <RequestsTable data={data} query={query} /> : <PartsTable data={data} query={query} />)}
+        {data && requests && account?.permissions?.some(p=>p.module_key==="requests"&&p.can_create===true) && <StockRequestForm company={company} session={account.session} data={data} onCreated={refresh}/> }
+        {data && (requests ? <RequestsTable data={data} query={query} /> : <PartsTable data={data} query={query} />)}
       </>}
     </div>
   </section>;
