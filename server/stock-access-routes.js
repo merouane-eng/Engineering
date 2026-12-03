@@ -295,5 +295,49 @@ export function registerStockAccessRoutes(app, { requireAuth, requireModule, sup
     }
   });
 
+
+  // Admin-triggered, signed full equipment synchronization from Engineering to SOPHAL Stock Pro.
+  router.post("/equipment/sync", ...requireAdmin, async (_req, res) => {
+    try {
+      const secret = String(process.env.ENGINEERING_SSO_SHARED_SECRET || "").trim();
+      if (secret.length < 32 || !engineeringServiceKey || !stockServiceKey) {
+        return res.status(503).json({ error: "La synchronisation Engineering / Stock Pro n'est pas configurée." });
+      }
+      const machines = await engineeringStore("machines", {
+        query: "?select=uuid,tag,designation,unite,groupe,zone,marque,modele,numero_serie,date_mise_service,actif,commentaire,date_modification&order=tag.asc"
+      });
+      if (!Array.isArray(machines) || machines.length > 1000) {
+        return res.status(502).json({ error: "Référentiel Engineering invalide ou trop volumineux." });
+      }
+      const payload = JSON.stringify({ company_id: SOPHAL_COMPANY_ID, source: "engineering", machines });
+      const timestamp = String(Math.floor(Date.now() / 1000));
+      const nonce = crypto.randomBytes(24).toString("base64url");
+      const signature = crypto.createHmac("sha256", secret)
+        .update(timestamp + "." + nonce + "." + payload)
+        .digest("base64url");
+      const response = await fetch(STOCK_URL + "/functions/v1/engineering-equipment-sync", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          apikey: stockServiceKey,
+          "x-engineering-timestamp": timestamp,
+          "x-engineering-nonce": nonce,
+          "x-engineering-signature": signature
+        },
+        body: payload
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok && response.status !== 207) {
+        return res.status(response.status || 502).json({
+          error: "La synchronisation des équipements Stock Pro a échoué.",
+          detail: result.error || "Erreur du service Stock Pro."
+        });
+      }
+      return res.status(response.status === 207 ? 207 : 200).json(result);
+    } catch (error) {
+      return res.status(502).json({ error: "Synchronisation des équipements impossible.", detail: error.message });
+    }
+  });
+
   app.use("/api/stock/access", router);
 }
