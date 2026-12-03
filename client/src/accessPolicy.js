@@ -23,7 +23,9 @@ export const ACCESS_MODULES=[
   ["operating","Operating Time",["view","create","edit"]],
   ["sop","SOP",["view","create","edit"]],
   ["stats","Statistiques",["view"]],
-  ["parametres","Paramètres",["view"]]
+  ["parametres","Paramètres",["view"]],
+  ["stockParts","Pièces de rechange",["view"]],
+  ["stockRequests","Demandes de pièces",["view"]]
 ];
 export const ACCESS_ACTIONS=["view","create","edit"];
 const CATALOG=new Map(ACCESS_MODULES.map(([id,,actions])=>[id,new Set(actions)]));
@@ -33,6 +35,7 @@ export function defaultPermission(user,module,action="view"){
   // Les paramètres et la gestion des comptes restent strictement réservés aux admins.
   if(module==="sop")return false; // SOP désactivé pour tous, administrateurs compris.
   if(module==="parametres")return isAdmin(user);
+  if(module==="stockParts"||module==="stockRequests")return false;
   if(module==="effectif")return isAdmin(user)||(action==="view"&&isLead(user));
   if(module==="operating"&&isInstrumentation(user))return false;
   if(isAdmin(user))return true;
