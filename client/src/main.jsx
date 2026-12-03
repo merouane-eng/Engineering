@@ -983,16 +983,6 @@ function StockIntegration({ launchContext }) {
       setSsoMessage(error?.message || "Connexion SSO impossible.");
     } finally { setSsoBusy(false); }
   };
-  if (stockWorkspaceUrl) return <section className="stockIntegrationPage stockWorkspaceEmbedded">
-    <div className="stockWorkspaceToolbar">
-      <div><strong>Gestion Stock Pro</strong><span>Session sécurisée · compte Engineering{launchContext?.tag ? ` · Équipement ${launchContext.tag}` : ""}</span></div>
-      <button type="button" onClick={() => setStockWorkspaceUrl("")}><ArrowUpRight size={15}/> Retour à Engineering</button>
-    </div>
-    <iframe title="Gestion Stock Pro" src={stockWorkspaceUrl} className="stockWorkspaceFrame"
-      allow="camera; microphone; clipboard-read; clipboard-write" referrerPolicy="no-referrer"
-      sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-modals allow-popups allow-popups-to-escape-sandbox"
-    />
-  </section>;
   useEffect(() => {
     let active = true;
     api("/api/stock/readiness")
@@ -1044,6 +1034,16 @@ function StockIntegration({ launchContext }) {
     (group === "Tous" || item.category === group) &&
     (item.title + " " + item.description + " " + item.category).toLocaleLowerCase("fr").includes(query.trim().toLocaleLowerCase("fr"))
   );
+  if (stockWorkspaceUrl) return <section className="stockIntegrationPage stockWorkspaceEmbedded">
+    <div className="stockWorkspaceToolbar">
+      <div><strong>Gestion Stock Pro</strong><span>Session sécurisée · compte Engineering{launchContext?.tag ? ` · Équipement ${launchContext.tag}` : ""}</span></div>
+      <button type="button" onClick={() => setStockWorkspaceUrl("")}><ArrowUpRight size={15}/> Retour à Engineering</button>
+    </div>
+    <iframe title="Gestion Stock Pro" src={stockWorkspaceUrl} className="stockWorkspaceFrame"
+      allow="camera; microphone; clipboard-read; clipboard-write" referrerPolicy="no-referrer"
+      sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-modals allow-popups allow-popups-to-escape-sandbox"
+    />
+  </section>;
   const done = 0;
   return <section className="stockIntegrationPage">
     <div className="stockIntegrationHero">
