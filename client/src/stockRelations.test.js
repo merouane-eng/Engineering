@@ -72,3 +72,16 @@ test("stock module permissions can be assigned by an administrator", () => {
   assert.equal(assigned.stockParts.view, true);
   assert.equal(assigned.stockRequests.view, false);
 });
+
+test("Stock Pro request creation remains denied until an Engineering admin assigns it", () => {
+  const user = {id: "employee-2", role: "technicien", fonction: "technicien"};
+  const defaults = resolvePermissions(user);
+  assert.equal(defaults.stockRequests.create, false);
+  assert.equal(permissionAllowed(user, "stockRequests", "create"), false);
+  const assigned = resolvePermissions(user, [
+    {scope: "personne", subject: "employee-2", rules: {stockRequests: {view: true, create: true}}}
+  ]);
+  assert.equal(assigned.stockRequests.view, true);
+  assert.equal(assigned.stockRequests.create, true);
+  assert.equal(permissionAllowed({...user, permissions: assigned}, "stockRequests", "create"), true);
+});
