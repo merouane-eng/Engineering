@@ -218,6 +218,16 @@ export function registerStockAccessRoutes(app, { requireAuth, requireModule, sup
         body: JSON.stringify({ ticket })
       });
       const result = await response.json().catch(() => ({}));
+      if (response.ok && result.token_hash) {
+        const callback = process.env.STOCK_PRO_SSO_CALLBACK_URL || "";
+        let target;
+        try { target = new URL(callback); } catch { return res.status(503).json({ error: "URL de retour SSO Stock Pro non configurée." }); }
+        if (target.protocol !== "https:" || !target.hostname.endsWith(".vercel.app")) {
+          return res.status(503).json({ error: "URL de retour SSO Stock Pro invalide." });
+        }
+        target.hash = new URLSearchParams({ sso_token_hash: result.token_hash }).toString();
+        result.redirect_url = target.toString();
+      }
       res.set("Cache-Control", "no-store").status(response.status).json(result);
     } catch (error) {
       res.status(503).json({ error: "Échange SSO indisponible.", detail: error.message });
