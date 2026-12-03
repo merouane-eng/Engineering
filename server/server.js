@@ -116,6 +116,8 @@ const modules = {
   pm: ["admin", "superviseur", "technicien"],
   operating: ["admin", "superviseur", "technicien"],
   stats: ["admin", "superviseur", "technicien"],
+  stockParts: ["admin", "superviseur", "technicien"],
+  stockRequests: ["admin", "superviseur", "technicien"],
   sop: [], // SOP désactivé pour tous les comptes.
   parametres: ["admin"]
 };
