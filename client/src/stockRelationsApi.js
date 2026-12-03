@@ -82,13 +82,14 @@ export async function readStockRequests(company,session,signal){
   return {headers,items,products,warehouses,equipment,compatibility,unitAssignments};
 }
 export async function createStockRequest(company,session,input,signal){
-  const equipment=input.equipment;
+  const equipment=input.equipment,lines=Array.isArray(input.lines)?input.lines:[];
   if(!equipment||!(session?.equipmentTags||[]).includes(equipment.equipment_tag))throw new Error("Équipement hors affectation Engineering.");
-  if(!(session?.warehouseIds||[]).includes(input.warehouseId))throw new Error("Magasin hors affectation autorisée.");
+  if(!lines.length||lines.length>30)throw new Error("Ajoutez au moins une ligne de pièce (maximum 30).");
+  if(lines.some(line=>!validId(line.productId)||!validId(line.warehouseId)||!(Number(line.quantity)>0)||(session?.warehouseIds||[]).indexOf(line.warehouseId)<0))throw new Error("Une ligne contient une pièce, un magasin ou une quantité invalide.");
   const number="DP-"+new Date().toISOString().slice(0,10).replace(/-/g,"")+"-"+Math.random().toString(36).slice(2,7).toUpperCase();
   return request("/rest/v1/rpc/create_spare_part_issue_request",{session,signal,body:{
     p_company_id:company,p_request_number:number,
-    p_lines:[{product_id:input.productId,warehouse_id:input.warehouseId,quantity:Number(input.quantity),notes:input.notes||null}],
+    p_lines:lines.map(line=>({product_id:line.productId,warehouse_id:line.warehouseId,quantity:Number(line.quantity),notes:line.notes||null})),
     p_requested_for:"Engineering · "+(session.userEmail||"Utilisateur"),
     p_requested_for_user_id:session.userId,p_department:null,
     p_work_order_reference:input.workOrder||null,p_equipment_tag:equipment.equipment_tag,
