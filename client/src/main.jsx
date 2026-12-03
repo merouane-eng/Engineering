@@ -1009,11 +1009,11 @@ function StockIntegration({ launchContext }) {
   const [ssoBusy, setSsoBusy] = useState(false);
   const [ssoMessage, setSsoMessage] = useState("");
   const [stockWorkspaceUrl, setStockWorkspaceUrl] = useState("");
-  const launchStockSso = async () => {
+  const launchStockSso = async (page = "dashboard") => {
     setSsoBusy(true);
     setSsoMessage("");
     try {
-      const launch = await api("/api/stock/access/sso-ticket", { method: "POST", body: JSON.stringify({ equipmentTag: launchContext?.tag || "", workOrderReference: launchContext?.workOrderReference || "" }) });
+      const launch = await api("/api/stock/access/sso-ticket", { method: "POST", body: JSON.stringify({ page, equipmentTag: launchContext?.tag || "", workOrderReference: launchContext?.workOrderReference || "" }) });
       if (!launch?.redirect_url) throw new Error("Connexion SSO indisponible ou non configurée.");
       const target = new URL(launch.redirect_url);
       if (target.protocol !== "https:" || !target.hostname.endsWith(".vercel.app")) throw new Error("Destination Stock Pro non autorisée.");
@@ -1069,8 +1069,23 @@ function StockIntegration({ launchContext }) {
     ["ai-assistant","Assistant IA stock","Assistance contextuelle pour rechercher et analyser les informations de stock.","Pilotage"],
     ["notifications","Notifications & présence","Notifications en temps réel et présence des utilisateurs de l’entreprise.","Administration"],
     ["sso","Connexion unique Engineering","Association d'identités vérifiée et contrôle d'accès multi-entreprises.","Sécurité"]
-  ].map(([id,title,description,category]) => ({id,title,description,category}));
-  const visible = features.filter(item =>
+  ];
+  const pageByFeature = {
+    dashboard:"dashboard", projects:"projects", products:"products", categories:"categories",
+    "spare-parts":"spareParts", warehouses:"warehouses", locations:"locations", movements:"stock",
+    transfers:"transfers", inventory:"inventory", lots:"lots", suppliers:"suppliers",
+    purchases:"purchases", customers:"customers", sales:"sales", requests:"requests",
+    approvals:"requests", reservations:"requests", preparation:"requests", returns:"returns",
+    expenses:"expenses", payments:"payments", reports:"reports", users:"users",
+    organization:"organization", settings:"settings", scanner:"mobileAssistant",
+    "warehouse-map":"warehouseMap", equipment:"equipment", "control-center":"controlCenter",
+    "owner-center":"ownerCenter", "imports-exports":"reports", "ai-assistant":"dashboard",
+    notifications:"dashboard", sso:"dashboard"
+  };
+  const featureItems = features.map(([id,title,description,category]) => ({
+    id,title,description,category,page:pageByFeature[id] || "dashboard"
+  }));
+  const visible = featureItems.filter(item =>
     (group === "Tous" || item.category === group) &&
     (item.title + " " + item.description + " " + item.category).toLocaleLowerCase("fr").includes(query.trim().toLocaleLowerCase("fr"))
   );
@@ -1090,8 +1105,8 @@ function StockIntegration({ launchContext }) {
       <div className="stockHeroCopy">
         <span className="eyebrow">ENGINEERING · MODULE GESTION DE STOCK</span>
         <h1>Gestion de stock</h1>
-        <p>Catalogue complet des domaines fonctionnels à intégrer dans Engineering, en conservant les règles métier et les données de Gestion Stock Pro.</p>
-        <div className="stockIntegrationStatus"><span /> Branche de test · inventaire fonctionnel et intégration progressive</div>
+        <p>Accédez aux modules et opérations de Gestion Stock Pro directement depuis Engineering, avec votre session unique et les permissions qui vous sont attribuées.</p>
+        <div className="stockIntegrationStatus"><span /> Espace intégré · accès sécurisé par module</div>
       </div>
       <div className="stockHeroMark"><Boxes size={54} strokeWidth={1.25} /><span>STOCK<br/>CONTROL</span></div>
     </div>
@@ -1116,12 +1131,8 @@ function StockIntegration({ launchContext }) {
         {ssoMessage && <p role="alert" style={{marginTop:8,color:"#b91c1c"}}>{ssoMessage}</p>}
       </div>
     </div>
-    <div className="stockIntegrationNotice">
-      <div className="stockNoticeIcon"><CircleAlert /></div>
-      <div><strong>Transparence — ce catalogue n'active pas encore les opérations</strong><p>Les cartes ci-dessous recensent les fonctions du logiciel source. Elles ne prétendent pas être des écrans métier actifs : aucun stock n'est lu, réservé, déplacé ou décrémenté depuis cette page. Les flux seront activés uniquement après migration des modules, SSO vérifié, base durable, contrôles multi-entreprises et tests transactionnels.</p></div>
-    </div>
     <div className="stockFeatureHeader">
-      <div><h2>Catalogue des modules</h2><p>{visible.length} domaine(s) affiché(s) sur {features.length}</p></div>
+      <div><h2>Modules Gestion Stock Pro</h2><p>{visible.length} module(s) affiché(s) · chaque ouverture vérifie vos droits</p></div>
       <label className="stockSearch"><Search size={17}/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Rechercher un module ou une opération…" aria-label="Rechercher un module"/></label>
     </div>
     <div className="stockFilters" role="group" aria-label="Filtrer les modules">
@@ -1131,7 +1142,7 @@ function StockIntegration({ launchContext }) {
       {visible.map((item, index) => <article className="stockIntegrationCard" key={item.id}>
         <div className="stockCardTop"><span className="stockIntegrationNumber">{String(index + 1).padStart(2, "0")}</span><span className="stockPriority p1">{item.category}</span></div>
         <div className="stockCardBody"><small>{item.id.toUpperCase()}</small><h3>{item.title}</h3><p>{item.description}</p></div>
-        <div className="stockCardBottom"><span className="stockFeatureState planned">À porter et tester</span><span className="stockCardArrow"><ArrowUpRight size={16}/></span></div>
+        <div className="stockCardBottom"><span className="stockFeatureState planned">Ouvrir le module</span><button type="button" className="stockModuleOpen" onClick={() => launchStockSso(item.page)} disabled={ssoBusy}>Ouvrir <ArrowUpRight size={15}/></button></div>
       </article>)}
       {visible.length === 0 && <div className="stockEmpty">Aucun module ne correspond à votre recherche.</div>}
     </div>
