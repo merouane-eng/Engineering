@@ -1,7 +1,7 @@
 import React, {useState} from "react";
 import {useLanguage} from "./i18n.jsx";
-import {readStockParts, readStockRequests} from "./stockRelationsApi.js";
-import {StockRelationsAccess, useStockRelationsData} from "./StockRelationsSession.jsx";
+import {readStockParts, readStockRequests, createStockRequest} from "./stockRelationsApi.js";
+import {StockRelationsAccess, useStockRelations, useStockRelationsData} from "./StockRelationsSession.jsx";
 import "./stockCompatibility.css";
 
 const requestStatuses = {
@@ -90,7 +90,39 @@ function RequestsTable({data, query}) {
   </table></div>;
 }
 
-export default function StockRelationsPage({requests = false}) {
+
+function StockRequestForm({company,session,data,onCreated}){
+ const [equipmentId,setEquipmentId]=useState(""),[productId,setProductId]=useState(""),[warehouseId,setWarehouseId]=useState(""),[quantity,setQuantity]=useState("1"),[priority,setPriority]=useState("normal"),[workOrder,setWorkOrder]=useState(""),[requiredDate,setRequiredDate]=useState(""),[justification,setJustification]=useState(""),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
+ const equipment=data.equipment||[],selected=equipment.find(x=>x.id===equipmentId);
+ const compatibleIds=new Set((data.compatibility||[]).filter(x=>x.equipment_tag===selected?.equipment_tag&&x.product_id).map(x=>x.product_id));
+ const products=(data.products||[]).filter(x=>compatibleIds.has(x.id)&&x.is_active!==false);
+ const warehouses=data.warehouses||[];
+ useEffect(()=>{if(!equipmentId&&equipment.length===1)setEquipmentId(equipment[0].id);},[equipmentId,equipment]);
+ useEffect(()=>{if(!warehouseId&&warehouses.length===1)setWarehouseId(warehouses[0].id);},[warehouseId,warehouses]);
+ async function submit(e){e.preventDefault();setMessage("");if(!selected||!productId||!warehouseId||!(Number(quantity)>0)){setMessage("Sélectionnez une machine, une pièce, un magasin et une quantité valide.");return;}
+  setBusy(true);try{await createStockRequest(company,session,{equipment:selected,productId,warehouseId,quantity,priority,workOrder,requiredDate,justification});setMessage("Demande envoyée avec succès.");setProductId("");setQuantity("1");setWorkOrder("");setRequiredDate("");setJustification("");await onCreated();}
+  catch(e){setMessage(e.message||"Impossible d’envoyer la demande.");}finally{setBusy(false);}
+ }
+ return <form className="stock-request-form" onSubmit={submit}>
+  <h3>Nouvelle demande de pièce</h3>
+  <div className="stock-request-form-grid">
+   <label>Équipement affecté<select required value={equipmentId} onChange={e=>{setEquipmentId(e.target.value);setProductId("");}}><option value="">Sélectionner un équipement</option>{equipment.map(x=><option key={x.id} value={x.id}>{x.equipment_tag} · {x.name}</option>)}</select></label>
+   <label>Pièce compatible<select required value={productId} onChange={e=>setProductId(e.target.value)}><option value="">Sélectionner une pièce</option>{products.map(x=><option key={x.id} value={x.id}>{x.sku} · {x.name}</option>)}</select></label>
+   <label>Magasin autorisé<select required value={warehouseId} onChange={e=>setWarehouseId(e.target.value)}><option value="">Sélectionner un magasin</option>{warehouses.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+   <label>Quantité<input type="number" min="0.001" step="0.001" required value={quantity} onChange={e=>setQuantity(e.target.value)}/></label>
+   <label>Priorité<select value={priority} onChange={e=>setPriority(e.target.value)}><option value="low">Basse</option><option value="normal">Normale</option><option value="high">Haute</option><option value="urgent">Urgente</option></select></label>
+   <label>N° OT / intervention<input value={workOrder} onChange={e=>setWorkOrder(e.target.value)} placeholder="Référence OT"/></label>
+   <label>Date souhaitée<input type="date" value={requiredDate} onChange={e=>setRequiredDate(e.target.value)}/></label>
+   <label className="stock-request-wide">Motif / panne<textarea rows="2" value={justification} onChange={e=>setJustification(e.target.value)}/></label>
+  </div>
+  {message&&<p role="status">{message}</p>}
+  <button className="primary" type="submit" disabled={busy||!equipment.length||!warehouses.length||!products.length}>{busy?"Envoi…":"Envoyer la demande"}</button>
+  {!equipment.length&&<p>Aucun équipement attribué à ce compte Engineering.</p>}
+  {!!equipment.length&&!warehouses.length&&<p>Aucun magasin autorisé dans Gestion Stock Pro.</p>}
+  {!!equipment.length&&!!warehouses.length&&!products.length&&<p>Aucune pièce compatible disponible pour cet équipement dans votre périmètre.</p>}
+ </form>;
+}
+\nexport default function StockRelationsPage({requests = false}) {
   const load = requests ? readStockRequests : readStockParts;
   const {company, data, error, refresh} = useStockRelationsData(true, load);
   const [query, setQuery] = useState("");
@@ -109,11 +141,11 @@ export default function StockRelationsPage({requests = false}) {
             <input type="search" value={query} onChange={event => setQuery(event.target.value)} />
           </label>
           <button type="button" onClick={refresh}>Actualiser</button>
-          {requests && <a href="https://gestion-stock-pro.pages.dev/" target="_blank" rel="noreferrer">Créer une demande dans Gestion Stock Pro</a>}
+
         </div>
         {!data && !error && <p role="status">Chargement des données Gestion Stock Pro…</p>}
         {error && <p className="formError" role="alert">{error}</p>}
-        {data && (requests ? <RequestsTable data={data} query={query} /> : <PartsTable data={data} query={query} />)}
+        {data && requests && account?.permissions?.some(p=>p.module_key==="requests"&&p.can_create===true) && <StockRequestForm company={company} session={account.session} data={data} onCreated={refresh}/> }\n        {data && (requests ? <RequestsTable data={data} query={query} /> : <PartsTable data={data} query={query} />)}
       </>}
     </div>
   </section>;
