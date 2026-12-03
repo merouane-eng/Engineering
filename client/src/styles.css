@@ -477,3 +477,13 @@ input:focus, select:focus { border-color:#57c7ff; box-shadow:0 0 0 3px rgba(87,1
 .stockReadinessPanel button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:34px;padding:0 11px;border:1px solid #38516c;border-radius:8px;background:#172a40;color:#b8d9f1;font-size:11px;font-weight:750;white-space:nowrap;cursor:pointer}
 .stockReadinessPanel button:disabled{opacity:.55;cursor:wait}
 @media(max-width:620px){.stockReadinessPanel{align-items:flex-start;flex-wrap:wrap;padding:13px}.stockReadinessCopy{flex:1 1 calc(100% - 54px)}.stockReadinessPanel button{margin-left:51px}}
+
+
+/* Unified Engineering + SOPHAL Stock Pro workspace */
+.stockWorkspaceEmbedded{width:100%;max-width:none;min-height:calc(100vh - 130px);gap:10px;padding:0 0 14px}
+.stockWorkspaceToolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;border:1px solid var(--border);border-radius:12px;background:var(--surface,rgba(255,255,255,.04))}
+.stockWorkspaceToolbar strong{display:block;font-size:14px;font-weight:850}
+.stockWorkspaceToolbar span{display:block;margin-top:3px;color:var(--muted);font-size:11px}
+.stockWorkspaceToolbar button{display:inline-flex;align-items:center;gap:7px;min-height:36px;padding:0 12px;border:1px solid var(--border);border-radius:9px;background:var(--surface);color:var(--text);font-size:12px;font-weight:750;cursor:pointer}
+.stockWorkspaceFrame{display:block;width:100%;height:calc(100vh - 205px);min-height:680px;border:1px solid var(--border);border-radius:14px;background:#fff}
+@media(max-width:650px){.stockWorkspaceEmbedded{min-height:calc(100dvh - 100px)}.stockWorkspaceToolbar{align-items:flex-start}.stockWorkspaceToolbar button{min-height:34px;padding:0 9px}.stockWorkspaceFrame{height:calc(100dvh - 170px);min-height:620px;border-radius:10px}}
