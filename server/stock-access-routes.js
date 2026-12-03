@@ -1,4 +1,5 @@
 import express from "express";
+import crypto from "crypto";
 
 export const SOPHAL_COMPANY_ID = "496c6d2b-df22-4859-af96-48196b0a39c3";
 export const STOCK_MODULES = [
@@ -52,6 +53,7 @@ export function registerStockAccessRoutes(app, { requireAuth, requireModule, sup
   const engineeringUrl = (process.env.SUPABASE_URL || "").replace(/\/$/, "");
   const engineeringServiceKey = process.env.ENGINEERING_DB_SERVICE_ROLE_KEY || "";
   const stockServiceKey = process.env.STOCK_PRO_SERVICE_ROLE_KEY || "";
+  const ssoSharedSecret = process.env.ENGINEERING_SSO_SHARED_SECRET || "";
 
   const requireAdmin = [requireAuth, requireModule("parametres")];
   const engineeringStore = (table, options) =>
@@ -128,6 +130,9 @@ export function registerStockAccessRoutes(app, { requireAuth, requireModule, sup
       if (!employee) return res.status(404).json({ error: "Utilisateur Engineering introuvable." });
       const enabled = req.body?.enabled === true;
       const permissions = normalizePermissions(req.body?.permissions);
+      const stockAuthUserId = String(req.body?.stockAuthUserId || "").trim();
+      if (enabled && !UUID_RE.test(stockAuthUserId)) return res.status(400).json({ error: "Associez d'abord un UUID Auth existant de Gestion Stock Pro." });
+      if (stockAuthUserId && !UUID_RE.test(stockAuthUserId)) return res.status(400).json({ error: "UUID du compte Gestion Stock Pro invalide." });
       const warehouseIds = Array.isArray(req.body?.warehouseIds)
         ? [...new Set(req.body.warehouseIds.map(String).filter(value => UUID_RE.test(value)))]
         : [];
@@ -149,11 +154,34 @@ export function registerStockAccessRoutes(app, { requireAuth, requireModule, sup
       if (enabled && (!Object.values(permissions).some(actions => actions.can_view) || warehouseIds.length === 0)) {
         return res.status(400).json({ error: "Pour activer l'accès, attribuez au minimum Voir sur un module et au moins un dépôt SOPHAL." });
       }
+      if (!stockServiceKey) return res.status(503).json({ error: "La liaison sécurisée Stock Pro n'est pas configurée." });
+      if (enabled) {
+        const authResponse = await fetch(STOCK_URL + "/auth/v1/admin/users/" + encodeURIComponent(stockAuthUserId), {
+          headers: { apikey: stockServiceKey, Authorization: "Bearer " + stockServiceKey }
+        });
+        if (!authResponse.ok) return res.status(400).json({ error: "Compte Auth Stock Pro introuvable. Aucun compte n'a été créé." });
+        const authUser = await authResponse.json();
+        if (!authUser?.id || authUser.id !== stockAuthUserId || !authUser.email) return res.status(400).json({ error: "Compte Auth Stock Pro existant invalide." });
+        const members = await adminRequest(STOCK_URL, stockServiceKey, "company_members", {
+          query: "?select=user_id&company_id=eq." + SOPHAL_COMPANY_ID + "&user_id=eq." + stockAuthUserId + "&is_active=eq.true&limit=1"
+        });
+        if (!members.length) return res.status(403).json({ error: "Ce compte n'est pas membre actif de SOPHAL." });
+      }
+      await adminRequest(STOCK_URL, stockServiceKey, "rpc/admin_set_engineering_sso_identity", {
+        method: "POST",
+        body: {
+          p_engineering_user_id: String(employee.id),
+          p_engineering_username: String(employee.username || ""),
+          p_stock_auth_user_id: stockAuthUserId || null,
+          p_is_active: enabled
+        }
+      });
       const payload = {
         engineering_user_id: String(employee.id),
         engineering_username: String(employee.username || ""),
         company_id: SOPHAL_COMPANY_ID,
         enabled,
+        stock_auth_user_id: stockAuthUserId || null,
         permissions,
         warehouse_ids: warehouseIds,
         updated_by: String(req.user.username || req.user.id || "admin"),
@@ -168,9 +196,9 @@ export function registerStockAccessRoutes(app, { requireAuth, requireModule, sup
       res.set("Cache-Control", "no-store").json({
         ok: true,
         enabled,
-        identityLinked: false,
+        identityLinked: Boolean(stockAuthUserId),
         effective: false,
-        status: "identity_mapping_required",
+        status: enabled ? "sso_exchange_ready_pending_secret_configuration" : "disabled",
         assignment: saved?.[0] || payload
       });
     } catch (error) {
