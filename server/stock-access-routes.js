@@ -183,7 +183,7 @@ export function registerStockAccessRoutes(app, { requireAuth, requireModule, sup
         company_id: SOPHAL_COMPANY_ID,
         enabled,
         stock_auth_user_id: stockAuthUserId || null,
-        permissions,
+        permissions: ticketPermissions,
         warehouse_ids: warehouseIds,
         updated_by: String(req.user.username || req.user.id || "admin"),
         updated_at: new Date().toISOString()
@@ -249,6 +249,15 @@ export function registerStockAccessRoutes(app, { requireAuth, requireModule, sup
           assignment.company_id !== SOPHAL_COMPANY_ID || !Object.values(permissions).some(p => p.can_view) || !warehouseIds.length) {
         return res.status(403).json({ error: "Accès Stock Pro non activé ou affectation incomplète." });
       }
+      // Keep the signed ticket compact: Supabase's request gateway rejects oversized bodies.
+      // Only explicitly granted actions need to be carried; omitted actions remain denied.
+      const ticketPermissions = Object.fromEntries(
+        Object.entries(permissions)
+          .map(([moduleKey, actions]) => [moduleKey, Object.fromEntries(
+            Object.entries(actions).filter(([, allowed]) => allowed === true)
+          )])
+          .filter(([, actions]) => Object.keys(actions).length > 0)
+      );
       const now = Math.floor(Date.now() / 1000);
       const b64 = value => Buffer.from(value).toString("base64url");
       const header = b64(JSON.stringify({ alg: "HS256", typ: "JWT" }));
