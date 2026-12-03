@@ -279,6 +279,17 @@ export function registerStockAccessRoutes(app, { requireAuth, requireModule, sup
       });
       const username = String(req.user.username || "").trim();
       if (!username) return res.status(403).json({ error: "Identité Engineering non vérifiable." });
+      const allowedStockPages = new Set([
+        "dashboard", "projects", "requests", "products", "categories", "stock",
+        "warehouses", "suppliers", "customers", "purchases", "sales", "transfers",
+        "inventory", "locations", "lots", "spareParts", "returns", "expenses",
+        "payments", "reports", "users", "settings", "organization", "equipment",
+        "warehouseMap", "mobileAssistant", "controlCenter", "ownerCenter"
+      ]);
+      const requestedPage = String(req.body?.page || "dashboard").trim();
+      if (!allowedStockPages.has(requestedPage)) {
+        return res.status(400).json({ error: "Module Gestion Stock Pro invalide." });
+      }
       const equipmentTag = String(req.body?.equipmentTag || "").trim().slice(0, 100);
       const workOrderReference = String(req.body?.workOrderReference || "").trim().slice(0, 100);
       if (req.body?.equipmentTag && equipmentTag !== String(req.body.equipmentTag).trim()) return res.status(400).json({ error: "Tag équipement trop long." });
@@ -338,6 +349,7 @@ export function registerStockAccessRoutes(app, { requireAuth, requireModule, sup
       let target;
       try { target = new URL(callback); } catch { return res.status(503).json({ error: "URL de retour SSO Stock Pro non configurée." }); }
       if (target.protocol !== "https:" || !target.hostname.endsWith(".vercel.app")) return res.status(503).json({ error: "URL de retour SSO Stock Pro invalide." });
+      target.searchParams.set("page", requestedPage);
       target.hash = new URLSearchParams({ sso_token_hash: exchange.token_hash, sso_company_id: SOPHAL_COMPANY_ID }).toString();
       // Equipment context is a prefill hint only; Stock Pro resolves an exact active SOPHAL tag after SSO.
       if (equipmentTag) target.searchParams.set("engineering_equipment_tag", equipmentTag);
