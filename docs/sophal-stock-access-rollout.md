@@ -53,7 +53,7 @@ The shared secret must be generated privately and set directly in the Engineerin
 Stock Pro callback preview branch: `feature/engineering-sophal-sso-callback`.
 - Vercel preview branch alias: `https://gestion-stock-pro-git-feature-engineering-soph-dced17-amine-gnn.vercel.app` (latest callback preview build verified READY for commit `5d3ccb608d523fa87a3015b69abd3702495dd681` (deployment `dpl_C1BsZKnXCA9urg8V6SUxjeKiRaLh`)).
 - Engineering server setting `STOCK_PRO_SSO_CALLBACK_URL` must point to the preview alias above for preview testing. It must not point to the Production domain until an explicitly approved Production rollout.
-- The current Vercel connection search for `Engineering` returned no projects; Engineering environment variables cannot be set through this Vercel connection. A separate project/team connection with access to the correct Engineering project is required.
+- Vercel Engineering connection is now available. The active integration preview project is `engineering-1rb3` (`prj_LvSBnsPokFRDtO3CmABK0Enamq1s`) in team `team_KmUtvI7OH07FXXZtaB9bsk1Z`. Preview-only variables `STOCK_PRO_SSO_CALLBACK_URL` and `SUPABASE_URL` have been added for branch `feature/gestion-stock-integration`. A fresh preview redeployment was started from commit `04af27bb119365bca5f07001efa11c4f64d4a2c9`; it must reach READY before testing. The server-only secrets `ENGINEERING_SSO_SHARED_SECRET`, `ENGINEERING_DB_SERVICE_ROLE_KEY`, and `STOCK_PRO_SERVICE_ROLE_KEY` are not yet configured; no values were exposed or created.
 
 Remaining before end-to-end activation:
 1. Connect the correct Engineering Vercel project/team; the current Vercel connection has no Engineering project.
