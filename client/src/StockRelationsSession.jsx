@@ -26,7 +26,7 @@ export function useStockRelations(){return useContext(StockRelationsContext);}
 export function StockRelationsAccess(){
  const {account,error,signingIn,reconnect,disconnect}=useStockRelations();
  if(!account)return <div className="stock-compatibility-signin"><p>Connexion unique Engineering → Gestion Stock Pro</p><p>{signingIn?"Ouverture de votre espace SOPHAL…":error||"L’accès au stock est vérifié selon vos droits et vos affectations Engineering."}</p>{error&&<button type="button" onClick={reconnect}>Réessayer</button>}</div>;
- return <div className="stock-compatibility-actions"><span>Connecté via Engineering · SOPHAL</span><span>{account.warehouseIds.length} magasin(s) autorisé(s)</span><button type="button" onClick={()=>disconnect("Session Stock Pro fermée. Reconnectez-vous à Engineering.")}>Fermer la session Stock</button></div>;
+ return <div className="stock-compatibility-actions"><span>Connecté via Engineering · SOPHAL</span><span>{account.warehouseIds.length} magasin(s) autorisé(s)</span><button type="button" onClick={reconnect}>Reconnecter le stock</button></div>;
 }
 export function useStockRelationsData(enabled,load){
  const {account,company,expire}=useStockRelations();const [version,setVersion]=useState(0),[result,setResult]=useState(null),session=account?.session;
