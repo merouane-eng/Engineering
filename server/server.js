@@ -6,6 +6,7 @@ import crypto from "crypto";
 import path from "path";
 import { fileURLToPath } from "url";
 import { getStockReadiness } from "./stock-readiness.js";
+import { registerStockAccessRoutes } from "./stock-access-routes.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -670,6 +671,9 @@ function requireModule(module) {
     next();
   };
 }
+
+// Server-side only: Engineering admin assignments for SOPHAL Stock Pro.
+registerStockAccessRoutes(app, { requireAuth, requireModule, supabaseRequest });
 
 app.get("/api/health", (_req, res) => res.set("Cache-Control", "no-store").json({ ok: true }));
 
