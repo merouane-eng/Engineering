@@ -208,6 +208,21 @@ export function registerStockAccessRoutes(app, { requireAuth, requireModule, sup
   });
 
 
+  router.post("/sso-exchange", requireAuth, async (req, res) => {
+    try {
+      const ticket = typeof req.body?.ticket === "string" ? req.body.ticket : "";
+      if (!ticket || ticket.length > 4096) return res.status(400).json({ error: "Ticket SSO invalide." });
+      const response = await fetch(STOCK_URL + "/functions/v1/engineering-sso-exchange", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ticket })
+      });
+      const result = await response.json().catch(() => ({}));
+      res.set("Cache-Control", "no-store").status(response.status).json(result);
+    } catch (error) {
+      res.status(503).json({ error: "Échange SSO indisponible.", detail: error.message });
+    }
+  });
   router.post("/sso-ticket", requireAuth, async (req, res) => {
     try {
       if (!ssoSharedSecret || ssoSharedSecret.length < 32) {
@@ -239,6 +254,7 @@ export function registerStockAccessRoutes(app, { requireAuth, requireModule, sup
         aud: "gestion-stock-pro-sophal-sso",
         sub: String(employee.id),
         company_id: SOPHAL_COMPANY_ID,
+        stock_auth_user_id: assignment.stock_auth_user_id,
         permissions,
         warehouse_ids: warehouseIds,
         iat: now,
