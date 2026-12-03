@@ -5,6 +5,8 @@ import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import path from "path";
 import { fileURLToPath } from "url";
+import { getStockReadiness } from "./stock-readiness.js";
+import { registerStockAccessRoutes } from "./stock-access-routes.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -670,9 +672,17 @@ function requireModule(module) {
   };
 }
 
-app.get("/api/health", (_req, res) => res.json({ ok: true, database: DB_PATH }));
+// Server-side only: Engineering admin assignments for SOPHAL Stock Pro.
+registerStockAccessRoutes(app, { requireAuth, requireModule, supabaseRequest });
 
-app.get("/api/supabase/status", async (_req, res) => {
+app.get("/api/health", (_req, res) => res.set("Cache-Control", "no-store").json({ ok: true }));
+
+// Fail closed until the server-side SSO broker and tenant authorization are implemented.
+app.get("/api/stock/readiness", requireAuth, (_req, res) => {
+  res.set("Cache-Control", "no-store").json(getStockReadiness());
+});
+
+app.get("/api/supabase/status", requireAuth, async (_req, res) => {
   if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
     return res.json({ linked: false, reason: "Configuration manquante" });
   }

@@ -1,0 +1,32 @@
+name: Engineering integration branch CI
+
+on:
+  push:
+    branches:
+      - feature/gestion-stock-integration
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Check backend syntax
+        run: node --check server/server.js && node --check server/stock-readiness.js
+      - name: Run security boundary tests
+        run: npm test
+      - name: Build frontend
+        run: npm run build
