@@ -1200,6 +1200,10 @@ function StockIntegration({ launchContext }) {
         <button type="button" className="primary" onClick={launchStockSso} disabled={ssoBusy}>
           {ssoBusy ? "Connexion sécurisée…" : "Ouvrir Gestion Stock Pro"}
         </button>
+        {launchContext?.tag && <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",marginTop:12}}>
+          <span style={{fontSize:12,color:"#64748b"}}>Équipement sélectionné : <strong>{launchContext.tag}</strong>{launchContext.workOrderReference ? " · WO " + launchContext.workOrderReference : ""}</span>
+          <button type="button" className="secondary" disabled={ssoBusy} onClick={() => launchStockSso(launchContext.page || "equipment")}>Ouvrir la fiche liée</button>
+        </div>}
         {ssoMessage && <p role="alert" style={{marginTop:8,color:"#b91c1c"}}>{ssoMessage}</p>}
       </div>
     </div>
@@ -1218,7 +1222,7 @@ function StockIntegration({ launchContext }) {
       </article>)}
       {visible.length === 0 && <div className="stockEmpty">Aucun module ne correspond à votre recherche.</div>}
     </div>
-    <div className="stockIntegrationFooter"><strong>Ordre d'activation</strong><span>1. Portage des écrans et règles métier · 2. Authentification et stockage durables · 3. Lecture en mode contrôlé · 4. Demandes, approbations et réservations · 5. Entrées, sorties, transferts et inventaires transactionnels · 6. Mobile et régression complète.</span></div>
+    <div className="stockIntegrationFooter"><strong>Espace métier intégré</strong><span>Les écrans et opérations métier restent servis par Gestion Stock Pro. Engineering transmet le contexte équipement / WO via SSO et applique les permissions attribuées à chaque utilisateur et dépôt.</span></div>
   </section>;
 }
 function App() {
