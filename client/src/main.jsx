@@ -983,6 +983,7 @@ function StockIntegration({ launchContext }) {
       setSsoMessage(error?.message || "Connexion SSO impossible.");
     } finally { setSsoBusy(false); }
   };
+  useEffect(() => { void launchStockSso(); }, []);
   useEffect(() => {
     let active = true;
     api("/api/stock/readiness")
