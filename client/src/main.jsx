@@ -984,7 +984,7 @@ function App() {
   const logout = async () => { try { await api("/api/auth/logout", { method: "POST" }); } catch {} localStorage.removeItem("engineering_token"); localStorage.removeItem("engineering_user"); setUser(null); };
   if (!user) return <Login onLogin={login} language={language} setLanguage={setLanguage} />;
   if(user.must_change_password)return <FirstPasswordChange onComplete={login} onLogout={logout}/>;
-  const allowed = item => permittedModule(user, item === "stockParts" || item === "stockRequests" ? "machines" : item);
+  const allowed = item => permittedModule(user, item);
   const visibleModule=allowed(module)?module:modules.find(([id])=>allowed(id))?.[0]||"";
   const content = !visibleModule?<div className="formError">Aucun module autorisé pour ce compte. Contactez un administrateur.</div>:visibleModule === "accueil" ? <Dashboard user={user} onNavigate={setModule} /> : visibleModule === "stats" ? <StatsMaster theme={theme} onThemeChange={setTheme} language={language} /> : visibleModule === "machines" ? <MachinePage user={user} onCatalogue={()=>setModule("stockParts")} /> : visibleModule === "saisie" ? <FailureEntry user={user} /> : visibleModule === "pm" ? <PreventiveMaintenance user={user} /> : visibleModule === "operating" ? <OperatingTime user={user} /> : visibleModule === "effectif" ? <Effectif user={user} api={api} /> :
     visibleModule === "stockParts" || visibleModule === "stockRequests" ? <StockRelationsPage key={visibleModule} requests={visibleModule==="stockRequests"} /> :
