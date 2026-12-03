@@ -53,12 +53,11 @@ Stock Pro callback preview branch: `feature/engineering-sophal-sso-callback`.
 - The Vercel connection currently exposes only `gestion-stock-pro` and `stylepro-manager`; no Engineering Vercel project is linked to this connection, so Engineering environment variables cannot be set through the current Vercel connection.
 
 Remaining before end-to-end activation:
-1. Add/verify the admin UI control for entering an existing Stock Pro Auth UUID; the API rejects unknown users and non-SOPHAL users.
-2. Configure the same shared secret in both server environments and the service credentials in the correct Engineering Vercel project.
-3. Set `STOCK_PRO_SSO_CALLBACK_URL` to the validated Stock Pro preview alias in the Engineering server environment.
-4. Configure the same shared secret in both server environments and the service credentials in the correct Engineering Vercel project.
-5. Validate successful and denied flows, ticket replay/expiry, disabled mapping, cross-company identity, missing module permission and missing warehouse scope.
-4. Test successful and denied flows, ticket replay/expiry, disabled mapping, cross-company identity, missing module permission and missing warehouse scope.
-5. Keep all stock issue/receive mutations on existing audited atomic Stock Pro RPCs.
-
+1. Validate the Stock Pro callback preview build and use its branch alias for preview only.
+2. Connect the correct Engineering Vercel project/team; the current Vercel connection has no Engineering project.
+3. Set `STOCK_PRO_SSO_CALLBACK_URL` to the validated Stock Pro preview alias.
+4. Generate a fresh random `ENGINEERING_SSO_SHARED_SECRET` privately and set the exact same value in the Engineering backend and Stock Pro Edge Function secrets.
+5. Configure the Engineering and Stock Pro service credentials as server-only environment variables in the correct Engineering deployment.
+6. Link each existing Stock Pro Auth UUID to the matching Engineering user; then test successful login, disabled/unlinked users, replay/expiry, cross-company identity, missing module permission and missing warehouse scope.
+7. Keep all stock issue/receive mutations on existing audited atomic Stock Pro RPCs.
 No Production deployment or PR merge was performed. The Stock Pro Edge Function itself is deployed and currently returns a configuration error until its shared secret is set.
