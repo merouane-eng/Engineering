@@ -53,3 +53,22 @@ test("compatible parts preserve OEM, criticality and quantity metadata", () => {
   assert.equal(part.quantity, 2);
   assert.equal(part.critical, true);
 });
+
+import {resolvePermissions, permissionAllowed} from "./accessPolicy.js";
+
+test("stock modules are denied to non-admin users until explicitly assigned", () => {
+  const user = {id: "employee-1", role: "technicien", fonction: "technicien"};
+  const defaults = resolvePermissions(user);
+  assert.equal(defaults.stockParts.view, false);
+  assert.equal(defaults.stockRequests.view, false);
+  assert.equal(permissionAllowed(user, "stockParts"), false);
+});
+
+test("stock module permissions can be assigned by an administrator", () => {
+  const user = {id: "employee-1", role: "technicien", fonction: "technicien"};
+  const assigned = resolvePermissions(user, [
+    {scope: "personne", subject: "employee-1", rules: {stockParts: {view: true}}}
+  ]);
+  assert.equal(assigned.stockParts.view, true);
+  assert.equal(assigned.stockRequests.view, false);
+});
