@@ -7,7 +7,7 @@ const previewHosts = (import.meta.env.VITE_STOCK_RELATIONS_ALLOWED_HOSTS || "").
 export const stockRelationsEnabled = stockRelationsTestHost(window.location.hostname, previewHosts) && /^sb_publishable_[A-Za-z0-9_-]+$/.test(key || "");
 export class StockRelationsSessionExpired extends Error {}
 
-function validId(id){return typeof id==="string"&&/^[a-f\\d]{8}(?:-[a-f\\d]{4}){3}-[a-f\\d]{12}$/i.test(id);}
+function validId(id){return typeof id==="string"&&/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(id);}
 async function request(path,{session,body,signal}={}){
   if(!stockRelationsEnabled)throw new Error("Connexion Gestion Stock Pro indisponible.");
   if(session&&session.expiresAt<=Date.now())throw new StockRelationsSessionExpired();
@@ -16,13 +16,13 @@ async function request(path,{session,body,signal}={}){
   if(!response.ok){const payload=await response.json().catch(()=>({}));throw new Error(payload.message||payload.error||"Gestion Stock Pro ne répond pas. Réessaie dans quelques instants.");}
   return response.json();
 }
-async function list(table,filters,session,signal){
+async function list(table,filters,session,signal,orderBy="id.asc"){
   const rows=[];
-  for(let offset=0;;offset+=pageSize){const params=new URLSearchParams({...filters,order:"id.asc",limit:pageSize,offset});const page=await request("/rest/v1/"+table+"?"+params,{session,signal});if(!Array.isArray(page))throw new Error("Réponse Gestion Stock Pro invalide.");rows.push(...page);if(page.length<pageSize)return rows;}
+  for(let offset=0;;offset+=pageSize){const params=new URLSearchParams({...filters,...(orderBy?{order:orderBy}:{}),limit:pageSize,offset});const page=await request("/rest/v1/"+table+"?"+params,{session,signal});if(!Array.isArray(page))throw new Error("Réponse Gestion Stock Pro invalide.");rows.push(...page);if(page.length<pageSize)return rows;}
 }
-async function fetchIds(table,column,ids,filters,session,signal){
+async function fetchIds(table,column,ids,filters,session,signal,orderBy="id.asc"){
   const unique=[...new Set((ids||[]).filter(validId))],rows=[];
-  for(let i=0;i<unique.length;i+=50){const part=unique.slice(i,i+50);rows.push(...await list(table,{...filters,[column]:"in.("+part.join(",")+")"},session,signal));}
+  for(let i=0;i<unique.length;i+=50){const part=unique.slice(i,i+50);rows.push(...await list(table,{...filters,[column]:"in.("+part.join(",")+")"},session,signal,orderBy));}
   return rows;
 }
 export async function connectStockRelations(signal){
@@ -60,7 +60,8 @@ export async function readStockParts(company,session,signal){
   const details=allDetails.filter(x=>allowedProducts.has(x.product_id));
   const productIds=details.map(x=>x.product_id);
   const products=await readStockProducts(company,productIds,session,signal);
-  return {details,products,compatibility,equipment,warehouses};
+  const balances=productIds.length&&warehouses.length?await fetchIds("stock_balances","product_id",productIds,{company_id:"eq."+company,warehouse_id:"in.("+warehouses.map(x=>x.id).join(",")+")",select:"product_id,warehouse_id,quantity_on_hand"},session,signal,null):[];
+  return {details,products,compatibility,equipment,warehouses,balances};
 }
 export async function readStockRequests(company,session,signal){
   const relation={company_id:"eq."+company};
