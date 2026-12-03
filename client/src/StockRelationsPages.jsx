@@ -122,7 +122,8 @@ function StockRequestForm({company,session,data,onCreated}){
   {!!equipment.length&&!!warehouses.length&&!products.length&&<p>Aucune pièce compatible disponible pour cet équipement dans votre périmètre.</p>}
  </form>;
 }
-\nexport default function StockRelationsPage({requests = false}) {
+
+export default function StockRelationsPage({requests = false}) {
   const load = requests ? readStockRequests : readStockParts;
   const {company, data, error, refresh} = useStockRelationsData(true, load);
   const [query, setQuery] = useState("");
