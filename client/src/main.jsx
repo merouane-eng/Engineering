@@ -1013,7 +1013,15 @@ function StockIntegration({ launchContext }) {
     setSsoBusy(true);
     setSsoMessage("");
     try {
-      const launch = await api("/api/stock/access/sso-ticket", { method: "POST", body: JSON.stringify({ page, equipmentTag: launchContext?.tag || "", workOrderReference: launchContext?.workOrderReference || "" }) });
+      const carriesEquipmentContext = page === "requests" || page === "spareParts";
+      const launch = await api("/api/stock/access/sso-ticket", {
+        method: "POST",
+        body: JSON.stringify({
+          page,
+          equipmentTag: carriesEquipmentContext ? (launchContext?.tag || "") : "",
+          workOrderReference: carriesEquipmentContext ? (launchContext?.workOrderReference || "") : ""
+        })
+      });
       if (!launch?.redirect_url) throw new Error("Connexion SSO indisponible ou non configurée.");
       const target = new URL(launch.redirect_url);
       if (target.protocol !== "https:" || !target.hostname.endsWith(".vercel.app")) throw new Error("Destination Stock Pro non autorisée.");
