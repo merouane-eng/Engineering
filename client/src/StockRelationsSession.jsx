@@ -10,7 +10,7 @@ export function StockRelationsProvider({children,user}){
  const reconnect=useCallback(()=>setAttempt(x=>x+1),[]);
  useEffect(()=>()=>loginRequest.current?.abort(),[]);
  useEffect(()=>{
-  if(!user?.id)return;
+  if(!user?.id||!stockRelationsEnabled||(user.role!=="admin"&&!user.permissions?.stockParts?.view&&!user.permissions?.stockRequests?.view))return;
   loginRequest.current?.abort();
   const controller=new AbortController();loginRequest.current=controller;
   setSigningIn(true);setError("");
@@ -24,7 +24,7 @@ export function StockRelationsProvider({children,user}){
 }
 export function useStockRelations(){return useContext(StockRelationsContext);}
 export function StockRelationsAccess(){
- const {account,error,signingIn,reconnect,disconnect}=useStockRelations();
+ const {account,error,signingIn,reconnect}=useStockRelations();
  if(!account)return <div className="stock-compatibility-signin"><p>Connexion unique Engineering → Gestion Stock Pro</p><p>{signingIn?"Ouverture de votre espace SOPHAL…":error||"L’accès au stock est vérifié selon vos droits et vos affectations Engineering."}</p>{error&&<button type="button" onClick={reconnect}>Réessayer</button>}</div>;
  return <div className="stock-compatibility-actions"><span>Connecté via Engineering · SOPHAL</span><span>{account.warehouseIds.length} magasin(s) autorisé(s)</span><button type="button" onClick={reconnect}>Reconnecter le stock</button></div>;
 }
