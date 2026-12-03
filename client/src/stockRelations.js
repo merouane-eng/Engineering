@@ -1,6 +1,14 @@
-export function stockRelationsTestHost(hostname) {
-  return ["localhost", "127.0.0.1", "engineering-apk-test.vercel.app", "engineering-apk-test-essais.vercel.app"].includes(hostname) ||
-    /^engineering-apk-test-[a-z\d-]+-merouane4\.vercel\.app$/.test(hostname);
+export function stockRelationsTestHost(hostname, configuredHosts = []) {
+  const host = String(hostname || "").trim().toLowerCase();
+  const allowlist = new Set([
+    "localhost",
+    "127.0.0.1",
+    "engineering-apk-test.vercel.app",
+    "engineering-apk-test-essais.vercel.app",
+    ...configuredHosts.map(value => String(value).trim().toLowerCase()).filter(Boolean)
+  ]);
+  return allowlist.has(host) ||
+    /^engineering-apk-test-[a-z\d-]+-merouane4\.vercel\.app$/.test(host);
 }
 
 export function relationCode(value) {
