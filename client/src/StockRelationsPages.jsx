@@ -22,7 +22,9 @@ function matches(query, ...fields) {
 
 function PartsTable({data, query}) {
   const products = new Map(data.products.map(product => [product.id, product]));
-  const stockByProduct = new Map();\n  for(const balance of data.balances||[])stockByProduct.set(balance.product_id,(stockByProduct.get(balance.product_id)||0)+Number(balance.quantity_on_hand||0));\n  const tagsByProduct = new Map();
+  const stockByProduct = new Map();
+  for(const balance of data.balances||[])stockByProduct.set(balance.product_id,(stockByProduct.get(balance.product_id)||0)+Number(balance.quantity_on_hand||0));
+  const tagsByProduct = new Map();
   for (const row of data.compatibility) {
     if (!row.product_id || !row.equipment_tag) continue;
     if (!tagsByProduct.has(row.product_id)) tagsByProduct.set(row.product_id, new Set());
@@ -33,7 +35,7 @@ function PartsTable({data, query}) {
     return {
       id: part.id, name: product?.name, sku: product?.sku, reference: part.part_number,
       manufacturer: part.manufacturer, oem: part.manufacturer_reference,
-      tags: [...(tagsByProduct.get(part.product_id) || [])]
+      tags: [...(tagsByProduct.get(part.product_id) || [])], stock:stockByProduct.get(part.product_id)||0
     };
   }).filter(part => matches(query, part.name, part.sku, part.reference, part.manufacturer, part.oem, part.tags));
   if (!rows.length) return <p role="status">{query ? "Aucune pièce ne correspond à la recherche." : "Aucune pièce de rechange accessible dans cette entreprise."}</p>;
@@ -44,6 +46,7 @@ function PartsTable({data, query}) {
       <td>{part.name || part.reference || "Désignation indisponible"}</td>
       <td>{[...new Set([part.sku, part.reference].filter(Boolean))].join(" · ") || "—"}</td>
       <td>{[part.manufacturer, part.oem].filter(Boolean).join(" · ") || "—"}</td>
+      <td>{new Intl.NumberFormat("fr-FR",{maximumFractionDigits:3}).format(part.stock)}</td>
       <td>{part.tags.join(", ") || "—"}</td>
     </tr>)}</tbody>
   </table></div>;
