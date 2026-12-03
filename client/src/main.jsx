@@ -969,18 +969,30 @@ function StockIntegration() {
   const [readinessRetry, setReadinessRetry] = useState(0);
   const [ssoBusy, setSsoBusy] = useState(false);
   const [ssoMessage, setSsoMessage] = useState("");
+  const [stockWorkspaceUrl, setStockWorkspaceUrl] = useState("");
   const launchStockSso = async () => {
     setSsoBusy(true);
     setSsoMessage("");
     try {
       const launch = await api("/api/stock/access/sso-ticket", { method: "POST" });
       if (!launch?.redirect_url) throw new Error("Connexion SSO indisponible ou non configurée.");
-      window.location.assign(launch.redirect_url);
+      const target = new URL(launch.redirect_url);
+      if (target.protocol !== "https:" || !target.hostname.endsWith(".vercel.app")) throw new Error("Destination Stock Pro non autorisée.");
+      setStockWorkspaceUrl(target.toString());
     } catch (error) {
       setSsoMessage(error?.message || "Connexion SSO impossible.");
-      setSsoBusy(false);
-    }
+    } finally { setSsoBusy(false); }
   };
+  if (stockWorkspaceUrl) return <section className="stockIntegrationPage stockWorkspaceEmbedded">
+    <div className="stockWorkspaceToolbar">
+      <div><strong>Gestion Stock Pro</strong><span>Session sécurisée · compte Engineering</span></div>
+      <button type="button" onClick={() => setStockWorkspaceUrl("")}><ArrowUpRight size={15}/> Retour à Engineering</button>
+    </div>
+    <iframe title="Gestion Stock Pro" src={stockWorkspaceUrl} className="stockWorkspaceFrame"
+      allow="camera; microphone; clipboard-read; clipboard-write" referrerPolicy="no-referrer"
+      sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-modals allow-popups allow-popups-to-escape-sandbox"
+    />
+  </section>;
   useEffect(() => {
     let active = true;
     api("/api/stock/readiness")
