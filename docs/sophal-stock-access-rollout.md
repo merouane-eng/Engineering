@@ -40,7 +40,7 @@ No Stock Pro stock quantities, stock movements, reservations, or product records
 
 ## SSO activation — deployed components, configuration still required
 
-SSO is **not yet live**. The deployed exchange is fail-closed until the shared secret is configured, an existing user is explicitly linked, and the Engineering client completes the token-hash verification flow.
+SSO is **not yet live**. The server-to-server exchange and Stock Pro callback/session-verification flow are implemented and preview-built. Activation remains fail-closed until the shared secret, server-only credentials, callback URL, and explicit existing-user mappings are configured and verified.
 
 Required server-only configuration:
 - Engineering backend: `ENGINEERING_SSO_SHARED_SECRET` (random secret, at least 32 characters).
@@ -56,14 +56,12 @@ Stock Pro callback preview branch: `feature/engineering-sophal-sso-callback`.
 - The Vercel connection currently exposes only `gestion-stock-pro` and `stylepro-manager`; no Engineering Vercel project is linked to this connection, so Engineering environment variables cannot be set through the current Vercel connection.
 
 Remaining before end-to-end activation:
-1. Validate the Stock Pro callback preview build and use its branch alias for preview only.
-2. Connect the correct Engineering Vercel project/team; the current Vercel connection has no Engineering project.
-3. Set `STOCK_PRO_SSO_CALLBACK_URL` to the validated Stock Pro preview alias.
-4. Generate a fresh random `ENGINEERING_SSO_SHARED_SECRET` privately and set the exact same value in the Engineering backend and Stock Pro Edge Function secrets.
-5. Configure the Engineering and Stock Pro service credentials as server-only environment variables in the correct Engineering deployment.
-6. Link each existing Stock Pro Auth UUID to the matching Engineering user; then test successful login, disabled/unlinked users, replay/expiry, cross-company identity, missing module permission and missing warehouse scope.
-7. Verify browser iframe policy and camera scanning on desktop/mobile preview; some browsers may restrict third-party storage or camera permission in embedded contexts.
-8. Link Engineering machine tags to existing SOPHAL `org_equipment` records by exact unique tag (never name matching), then pass verified equipment ID, machine tag and WO reference into the Stock Pro request workflow. The Stock Pro request schema already supports `equipment_id`, `equipment_tag`, `work_order_reference`, request items and reservations.
-9. Validate exact Engineering machine-tag ↔ SOPHAL `org_equipment.equipment_tag` mappings for the production equipment register.
-10. Keep all stock issue/receive mutations on existing audited atomic Stock Pro RPCs.
+1. Connect the correct Engineering Vercel project/team; the current Vercel connection has no Engineering project.
+2. Set `STOCK_PRO_SSO_CALLBACK_URL` to the validated Stock Pro preview branch alias.
+3. Generate a fresh random `ENGINEERING_SSO_SHARED_SECRET` privately and set the exact same value in the Engineering backend and Stock Pro Edge Function secrets.
+4. Configure the Engineering and Stock Pro service credentials as server-only environment variables in the correct Engineering deployment.
+5. Link each existing Stock Pro Auth UUID to the matching Engineering user; then test successful login, disabled/unlinked users, replay/expiry, cross-company identity, missing module permission and missing warehouse scope.
+6. Validate iframe navigation and camera scanning on desktop/mobile preview; some browsers may restrict camera or third-party storage in embedded contexts.
+7. Verify exact Engineering machine-tag ↔ SOPHAL `org_equipment.equipment_tag` mappings; unmatched/duplicate tags are never guessed and leave the request unselected.
+8. Keep all stock issue/receive mutations on existing audited atomic Stock Pro RPCs.
 No Production deployment or PR merge was performed. The Stock Pro Edge Function itself is deployed and currently returns a configuration error until its shared secret is set.
