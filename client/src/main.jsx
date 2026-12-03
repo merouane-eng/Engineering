@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { registerSW } from "./registerSW";
 import {
@@ -343,6 +343,11 @@ function FailureEntry({ user, onRequestParts }) {
   const [context, setContext] = useState({ units: [], machines: [], services: [], zones: [], technicians: [], technician: "", service: "" });
   const [pieceContext, setPieceContext] = useState({ catalog: [], machineParts: [], history: [] });
   const [workOrderHistory, setWorkOrderHistory] = useState([]);
+  const [scanOpen, setScanOpen] = useState(false);
+  const [scanError, setScanError] = useState("");
+  const [scanValue, setScanValue] = useState("");
+  const videoRef = useRef(null);
+  const streamRef = useRef(null);
   const [pieces, setPieces] = useState([]);
   const [pieceDraft, setPieceDraft] = useState({ selected: "", nom_piece: "", reference_piece: "", quantite: 1 });
   const [pieceFormOpen, setPieceFormOpen] = useState(false);
@@ -368,6 +373,53 @@ function FailureEntry({ user, onRequestParts }) {
       setWorkOrderHistory(matching.slice(0, 30));
     }).catch(() => setWorkOrderHistory([]));
   }, [draft.machine]);
+  useEffect(() => {
+    if (!scanOpen) return;
+    let stopped = false;
+    let frame = 0;
+    const stop = () => {
+      if (frame) cancelAnimationFrame(frame);
+      if (streamRef.current) streamRef.current.getTracks().forEach(track => track.stop());
+      streamRef.current = null;
+      if (videoRef.current) videoRef.current.srcObject = null;
+    };
+    const start = async () => {
+      try {
+        if (!navigator.mediaDevices?.getUserMedia) throw new Error("Caméra indisponible. Saisissez le tag manuellement.");
+        const Detector = window.BarcodeDetector;
+        if (!Detector) throw new Error("Scanner caméra non pris en charge par ce navigateur. Utilisez Chrome Android ou saisissez le tag.");
+        const detector = new Detector({ formats: ["qr_code", "code_128", "ean_13", "ean_8", "upc_a", "upc_e"] });
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+        if (stopped) { stream.getTracks().forEach(track => track.stop()); return; }
+        streamRef.current = stream;
+        if (videoRef.current) { videoRef.current.srcObject = stream; await videoRef.current.play(); }
+        const tick = async () => {
+          if (stopped || !videoRef.current) return;
+          try {
+            if (videoRef.current.readyState >= 2) {
+              const codes = await detector.detect(videoRef.current);
+              const raw = String(codes?.[0]?.rawValue || "").trim();
+              if (raw) {
+                let scanned = raw;
+                try { const parsed = new URL(raw); scanned = parsed.searchParams.get("equipment_tag") || parsed.searchParams.get("tag") || parsed.searchParams.get("equipment") || raw; } catch {}
+                const found = context.machines.find(row => String(row.tag || "").trim() === scanned || String(row.uuid || "").trim() === scanned);
+                if (found) {
+                  setDraft(value => ({ ...value, machine: found.tag, unite: found.unite || value.unite, area: found.zone || value.area }));
+                  setScanError(""); setScanOpen(false); stop(); return;
+                }
+                setScanValue(scanned);
+                setScanError("Code lu, mais aucun équipement autorisé ne correspond. Vérifiez le tag ou l'affectation.");
+              }
+            }
+          } catch (error) { if (!stopped) setScanError(error?.message || "Lecture du code impossible."); }
+          if (!stopped) frame = requestAnimationFrame(tick);
+        };
+        frame = requestAnimationFrame(tick);
+      } catch (error) { if (!stopped) setScanError(error?.message || "Impossible d’ouvrir la caméra."); }
+    };
+    void start();
+    return () => { stopped = true; stop(); };
+  }, [scanOpen, context.machines]);
   const machines = context.machines.filter(row => !draft.unite || row.unite === draft.unite);
   const calculatedDowntime = () => {
     if (!draft.date_debut || !draft.date_fin) return "";
@@ -452,7 +504,7 @@ function FailureEntry({ user, onRequestParts }) {
           <label>N° WO <span className="fm-hint">Référence de l'ordre de travail</span><input required value={draft.wo||""} onChange={e=>setDraft({...draft,wo:e.target.value})} placeholder="Ex. WO-2026-001"/></label>
           <label>Date et heure de la panne<input type="datetime-local" required value={draft.date_panne||""} onChange={e=>setDraft({...draft,date_panne:e.target.value})}/></label>
           <label>Unité<select required value={draft.unite} onChange={e=>setDraft({...draft,unite:e.target.value,machine:""})}><option value="">Sélectionner...</option>{context.units.map(unit=><option key={unit} value={unit}>{unit}</option>)}</select></label>
-          <label>Machine<select required value={draft.machine} onChange={e=>{const tag=e.target.value;const selectedMachine=machines.find(item=>item.tag===tag);setDraft(current=>({...current,machine:tag,area:selectedMachine?.zone||""}));}}><option value="">Sélectionner une machine...</option>{machines.map(machine=><option key={machine.tag} value={machine.tag}>{machine.tag} — {machine.designation||""}</option>)}</select></label>
+          <label>Machine<select required value={draft.machine} onChange={e=>{const tag=e.target.value;const selectedMachine=machines.find(item=>item.tag===tag);setDraft(current=>({...current,machine:tag,area:selectedMachine?.zone||""}));}}><option value="">Sélectionner une machine...</option>{machines.map(machine=><option key={machine.tag} value={machine.tag}>{machine.tag} — {machine.designation||""}</option>)}</select><button type="button" className="secondary" style={{marginTop:7,alignSelf:"flex-start"}} onClick={()=>{setScanError("");setScanValue("");setScanOpen(true);}}>Scanner QR / code-barres</button></label>
           <label className="fullField">Zone<input required list="failure-zones" value={draft.area} onChange={e=>setDraft({...draft,area:e.target.value})} placeholder="Zone de la machine ou saisir une zone"/><datalist id="failure-zones">{context.zones.map(zone=><option key={zone} value={zone}/>)}</datalist></label>
         </div><div className="fm-meta"><span>Unité : <b>{draft.unite||"En attente"}</b></span><span>Machine : <b>{draft.machine||"Non sélectionnée"}</b></span></div>
       </section>
@@ -487,6 +539,7 @@ function FailureEntry({ user, onRequestParts }) {
       <section className="fm-card"><div className="fm-head"><span className="fm-icon"><ClipboardList/></span><div><h3>Historique des Work Orders</h3><p>Interventions précédentes rattachées à la machine sélectionnée.</p></div></div>{workOrderHistory.length ? <div className="fm-history"><table><thead><tr><th>WO</th><th>Date</th><th>Problème</th><th>Technicien</th><th>Statut</th></tr></thead><tbody>{workOrderHistory.map((row,index)=><tr key={row.uuid || row.id || index}><td>{row.wo || "—"}</td><td>{row.date_panne || "—"}</td><td>{row.probleme || "—"}</td><td>{row.technicien || "—"}</td><td>{row.statut || "—"}</td></tr>)}</tbody></table></div> : <div className="empty">{draft.machine ? "Aucun Work Order précédent trouvé." : "Sélectionnez une machine pour afficher son historique."}</div>}</section>
       <div className="fm-submit"><span>Vérifiez les informations avant de valider la déclaration.</span><div style={{display:"flex",gap:8,flexWrap:"wrap"}}><button className="secondary" type="button" disabled={!draft.machine} onClick={()=>onRequestParts?.({page:"equipment",tag:draft.machine,workOrderReference:draft.wo})}><Wrench size={16}/> Fiche équipement & historique Stock Pro</button><button className="secondary" type="button" onClick={()=>onRequestParts?.({page:"mobileAssistant",tag:draft.machine,workOrderReference:draft.wo})}><Boxes size={16}/> Scanner mobile Stock Pro</button><button className="secondary" type="button" disabled={!draft.machine} onClick={()=>onRequestParts?.({page:"requests",tag:draft.machine,workOrderReference:draft.wo})}><Boxes size={16}/> Demander une pièce</button><button className="primary" type="submit"><Save/> Enregistrer la panne</button></div></div>
     </form>
+    {scanOpen&&<div className="modalBack" role="dialog" aria-modal="true" aria-label="Scanner un équipement"><div className="modal" style={{maxWidth:560}}><div className="modalHead"><h3>Scanner un équipement</h3><button className="iconButton" type="button" onClick={()=>setScanOpen(false)}><X/></button></div><p className="hint">Placez le QR code ou le code-barres devant la caméra arrière.</p><video ref={videoRef} playsInline muted style={{width:"100%",maxHeight:320,objectFit:"cover",borderRadius:12,background:"#0f172a"}}/><label style={{display:"block",marginTop:12}}>Tag / UUID (saisie manuelle ou lecteur USB)<input autoFocus value={scanValue} onChange={event=>setScanValue(event.target.value)} onKeyDown={event=>{if(event.key==="Enter"){event.preventDefault();const value=scanValue.trim();const found=context.machines.find(row=>String(row.tag||"").trim()===value||String(row.uuid||"").trim()===value);if(found){setDraft(current=>({...current,machine:found.tag,unite:found.unite||current.unite,area:found.zone||current.area}));setScanOpen(false);setScanError("");}else setScanError("Aucun équipement autorisé ne correspond à ce code.");}}}/></label>{scanError&&<p role="alert" style={{color:"#b91c1c",fontSize:12}}>{scanError}</p>}<div className="modalActions"><button type="button" onClick={()=>setScanOpen(false)}>Fermer</button><button className="primary" type="button" onClick={()=>{const value=scanValue.trim();const found=context.machines.find(row=>String(row.tag||"").trim()===value||String(row.uuid||"").trim()===value);if(found){setDraft(current=>({...current,machine:found.tag,unite:found.unite||current.unite,area:found.zone||current.area}));setScanOpen(false);setScanError("");}else setScanError("Aucun équipement autorisé ne correspond à ce code.");}}>Valider le tag</button></div></div></div>}
     {pieceFormOpen&&<div className="modalBack"><form className="modal" onSubmit={createPiece}><div className="modalHead"><h3>Nouvelle pièce de rechange</h3><button className="iconButton" type="button" onClick={()=>setPieceFormOpen(false)}><X/></button></div><div className="formGrid"><label>Nom<input required value={newPiece.nom} onChange={e=>setNewPiece({...newPiece,nom:e.target.value})}/></label><label>Référence<input value={newPiece.reference} onChange={e=>setNewPiece({...newPiece,reference:e.target.value})}/></label><label>Description<input value={newPiece.description} onChange={e=>setNewPiece({...newPiece,description:e.target.value})}/></label></div><div className="modalActions"><button type="button" onClick={()=>setPieceFormOpen(false)}>Annuler</button><button className="primary" type="submit"><Save/> Ajouter la pièce</button></div></form></div>}
   </div>;
 }
