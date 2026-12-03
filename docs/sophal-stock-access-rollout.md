@@ -33,7 +33,7 @@ Applied to project ref `kguywkmfiddztkpotmbo`:
   - `admin_set_engineering_sso_identity`
   - `resolve_engineering_sso_identity`
   - `consume_engineering_sso_nonce`
-- Edge Function `engineering-sso-exchange`, active version 4, verifies HS256 signature, 60–90 second ticket expiry, SOPHAL audience/company, one-time nonce, exact existing Auth UUID mapping, active SOPHAL membership, and intersection of Engineering module/warehouse scope with Stock Pro permissions.
+- Edge Function `engineering-sso-exchange`, active version 5, verifies HS256 signature, 60–90 second ticket expiry, SOPHAL audience/company, one-time nonce, exact existing Auth UUID mapping, active SOPHAL membership, and intersection of Engineering module/warehouse scope with Stock Pro permissions.
 - The Edge Function creates no Auth user. It only requests a magic-link token for a verified existing Auth user, for exchange into a Stock Pro session.
 
 No Stock Pro stock quantities, stock movements, reservations, or product records were modified.
@@ -51,9 +51,9 @@ Required server-only configuration:
 The shared secret must be generated privately and set directly in the Engineering deployment environment and Stock Pro Edge Function secrets. Do not paste it into chat or commit it.
 
 Stock Pro callback preview branch: `feature/engineering-sophal-sso-callback`.
-- Vercel preview branch alias: `https://gestion-stock-pro-git-feature-engineering-soph-dced17-amine-gnn.vercel.app` (latest callback preview build verified READY for commit `4311213e3d7b3c5ba7dbad56bd21428c2a4de413`).
+- Vercel preview branch alias: `https://gestion-stock-pro-git-feature-engineering-soph-dced17-amine-gnn.vercel.app` (latest callback preview build verified READY for commit `5d3ccb608d523fa87a3015b69abd3702495dd681` (deployment `dpl_C1BsZKnXCA9urg8V6SUxjeKiRaLh`)).
 - Engineering server setting `STOCK_PRO_SSO_CALLBACK_URL` must point to the preview alias above for preview testing. It must not point to the Production domain until an explicitly approved Production rollout.
-- The Vercel connection currently exposes only `gestion-stock-pro` and `stylepro-manager`; no Engineering Vercel project is linked to this connection, so Engineering environment variables cannot be set through the current Vercel connection.
+- The current Vercel connection search for `Engineering` returned no projects; Engineering environment variables cannot be set through this Vercel connection. A separate project/team connection with access to the correct Engineering project is required.
 
 Remaining before end-to-end activation:
 1. Connect the correct Engineering Vercel project/team; the current Vercel connection has no Engineering project.
