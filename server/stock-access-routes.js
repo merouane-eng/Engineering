@@ -68,7 +68,7 @@ export function registerStockAccessRoutes(app, { requireAuth, requireModule, sup
         });
       }
       const [employees, assignments] = await Promise.all([
-        supabaseRequest("effectif", {
+        engineeringStore("effectif", {
           query: "?select=id,username,nom,prenom,fonction,actif&order=nom.asc,prenom.asc"
         }),
         engineeringStore("engineering_stock_access", {
@@ -124,7 +124,7 @@ export function registerStockAccessRoutes(app, { requireAuth, requireModule, sup
       }
       const id = String(req.params.id || "").trim();
       if (!id || id.length > 128) return res.status(400).json({ error: "Identifiant utilisateur invalide." });
-      const employees = await supabaseRequest("effectif", {
+      const employees = await engineeringStore("effectif", {
         query: `?select=id,username&id=eq.${encodeURIComponent(id)}&limit=1`
       });
       const employee = employees[0];
@@ -216,7 +216,7 @@ export function registerStockAccessRoutes(app, { requireAuth, requireModule, sup
       if (!engineeringServiceKey || !stockServiceKey) return res.status(503).json({ error: "Les connexions serveur ne sont pas configurées." });
       const username = String(req.user.username || "").trim();
       if (!username) return res.status(403).json({ error: "Identité Engineering non vérifiable." });
-      const employees = await supabaseRequest("effectif", {
+      const employees = await engineeringStore("effectif", {
         query: "?select=id,username&username=eq." + encodeURIComponent(username) + "&limit=1"
       });
       const employee = employees[0];
