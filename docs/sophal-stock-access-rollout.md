@@ -51,7 +51,7 @@ Required server-only configuration:
 The shared secret must be generated privately and set directly in the Engineering deployment environment and Stock Pro Edge Function secrets. Do not paste it into chat or commit it.
 
 Stock Pro callback preview branch: `feature/engineering-sophal-sso-callback`.
-- Vercel preview branch alias: `https://gestion-stock-pro-git-feature-engineering-soph-dced17-amine-gnn.vercel.app` (callback preview build verified READY for commit `8c3ee927c88fd13b915a5152a191b9de07bcdbdd`).
+- Vercel preview branch alias: `https://gestion-stock-pro-git-feature-engineering-soph-dced17-amine-gnn.vercel.app` (latest callback preview build verified READY for commit `4311213e3d7b3c5ba7dbad56bd21428c2a4de413`).
 - Engineering server setting `STOCK_PRO_SSO_CALLBACK_URL` must point to the preview alias above for preview testing. It must not point to the Production domain until an explicitly approved Production rollout.
 - The Vercel connection currently exposes only `gestion-stock-pro` and `stylepro-manager`; no Engineering Vercel project is linked to this connection, so Engineering environment variables cannot be set through the current Vercel connection.
 
