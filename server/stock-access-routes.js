@@ -225,7 +225,7 @@ export function registerStockAccessRoutes(app, { requireAuth, requireModule, sup
         if (target.protocol !== "https:" || !target.hostname.endsWith(".vercel.app")) {
           return res.status(503).json({ error: "URL de retour SSO Stock Pro invalide." });
         }
-        target.hash = new URLSearchParams({ sso_token_hash: result.token_hash }).toString();
+        target.hash = new URLSearchParams({ sso_token_hash: result.token_hash, sso_company_id: SOPHAL_COMPANY_ID }).toString();
         result.redirect_url = target.toString();
       }
       res.set("Cache-Control", "no-store").status(response.status).json(result);
