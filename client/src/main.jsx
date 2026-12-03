@@ -508,6 +508,8 @@ function AccessSettings({ user }) {
   const [warehouseError, setWarehouseError] = useState("");
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState("");
+  const [equipmentSyncBusy, setEquipmentSyncBusy] = useState(false);
+  const [equipmentSyncMessage, setEquipmentSyncMessage] = useState("");
   const moduleLabels = {
     dashboard:"Tableau de bord", products:"Produits", spareParts:"Pièces de rechange",
     stock:"Stock", inventory:"Inventaire", warehouses:"Dépôts", locations:"Emplacements",
@@ -564,6 +566,14 @@ function AccessSettings({ user }) {
       ? current.warehouseIds.filter(value => value !== id)
       : [...current.warehouseIds, id]
   }));
+  const syncEngineeringEquipment = async () => {
+    setEquipmentSyncBusy(true); setEquipmentSyncMessage("");
+    try {
+      const result = await api("/api/stock/access/equipment/sync", { method:"POST", body:JSON.stringify({}) });
+      setEquipmentSyncMessage(`Synchronisation terminée : ${result.synced || 0} équipement(s) synchronisé(s) sur ${result.received || 0}. ${result.failed ? result.failed + " échec(s) à vérifier." : "Aucune erreur."}`);
+    } catch(error) { setEquipmentSyncMessage(error.message || "Synchronisation impossible."); }
+    finally { setEquipmentSyncBusy(false); }
+  };
   const saveStockAccess = async () => {
     if (!selectedId || !draft) return;
     setSaving(true); setSaveMessage("");
@@ -583,6 +593,10 @@ function AccessSettings({ user }) {
   };
   return <div>
     <PageTitle title="Paramètres & accès" subtitle="Gestion des rôles, comptes et affectations Gestion Stock Pro · SOPHAL uniquement" />
+    <section style={{margin:"0 0 18px",padding:16,border:"1px solid #dbe3ef",borderRadius:14,background:"var(--card, #fff)",display:"flex",alignItems:"center",justifyContent:"space-between",gap:14,flexWrap:"wrap"}}>
+      <div><strong>Synchronisation du parc équipements</strong><p style={{margin:"5px 0 0",fontSize:13,color:"#64748b"}}>Transférer les équipements Engineering vers SOPHAL Stock Pro en conservant les tags, les caractéristiques et les unités.</p>{equipmentSyncMessage&&<p role="status" style={{margin:"8px 0 0",fontSize:13}}>{equipmentSyncMessage}</p>}</div>
+      <button className="primary" disabled={equipmentSyncBusy} onClick={syncEngineeringEquipment}>{equipmentSyncBusy?"Synchronisation…":"Synchroniser les équipements"}</button>
+    </section>
     <div className="tableWrap"><table><thead><tr><th>Nom</th><th>Utilisateur</th><th>Fonction</th><th>Rôle Engineering</th><th>Accès Stock Pro</th><th /></tr></thead><tbody>
       {users.map(row => {
         const role = row.is_admin ? "admin" : /superviseur|supervisor/i.test(row.fonction || "") ? "superviseur" : "technicien";
