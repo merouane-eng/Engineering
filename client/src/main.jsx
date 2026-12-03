@@ -967,6 +967,22 @@ function OperatingTime({ user }) {
 function StockIntegration() {
   const [readiness, setReadiness] = useState({ state: "checking", message: "Vérification de la passerelle sécurisée…" });
   const [readinessRetry, setReadinessRetry] = useState(0);
+  const [ssoBusy, setSsoBusy] = useState(false);
+  const [ssoMessage, setSsoMessage] = useState("");
+  const launchStockSso = async () => {
+    setSsoBusy(true);
+    setSsoMessage("");
+    try {
+      const issued = await api("/api/stock/access/sso-ticket", { method: "POST" });
+      if (!issued?.ticket) throw new Error("Impossible de créer le ticket SSO.");
+      const exchanged = await api("/api/stock/access/sso-exchange", { method: "POST", body: JSON.stringify({ ticket: issued.ticket }) });
+      if (!exchanged?.redirect_url) throw new Error("URL de retour Stock Pro non configurée.");
+      window.location.assign(exchanged.redirect_url);
+    } catch (error) {
+      setSsoMessage(error?.message || "Connexion SSO impossible.");
+      setSsoBusy(false);
+    }
+  };
   useEffect(() => {
     let active = true;
     api("/api/stock/readiness")
@@ -1038,6 +1054,17 @@ function StockIntegration() {
       <div className="stockReadinessIcon">{readiness.state === "checking" ? <RefreshCw size={19}/> : <ShieldCheck size={19}/>}</div>
       <div className="stockReadinessCopy"><strong>{readiness.state === "checking" ? "Contrôle de connexion" : readiness.state === "ready" ? "Passerelle stock disponible" : "Connexion stock non activée"}</strong><p>{readiness.message}</p></div>
       <button type="button" onClick={() => { setReadiness({ state: "checking", message: "Nouvelle vérification…" }); setReadinessRetry(value => value + 1); }} disabled={readiness.state === "checking"}><RefreshCw size={14}/> Réessayer</button>
+    </div>
+    <div className="stockIntegrationNotice">
+      <div className="stockNoticeIcon"><ShieldCheck /></div>
+      <div style={{flex:1}}>
+        <strong>Connexion unique Engineering → Gestion Stock Pro</strong>
+        <p>Ouvre le compte Stock Pro déjà associé à votre utilisateur Engineering. Accès limité à SOPHAL et aux modules et dépôts autorisés.</p>
+        <button type="button" className="primary" onClick={launchStockSso} disabled={ssoBusy}>
+          {ssoBusy ? "Connexion sécurisée…" : "Ouvrir Gestion Stock Pro"}
+        </button>
+        {ssoMessage && <p role="alert" style={{marginTop:8,color:"#b91c1c"}}>{ssoMessage}</p>}
+      </div>
     </div>
     <div className="stockIntegrationNotice">
       <div className="stockNoticeIcon"><CircleAlert /></div>
