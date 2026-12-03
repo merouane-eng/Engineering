@@ -104,7 +104,7 @@ function EquipmentQrScanner({onDetected,onClose}){
    try{
     if(!navigator.mediaDevices?.getUserMedia)throw new Error("Caméra indisponible. Autorisez la caméra sur un site HTTPS.");
     if(!("BarcodeDetector" in window))throw new Error("Le scan QR n’est pas pris en charge par ce navigateur. Utilisez le champ de code équipement.");
-    const detector=new window.BarcodeDetector({formats:["qr_code","code_128","code_39","ean_13"]});
+    const detector=new window.BarcodeDetector({formats:["qr_code"]});
     stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});
     if(!active)return;
     videoRef.current.srcObject=stream;await videoRef.current.play();
