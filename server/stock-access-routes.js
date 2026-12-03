@@ -208,31 +208,6 @@ export function registerStockAccessRoutes(app, { requireAuth, requireModule, sup
   });
 
 
-  router.post("/sso-exchange", requireAuth, async (req, res) => {
-    try {
-      const ticket = typeof req.body?.ticket === "string" ? req.body.ticket : "";
-      if (!ticket || ticket.length > 4096) return res.status(400).json({ error: "Ticket SSO invalide." });
-      const response = await fetch(STOCK_URL + "/functions/v1/engineering-sso-exchange", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ticket })
-      });
-      const result = await response.json().catch(() => ({}));
-      if (response.ok && result.token_hash) {
-        const callback = process.env.STOCK_PRO_SSO_CALLBACK_URL || "";
-        let target;
-        try { target = new URL(callback); } catch { return res.status(503).json({ error: "URL de retour SSO Stock Pro non configurée." }); }
-        if (target.protocol !== "https:" || !target.hostname.endsWith(".vercel.app")) {
-          return res.status(503).json({ error: "URL de retour SSO Stock Pro invalide." });
-        }
-        target.hash = new URLSearchParams({ sso_token_hash: result.token_hash, sso_company_id: SOPHAL_COMPANY_ID }).toString();
-        result.redirect_url = target.toString();
-      }
-      res.set("Cache-Control", "no-store").status(response.status).json(result);
-    } catch (error) {
-      res.status(503).json({ error: "Échange SSO indisponible.", detail: error.message });
-    }
-  });
   router.post("/sso-ticket", requireAuth, async (req, res) => {
     try {
       if (!ssoSharedSecret || ssoSharedSecret.length < 32) {
@@ -272,7 +247,19 @@ export function registerStockAccessRoutes(app, { requireAuth, requireModule, sup
         nonce: crypto.randomBytes(32).toString("base64url")
       }));
       const signature = crypto.createHmac("sha256", ssoSharedSecret).update(header + "." + payload).digest("base64url");
-      res.set("Cache-Control", "no-store").json({ ticket: header + "." + payload + "." + signature, expires_in: 60 });
+      const ticket = header + "." + payload + "." + signature;
+      // Keep the bearer ticket server-to-server; never return it to the browser.
+      const exchangeResponse = await fetch(STOCK_URL + "/functions/v1/engineering-sso-exchange", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ticket })
+      });
+      const exchange = await exchangeResponse.json().catch(() => ({}));
+      if (!exchangeResponse.ok || !exchange.token_hash) return res.status(exchangeResponse.status || 502).json(exchange);
+      const callback = process.env.STOCK_PRO_SSO_CALLBACK_URL || "";
+      let target;
+      try { target = new URL(callback); } catch { return res.status(503).json({ error: "URL de retour SSO Stock Pro non configurée." }); }
+      if (target.protocol !== "https:" || !target.hostname.endsWith(".vercel.app")) return res.status(503).json({ error: "URL de retour SSO Stock Pro invalide." });
+      target.hash = new URLSearchParams({ sso_token_hash: exchange.token_hash, sso_company_id: SOPHAL_COMPANY_ID }).toString();
+      res.set("Cache-Control", "no-store").json({ ok: true, redirect_url: target.toString(), expires_in: 60 });
     } catch (error) {
       res.status(503).json({ error: "Impossible de créer le ticket SSO.", detail: error.message });
     }
