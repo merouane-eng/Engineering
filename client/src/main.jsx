@@ -240,7 +240,7 @@ function PageTitle({ title, subtitle }) {
   return <header className="pageTitle"><div><span className="eyebrow">ENGINEERING</span><h2>{title}</h2><p>{subtitle}</p></div></header>;
 }
 
-function MachinePage({ user }) {
+function MachinePage({ user, onRequestParts }) {
   const [rows,setRows]=useState([]),[query,setQuery]=useState(""),[unit,setUnit]=useState(""),[group,setGroup]=useState(""),[area,setArea]=useState(""),[editing,setEditing]=useState(null),[loading,setLoading]=useState(true),[error,setError]=useState("");
   const defs=fieldsByModule.machines;
   const load=async()=>{setLoading(true);setError("");try{const data=await api("/api/modules/machines");setRows(Array.isArray(data)?data:[]);}catch(e){setError(e.message||"Chargement impossible");}finally{setLoading(false);}};
@@ -288,7 +288,7 @@ function MachinePage({ user }) {
         <div className="mm-machineTop"><span className="mm-tag">{row.tag||"SANS TAG"}</span><span className={active(row.actif)?"mm-status":"mm-status off"}><i/>{active(row.actif)?"En service":"Inactive"}</span></div>
         <h4>{row.designation||"Machine sans désignation"}</h4><div className="mm-machineMeta"><span><Layers/>{row.unite||"Unité non définie"}</span><span><Boxes/>{row.groupe||"Sans groupe"}</span><span><MapPin/>{row.zone||"Zone non définie"}</span></div>
         {(row.marque||row.modele)&&<div className="mm-machineMeta"><span>{[row.marque,row.modele].filter(Boolean).join(" · ")}</span></div>}
-        <div className="mm-machineFoot"><button onClick={()=>setEditing(row)}>Modifier</button><button className="dangerText" onClick={()=>remove(row.id)}>Supprimer</button></div>
+        <div className="mm-machineFoot"><button type="button" onClick={()=>onRequestParts?.(row)}><Boxes size={13}/> Demander une pièce</button><button onClick={()=>setEditing(row)}>Modifier</button><button className="dangerText" onClick={()=>remove(row.id)}>Supprimer</button></div>
       </article>)}</div>:<div className="mm-empty"><Wrench/>Aucune machine ne correspond à ces filtres.</div>}
     </article><aside className="mm-sidePanel"><h3>Répartition par unité</h3><p>Nombre d'équipements dans chaque unité</p>
       {byUnit.length?byUnit.map(item=><div className="mm-unitRow" key={item.name}><div className="mm-unitLabel"><span>{item.name}</span><strong>{item.count}</strong></div><div className="mm-track"><i style={{width:(item.count/maxUnit*100)+"%"}}/></div></div>):<div className="mm-empty">Aucune donnée</div>}
@@ -964,7 +964,7 @@ function OperatingTime({ user }) {
   </div>;
 }
 
-function StockIntegration() {
+function StockIntegration({ launchContext }) {
   const [readiness, setReadiness] = useState({ state: "checking", message: "Vérification de la passerelle sécurisée…" });
   const [readinessRetry, setReadinessRetry] = useState(0);
   const [ssoBusy, setSsoBusy] = useState(false);
@@ -974,7 +974,7 @@ function StockIntegration() {
     setSsoBusy(true);
     setSsoMessage("");
     try {
-      const launch = await api("/api/stock/access/sso-ticket", { method: "POST" });
+      const launch = await api("/api/stock/access/sso-ticket", { method: "POST", body: JSON.stringify({ equipmentTag: launchContext?.tag || "", workOrderReference: launchContext?.workOrderReference || "" }) });
       if (!launch?.redirect_url) throw new Error("Connexion SSO indisponible ou non configurée.");
       const target = new URL(launch.redirect_url);
       if (target.protocol !== "https:" || !target.hostname.endsWith(".vercel.app")) throw new Error("Destination Stock Pro non autorisée.");
@@ -985,7 +985,7 @@ function StockIntegration() {
   };
   if (stockWorkspaceUrl) return <section className="stockIntegrationPage stockWorkspaceEmbedded">
     <div className="stockWorkspaceToolbar">
-      <div><strong>Gestion Stock Pro</strong><span>Session sécurisée · compte Engineering</span></div>
+      <div><strong>Gestion Stock Pro</strong><span>Session sécurisée · compte Engineering{launchContext?.tag ? ` · Équipement ${launchContext.tag}` : ""}</span></div>
       <button type="button" onClick={() => setStockWorkspaceUrl("")}><ArrowUpRight size={15}/> Retour à Engineering</button>
     </div>
     <iframe title="Gestion Stock Pro" src={stockWorkspaceUrl} className="stockWorkspaceFrame"
@@ -1106,12 +1106,13 @@ function App() {
   const saved = localStorage.getItem("engineering_user");
   const [user, setUser] = useState(saved ? JSON.parse(saved) : null);
   const [module, setModule] = useState("accueil");
+  const [stockLaunchContext, setStockLaunchContext] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const login = value => { localStorage.setItem("engineering_user", JSON.stringify(value)); setUser(value); };
   const logout = async () => { try { await api("/api/auth/logout", { method: "POST" }); } catch {} localStorage.removeItem("engineering_token"); localStorage.removeItem("engineering_user"); setUser(null); };
   if (!user) return <Login onLogin={login} language={language} setLanguage={setLanguage} />;
   const allowed = item => item === "parametres" ? user.role === "admin" : true;
-  const content = module === "accueil" ? <Dashboard user={user} onNavigate={setModule} /> : module === "stock" ? <StockIntegration /> : module === "stats" ? <Stats /> : module === "machines" ? <MachinePage user={user} /> : module === "saisie" ? <FailureEntry user={user} /> : module === "pm" ? <PreventiveMaintenance user={user} /> : module === "operating" ? <OperatingTime user={user} /> : module === "effectif" ? <Effectif user={user} /> :
+  const content = module === "accueil" ? <Dashboard user={user} onNavigate={setModule} /> : module === "stock" ? <StockIntegration launchContext={stockLaunchContext} /> : module === "stats" ? <Stats /> : module === "machines" ? <MachinePage user={user} onRequestParts={row => { setStockLaunchContext({ tag: String(row.tag || "").trim(), equipmentName: String(row.designation || "").trim(), workOrderReference: "" }); setModule("stock"); }} /> : module === "saisie" ? <FailureEntry user={user} /> : module === "pm" ? <PreventiveMaintenance user={user} /> : module === "operating" ? <OperatingTime user={user} /> : module === "effectif" ? <Effectif user={user} /> :
     module === "parametres" ? <AccessSettings user={user} /> : <DataPage key={module} module={module} user={user} />;
   return <div className="appShell">
     <LanguageSwitch language={language} setLanguage={setLanguage} className="appLanguage" />
