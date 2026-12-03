@@ -268,7 +268,7 @@ export function registerStockAccessRoutes(app, { requireAuth, requireModule, sup
       const ticket = header + "." + payload + "." + signature;
       // Keep the bearer ticket server-to-server; never return it to the browser.
       const exchangeResponse = await fetch(STOCK_URL + "/functions/v1/engineering-sso-exchange", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ticket })
+        method: "POST", headers: { "Content-Type": "application/json", apikey: stockServiceKey }, body: JSON.stringify({ ticket })
       });
       const exchange = await exchangeResponse.json().catch(() => ({}));
       if (!exchangeResponse.ok || !exchange.token_hash) return res.status(exchangeResponse.status || 502).json(exchange);
