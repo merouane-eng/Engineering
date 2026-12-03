@@ -980,6 +980,52 @@ app.post("/api/stock/sso", requireAuth, async (req, res) => {
   }
 });
 
+
+async function stockSsoAdminRequest(user,action,extra={}) {
+  const secret=process.env.ENGINEERING_SSO_SHARED_SECRET||"";
+  const stockKey=process.env.VITE_STOCK_RELATIONS_SUPABASE_KEY||process.env.STOCK_SUPABASE_PUBLISHABLE_KEY||"";
+  const stockUrl=(process.env.STOCK_SUPABASE_URL||"https://kguywkmfiddztkpotmbo.supabase.co").replace(/\/$/,"");
+  if(secret.length<32||!/^sb_publishable_[A-Za-z0-9_-]+$/.test(stockKey))throw new Error("Connexion SSO administrative non configurée.");
+  const now=Math.floor(Date.now()/1000);
+  const claims={iss:"engineering",aud:"gestion-stock-pro-sophal-sso",sub:String(user.supabase_id||user.id),company_id:"496c6d2b-df22-4859-af96-48196b0a39c3",iat:now,exp:now+60,nonce:crypto.randomBytes(32).toString("base64url"),permissions:{},warehouse_ids:[],equipment_tags:[],role:"admin",action,...extra};
+  const encode=value=>Buffer.from(JSON.stringify(value)).toString("base64url");
+  const unsigned=encode({alg:"HS256",typ:"JWT"})+"."+encode(claims);
+  const signature=crypto.createHmac("sha256",secret).update(unsigned).digest("base64url");
+  const response=await fetch(stockUrl+"/functions/v1/engineering-sso-exchange",{method:"POST",headers:{apikey:stockKey,"Content-Type":"application/json"},body:JSON.stringify({ticket:unsigned+"."+signature}),signal:AbortSignal.timeout(12000)});
+  const payload=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(payload.error||"Gestion Stock Pro a refusé l'opération administrative.");
+  return payload;
+}
+async function verifiedEngineeringAdmin(user) {
+  if(!isAdmin(user))return false;
+  const id=user.supabase_id||user.id;
+  if(!id)return false;
+  const rows=await supabaseRequest("effectif",{query:"?select=id,role,actif&id=eq."+encodeURIComponent(id)+"&limit=1"});
+  return rows[0]?.role==="admin"&&rows[0]?.actif===true;
+}
+app.get("/api/settings/stock-sso",requireAuth,async(req,res)=>{
+  try{
+    if(!await verifiedEngineeringAdmin(req.user))return res.status(403).json({error:"Réservé aux administrateurs Engineering actifs."});
+    const [engineeringUsers,stock]=await Promise.all([
+      supabaseRequest("effectif",{query:"?select=id,username,matricule,nom,prenom,fonction,role,service,actif&actif=eq.true&order=nom.asc,prenom.asc"}),
+      stockSsoAdminRequest(req.user,"admin_list")
+    ]);
+    return res.set("Cache-Control","no-store").json({engineering_users:engineeringUsers,stock_users:stock.stock_users||[],mappings:stock.mappings||[]});
+  }catch(e){return res.status(502).json({error:"Chargement des comptes Stock Pro impossible : "+e.message});}
+});
+app.put("/api/settings/stock-sso",requireAuth,async(req,res)=>{
+  try{
+    if(!await verifiedEngineeringAdmin(req.user))return res.status(403).json({error:"Réservé aux administrateurs Engineering actifs."});
+    const engineeringId=String(req.body?.engineering_user_id||"").trim();
+    const stockId=String(req.body?.stock_auth_user_id||"").trim();
+    if(!/^[0-9a-f-]{36}$/i.test(engineeringId)||!/^[0-9a-f-]{36}$/i.test(stockId))return res.status(400).json({error:"Sélectionnez un utilisateur Engineering et un compte Stock Pro valides."});
+    const people=await supabaseRequest("effectif",{query:"?select=id,username,role,actif&id=eq."+encodeURIComponent(engineeringId)+"&actif=eq.true&limit=1"});
+    if(!people[0])return res.status(404).json({error:"Utilisateur Engineering introuvable ou inactif."});
+    const result=await stockSsoAdminRequest(req.user,"admin_link",{target_engineering_user_id:people[0].id,target_engineering_username:people[0].username||"",stock_auth_user_id:stockId});
+    return res.json({ok:result.ok===true});
+  }catch(e){return res.status(502).json({error:"Association des comptes impossible : "+e.message});}
+});
+
 app.get("/api/me", requireAuth, (req, res) => res.json(req.user));
 
 app.get("/api/saisie/context", requireAuth, requireModule("saisie"), async (req, res) => {
