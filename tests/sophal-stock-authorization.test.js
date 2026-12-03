@@ -82,3 +82,11 @@ test("rejects an unknown action and an unlinked identity", () => {
     moduleKey: "spareParts", action: "view"
   }).reason, "IDENTITY_NOT_LINKED");
 });
+
+test("rejects a disabled Engineering identity even when the Stock Pro account is active", () => {
+  assert.equal(authorizeSophalStockAccess({
+    identity: { ...identity, active: false },
+    membership, permission, warehouseAccess,
+    moduleKey: "spareParts", action: "view"
+  }).reason, "IDENTITY_NOT_LINKED");
+});
