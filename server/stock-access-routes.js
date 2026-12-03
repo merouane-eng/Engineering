@@ -134,6 +134,18 @@ export function registerStockAccessRoutes(app, { requireAuth, requireModule, sup
       if (Array.isArray(req.body?.warehouseIds) && warehouseIds.length !== req.body.warehouseIds.length) {
         return res.status(400).json({ error: "Un ou plusieurs identifiants de dépôt sont invalides." });
       }
+      if (warehouseIds.length) {
+        if (!stockServiceKey) {
+          return res.status(503).json({ error: "La validation des dépôts SOPHAL n'est pas configurée.", code: "STOCK_PRO_READ_KEY_NOT_CONFIGURED" });
+        }
+        const verifiedWarehouses = await adminRequest(STOCK_URL, stockServiceKey, "warehouses", {
+          query: `?select=id&company_id=eq.${SOPHAL_COMPANY_ID}&is_active=eq.true&id=in.(${warehouseIds.join(",")})`
+        });
+        const verifiedIds = new Set(verifiedWarehouses.map(row => String(row.id)));
+        if (verifiedIds.size !== warehouseIds.length || warehouseIds.some(id => !verifiedIds.has(id))) {
+          return res.status(400).json({ error: "Un dépôt n'appartient pas à SOPHAL ou n'est plus actif." });
+        }
+      }
       if (enabled && (!Object.values(permissions).some(actions => actions.can_view) || warehouseIds.length === 0)) {
         return res.status(400).json({ error: "Pour activer l'accès, attribuez au minimum Voir sur un module et au moins un dépôt SOPHAL." });
       }
