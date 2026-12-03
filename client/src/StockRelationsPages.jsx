@@ -22,7 +22,7 @@ function matches(query, ...fields) {
 
 function PartsTable({data, query}) {
   const products = new Map(data.products.map(product => [product.id, product]));
-  const tagsByProduct = new Map();
+  const stockByProduct = new Map();\n  for(const balance of data.balances||[])stockByProduct.set(balance.product_id,(stockByProduct.get(balance.product_id)||0)+Number(balance.quantity_on_hand||0));\n  const tagsByProduct = new Map();
   for (const row of data.compatibility) {
     if (!row.product_id || !row.equipment_tag) continue;
     if (!tagsByProduct.has(row.product_id)) tagsByProduct.set(row.product_id, new Set());
@@ -39,7 +39,7 @@ function PartsTable({data, query}) {
   if (!rows.length) return <p role="status">{query ? "Aucune pièce ne correspond à la recherche." : "Aucune pièce de rechange accessible dans cette entreprise."}</p>;
   return <div className="stock-compatibility-table"><table>
     <caption>Catalogue Gestion Stock Pro</caption>
-    <thead><tr><th scope="col">Désignation</th><th scope="col">SKU / référence</th><th scope="col">Fabricant / OEM</th><th scope="col">Équipements compatibles</th></tr></thead>
+    <thead><tr><th scope="col">Désignation</th><th scope="col">SKU / référence</th><th scope="col">Fabricant / OEM</th><th scope="col">Stock physique autorisé</th><th scope="col">Équipements compatibles</th></tr></thead>
     <tbody>{rows.map(part => <tr key={part.id}>
       <td>{part.name || part.reference || "Désignation indisponible"}</td>
       <td>{[...new Set([part.sku, part.reference].filter(Boolean))].join(" · ") || "—"}</td>
