@@ -83,6 +83,7 @@ export function registerStockAccessRoutes(app, { requireAuth, requireModule, sup
           stockAccess: assignment ? {
             enabled: assignment.enabled === true,
             identityLinked: Boolean(assignment.stock_auth_user_id),
+            stockAuthUserId: assignment.stock_auth_user_id || "",
             permissions: normalizePermissions(assignment.permissions),
             warehouseIds: Array.isArray(assignment.warehouse_ids) ? assignment.warehouse_ids : [],
             updatedAt: assignment.updated_at || null
