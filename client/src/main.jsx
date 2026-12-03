@@ -542,12 +542,13 @@ function AccessSettings({ user }) {
     await api(`/api/users/${id}/password`, { method: "PUT", body: JSON.stringify({ password }) });
     alert("Mot de passe mis à jour.");
   };
-  const emptyDraft = () => ({ enabled:false, permissions:{}, warehouseIds:[] });
+  const emptyDraft = () => ({ enabled:false, stockAuthUserId:"", permissions:{}, warehouseIds:[] });
   const openStockAccess = row => {
     const access = row.stockAccess || stockAccessById[String(row.id)] || emptyDraft();
     setSelectedId(String(row.id));
     setDraft({
       enabled: Boolean(access.enabled),
+      stockAuthUserId: access.stockAuthUserId || "",
       permissions: access.permissions || {},
       warehouseIds: Array.isArray(access.warehouseIds) ? access.warehouseIds : []
     });
@@ -573,7 +574,7 @@ function AccessSettings({ user }) {
       });
       setUsers(current => current.map(row => String(row.id) === selectedId ? {
         ...row,
-        stockAccess: { enabled:draft.enabled, identityLinked:result.identityLinked, permissions:draft.permissions, warehouseIds:draft.warehouseIds }
+        stockAccess: { enabled:draft.enabled, identityLinked:result.identityLinked, stockAuthUserId:draft.stockAuthUserId, permissions:draft.permissions, warehouseIds:draft.warehouseIds }
       } : row));
       setStockAccessById(current => ({ ...current, [selectedId]: { enabled:draft.enabled, identityLinked:result.identityLinked, permissions:draft.permissions, warehouseIds:draft.warehouseIds } }));
       setSaveMessage("Affectation enregistrée. Le compte Stock Pro reste à relier avant l'ouverture effective de l'accès.");
@@ -605,6 +606,7 @@ function AccessSettings({ user }) {
         <input type="checkbox" checked={draft.enabled} onChange={e=>setDraft(current=>({...current,enabled:e.target.checked}))}/>
         Autoriser l'accès après liaison du compte Stock Pro
       </label>
+      <div style={{margin:"18px 0",padding:14,border:"1px solid #dbe3ef",borderRadius:12}}><label style={{display:"block",fontWeight:700,marginBottom:7}}>UUID du compte Auth existant dans Gestion Stock Pro</label><input value={draft.stockAuthUserId || ""} onChange={e=>setDraft(current=>({...current,stockAuthUserId:e.target.value.trim()}))} placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" style={{width:"100%",maxWidth:520,padding:11,border:"1px solid #cbd5e1",borderRadius:9}}/><small style={{display:"block",color:"#64748b",marginTop:6}}>Compte existant et membre actif de SOPHAL uniquement. Aucun compte ne sera créé.</small></div>
       <h3>Permissions par module et opération</h3>
       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(260px,1fr))",gap:12}}>
         {modules.map(moduleKey=><div key={moduleKey} style={{border:"1px solid #e2e8f0",borderRadius:12,padding:12}}>
