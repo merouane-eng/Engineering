@@ -577,7 +577,7 @@ function AccessSettings({ user }) {
         stockAccess: { enabled:draft.enabled, identityLinked:result.identityLinked, stockAuthUserId:draft.stockAuthUserId, permissions:draft.permissions, warehouseIds:draft.warehouseIds }
       } : row));
       setStockAccessById(current => ({ ...current, [selectedId]: { enabled:draft.enabled, identityLinked:result.identityLinked, permissions:draft.permissions, warehouseIds:draft.warehouseIds } }));
-      setSaveMessage("Affectation enregistrée. Le compte Stock Pro reste à relier avant l'ouverture effective de l'accès.");
+      setSaveMessage("Affectation enregistrée. Le compte Auth existant et l'appartenance SOPHAL ont été vérifiés côté serveur.");
     } catch(error) { setSaveMessage(error.message || "Enregistrement impossible."); }
     finally { setSaving(false); }
   };
@@ -631,7 +631,7 @@ function AccessSettings({ user }) {
         <button className="primary" disabled={saving || Boolean(storeError)} onClick={saveStockAccess}>{saving?"Enregistrement...":"Enregistrer l'affectation"}</button>
       </div>
       {saveMessage && <p role="status" style={{marginTop:12,color:"#475569"}}>{saveMessage}</p>}
-      <p style={{fontSize:12,color:"#64748b",marginTop:12}}>La configuration des droits ne crée pas encore un compte Auth Stock Pro. L'accès reste bloqué tant que l'identité Stock Pro de l'utilisateur n'est pas reliée et vérifiée côté serveur.</p>
+      <p style={{fontSize:12,color:"#64748b",marginTop:12}}>Le serveur vérifie le compte Auth existant et l'appartenance SOPHAL. Aucun compte Auth n'est créé automatiquement.</p>
     </section>}
   </div>;
 }
