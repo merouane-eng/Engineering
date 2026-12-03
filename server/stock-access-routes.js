@@ -69,7 +69,7 @@ export function registerStockAccessRoutes(app, { requireAuth, requireModule, sup
       }
       const [employees, assignments] = await Promise.all([
         engineeringStore("effectif", {
-          query: "?select=id,username,nom,prenom,fonction,actif&order=nom.asc,prenom.asc"
+          query: "?select=id,username,nom,prenom,email,fonction,actif&order=nom.asc,prenom.asc"
         }),
         engineeringStore("engineering_stock_access", {
           query: "?select=engineering_user_id,engineering_username,enabled,stock_auth_user_id,permissions,warehouse_ids,updated_at"
@@ -114,6 +114,45 @@ export function registerStockAccessRoutes(app, { requireAuth, requireModule, sup
     }
   });
 
+
+  // Only expose existing, active SOPHAL members to Engineering administrators.
+  // Auth metadata and service credentials remain server-side.
+  router.get("/auth-users", ...requireAdmin, async (_req, res) => {
+    try {
+      if (!stockServiceKey) {
+        return res.status(503).json({
+          error: "La connexion sécurisée Stock Pro n'est pas configurée.",
+          code: "STOCK_PRO_READ_KEY_NOT_CONFIGURED"
+        });
+      }
+      const members = await adminRequest(STOCK_URL, stockServiceKey, "company_members", {
+        query: "?select=user_id,role&company_id=eq." + SOPHAL_COMPANY_ID + "&is_active=eq.true"
+      });
+      const memberRoles = new Map((members || []).map(row => [String(row.user_id), row.role || "member"]));
+      if (!memberRoles.size) return res.set("Cache-Control", "no-store").json([]);
+      const authResponse = await fetch(STOCK_URL + "/auth/v1/admin/users?page=1&per_page=1000", {
+        headers: { apikey: stockServiceKey, Authorization: "Bearer " + stockServiceKey }
+      });
+      const authPayload = await authResponse.json().catch(() => ({}));
+      if (!authResponse.ok) throw new Error("Impossible de charger les comptes Auth Stock Pro.");
+      const users = Array.isArray(authPayload.users) ? authPayload.users : [];
+      const candidates = users
+        .filter(user => memberRoles.has(String(user.id)) && user.email &&
+          !user.deleted_at &&
+          (!user.banned_until || new Date(user.banned_until).getTime() <= Date.now()))
+        .map(user => ({
+          id: String(user.id),
+          email: String(user.email),
+          displayName: String(user.user_metadata?.full_name || user.user_metadata?.name || user.email),
+          role: memberRoles.get(String(user.id))
+        }))
+        .sort((a, b) => a.email.localeCompare(b.email));
+      res.set("Cache-Control", "no-store").json(candidates);
+    } catch (error) {
+      res.status(503).json({ error: "Impossible de charger les comptes SOPHAL existants.", detail: error.message });
+    }
+  });
+
   router.put("/users/:id", ...requireAdmin, async (req, res) => {
     try {
       if (!engineeringServiceKey) {
@@ -125,10 +164,13 @@ export function registerStockAccessRoutes(app, { requireAuth, requireModule, sup
       const id = String(req.params.id || "").trim();
       if (!id || id.length > 128) return res.status(400).json({ error: "Identifiant utilisateur invalide." });
       const employees = await engineeringStore("effectif", {
-        query: `?select=id,username&id=eq.${encodeURIComponent(id)}&limit=1`
+        query: `?select=id,username,actif&id=eq.${encodeURIComponent(id)}&limit=1`
       });
       const employee = employees[0];
       if (!employee) return res.status(404).json({ error: "Utilisateur Engineering introuvable." });
+      if (employee.actif !== true && Number(employee.actif) !== 1) {
+        return res.status(403).json({ error: "Un utilisateur Engineering inactif ne peut pas recevoir un accès Stock Pro." });
+      }
       const enabled = req.body?.enabled === true;
       const permissions = normalizePermissions(req.body?.permissions);
       const stockAuthUserId = String(req.body?.stockAuthUserId || "").trim();
@@ -162,11 +204,21 @@ export function registerStockAccessRoutes(app, { requireAuth, requireModule, sup
         });
         if (!authResponse.ok) return res.status(400).json({ error: "Compte Auth Stock Pro introuvable. Aucun compte n'a été créé." });
         const authUser = await authResponse.json();
-        if (!authUser?.id || authUser.id !== stockAuthUserId || !authUser.email) return res.status(400).json({ error: "Compte Auth Stock Pro existant invalide." });
+        if (!authUser?.id || authUser.id !== stockAuthUserId || !authUser.email ||
+            authUser.deleted_at || (authUser.banned_until && new Date(authUser.banned_until).getTime() > Date.now())) {
+          return res.status(400).json({ error: "Compte Auth Stock Pro existant invalide ou désactivé." });
+        }
         const members = await adminRequest(STOCK_URL, stockServiceKey, "company_members", {
           query: "?select=user_id&company_id=eq." + SOPHAL_COMPANY_ID + "&user_id=eq." + stockAuthUserId + "&is_active=eq.true&limit=1"
         });
         if (!members.length) return res.status(403).json({ error: "Ce compte n'est pas membre actif de SOPHAL." });
+        const duplicateLinks = await engineeringStore("engineering_stock_access", {
+          query: "?select=engineering_user_id&stock_auth_user_id=eq." + encodeURIComponent(stockAuthUserId) +
+            "&enabled=eq.true&engineering_user_id=neq." + encodeURIComponent(String(employee.id)) + "&limit=1"
+        });
+        if (duplicateLinks.length) {
+          return res.status(409).json({ error: "Ce compte Stock Pro est déjà associé à un autre utilisateur Engineering." });
+        }
       }
       await adminRequest(STOCK_URL, stockServiceKey, "rpc/admin_set_engineering_sso_identity", {
         method: "POST",
@@ -232,10 +284,11 @@ export function registerStockAccessRoutes(app, { requireAuth, requireModule, sup
       if (req.body?.equipmentTag && equipmentTag !== String(req.body.equipmentTag).trim()) return res.status(400).json({ error: "Tag équipement trop long." });
       if (req.body?.workOrderReference && workOrderReference !== String(req.body.workOrderReference).trim()) return res.status(400).json({ error: "Référence WO trop longue." });
       const employees = await engineeringStore("effectif", {
-        query: "?select=id,username&username=eq." + encodeURIComponent(username) + "&limit=2"
+        query: "?select=id,username,actif&username=eq." + encodeURIComponent(username) + "&actif=eq.true&limit=2"
       });
       // Never choose an arbitrary identity if legacy data contains duplicate usernames.
-      if (!Array.isArray(employees) || employees.length !== 1 || !employees[0]?.id) {
+      if (!Array.isArray(employees) || employees.length !== 1 || !employees[0]?.id ||
+          (employees[0].actif !== true && Number(employees[0].actif) !== 1)) {
         return res.status(403).json({ error: "Identité Engineering absente ou ambiguë. Vérifiez l'unicité du nom utilisateur." });
       }
       const employee = employees[0];
