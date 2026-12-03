@@ -313,6 +313,22 @@ export function registerStockAccessRoutes(app, { requireAuth, requireModule, sup
           assignment.company_id !== SOPHAL_COMPANY_ID || !Object.values(permissions).some(p => p.can_view) || !warehouseIds.length) {
         return res.status(403).json({ error: "Accès Stock Pro non activé ou affectation incomplète." });
       }
+      const permissionModuleByPage = {
+        dashboard: "dashboard", projects: "projects", requests: "requests",
+        products: "products", categories: "categories", stock: "stock",
+        warehouses: "warehouses", suppliers: "suppliers", customers: "reports",
+        purchases: "stock", sales: "reports", transfers: "transfers",
+        inventory: "inventory", locations: "locations", lots: "lots",
+        spareParts: "spareParts", returns: "inventory", expenses: "reports",
+        payments: "reports", reports: "reports", users: "users",
+        settings: "settings", organization: "organization", equipment: "equipment",
+        warehouseMap: "locations", mobileAssistant: "spareParts",
+        controlCenter: "dashboard", ownerCenter: "users"
+      };
+      const requiredModule = permissionModuleByPage[requestedPage];
+      if (!requiredModule || permissions[requiredModule]?.can_view !== true) {
+        return res.status(403).json({ error: "Accès refusé pour ce module Gestion Stock Pro." });
+      }
       // Keep the signed ticket compact: Supabase's request gateway rejects oversized bodies.
       // Only explicitly granted actions need to be carried; omitted actions remain denied.
       const ticketPermissions = Object.fromEntries(
