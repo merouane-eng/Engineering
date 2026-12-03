@@ -502,6 +502,8 @@ function AccessSettings({ user }) {
   const [users, setUsers] = useState([]);
   const [warehouses, setWarehouses] = useState([]);
   const [stockAccessById, setStockAccessById] = useState({});
+  const [stockAuthUsers, setStockAuthUsers] = useState([]);
+  const [stockAuthUsersError, setStockAuthUsersError] = useState("");
   const [selectedId, setSelectedId] = useState("");
   const [draft, setDraft] = useState(null);
   const [storeError, setStoreError] = useState("");
@@ -523,6 +525,12 @@ function AccessSettings({ user }) {
     ["can_receive","Réceptionner"],["can_transfer","Transférer"],["can_inventory","Inventorier"]
   ];
   const modules = Object.keys(moduleLabels);
+  const selectedEmployee = users.find(row => String(row.id) === selectedId);
+  const matchingAccounts = selectedEmployee?.email
+    ? stockAuthUsers.filter(account => String(account.email || "").toLowerCase() === String(selectedEmployee.email).toLowerCase())
+    : [];
+  const selectedStockAccountAvailable = Boolean(draft?.stockAuthUserId &&
+    stockAuthUsers.some(account => account.id === draft.stockAuthUserId));
   const load = async () => {
     const rows = await api("/api/modules/effectif");
     setUsers(rows);
@@ -536,6 +544,10 @@ function AccessSettings({ user }) {
     }).catch(error => setStoreError(error.message || "Stockage des affectations non configuré."));
     api("/api/stock/access/warehouses").then(setWarehouses)
       .catch(error => setWarehouseError(error.message || "Dépôts SOPHAL indisponibles."));
+    api("/api/stock/access/auth-users").then(rows => {
+      setStockAuthUsers(Array.isArray(rows) ? rows : []);
+      setStockAuthUsersError("");
+    }).catch(error => setStockAuthUsersError(error.message || "Comptes Auth SOPHAL indisponibles."));
   }, []);
   const changeRole = async (id, role) => { await api(`/api/users/${id}/role`, { method: "PUT", body: JSON.stringify({ role }) }); load(); };
   const changePassword = async id => {
@@ -620,7 +632,20 @@ function AccessSettings({ user }) {
         <input type="checkbox" checked={draft.enabled} onChange={e=>setDraft(current=>({...current,enabled:e.target.checked}))}/>
         Autoriser l'accès après liaison du compte Stock Pro
       </label>
-      <div style={{margin:"18px 0",padding:14,border:"1px solid #dbe3ef",borderRadius:12}}><label style={{display:"block",fontWeight:700,marginBottom:7}}>UUID du compte Auth existant dans Gestion Stock Pro</label><input value={draft.stockAuthUserId || ""} onChange={e=>setDraft(current=>({...current,stockAuthUserId:e.target.value.trim()}))} placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" style={{width:"100%",maxWidth:520,padding:11,border:"1px solid #cbd5e1",borderRadius:9}}/><small style={{display:"block",color:"#64748b",marginTop:6}}>Compte existant et membre actif de SOPHAL uniquement. Aucun compte ne sera créé.</small></div>
+      <div style={{margin:"18px 0",padding:14,border:"1px solid #dbe3ef",borderRadius:12}}>
+        <label style={{display:"block",fontWeight:700,marginBottom:7}}>Compte utilisateur existant dans Gestion Stock Pro</label>
+        <select value={draft.stockAuthUserId || ""} onChange={e=>setDraft(current=>({...current,stockAuthUserId:e.target.value}))} style={{width:"100%",maxWidth:620,padding:11,border:"1px solid #cbd5e1",borderRadius:9,background:"var(--card, #fff)"}}>
+          <option value="">— Sélectionner un compte SOPHAL —</option>
+          {draft.stockAuthUserId && !stockAuthUsers.some(account=>account.id===draft.stockAuthUserId) &&
+            <option value={draft.stockAuthUserId}>Compte associé non disponible — vérifier son statut</option>}
+          {stockAuthUsers.map(account=><option key={account.id} value={account.id}>{account.displayName} · {account.email} · {account.role}</option>)}
+        </select>
+        {matchingAccounts.length===1&&<small style={{display:"block",color:"#16804a",marginTop:7}}>Correspondance d’e-mail trouvée : {matchingAccounts[0].email}. Sélectionnez-la pour confirmer la liaison.</small>}
+        {matchingAccounts.length>1&&<small style={{display:"block",color:"#9a6b39",marginTop:7}}>Plusieurs comptes Stock Pro correspondent à cet e-mail. Choisissez explicitement le bon compte.</small>}
+        {stockAuthUsersError&&<small role="alert" style={{display:"block",color:"#b91c1c",marginTop:7}}>{stockAuthUsersError}</small>}
+        {!stockAuthUsersError&&stockAuthUsers.length===0&&<small style={{display:"block",color:"#9a6b39",marginTop:7}}>Aucun membre Auth actif de SOPHAL disponible dans la liste.</small>}
+        <small style={{display:"block",color:"#64748b",marginTop:7}}>La liste contient uniquement les comptes Auth déjà existants et membres actifs de SOPHAL. Aucun compte ne sera créé automatiquement.</small>
+      </div>
       <h3>Permissions par module et opération</h3>
       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(260px,1fr))",gap:12}}>
         {modules.map(moduleKey=><div key={moduleKey} style={{border:"1px solid #e2e8f0",borderRadius:12,padding:12}}>
@@ -642,7 +667,7 @@ function AccessSettings({ user }) {
         </div>}
       <div style={{display:"flex",justifyContent:"flex-end",gap:10,marginTop:20,flexWrap:"wrap"}}>
         <button onClick={()=>{setDraft(null);setSelectedId("");}}>Annuler</button>
-        <button className="primary" disabled={saving || Boolean(storeError)} onClick={saveStockAccess}>{saving?"Enregistrement...":"Enregistrer l'affectation"}</button>
+        <button className="primary" disabled={saving || Boolean(storeError) || (draft.enabled && !selectedStockAccountAvailable)} onClick={saveStockAccess}>{saving?"Enregistrement...":"Enregistrer l'affectation"}</button>
       </div>
       {saveMessage && <p role="status" style={{marginTop:12,color:"#475569"}}>{saveMessage}</p>}
       <p style={{fontSize:12,color:"#64748b",marginTop:12}}>Le serveur vérifie le compte Auth existant et l'appartenance SOPHAL. Aucun compte Auth n'est créé automatiquement.</p>
