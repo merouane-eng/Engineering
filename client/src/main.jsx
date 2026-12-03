@@ -523,11 +523,13 @@ function AccessSettings({ user }) {
   const [equipmentSyncBusy, setEquipmentSyncBusy] = useState(false);
   const [equipmentSyncMessage, setEquipmentSyncMessage] = useState("");
   const moduleLabels = {
-    dashboard:"Tableau de bord", products:"Produits", spareParts:"Pièces de rechange",
-    stock:"Stock", inventory:"Inventaire", warehouses:"Dépôts", locations:"Emplacements",
-    lots:"Lots", requests:"Demandes", transfers:"Transferts", suppliers:"Fournisseurs",
-    categories:"Catégories", equipment:"Équipements", projects:"Projets",
-    reports:"Rapports", users:"Utilisateurs", settings:"Paramètres", organization:"Organisation"
+    dashboard:"Tableau de bord", projects:"Projets", requests:"Demandes de pièces", products:"Produits",
+    categories:"Catégories", stock:"Mouvements de stock", warehouses:"Dépôts", suppliers:"Fournisseurs",
+    customers:"Clients", purchases:"Achats", sales:"Ventes", transfers:"Transferts", inventory:"Inventaire",
+    locations:"Emplacements", lots:"Lots", spareParts:"Pièces de rechange", returns:"Retours", expenses:"Dépenses",
+    payments:"Paiements", reports:"Rapports", users:"Utilisateurs", settings:"Paramètres", organization:"Organisation",
+    equipment:"Équipements", warehouseMap:"Carte des dépôts", mobileAssistant:"Assistant mobile & scanner",
+    controlCenter:"Centre de contrôle", ownerCenter:"Centre propriétaire"
   };
   const actionLabels = [
     ["can_view","Voir"],["can_create","Créer"],["can_edit","Modifier"],
