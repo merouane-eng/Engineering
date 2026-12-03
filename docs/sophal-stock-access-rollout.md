@@ -13,6 +13,8 @@
 - `POST /api/stock/access/sso-ticket` keeps the signed bearer ticket server-to-server, calls the Stock Pro Edge Function, and returns only a one-time callback URL. The ticket is never exposed to the browser. The callback URL is accepted only from the server-side `STOCK_PRO_SSO_CALLBACK_URL` setting and must be HTTPS on a Vercel hostname.
 - Engineering Stock page embeds the full Stock Pro workspace inside the existing Engineering shell after SSO; the user stays in Engineering navigation and does not have to enter a second password. The one-time bearer ticket stays server-to-server; the short-lived verification hash is delivered in the iframe URL fragment and removed by the Stock Pro callback before session verification.
 - Embedded Stock Pro grants only the existing Auth identity and the intersection of Engineering assignments with SOPHAL module and warehouse permissions. Camera access is explicitly requested for the embedded scanner.
+- Engineering machine cards now offer `Demander une pièce`; the failure/WO form also offers `Demander une pièce dans Stock Pro`. Both launch the same embedded SSO workspace and pass the machine tag and (when present) WO reference as prefill context.
+- Stock Pro callback resolves `engineering_equipment_tag` against exactly one active SOPHAL `org_equipment.equipment_tag` record after login. On a unique match it opens the existing spare-part request form with equipment, site/unit/service, and WO reference prefilled. It does not create equipment records or guess by machine name. If no unique exact tag match exists, it refuses to preselect and asks for the mapping to be corrected.
 - Service keys remain server-only.
 - The route fails closed when shared secret or service credentials are missing.
 
@@ -62,5 +64,6 @@ Remaining before end-to-end activation:
 6. Link each existing Stock Pro Auth UUID to the matching Engineering user; then test successful login, disabled/unlinked users, replay/expiry, cross-company identity, missing module permission and missing warehouse scope.
 7. Verify browser iframe policy and camera scanning on desktop/mobile preview; some browsers may restrict third-party storage or camera permission in embedded contexts.
 8. Link Engineering machine tags to existing SOPHAL `org_equipment` records by exact unique tag (never name matching), then pass verified equipment ID, machine tag and WO reference into the Stock Pro request workflow. The Stock Pro request schema already supports `equipment_id`, `equipment_tag`, `work_order_reference`, request items and reservations.
-9. Keep all stock issue/receive mutations on existing audited atomic Stock Pro RPCs.
+9. Validate exact Engineering machine-tag ↔ SOPHAL `org_equipment.equipment_tag` mappings for the production equipment register.
+10. Keep all stock issue/receive mutations on existing audited atomic Stock Pro RPCs.
 No Production deployment or PR merge was performed. The Stock Pro Edge Function itself is deployed and currently returns a configuration error until its shared secret is set.
