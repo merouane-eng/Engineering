@@ -1,0 +1,55 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  stockRelationsTestHost,
+  matchStockEquipment,
+  resolveStockCompatibility,
+  joinCompatibleParts
+} from "./stockRelations.js";
+
+test("stock integration stays disabled on unknown hosts", () => {
+  assert.equal(stockRelationsTestHost("engineering.example.com"), false);
+});
+
+test("stock integration allows only explicitly configured preview hosts", () => {
+  assert.equal(stockRelationsTestHost("engineering-preview.pages.dev", ["engineering-preview.pages.dev"]), true);
+  assert.equal(stockRelationsTestHost("evil-engineering-preview.pages.dev"), false);
+});
+
+test("equipment matching normalizes case and dash variants", () => {
+  const result = matchStockEquipment("eq–001", [{id: "1", equipment_tag: "EQ-001"}]);
+  assert.equal(result.status, "matched");
+  assert.equal(result.equipment.id, "1");
+});
+
+test("equipment matching refuses ambiguous tags", () => {
+  const result = matchStockEquipment("EQ-001", [
+    {id: "1", equipment_tag: "EQ-001"},
+    {id: "2", equipment_tag: "eq-001"}
+  ]);
+  assert.equal(result.status, "ambiguous");
+});
+
+test("compatibility rows are resolved by equipment id and tag", () => {
+  const result = resolveStockCompatibility("EQ-001",
+    [{id: "equipment-1", equipment_tag: "EQ-001"}],
+    [
+      {id: "part-1", equipment_id: "equipment-1", equipment_tag: "EQ-001"},
+      {id: "part-2", equipment_id: "equipment-2", equipment_tag: "EQ-002"}
+    ]
+  );
+  assert.equal(result.status, "matched");
+  assert.deepEqual(result.rows.map(row => row.id), ["part-1"]);
+});
+
+test("compatible parts preserve OEM, criticality and quantity metadata", () => {
+  const [part] = joinCompatibleParts(
+    [{id: "compat-1", product_id: "product-1", part_reference: "P-100", oem_reference: "OEM-9", quantity_per_equipment: 2, is_critical: true, unit_of_measure: "pcs"}],
+    [{id: "product-1", sku: "P-100", name: "Bearing", unit: "pcs", is_active: true}],
+    []
+  );
+  assert.equal(part.name, "Bearing");
+  assert.equal(part.oemReference, "OEM-9");
+  assert.equal(part.quantity, 2);
+  assert.equal(part.critical, true);
+});
