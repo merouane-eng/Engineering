@@ -6,35 +6,44 @@
 - Per-user assignments keyed by the existing Engineering `effectif.id` and username.
 - Fixed tenant allowlist: SOPHAL company UUID `496c6d2b-df22-4859-af96-48196b0a39c3`.
 - Per-module action permissions for the 18 Stock Pro module keys.
-- Warehouse assignment field restricted to warehouse UUIDs supplied by the SOPHAL Stock Pro lookup.
+- Warehouse assignment field restricted to active SOPHAL warehouse UUIDs returned by Stock Pro.
 - Browser receives no service-role keys.
 - Missing durable-store or Stock Pro read configuration returns 503; it does not fall back to local `/tmp` storage.
-- The UI explicitly marks the Stock Pro identity as not linked. Enabling an assignment is not equivalent to granting an effective Stock Pro login.
+- The UI marks the Stock Pro identity as not linked. Enabling an assignment is not equivalent to granting an effective Stock Pro login.
+- Route registration is present in `server/server.js`.
 
-## Database migration
+## Engineering Supabase database
 
 Migration file: `database/migrations/20261203_engineering_stock_access.sql`
 
-It creates one server-managed table, `public.engineering_stock_access`, in the **Engineering Supabase project only**. RLS is enabled; access is revoked from `anon` and `authenticated`; the server's `service_role` key is required.
+**Applied and verified on 2026-12-03** to the correct Engineering project:
+- Project ref: `ceetfduiikmnbahpmxbp`
+- URL: `https://ceetfduiikmnbahpmxbp.supabase.co`
+- Table: `public.engineering_stock_access`
+- RLS enabled; access revoked from `anon` and `authenticated`; server `service_role` required.
+- Table exists and currently contains zero assignment rows.
 
-**Not applied yet.** The connected Supabase account currently exposes a project named `stylepro-manager`, which does not match the Engineering application database. Do not apply this migration to that project or to Gestion Stock Pro. First verify the exact Supabase project referenced by Engineering's deployed `SUPABASE_URL`.
+This migration did not modify Gestion Stock Pro.
 
 ## Required server environment
 
-- `ENGINEERING_DB_SERVICE_ROLE_KEY`: service-role key for the verified Engineering Supabase project. Server-only.
-- `STOCK_PRO_SERVICE_ROLE_KEY`: read-only-in-practice service-role credential for the Gestion Stock Pro project, used only by the server to list active SOPHAL warehouses. Server-only.
+- `SUPABASE_URL=https://ceetfduiikmnbahpmxbp.supabase.co`
+- `ENGINEERING_DB_SERVICE_ROLE_KEY`: rotated server-only secret for Engineering Supabase.
+- `STOCK_PRO_SERVICE_ROLE_KEY`: server-only secret for Gestion Stock Pro, currently used for SOPHAL warehouse lookup and future verified identity checks.
 
-The Engineering project URL is read from the existing `SUPABASE_URL`. The Stock Pro project URL is pinned in the server module to `https://kguywkmfiddztkpotmbo.supabase.co`.
+Never expose either secret to Vite/client variables, source control, or browser responses. The previously pasted Engineering secret must be revoked/rotated; do not reuse it.
 
-Never expose either key to Vite/client variables or browser responses. Prefer a dedicated restricted server credential if the platform supports it.
+## SSO status — not active yet
 
-## Remaining before effective login
+The current code intentionally fails closed. There is no complete SSO ticket exchange or Stock Pro session issuance. The Engineering API can save access assignments, but the current save route does not link a Stock Pro Auth UUID; the UI has no verified account-linking workflow. The readiness endpoint therefore must remain blocked.
 
-1. Verify Engineering's exact Supabase project reference and apply the migration there.
-2. Configure the two server-only environment variables in the **Preview** environment.
-3. Verify the SOPHAL warehouse lookup and assignment persistence.
-4. Implement a verified identity bridge from each Engineering username/user ID to an existing or newly provisioned Stock Pro Auth UUID. Username text alone is not an Auth identity.
-5. Enforce the stored module and warehouse permissions in every Stock Pro-backed endpoint and in the SSO exchange.
-6. Add the user-provisioning workflow only after separately approving changes to Gestion Stock Pro Auth/account provisioning.
+To activate SSO safely, all of these are still required:
 
-No Stock Pro database schema, Auth users, RLS policies, functions, or permissions were changed by this work. No Production deployment was performed.
+1. Configure the above server-only secrets in the correct Engineering Vercel project (Preview first); the currently connected Vercel workspace has not yet been confirmed to own this Engineering project.
+2. Verify each Engineering user against an existing Stock Pro Auth user UUID and active SOPHAL membership. Do not map by username/name alone.
+3. Implement a short-lived, single-use, audience-bound SSO exchange and Stock Pro-side redemption/session establishment. Never put the Engineering session token in Stock Pro or browser storage as a substitute for a Stock Pro session.
+4. Enforce the stored module/action permissions and warehouse scope server-side on every Stock Pro-backed request.
+5. Keep stock mutations on Stock Pro's existing audited atomic RPCs; viewing/scanning must not decrement quantities.
+6. Test denied cross-company, unlinked, disabled, expired/replayed ticket, missing module permission, and missing warehouse scope cases.
+
+No Stock Pro database schema, Auth users, RLS policies, functions, or permissions have been changed. Creating Stock Pro Auth accounts or changing Stock Pro Auth/RLS/database behavior requires separate explicit approval. No Production deployment or PR merge was performed.
