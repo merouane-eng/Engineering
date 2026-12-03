@@ -25,7 +25,7 @@ export const ACCESS_MODULES=[
   ["stats","Statistiques",["view"]],
   ["parametres","Paramètres",["view"]],
   ["stockParts","Pièces de rechange",["view"]],
-  ["stockRequests","Demandes de pièces",["view"]]
+  ["stockRequests","Demandes de pièces",["view","create"]]
 ];
 export const ACCESS_ACTIONS=["view","create","edit"];
 const CATALOG=new Map(ACCESS_MODULES.map(([id,,actions])=>[id,new Set(actions)]));
