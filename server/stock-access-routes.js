@@ -206,5 +206,50 @@ export function registerStockAccessRoutes(app, { requireAuth, requireModule, sup
     }
   });
 
+
+  router.post("/sso-ticket", requireAuth, async (req, res) => {
+    try {
+      if (!ssoSharedSecret || ssoSharedSecret.length < 32) {
+        return res.status(503).json({ error: "Le secret partagé SSO n'est pas configuré.", code: "SSO_SECRET_NOT_CONFIGURED" });
+      }
+      if (!engineeringServiceKey || !stockServiceKey) return res.status(503).json({ error: "Les connexions serveur ne sont pas configurées." });
+      const username = String(req.user.username || "").trim();
+      if (!username) return res.status(403).json({ error: "Identité Engineering non vérifiable." });
+      const employees = await supabaseRequest("effectif", {
+        query: "?select=id,username&username=eq." + encodeURIComponent(username) + "&limit=1"
+      });
+      const employee = employees[0];
+      if (!employee) return res.status(403).json({ error: "Utilisateur Engineering introuvable." });
+      const rows = await engineeringStore("engineering_stock_access", {
+        query: "?select=enabled,stock_auth_user_id,permissions,warehouse_ids,company_id&engineering_user_id=eq." + encodeURIComponent(String(employee.id)) + "&limit=1"
+      });
+      const assignment = rows[0];
+      const permissions = normalizePermissions(assignment?.permissions);
+      const warehouseIds = Array.isArray(assignment?.warehouse_ids) ? assignment.warehouse_ids : [];
+      if (!assignment || assignment.enabled !== true || !assignment.stock_auth_user_id ||
+          assignment.company_id !== SOPHAL_COMPANY_ID || !Object.values(permissions).some(p => p.can_view) || !warehouseIds.length) {
+        return res.status(403).json({ error: "Accès Stock Pro non activé ou affectation incomplète." });
+      }
+      const now = Math.floor(Date.now() / 1000);
+      const b64 = value => Buffer.from(value).toString("base64url");
+      const header = b64(JSON.stringify({ alg: "HS256", typ: "JWT" }));
+      const payload = b64(JSON.stringify({
+        iss: "engineering",
+        aud: "gestion-stock-pro-sophal-sso",
+        sub: String(employee.id),
+        company_id: SOPHAL_COMPANY_ID,
+        permissions,
+        warehouse_ids: warehouseIds,
+        iat: now,
+        exp: now + 60,
+        nonce: crypto.randomBytes(32).toString("base64url")
+      }));
+      const signature = crypto.createHmac("sha256", ssoSharedSecret).update(header + "." + payload).digest("base64url");
+      res.set("Cache-Control", "no-store").json({ ticket: header + "." + payload + "." + signature, expires_in: 60 });
+    } catch (error) {
+      res.status(503).json({ error: "Impossible de créer le ticket SSO.", detail: error.message });
+    }
+  });
+
   app.use("/api/stock/access", router);
 }
