@@ -111,3 +111,16 @@
  .stock-relations-page>.pageTitle{align-items:flex-start;flex-direction:column}
  .stock-request-line{padding:12px}
 }
+
+
+/* Equipment-specific panne history shown after QR / barcode selection */
+.failureMaster .fm-history{width:100%;overflow-x:auto;border:1px solid var(--skin-line,#dce5ef);border-radius:12px;background:var(--skin-surface,#fff);margin-top:12px}
+.failureMaster .fm-history table{width:100%;min-width:760px;border-collapse:separate;border-spacing:0}
+.failureMaster .fm-history th{position:sticky;top:0;padding:11px 13px;text-align:left;background:var(--skin-soft,#f4f7fb);color:var(--muted,#64748b);font-size:.72rem;text-transform:uppercase;letter-spacing:.045em;white-space:nowrap}
+.failureMaster .fm-history td{padding:12px 13px;border-top:1px solid var(--skin-line,#e7edf4);font-size:.84rem;vertical-align:top}
+.failureMaster .fm-history tbody tr:hover{background:rgba(59,130,246,.045)}
+.failureMaster .fm-history td:nth-child(3){min-width:220px;white-space:normal}
+:root[data-theme="dark"] .failureMaster .fm-history{background:#102238;border-color:#29445f}
+:root[data-theme="dark"] .failureMaster .fm-history th{background:#172d45;color:#a9bfd4}
+:root[data-theme="dark"] .failureMaster .fm-history td{border-color:#29445f}
+@media(max-width:700px){.failureMaster .fm-history table{min-width:700px}.failureMaster .fm-history td,.failureMaster .fm-history th{padding:10px}}
