@@ -1017,7 +1017,7 @@ app.get("/api/settings/stock-sso",requireAuth,async(req,res)=>{
 app.post("/api/settings/stock-sso/provision",requireAuth,async(req,res)=>{
   try{
     if(!await verifiedEngineeringAdmin(req.user))return res.status(403).json({error:"Réservé aux administrateurs Engineering actifs."});
-    const people=await supabaseRequest("effectif",{query:"?select=id,username,matricule,nom,prenom,email,actif&order=nom.asc,prenom.asc"});
+    const people=await supabaseRequest("effectif",{query:"?select=id,username,matricule,nom,prenom,email,actif,role,fonction,service&order=nom.asc,prenom.asc"});
     const valid=p=>/^[0-9a-f-]{36}$/i.test(String(p.id||""))&&String(p.username||p.matricule||"").trim();
     const active=people.filter(p=>p.actif===true&&valid(p)&&String(p.email||"").toLowerCase().endsWith("@sophal.net")&&[p.nom,p.prenom].some(Boolean));
     const inactive=people.filter(p=>p.actif!==true&&valid(p));
