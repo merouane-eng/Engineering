@@ -1229,20 +1229,35 @@ function QuickEquipmentScan({onClose}) {
     };
     void start();return stop;
   },[]);
-  const equipment=(stockData?.equipment||[]).find(row=>row.equipment_tag===machine?.tag);
-  const assigned=new Set((stockData?.unitAssignments||[]).filter(row=>row.unit_id===equipment?.unit_id).map(row=>row.product_id));
-  const productsById=new Map((stockData?.products||[]).map(row=>[row.id,row]));
-  const compatible=[...(stockData?.details||[]).reduce((map,row)=>{if(assigned.has(row.product_id)&&!map.has(row.product_id))map.set(row.product_id,row);return map;},new Map()).values()]
-    .map(row=>({detail:row,product:productsById.get(row.product_id)}))
-    .filter(row=>row.product?.is_active!==false && (stockData?.balances||[]).some(b=>b.product_id===row.detail.product_id&&Number(b.quantity_on_hand||0)>0&&(account?.warehouseIds||[]).includes(b.warehouse_id)));
+  const normalizeTag=value=>String(value||"").trim().toUpperCase();
+  const equipment=(stockData?.equipment||[]).find(row=>normalizeTag(row.equipment_tag)===normalizeTag(machine?.tag));
+  const assigned=new Set([
+    ...(stockData?.unitAssignments||[]).filter(row=>String(row.unit_id)===String(equipment?.unit_id)).map(row=>String(row.product_id)),
+    ...(stockData?.compatibility||[]).filter(row=>normalizeTag(row.equipment_tag)===normalizeTag(machine?.tag)).map(row=>String(row.product_id))
+  ]);
+  const productsById=new Map((stockData?.products||[]).map(row=>[String(row.id),row]));
+  const detailsByProduct=new Map();
+  for(const row of stockData?.details||[])if(assigned.has(String(row.product_id))&&!detailsByProduct.has(String(row.product_id)))detailsByProduct.set(String(row.product_id),row);
+  const compatibilityByProduct=new Map((stockData?.compatibility||[])
+    .filter(row=>normalizeTag(row.equipment_tag)===normalizeTag(machine?.tag))
+    .map(row=>[String(row.product_id),row]));
+  const compatible=[...assigned].map(productId=>{
+    const detail=detailsByProduct.get(productId)||{};
+    const compatibility=compatibilityByProduct.get(productId)||{};
+    const product=productsById.get(productId);
+    const balances=(stockData?.balances||[]).filter(b=>String(b.product_id)===productId&&(account?.warehouseIds||[]).map(String).includes(String(b.warehouse_id)));
+    const available=balances.reduce((sum,b)=>sum+Math.max(0,Number(b.quantity_on_hand||0)),0);
+    return {detail,compatibility,product,balances,available,productId};
+  }).filter(row=>row.product?.is_active!==false)
+    .sort((a,b)=>String(a.product?.name||a.compatibility.part_designation||a.detail.part_number).localeCompare(String(b.product?.name||b.compatibility.part_designation||b.detail.part_number)));
   return <div className="quickScanBackdrop" role="dialog" aria-modal="true" aria-label="Scanner équipement">
     <section className="quickScanPanel">
       <header><div><span className="eyebrow">ENGINEERING · ASSET LOOKUP</span><h2><Scan/> Scanner équipement</h2><p>Pièces disponibles, consommations et historique des ordres de travail.</p></div><button type="button" className="quickScanClose" onClick={onClose}><X/></button></header>
       <div className="quickScanBody">
         {!machine&&<><video ref={videoRef} muted playsInline/><form onSubmit={e=>{e.preventDefault();void lookup(manual);}}><label>Ou saisir le tag / code équipement<input value={manual} onChange={e=>setManual(e.target.value)} placeholder="Ex. EQP-001"/></label><button className="primary" disabled={!manual.trim()||busy}>{busy?"Recherche…":"Rechercher"}</button></form></>}
         {error&&<p className="quickScanError" role="alert">{error}</p>}
-        {machine&&<><div className="quickScanMachine"><strong>{machine.tag}</strong><span>{machine.designation||"Équipement"} · {machine.unite||"Localisation non renseignée"}</span><button type="button" onClick={()=>{setMachine(null);setContext(null);setError("");}}>Scanner un autre</button></div>
-          <section><h3>Pièces compatibles / affectées · Stock Pro</h3>{!account?.session?<p>{stockError||"Connexion Gestion Stock Pro indisponible."}</p>:!equipment?<p>Équipement non synchronisé dans Stock Pro.</p>:compatible.length?<div className="quickScanList">{compatible.map(({detail,product})=><article key={product.id}><strong>{product.sku||detail.part_number||"—"} · {product.name}</strong><span>{(stockData?.balances||[]).filter(b=>b.product_id===product.id&&(account?.warehouseIds||[]).includes(b.warehouse_id)).reduce((sum,b)=>sum+Number(b.quantity_on_hand||0),0)} disponible(s) dans vos magasins autorisés</span></article>)}</div>:<p>Aucune pièce affectée avec stock disponible dans vos magasins autorisés.</p>}</section>
+        {machine&&<><div className="quickScanMachine"><strong>{machine.tag}</strong><span>{machine.designation||"Équipement"} · {machine.unite||"Localisation non renseignée"} · {machine.zone||machine.groupe||"Zone non renseignée"}</span><small>{[machine.marque,machine.modele,machine.numero_serie?("N° série "+machine.numero_serie):null].filter(Boolean).join(" · ")||"Informations complémentaires non renseignées"}</small><button type="button" onClick={()=>{setMachine(null);setContext(null);setError("");}}>Scanner un autre</button></div>
+          <section><h3>Pièces compatibles / affectées · Stock Pro</h3>{!account?.session?<p>{stockError||"Connexion Gestion Stock Pro indisponible."}</p>:!equipment?<p>Équipement non synchronisé dans Stock Pro ou hors de votre périmètre.</p>:compatible.length?<div className="quickScanList">{compatible.map(({detail,compatibility,product,available})=><article key={(product?.id||detail.product_id||compatibility.product_id)}><strong>{product?.sku||detail.part_number||compatibility.part_reference||compatibility.oem_reference||"—"} · {product?.name||compatibility.part_designation||"Pièce"}</strong><span>{available>0?available+" disponible(s) dans vos magasins autorisés":"Aucun stock visible dans vos magasins affectés"} · {detail.unit_of_measure||product?.unit||compatibility.unit_of_measure||"unité"}{compatibility.is_critical?" · Critique":""}</span></article>)}</div>:<p>Aucune pièce compatible ou affectée à cette machine dans le référentiel Stock Pro.</p>}</section>
           <section><h3>Historique des pièces utilisées</h3>{context?.history?.length?<div className="quickScanTable"><table><thead><tr><th>Date</th><th>WO</th><th>Pièce</th><th>Qté</th></tr></thead><tbody>{context.history.slice(0,30).map(row=><tr key={row.id}><td>{row.date_utilisation||"—"}</td><td>{row.wo||"—"}</td><td>{row.nom}</td><td>{row.quantite}</td></tr>)}</tbody></table></div>:<p>Aucune consommation enregistrée.</p>}</section>
           <section><h3>Historique des WO / pannes</h3>{context?.panneHistory?.length?<div className="quickScanTable"><table><thead><tr><th>Date</th><th>WO</th><th>Problème</th><th>Statut</th></tr></thead><tbody>{context.panneHistory.map(row=><tr key={row.id}><td>{row.date_panne||"—"}</td><td>{row.wo||"—"}</td><td>{row.probleme||"—"}</td><td>{panneStatusLabel(row.statut,languageForUI())}</td></tr>)}</tbody></table></div>:<p>Aucun WO / panne enregistré pour cet équipement.</p>}</section>
         </>}
