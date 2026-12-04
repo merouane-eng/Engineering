@@ -93,7 +93,7 @@ function EffectifRH({ user, api }) {
   };
   const changeSite=v=>{setSite(v);setService("");setFonction("");setUnite("");};
   const changeService=v=>{setService(v);setFonction("");setUnite("");};
-  const newForm=()=>{setError("");setForm({matricule:"",nom:"",prenom:"",initiale:"",service:"",fonction:"",telephone:"",email:"",
+  const newForm=()=>{setError("");setForm({matricule:"",nom:"",prenom:"",initiale:"",fonction:"",telephone:"",email:"",
     site:"",type_contrat:"",date_debut_contrat:"",date_fin_contrat:"",date_recrutement:"",date_depart:"",commentaire_depart:"",
     actif:admin,is_admin:false,toutes_unites:false,units:[],service:admin?"":(user.service||"")});};
   const editForm=r=>{setError("");setForm({...r,initiale:r.initiale||"",type_contrat:r.type_contrat||"",
