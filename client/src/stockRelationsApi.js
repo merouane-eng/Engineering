@@ -83,17 +83,22 @@ export async function readStockParts(company,session,signal){
 }
 export async function readStockRequests(company,session,signal){
   const relation={company_id:"eq."+company};
-  const headers=(await list("spare_part_requests",{...relation,select:"id,request_number,work_order_reference,equipment_tag,equipment_id,site_id,unit_id,service_id,priority,required_date,status,created_at"},session,signal)).filter(x=>new Set(session?.equipmentTags||[]).has(x.equipment_tag));
-  const items=await fetchIds("spare_part_request_items","request_id",headers.map(x=>x.id),{...relation,select:"id,request_id,product_id,warehouse_id,requested_quantity,approved_quantity,issued_quantity"},session,signal);
-  const [products,warehouses,equipment,compatibility]=await Promise.all([
-    readStockProducts(company,items.map(x=>x.product_id),session,signal),
+  const [rawHeaders,warehouses,equipment,compatibility]=await Promise.all([
+    list("spare_part_requests",{...relation,select:"id,request_number,work_order_reference,equipment_tag,equipment_id,site_id,unit_id,service_id,priority,required_date,status,created_at"},session,signal),
     readStockWarehouses(company,session,signal),
     readStockEquipment(company,session,signal),
     readStockCompatibilities(company,session,signal)
   ]);
-  const unitAssignments=await readStockUnitAssignments(company,items.map(x=>x.product_id),equipment.map(x=>x.unit_id),session,signal);
-  const productIds=[...new Set(items.map(x=>x.product_id).filter(validId))];
-  const balances=productIds.length&&warehouses.length?await fetchIds("stock_balances","product_id",productIds,{company_id:"eq."+company,warehouse_id:"in.("+warehouses.map(x=>x.id).join(",")+")",select:"product_id,warehouse_id,quantity_on_hand"},session,signal,null):[];
+  const visibleTags=new Set(session?.equipmentTags||[]);
+  const headers=rawHeaders.filter(x=>visibleTags.has(x.equipment_tag));
+  const items=await fetchIds("spare_part_request_items","request_id",headers.map(x=>x.id),{...relation,select:"id,request_id,product_id,warehouse_id,requested_quantity,approved_quantity,issued_quantity"},session,signal);
+  const unitIds=[...new Set(equipment.map(x=>x.unit_id).filter(validId))];
+  const unitAssignments=await readAllAssignedUnitProducts(company,unitIds,session,signal);
+  const productIds=[...new Set([...items.map(x=>x.product_id),...unitAssignments.map(x=>x.product_id)].filter(validId))];
+  const [products,balances]=await Promise.all([
+    readStockProducts(company,productIds,session,signal),
+    productIds.length&&warehouses.length?fetchIds("stock_balances","product_id",productIds,{company_id:"eq."+company,warehouse_id:"in.("+warehouses.map(x=>x.id).join(",")+")",select:"product_id,warehouse_id,quantity_on_hand"},session,signal,null):Promise.resolve([])
+  ]);
   return {headers,items,products,warehouses,equipment,compatibility,unitAssignments,balances};
 }
 export async function createStockRequest(company,session,input,signal){
