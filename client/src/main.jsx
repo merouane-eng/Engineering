@@ -478,10 +478,11 @@ function FailureEntry({ user }) {
   for (const detail of stockData?.details || []) if (assignedStockProductIds.has(detail.product_id) && !stockDetailByProduct.has(detail.product_id)) stockDetailByProduct.set(detail.product_id, detail);
   const stockAvailableParts = [...stockDetailByProduct.values()].map(detail => {
       const product = stockProductsById.get(detail.product_id);
-      const balances = stockBalances.filter(row => row.product_id === detail.product_id && Number(row.quantity_on_hand || 0) > 0);
+      const balances = stockBalances.filter(row => row.product_id === detail.product_id && Number(row.quantity_on_hand || 0) > 0 && (stockAccount?.warehouseIds||[]).includes(row.warehouse_id));
       const available = balances.reduce((sum, row) => sum + Number(row.quantity_on_hand || 0), 0);
       return { ...detail, product, balances, available };
     }).filter(row => row.product?.is_active !== false && row.available > 0);
+  const stockAvailableIn = (productId,warehouseId) => Number(stockBalances.find(row => row.product_id === productId && row.warehouse_id === warehouseId)?.quantity_on_hand || 0);
   const addStockRequestLine = productId => {
     const part = stockAvailableParts.find(row => row.product_id === productId);
     const balance = part?.balances?.[0];
@@ -490,8 +491,12 @@ function FailureEntry({ user }) {
   };
   const submitStockRequest = async () => {
     setStockRequestMessage("");
-    if (!stockAccount?.session || !stockEquipment || !stockRequestLines.length) {
-      setStockRequestMessage("Sélectionnez une machine et au moins une pièce affectée avec stock disponible.");
+    const totals = new Map();
+    for (const line of stockRequestLines) { const key = line.productId + "|" + line.warehouseId; totals.set(key,(totals.get(key)||0)+Number(line.quantity||0)); }
+    const invalid = stockRequestLines.some(line => !line.productId || !line.warehouseId || !(Number(line.quantity)>0) || Number(line.quantity)>stockAvailableIn(line.productId,line.warehouseId)) ||
+      [...totals].some(([key,total]) => { const [productId,warehouseId]=key.split("|"); return total>stockAvailableIn(productId,warehouseId); });
+    if (!stockAccount?.session || !stockEquipment || !stockRequestLines.length || invalid) {
+      setStockRequestMessage("Vérifiez les pièces, les magasins et les quantités : la demande ne peut pas dépasser le stock disponible.");
       return;
     }
     setStockRequestBusy(true);
@@ -634,7 +639,7 @@ function FailureEntry({ user }) {
           {draft.machine&&stockAccount?.session&&stockEquipment&&<div className="usedParts">
             {stockAvailableParts.length?stockAvailableParts.map(part=><div key={part.product_id+":"+part.id}>
               <strong>{part.product?.sku||part.part_number||"—"} · {part.product?.name||part.part_number||"Pièce"}</strong>
-              <span>Disponible : {part.available} · {part.unit_of_measure||part.product?.unit||"unité"}</span>
+              <span>Disponible : {part.available} · {part.unit_of_measure||part.product?.unit||"unité"} · {part.balances.length} magasin(s)</span>
               <button type="button" className="secondary" onClick={()=>addStockRequestLine(part.product_id)}>Ajouter à la demande</button>
             </div>):<p className="hint">Aucune pièce affectée à cette unité avec stock positif dans vos magasins autorisés.</p>}
           </div>}
@@ -642,7 +647,7 @@ function FailureEntry({ user }) {
           {stockRequestLines.length>0&&<div className="usedParts">{stockRequestLines.map((line,index)=>{
             const part=stockAvailableParts.find(row=>row.product_id===line.productId);
             const warehouse=stockData?.warehouses?.find(row=>row.id===line.warehouseId);
-            return <div key={line.productId+"-"+index}><strong>{part?.product?.name||part?.part_number||"Pièce"}</strong><span>{warehouse?.name||"Magasin"} · Qté <input aria-label="Quantité demandée" type="number" min="0.001" step="0.001" value={line.quantity} onChange={e=>setStockRequestLines(current=>current.map((row,i)=>i===index?{...row,quantity:e.target.value}:row))}/></span><button type="button" className="dangerText" onClick={()=>setStockRequestLines(current=>current.filter((_,i)=>i!==index))}>Retirer</button></div>;
+            return <div key={line.productId+"-"+index}><strong>{part?.product?.name||part?.part_number||"Pièce"}</strong><span><select aria-label="Magasin de prélèvement" value={line.warehouseId} onChange={e=>setStockRequestLines(current=>current.map((row,i)=>i===index?{...row,warehouseId:e.target.value}:row))}>{(part?.balances||[]).map(balance=><option key={balance.warehouse_id} value={balance.warehouse_id}>{stockData?.warehouses?.find(item=>item.id===balance.warehouse_id)?.name||"Magasin"} · {balance.quantity_on_hand} disponible(s)</option>)}</select> · Qté <input aria-label="Quantité demandée" type="number" min="0.001" max={stockAvailableIn(line.productId,line.warehouseId)} step="0.001" value={line.quantity} onChange={e=>setStockRequestLines(current=>current.map((row,i)=>i===index?{...row,quantity:e.target.value}:row))}/><small>Max : {stockAvailableIn(line.productId,line.warehouseId)}</small></span><button type="button" className="dangerText" onClick={()=>setStockRequestLines(current=>current.filter((_,i)=>i!==index))}>Retirer</button></div>;
           })}</div>}
           {stockRequestMessage&&<p role="status">{stockRequestMessage}</p>}
           {permissionAllowed(user,"stockRequests","create")&&<button type="button" className="primary" disabled={stockRequestBusy||!stockRequestLines.length||!stockEquipment} onClick={submitStockRequest}>{stockRequestBusy?"Envoi…":"Envoyer la demande à Stock Pro"}</button>}
