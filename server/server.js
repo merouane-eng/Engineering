@@ -938,7 +938,7 @@ app.post("/api/stock/sso", requireAuth, async (req, res) => {
   const canParts = permissionAllowed(req.user, "stockParts", "view");
   const canRequests = permissionAllowed(req.user, "stockRequests", "view");
   if (!canParts && !canRequests) return res.status(403).json({error:"Accès Gestion Stock Pro non attribué."});
-  const secret = process.env.ENGINEERING_SSO_SHARED_SECRET || "";
+  const secret = process.env.ENGINEERING_SSO_SHARED_SECRETT || process.env.ENGINEERING_SSO_SHARED_SECRET || "";
   const stockKey = process.env.VITE_STOCK_RELATIONS_SUPABASE_KEY || process.env.STOCK_SUPABASE_PUBLISHABLE_KEY || "";
   const stockUrl = (process.env.STOCK_SUPABASE_URL || "https://kguywkmfiddztkpotmbo.supabase.co").replace(/\/$/, "");
   if (secret.length < 32 || !/^sb_publishable_[A-Za-z0-9_-]+$/.test(stockKey)) {
@@ -982,7 +982,7 @@ app.post("/api/stock/sso", requireAuth, async (req, res) => {
 
 
 async function stockSsoAdminRequest(user,action,extra={}) {
-  const secret=process.env.ENGINEERING_SSO_SHARED_SECRET||"";
+  const secret=process.env.ENGINEERING_SSO_SHARED_SECRETT||process.env.ENGINEERING_SSO_SHARED_SECRET||"";
   const stockKey=process.env.VITE_STOCK_RELATIONS_SUPABASE_KEY||process.env.STOCK_SUPABASE_PUBLISHABLE_KEY||"";
   const stockUrl=(process.env.STOCK_SUPABASE_URL||"https://kguywkmfiddztkpotmbo.supabase.co").replace(/\/$/,"");
   if(secret.length<32||!/^sb_publishable_[A-Za-z0-9_-]+$/.test(stockKey))throw new Error("Connexion SSO administrative non configurée.");
