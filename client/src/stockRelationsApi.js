@@ -48,6 +48,15 @@ export async function readStockUnitAssignments(company,productIds,unitIds,sessio
   if(!productIds.length||!unitIds.length)return [];
   return fetchIds("spare_part_unit_assignments","product_id",productIds,{company_id:"eq."+company,unit_id:"in.("+[...new Set(unitIds.filter(validId))].join(",")+")",select:"product_id,unit_id"},session,signal);
 }
+async function readAllAssignedUnitProducts(company,unitIds,session,signal){
+  const units=[...new Set((unitIds||[]).filter(validId))];
+  if(!units.length)return [];
+  const rows=[];
+  for(let i=0;i<units.length;i+=50){
+    rows.push(...await list("spare_part_unit_assignments",{company_id:"eq."+company,unit_id:"in.("+units.slice(i,i+50).join(",")+")",select:"product_id,unit_id"},session,signal,null));
+  }
+  return rows;
+}
 export async function readStockWarehouses(company,session,signal){
   const ids=session?.warehouseIds||[];
   if(!ids.length)return [];
@@ -60,11 +69,15 @@ export async function readStockParts(company,session,signal){
     list("spare_part_details",{company_id:"eq."+company,is_active:"eq.true",select:"id,product_id,part_number,manufacturer,manufacturer_reference,criticality,unit_of_measure,warehouse_id,unit_id"},session,signal),
     readStockWarehouses(company,session,signal)
   ]);
-  const allowedProducts=new Set(compatibility.map(x=>x.product_id).filter(Boolean));
+  const unitIds=equipment.map(x=>x.unit_id).filter(Boolean);
+  const unitAssignments=await readAllAssignedUnitProducts(company,unitIds,session,signal);
+  const allowedProducts=new Set([
+    ...compatibility.map(x=>x.product_id).filter(Boolean),
+    ...unitAssignments.map(x=>x.product_id).filter(Boolean)
+  ]);
   const details=allDetails.filter(x=>allowedProducts.has(x.product_id));
-  const productIds=details.map(x=>x.product_id);
+  const productIds=[...new Set(details.map(x=>x.product_id))];
   const products=await readStockProducts(company,productIds,session,signal);
-  const unitAssignments=await readStockUnitAssignments(company,productIds,equipment.map(x=>x.unit_id),session,signal);
   const balances=productIds.length&&warehouses.length?await fetchIds("stock_balances","product_id",productIds,{company_id:"eq."+company,warehouse_id:"in.("+warehouses.map(x=>x.id).join(",")+")",select:"product_id,warehouse_id,quantity_on_hand"},session,signal,null):[];
   return {details,products,compatibility,equipment,warehouses,unitAssignments,balances};
 }
