@@ -741,6 +741,7 @@ function Editor({ fields, values, onClose, onSave, options={} }) {
 function StockSsoAdmin(){
   const [data,setData]=useState(null),[engineeringId,setEngineeringId]=useState(""),[stockId,setStockId]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
   const [warehouseUserId,setWarehouseUserId]=useState(""),[warehouseIds,setWarehouseIds]=useState([]),[canIssue,setCanIssue]=useState(false),[warehouseBusy,setWarehouseBusy]=useState(false);
+  const [provisionBusy,setProvisionBusy]=useState(false);
   const load=()=>api("/api/settings/stock-sso").then(value=>{setData(value);setError("");}).catch(e=>setError(e.message||"Chargement des associations impossible."));
   useEffect(()=>{load();},[]);
   const engineeringUsers=data?.engineering_users||[],stockUsers=(data?.stock_users||[]).filter(x=>x.is_active===true),mappings=data?.mappings||[];
@@ -760,6 +761,17 @@ function StockSsoAdmin(){
     catch(e){setError(e.message||"Association impossible.");}
     finally{setBusy(false);}
   }
+  async function provisionUsers(){
+    if(!window.confirm("Créer et associer les comptes Stock Pro des utilisateurs Engineering actifs éligibles ? Aucun droit de module ni magasin ne sera attribué."))return;
+    setProvisionBusy(true);setError("");setNotice("");
+    try{
+      const result=await api("/api/settings/stock-sso/provision",{method:"POST",body:JSON.stringify({})});
+      const counts=Object.entries(result.counts||{}).map(([k,v])=>k+": "+v).join(" · ");
+      setNotice("Provisionnement terminé — "+result.eligible+" éligibles. "+counts+" · ignorés: "+result.skipped);
+      await load();
+    }catch(e){setError(e.message||"Provisionnement SSO impossible.");}
+    finally{setProvisionBusy(false);}
+  }
   async function saveWarehouses(){
     if(!warehouseUserId||!selectedMapping)return;
     setWarehouseBusy(true);setError("");setNotice("");
@@ -772,6 +784,7 @@ function StockSsoAdmin(){
     <h3>Connexion unique · Gestion Stock Pro / SOPHAL</h3>
     <p>Associez les comptes Engineering et SOPHAL, puis attribuez les magasins accessibles à chaque utilisateur. Les autorisations restent limitées aux droits communs des deux logiciels.</p>
     {error&&<div className="formError">{error}</div>}{notice&&<p role="status">{notice}</p>}
+    <div className="modalActions"><button type="button" disabled={provisionBusy} onClick={provisionUsers}>{provisionBusy?"Création des comptes…":"Créer les comptes Engineering dans Stock Pro"}</button><button type="button" onClick={load}>Actualiser</button></div>
     <div className="formGrid">
       <label>Utilisateur Engineering<select value={engineeringId} onChange={e=>setEngineeringId(e.target.value)}><option value="">Choisir un utilisateur</option>{engineeringUsers.map(x=><option key={x.id} value={x.id}>{[x.prenom,x.nom].filter(Boolean).join(" ")} · {x.username||x.matricule||x.id}</option>)}</select></label>
       <label>Compte SOPHAL Stock Pro<select value={stockId} onChange={e=>setStockId(e.target.value)}><option value="">Choisir un compte SOPHAL</option>{stockUsers.map(x=><option key={x.stock_auth_user_id} value={x.stock_auth_user_id}>{x.display_name||x.email||x.stock_auth_user_id} · {x.email||x.member_role}</option>)}</select></label>
