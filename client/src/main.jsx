@@ -474,8 +474,9 @@ function FailureEntry({ user }) {
   const assignedStockProductIds = new Set((stockData?.unitAssignments || []).filter(row => row.unit_id === stockEquipment?.unit_id).map(row => row.product_id));
   const stockProductsById = new Map((stockData?.products || []).map(row => [row.id, row]));
   const stockBalances = stockData?.balances || [];
-  const stockAvailableParts = (stockData?.details || []).filter(detail => assignedStockProductIds.has(detail.product_id))
-    .map(detail => {
+  const stockDetailByProduct = new Map();
+  for (const detail of stockData?.details || []) if (assignedStockProductIds.has(detail.product_id) && !stockDetailByProduct.has(detail.product_id)) stockDetailByProduct.set(detail.product_id, detail);
+  const stockAvailableParts = [...stockDetailByProduct.values()].map(detail => {
       const product = stockProductsById.get(detail.product_id);
       const balances = stockBalances.filter(row => row.product_id === detail.product_id && Number(row.quantity_on_hand || 0) > 0);
       const available = balances.reduce((sum, row) => sum + Number(row.quantity_on_hand || 0), 0);
