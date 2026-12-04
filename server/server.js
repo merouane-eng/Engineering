@@ -1007,31 +1007,31 @@ app.get("/api/settings/stock-sso",requireAuth,async(req,res)=>{
   try{
     if(!await verifiedEngineeringAdmin(req.user))return res.status(403).json({error:"Réservé aux administrateurs Engineering actifs."});
     const [engineeringUsers,stock]=await Promise.all([
-      supabaseRequest("effectif",{query:"?select=id,username,matricule,nom,prenom,fonction,role,service,actif&actif=eq.true&order=nom.asc,prenom.asc"}),
-      stockSsoAdminRequest(req.user,"admin_list")
+      supabaseRequest("effectif",{query:"?select=id,username,matricule,nom,prenom,fonction,role,service,actif,email&order=nom.asc,prenom.asc"}),
+      stockSsoAdminRequest(req.user,"admin_list"),
+      stockSsoAdminRequest(req.user,"admin_dashboard")
     ]);
-    return res.set("Cache-Control","no-store").json({engineering_users:engineeringUsers,stock_users:stock.stock_users||[],mappings:stock.mappings||[],warehouses:stock.warehouses||[],warehouse_access:stock.warehouse_access||[]});
+    return res.set("Cache-Control","no-store").json({engineering_users:engineeringUsers,stock_users:stock.stock_users||[],mappings:stock.mappings||[],warehouses:stock.warehouses||[],warehouse_access:stock.warehouse_access||[],dashboard:{summary:stockDashboard.summary||{},requests:stockDashboard.requests||[],audit:stockDashboard.audit||[]}});
   }catch(e){return res.status(502).json({error:"Chargement des comptes Stock Pro impossible : "+e.message});}
 });
 app.post("/api/settings/stock-sso/provision",requireAuth,async(req,res)=>{
   try{
     if(!await verifiedEngineeringAdmin(req.user))return res.status(403).json({error:"Réservé aux administrateurs Engineering actifs."});
-    const people=await supabaseRequest("effectif",{query:"?select=id,username,matricule,nom,prenom,email,actif&actif=eq.true&order=nom.asc,prenom.asc"});
-    const eligible=people.filter(p=>/^[0-9a-f-]{36}$/i.test(String(p.id||""))&&String(p.email||"").toLowerCase().endsWith("@sophal.net")&&String(p.username||p.matricule||"").trim()&&[p.nom,p.prenom].some(Boolean));
-    const skipped=people.length-eligible.length;
+    const people=await supabaseRequest("effectif",{query:"?select=id,username,matricule,nom,prenom,email,actif&order=nom.asc,prenom.asc"});
+    const valid=p=>/^[0-9a-f-]{36}$/i.test(String(p.id||""))&&String(p.username||p.matricule||"").trim();
+    const active=people.filter(p=>p.actif===true&&valid(p)&&String(p.email||"").toLowerCase().endsWith("@sophal.net")&&[p.nom,p.prenom].some(Boolean));
+    const inactive=people.filter(p=>p.actif!==true&&valid(p));
+    const skipped=people.length-active.length-inactive.length;
     const results=[];
-    for(let i=0;i<eligible.length;i+=12){
-      const batch=eligible.slice(i,i+12).map(p=>({
-        engineering_user_id:String(p.id),
-        engineering_username:String(p.username||p.matricule).trim(),
-        email:String(p.email).trim().toLowerCase(),
-        full_name:[p.prenom,p.nom].filter(Boolean).join(" ").trim()
-      }));
-      const result=await stockSsoAdminRequest(req.user,"admin_provision",{users:batch});
+    const batches=Math.ceil(Math.max(active.length,inactive.length)/12);
+    for(let i=0;i<batches;i++){
+      const users=active.slice(i*12,(i+1)*12).map(p=>({engineering_user_id:String(p.id),engineering_username:String(p.username||p.matricule).trim(),email:String(p.email).trim().toLowerCase(),full_name:[p.prenom,p.nom].filter(Boolean).join(" ").trim()}));
+      const inactive_users=inactive.slice(i*12,(i+1)*12).map(p=>({engineering_user_id:String(p.id),engineering_username:String(p.username||p.matricule).trim()}));
+      const result=await stockSsoAdminRequest(req.user,"admin_sync",{users,inactive_users});
       results.push(...(Array.isArray(result.results)?result.results:[]));
     }
     const counts=results.reduce((acc,row)=>{acc[row.status]=(acc[row.status]||0)+1;return acc;},{});
-    return res.set("Cache-Control","no-store").json({ok:true,total_active:people.length,eligible:eligible.length,skipped,counts,results});
+    return res.set("Cache-Control","no-store").json({ok:true,total:people.length,active_eligible:active.length,inactive_checked:inactive.length,skipped,counts,results});
   }catch(e){return res.status(502).json({error:"Provisionnement SSO impossible : "+e.message});}
 });
 
