@@ -1,6 +1,7 @@
 import React, {useEffect,useRef,useState} from "react";
 import {useLanguage} from "./i18n.jsx";
 import {readStockParts, readStockRequests, createStockRequest, markStockRequestNotificationRead} from "./stockRelationsApi.js";
+import {eligibleStockProductsForEquipment} from "./stockRelations.js";
 import {StockRelationsAccess, useStockRelations, useStockRelationsData} from "./StockRelationsSession.jsx";
 import "./stockCompatibility.css";
 
@@ -133,9 +134,8 @@ function EquipmentQrScanner({onDetected,onClose}){
 function StockRequestForm({company,session,data,onCreated}){
  const [equipmentId,setEquipmentId]=useState(""),[lines,setLines]=useState([{productId:"",warehouseId:"",quantity:"1",notes:""}]),[priority,setPriority]=useState("normal"),[workOrder,setWorkOrder]=useState(""),[requiredDate,setRequiredDate]=useState(""),[justification,setJustification]=useState(""),[busy,setBusy]=useState(false),[message,setMessage]=useState(""),[scannerOpen,setScannerOpen]=useState(false),[manualTag,setManualTag]=useState("");
  const equipment=data.equipment||[],selected=equipment.find(x=>x.id===equipmentId);
- const compatibleIds=new Set((data.compatibility||[]).filter(x=>x.equipment_tag===selected?.equipment_tag&&x.product_id).map(x=>x.product_id));
- const assignedIds=new Set((data.unitAssignments||[]).filter(x=>x.unit_id===selected?.unit_id).map(x=>x.product_id));
- const products=(data.products||[]).filter(x=>assignedIds.has(x.id)&&x.is_active!==false&&(data.balances||[]).some(balance=>balance.product_id===x.id&&Number(balance.quantity_on_hand||0)>0));
+ const eligibleIds=eligibleStockProductsForEquipment(selected,data.compatibility||[],data.unitAssignments||[]);
+ const products=(data.products||[]).filter(x=>eligibleIds.has(x.id)&&x.is_active!==false&&(data.balances||[]).some(balance=>balance.product_id===x.id&&Number(balance.quantity_on_hand||0)>0));
  const warehouses=data.warehouses||[];
  const availableIn=(productId,warehouseId)=>Number((data.balances||[]).find(row=>row.product_id===productId&&row.warehouse_id===warehouseId)?.quantity_on_hand||0);
  const warehousesFor=productId=>warehouses.filter(warehouse=>availableIn(productId,warehouse.id)>0);
@@ -174,7 +174,7 @@ function StockRequestForm({company,session,data,onCreated}){
   <button className="primary stock-submit" type="submit" disabled={busy||!equipment.length||!warehouses.length||!products.length}><StockIcon name="send"/>{busy?"Envoi…":"Envoyer la demande"}</button>
   {!equipment.length&&<p>Aucun équipement attribué à ce compte Engineering.</p>}
   {!!equipment.length&&!warehouses.length&&<p>Aucun magasin autorisé dans Gestion Stock Pro.</p>}
-  {!!equipment.length&&!!warehouses.length&&!products.length&&<p>Aucune pièce affectée à l’unité avec stock disponible dans vos magasins autorisés.</p>}
+  {!!equipment.length&&!!warehouses.length&&!products.length&&<p>Aucune pièce compatible avec cet équipement ou affectée à son unité n’a de stock disponible dans vos magasins autorisés.</p>}
  </form>;
 }
 
