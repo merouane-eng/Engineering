@@ -746,7 +746,7 @@ function StockSsoAdmin(){
   useEffect(()=>{load();},[]);
   const engineeringUsers=data?.engineering_users||[],stockUsers=(data?.stock_users||[]).filter(x=>x.is_active===true),mappings=data?.mappings||[];
   const warehouses=data?.warehouses||[],warehouseAccess=data?.warehouse_access||[];
-  const mappedUsers=engineeringUsers.filter(x=>mappings.some(m=>m.is_active&&String(m.engineering_user_id)===String(x.id)&&m.stock_auth_user_id));
+  const mappedUsers=engineeringUsers.filter(x=>x.actif===true&&mappings.some(m=>m.is_active&&String(m.engineering_user_id)===String(x.id)&&m.stock_auth_user_id));
   const selectedMapping=mappings.find(m=>m.is_active&&String(m.engineering_user_id)===String(warehouseUserId)&&m.stock_auth_user_id);
   useEffect(()=>{
     if(!selectedMapping){setWarehouseIds([]);setCanIssue(false);return;}
@@ -762,12 +762,12 @@ function StockSsoAdmin(){
     finally{setBusy(false);}
   }
   async function provisionUsers(){
-    if(!window.confirm("Créer et associer les comptes Stock Pro des utilisateurs Engineering actifs éligibles ? Aucun droit de module ni magasin ne sera attribué."))return;
+    if(!window.confirm("Synchroniser les comptes Engineering avec Stock Pro ? Les nouveaux comptes seront créés sans droits. Les comptes Engineering désactivés seront bloqués dans Stock Pro. Les affectations de modules et magasins ne seront pas modifiées."))return;
     setProvisionBusy(true);setError("");setNotice("");
     try{
       const result=await api("/api/settings/stock-sso/provision",{method:"POST",body:JSON.stringify({})});
       const counts=Object.entries(result.counts||{}).map(([k,v])=>k+": "+v).join(" · ");
-      setNotice("Provisionnement terminé — "+result.eligible+" éligibles. "+counts+" · ignorés: "+result.skipped);
+      setNotice("Synchronisation terminée — actifs éligibles: "+result.active_eligible+" · inactifs vérifiés: "+result.inactive_checked+" · "+counts+" · ignorés: "+result.skipped);
       await load();
     }catch(e){setError(e.message||"Provisionnement SSO impossible.");}
     finally{setProvisionBusy(false);}
@@ -782,9 +782,20 @@ function StockSsoAdmin(){
   function toggleWarehouse(id,checked){setWarehouseIds(current=>checked?[...new Set([...current,id])]:current.filter(x=>x!==id));}
   return <section className="stock-sso-admin">
     <h3>Connexion unique · Gestion Stock Pro / SOPHAL</h3>
-    <p>Associez les comptes Engineering et SOPHAL, puis attribuez les magasins accessibles à chaque utilisateur. Les autorisations restent limitées aux droits communs des deux logiciels.</p>
+    <p>Engineering contrôle les identités actives. Les droits de modules et magasins restent attribués manuellement par les administrateurs, sans élévation automatique.</p>
+    {data?.dashboard&&<div className="stock-sso-overview">
+      <h4>Vue globale des demandes Stock Pro</h4>
+      <div className="stock-sso-overview-cards">
+        <article><strong>{data.dashboard.summary?.total_recent||0}</strong><span>Demandes récentes</span></article>
+        {Object.entries(data.dashboard.summary?.status_counts||{}).map(([status,count])=><article key={status}><strong>{count}</strong><span>{status}</span></article>)}
+      </div>
+      <div className="stock-sso-overview-columns">
+        <div><h5>Dernières demandes</h5><ul>{(data.dashboard.requests||[]).slice(0,8).map(row=><li key={row.id}><strong>{row.request_number||"Demande"}</strong> · {row.equipment_tag||"Sans équipement"} · {row.status} · {row.priority}</li>)}{!data.dashboard.requests?.length&&<li>Aucune demande récente.</li>}</ul></div>
+        <div><h5>Journal d’audit</h5><ul>{(data.dashboard.audit||[]).slice(0,8).map(row=><li key={row.id}><strong>{row.action}</strong> · {row.description} · {new Date(row.created_at).toLocaleString("fr-FR")}</li>)}{!data.dashboard.audit?.length&&<li>Aucune activité enregistrée.</li>}</ul></div>
+      </div>
+    </div>}
     {error&&<div className="formError">{error}</div>}{notice&&<p role="status">{notice}</p>}
-    <div className="modalActions"><button type="button" disabled={provisionBusy} onClick={provisionUsers}>{provisionBusy?"Création des comptes…":"Créer les comptes Engineering dans Stock Pro"}</button><button type="button" onClick={load}>Actualiser</button></div>
+    <div className="modalActions"><button type="button" disabled={provisionBusy} onClick={provisionUsers}>{provisionBusy?"Création des comptes…":"Synchroniser les comptes Engineering ↔ Stock Pro"}</button><button type="button" onClick={load}>Actualiser</button></div>
     <div className="formGrid">
       <label>Utilisateur Engineering<select value={engineeringId} onChange={e=>setEngineeringId(e.target.value)}><option value="">Choisir un utilisateur</option>{engineeringUsers.map(x=><option key={x.id} value={x.id}>{[x.prenom,x.nom].filter(Boolean).join(" ")} · {x.username||x.matricule||x.id}</option>)}</select></label>
       <label>Compte SOPHAL Stock Pro<select value={stockId} onChange={e=>setStockId(e.target.value)}><option value="">Choisir un compte SOPHAL</option>{stockUsers.map(x=><option key={x.stock_auth_user_id} value={x.stock_auth_user_id}>{x.display_name||x.email||x.stock_auth_user_id} · {x.email||x.member_role}</option>)}</select></label>
