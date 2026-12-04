@@ -1724,7 +1724,11 @@ app.post("/api/effectif", requireAuth, requirePermission("effectif","create"), (
     const { rh, units } = effectifRHPayload(req.body);
     const emailBase=[prenom,nom].filter(Boolean).join(".").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().replace(/[^a-z0-9.]+/g,".").replace(/^\\.+|\\.+$/g,"");
     const requestedEmail=String(req.body.email||"").trim().toLowerCase();
-    const internalEmail=requestedEmail||((emailBase||username.toLowerCase())+"@sophal.net");
+    let internalEmail=requestedEmail||((emailBase||username.toLowerCase())+"@sophal.net");
+    if(!requestedEmail){
+      const duplicateEmail=await supabaseRequest("effectif",{query:"?select=id&email=eq."+encodeURIComponent(internalEmail)+"&limit=1"});
+      if(duplicateEmail.length)internalEmail=(emailBase||"user")+"."+String(username).toLowerCase().replace(/[^a-z0-9._-]/g,"")+"@sophal.net";
+    }
     const payload = {
       matricule, nom, prenom, service, fonction, role, ...rh,
       ...(Object.prototype.hasOwnProperty.call(req.body,"telephone")?{telephone:String(req.body.telephone||"").trim()||null}:{}),
@@ -1748,7 +1752,7 @@ app.post("/api/effectif", requireAuth, requirePermission("effectif","create"), (
       });
     }
     let stockSync="not_eligible";
-    if(employee.actif===true&&String(employee.email||"").toLowerCase().endsWith("@sophal.net")){
+    if(employee.actif===true&&String(employee.email||"").toLowerCase().endsWith("@sophal.net")&&await verifiedEngineeringAdmin(req.user)){
       try{
         const synced=await stockSsoAdminRequest(req.user,"admin_sync",{users:[{engineering_user_id:String(employee.id),engineering_username:String(employee.username||username),email:String(employee.email).toLowerCase(),full_name:[employee.prenom,employee.nom].filter(Boolean).join(" ")}],inactive_users:[]});
         stockSync=synced?.results?.[0]?.status||"pending";
@@ -1849,7 +1853,7 @@ app.put("/api/effectif/:id", requireAuth, requirePermission("effectif","edit"), 
       const syncPayload=employee.actif===false
         ?{users:[],inactive_users:[{engineering_user_id:String(employee.id),engineering_username:String(employee.username||employee.matricule||"inactive")}]}
         :{users:[{engineering_user_id:String(employee.id),engineering_username:String(employee.username||employee.matricule||""),email:String(employee.email||"").trim().toLowerCase(),full_name:[employee.prenom,employee.nom].filter(Boolean).join(" ")}],inactive_users:[]};
-      if(employee.actif===false||String(employee.email||"").toLowerCase().endsWith("@sophal.net")){
+      if(await verifiedEngineeringAdmin(req.user)&&(employee.actif===false||String(employee.email||"").toLowerCase().endsWith("@sophal.net"))){
         const synced=await stockSsoAdminRequest(req.user,"admin_sync",syncPayload);
         stockSync=synced?.results?.[0]?.status||"pending";
       }
