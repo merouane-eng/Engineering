@@ -10,15 +10,23 @@ export function StockRelationsProvider({children,user}){
  const reconnect=useCallback(()=>setAttempt(x=>x+1),[]);
  useEffect(()=>()=>loginRequest.current?.abort(),[]);
  useEffect(()=>{
-  if(!user?.id||!stockRelationsEnabled||(user.role!=="admin"&&!user.permissions?.stockParts?.view&&!user.permissions?.stockRequests?.view))return;
   loginRequest.current?.abort();
+  if(!user?.id){
+   setAccount(null);setCompany("");setError("");setSigningIn(false);
+   return;
+  }
+  if(!stockRelationsEnabled||(user.role!=="admin"&&!user.permissions?.stockParts?.view&&!user.permissions?.stockRequests?.view)){
+   setAccount(null);setCompany("");setSigningIn(false);
+   return;
+  }
   const controller=new AbortController();loginRequest.current=controller;
-  setSigningIn(true);setError("");
+  // Never keep a previous user's Stock Pro session while a new SSO exchange runs.
+  setAccount(null);setCompany("");setSigningIn(true);setError("");
   connectStockRelations(controller.signal).then(next=>{if(!controller.signal.aborted){setAccount(next);setCompany(next.companies[0]?.id||"");}})
    .catch(e=>{if(!controller.signal.aborted){setAccount(null);setCompany("");setError(e.message||"Connexion Gestion Stock Pro indisponible.");}})
    .finally(()=>{if(loginRequest.current===controller){loginRequest.current=null;setSigningIn(false);}});
   return()=>controller.abort();
- },[user?.id,attempt]);
+ },[user?.id,user?.role,user?.permissions?.stockParts?.view,user?.permissions?.stockRequests?.view,attempt]);
  useEffect(()=>{if(!session)return;const timer=setTimeout(expire,Math.max(0,session.expiresAt-Date.now()));return()=>clearTimeout(timer);},[expire,session]);
  return <StockRelationsContext.Provider value={{account,company,setCompany,error,signingIn,reconnect,disconnect,expire}}>{children}</StockRelationsContext.Provider>;
 }
