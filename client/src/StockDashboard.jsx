@@ -24,7 +24,7 @@ export default function StockDashboard({user}){
  const {data,error,refresh}=useStockRelationsData(true,load);
  const products=new Map([...(data?.parts?.products||[]),...(data?.requests?.products||[])].map(x=>[x.id,x]));
  const balances=data?.parts?.balances||data?.requests?.balances||[];
- const onHand=balances.reduce((sum,row)=>sum+Math.max(0,Number(row.quantity_on_hand)||0),0);
+ const stockedProducts=new Set(balances.filter(row=>Number(row.quantity_on_hand)>0).map(row=>row.product_id)).size;
  const requests=data?.requests?.headers||[];
  const pending=requests.filter(row=>pendingStates.has(String(row.status||"").toLowerCase()));
  const notifications=data?.requests?.notifications||[];
@@ -34,7 +34,7 @@ export default function StockDashboard({user}){
  const recent=[...requests].sort((a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0)).slice(0,7);
  const stats=[
   {label:"Références accessibles",value:products.size,detail:"Catalogue autorisé",Icon:Boxes,tone:"blue"},
-  {label:"Stock disponible",value:number(onHand),detail:"Somme des quantités visibles",Icon:PackageSearch,tone:"green"},
+  {label:"Références avec stock",value:stockedProducts,detail:"Au moins une quantité positive",Icon:PackageSearch,tone:"green"},
   {label:"Magasins autorisés",value:warehouses.length,detail:"Selon vos affectations",Icon:Warehouse,tone:"violet"},
   {label:"Équipements suivis",value:equipment.length,detail:"Périmètre Engineering",Icon:Factory,tone:"cyan"},
   ...(canRequests?[{label:"Demandes à traiter",value:pending.length,detail:"Demandes visibles",Icon:ClipboardList,tone:"orange"},{label:"Notifications non lues",value:unread,detail:"Votre compte Stock Pro",Icon:Bell,tone:"pink"}]:[])
