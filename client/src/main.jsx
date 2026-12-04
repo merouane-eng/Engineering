@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { registerSW } from "./registerSW";
 import {
@@ -404,6 +404,9 @@ function FailureEntry({ user }) {
   const [stockRequestLines, setStockRequestLines] = useState([]);
   const [stockRequestBusy, setStockRequestBusy] = useState(false);
   const [stockRequestMessage, setStockRequestMessage] = useState("");
+  const [qrScanOpen, setQrScanOpen] = useState(false);
+  const [qrScanError, setQrScanError] = useState("");
+  const qrVideoRef = useRef(null);
   const empty = { wo: "", statut: "Open", service: "", technicien: "", unite: "", machine: "", area: "", probleme: "", commentaire: "", date_panne: "", date_debut: "", date_fin: "", downtime: "" };
   const [context, setContext] = useState({ units: [], machines: [], services: [], zones: [], technicians: [], technician: "", service: "" });
   const [pieceContext, setPieceContext] = useState({ catalog: [], machineParts: [], history: [] });
@@ -414,6 +417,40 @@ function FailureEntry({ user }) {
   const [draft, setDraft] = useState(empty);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
+  useEffect(() => {
+    if (!qrScanOpen) return;
+    let active = true, stream = null, frame = 0;
+    const stop = () => { active = false; if (frame) cancelAnimationFrame(frame); stream?.getTracks().forEach(track => track.stop()); };
+    const start = async () => {
+      try {
+        if (!navigator.mediaDevices?.getUserMedia || !("BarcodeDetector" in window)) throw new Error("Scan QR non pris en charge. Saisissez le tag manuellement.");
+        const detector = new window.BarcodeDetector({ formats: ["qr_code"] });
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+        if (!active || !qrVideoRef.current) return;
+        qrVideoRef.current.srcObject = stream; await qrVideoRef.current.play();
+        const scan = async () => {
+          if (!active) return;
+          try {
+            const codes = await detector.detect(qrVideoRef.current);
+            const raw = codes.find(code => code.rawValue)?.rawValue;
+            if (raw) {
+              let tag = String(raw).trim();
+              try { const url = new URL(tag); tag = url.searchParams.get("equipment_tag") || url.searchParams.get("tag") || url.pathname.split("/").filter(Boolean).pop() || tag; } catch {}
+              const found = context.machines.find(machine => String(machine.tag).trim().toUpperCase() === tag.trim().toUpperCase());
+              if (found) {
+                setDraft(current => ({ ...current, unite: found.unite, machine: found.tag, area: found.zone || "" }));
+                setQrScanOpen(false); stop(); return;
+              }
+              setQrScanError("Équipement non trouvé dans vos affectations Engineering.");
+            }
+          } catch {}
+          frame = requestAnimationFrame(scan);
+        };
+        scan();
+      } catch (error) { if (active) setQrScanError(error.message || "Impossible d’ouvrir la caméra."); }
+    };
+    setQrScanError(""); void start(); return stop;
+  }, [qrScanOpen, context.machines]);
   useEffect(() => {
     api("/api/saisie/context").then(data => {
       setContext(data);
@@ -560,6 +597,10 @@ function FailureEntry({ user }) {
           <label>Date et heure de la panne<input type="datetime-local" required value={draft.date_panne||""} onChange={e=>setDraft({...draft,date_panne:e.target.value})}/></label>
           <label>Localisation<select required value={draft.unite} onChange={e=>setDraft({...draft,unite:e.target.value,machine:""})}><option value="">Sélectionner...</option>{context.units.map(unit=><option key={unit} value={unit}>{localisationName(unit,{withSite:true})}</option>)}</select></label>
           <label>Machine<select required value={draft.machine} onChange={e=>{const tag=e.target.value;const selectedMachine=machines.find(item=>item.tag===tag);setDraft(current=>({...current,machine:tag,area:selectedMachine?.zone||""}));}}><option value="">Sélectionner une machine...</option>{machines.map(machine=><option key={machine.tag} value={machine.tag}>{machine.tag} — {machine.designation||""}</option>)}</select></label>
+          <div className="fullField" style={{display:"flex",gap:10,alignItems:"center",flexWrap:"wrap"}}>
+            <button type="button" className="secondary" onClick={()=>setQrScanOpen(true)}>Scanner le QR équipement</button>
+            {qrScanOpen&&<div className="machineParts" style={{width:"100%"}}><video ref={qrVideoRef} autoPlay muted playsInline style={{width:"100%",maxWidth:420,borderRadius:12}}/><button type="button" className="secondary" onClick={()=>setQrScanOpen(false)}>Fermer le scanner</button>{qrScanError&&<p role="alert">{qrScanError}</p>}</div>}
+          </div>
           <label className="fullField">Zone<input required list="failure-zones" value={draft.area} onChange={e=>setDraft({...draft,area:e.target.value})} placeholder="Zone de la machine ou saisir une zone"/><datalist id="failure-zones">{context.zones.map(zone=><option key={zone} value={zone}/>)}</datalist></label>
         </div><div className="fm-meta"><span>Localisation : <b>{draft.unite?localisationName(draft.unite,{withSite:true}):"En attente"}</b></span><span>Machine : <b>{draft.machine||"Non sélectionnée"}</b></span></div>
       </section>
