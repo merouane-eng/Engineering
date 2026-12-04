@@ -1006,7 +1006,7 @@ async function verifiedEngineeringAdmin(user) {
 app.get("/api/settings/stock-sso",requireAuth,async(req,res)=>{
   try{
     if(!await verifiedEngineeringAdmin(req.user))return res.status(403).json({error:"Réservé aux administrateurs Engineering actifs."});
-    const [engineeringUsers,stock]=await Promise.all([
+    const [engineeringUsers,stock,stockDashboard]=await Promise.all([
       supabaseRequest("effectif",{query:"?select=id,username,matricule,nom,prenom,fonction,role,service,actif,email&order=nom.asc,prenom.asc"}),
       stockSsoAdminRequest(req.user,"admin_list"),
       stockSsoAdminRequest(req.user,"admin_dashboard")
