@@ -36,5 +36,6 @@ export function useStockRelationsData(enabled,load){
  return()=>controller.abort();
  },[enabled,company,session,expire,load,version]);
  const current=enabled&&result&&result.session===session&&result.company===company&&result.load===load&&result.version===version?result:null;
- return {company,data:current?.data,error:current?.error,refresh:()=>setVersion(x=>x+1)};
+ const refresh=useCallback(()=>setVersion(x=>x+1),[]);
+ return {company,data:current?.data,error:current?.error,refresh};
 }
