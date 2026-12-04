@@ -479,19 +479,29 @@ function FailureEntry({ user }) {
     return Math.round((end - start) / 60000);
   };
   const downtime = calculatedDowntime();
-  const stockEquipment = (stockData?.equipment || []).find(row => row.equipment_tag === draft.machine);
-  const assignedStockProductIds = new Set((stockData?.unitAssignments || []).filter(row => row.unit_id === stockEquipment?.unit_id).map(row => row.product_id));
-  const stockProductsById = new Map((stockData?.products || []).map(row => [row.id, row]));
+  const normalizeStockTag = value => String(value || "").trim().toUpperCase();
+  const stockEquipment = (stockData?.equipment || []).find(row => normalizeStockTag(row.equipment_tag) === normalizeStockTag(draft.machine));
+  // Une pièce peut être reliée à l'unité OU directement à l'équipement.
+  // On fusionne les deux sources pour ne pas masquer les pièces compatibles.
+  const assignedStockProductIds = new Set([
+    ...(stockData?.unitAssignments || []).filter(row => String(row.unit_id) === String(stockEquipment?.unit_id)).map(row => String(row.product_id)),
+    ...(stockData?.compatibility || []).filter(row => normalizeStockTag(row.equipment_tag) === normalizeStockTag(draft.machine)).map(row => String(row.product_id))
+  ]);
+  const stockProductsById = new Map((stockData?.products || []).map(row => [String(row.id), row]));
   const stockBalances = stockData?.balances || [];
+  const allowedStockWarehouses = new Set((stockAccount?.warehouseIds || []).map(String));
   const stockDetailByProduct = new Map();
-  for (const detail of stockData?.details || []) if (assignedStockProductIds.has(detail.product_id) && !stockDetailByProduct.has(detail.product_id)) stockDetailByProduct.set(detail.product_id, detail);
+  for (const detail of stockData?.details || []) {
+    const productId = String(detail.product_id);
+    if (assignedStockProductIds.has(productId) && !stockDetailByProduct.has(productId)) stockDetailByProduct.set(productId, detail);
+  }
   const stockAvailableParts = [...stockDetailByProduct.values()].map(detail => {
-      const product = stockProductsById.get(detail.product_id);
-      const balances = stockBalances.filter(row => row.product_id === detail.product_id && Number(row.quantity_on_hand || 0) > 0 && (stockAccount?.warehouseIds||[]).includes(row.warehouse_id));
+      const product = stockProductsById.get(String(detail.product_id));
+      const balances = stockBalances.filter(row => String(row.product_id) === String(detail.product_id) && Number(row.quantity_on_hand || 0) > 0 && allowedStockWarehouses.has(String(row.warehouse_id)));
       const available = balances.reduce((sum, row) => sum + Number(row.quantity_on_hand || 0), 0);
       return { ...detail, product, balances, available };
     }).filter(row => row.product?.is_active !== false && row.available > 0);
-  const stockAvailableIn = (productId,warehouseId) => Number(stockBalances.find(row => row.product_id === productId && row.warehouse_id === warehouseId)?.quantity_on_hand || 0);
+  const stockAvailableIn = (productId,warehouseId) => Number(stockBalances.find(row => String(row.product_id) === String(productId) && String(row.warehouse_id) === String(warehouseId))?.quantity_on_hand || 0);
   const addStockRequestLine = productId => {
     const part = stockAvailableParts.find(row => row.product_id === productId);
     const balance = part?.balances?.[0];
