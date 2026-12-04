@@ -92,7 +92,9 @@ export async function readStockRequests(company,session,signal){
     readStockCompatibilities(company,session,signal)
   ]);
   const unitAssignments=await readStockUnitAssignments(company,items.map(x=>x.product_id),equipment.map(x=>x.unit_id),session,signal);
-  return {headers,items,products,warehouses,equipment,compatibility,unitAssignments};
+  const productIds=[...new Set(items.map(x=>x.product_id).filter(validId))];
+  const balances=productIds.length&&warehouses.length?await fetchIds("stock_balances","product_id",productIds,{company_id:"eq."+company,warehouse_id:"in.("+warehouses.map(x=>x.id).join(",")+")",select:"product_id,warehouse_id,quantity_on_hand"},session,signal,null):[];
+  return {headers,items,products,warehouses,equipment,compatibility,unitAssignments,balances};
 }
 export async function createStockRequest(company,session,input,signal){
   const equipment=input.equipment,lines=Array.isArray(input.lines)?input.lines:[];
