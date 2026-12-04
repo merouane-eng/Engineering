@@ -1228,7 +1228,11 @@ app.get("/api/pieces/context", requireAuth, requireModule("saisie"), async (req,
         ? supabaseRequest("panne_pieces", { query: `?select=id,panne_id,piece_id,machine,wo,reference,nom,quantite,date_utilisation,technicien&machine=eq.${encodeURIComponent(machine)}&order=date_utilisation.desc,id.desc&limit=200` })
         : Promise.resolve([])
     ]);
-    const visiblePannes=machine&&!isAdmin(req.user)?await remoteModuleRows("liste",req.user):[];
+    const visiblePannes=machine?await remoteModuleRows("liste",req.user):[];
+    const panneHistory=machine?visiblePannes
+      .filter(row=>String(row.machine||"").trim().toUpperCase()===machine.toUpperCase())
+      .sort((a,b)=>String(b.date_panne||"").localeCompare(String(a.date_panne||""))||String(b.id||"").localeCompare(String(a.id||"")))
+      .slice(0,100):[];
     const ids=new Set(visiblePannes.map(row=>String(row.id)));
     const visibleHistory=isAdmin(req.user)?history:history.filter(h=>ids.has(String(h.panne_id)));
     // Rattrapage des anciennes pannes : les pièces étaient présentes dans
@@ -1266,7 +1270,7 @@ app.get("/api/pieces/context", requireAuth, requireModule("saisie"), async (req,
       reference: link.reference || catalogById.get(String(link.piece_id))?.reference || "",
       nom: link.nom || catalogById.get(String(link.piece_id))?.nom || ""
     })).filter(piece => piece.nom);
-    res.json({catalog,machineParts,history:visibleHistory});
+    res.json({catalog,machineParts,history:visibleHistory,panneHistory});
   } catch (error) {
     res.status(502).json({ error: `Chargement du référentiel pièces impossible: ${error.message}` });
   }
