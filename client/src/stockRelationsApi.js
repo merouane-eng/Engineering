@@ -95,7 +95,7 @@ export async function readStockRequests(company,session,signal){
   const items=await fetchIds("spare_part_request_items","request_id",headers.map(x=>x.id),{...relation,select:"id,request_id,product_id,warehouse_id,requested_quantity,approved_quantity,issued_quantity"},session,signal);
   const unitIds=[...new Set(equipment.map(x=>x.unit_id).filter(validId))];
   const unitAssignments=await readAllAssignedUnitProducts(company,unitIds,session,signal);
-  const productIds=[...new Set([...items.map(x=>x.product_id),...unitAssignments.map(x=>x.product_id)].filter(validId))];
+  const productIds=[...new Set([...items.map(x=>x.product_id),...unitAssignments.map(x=>x.product_id),...compatibility.map(x=>x.product_id)].filter(validId))];
   const [products,balances]=await Promise.all([
     readStockProducts(company,productIds,session,signal),
     productIds.length&&warehouses.length?fetchIds("stock_balances","product_id",productIds,{company_id:"eq."+company,warehouse_id:"in.("+warehouses.map(x=>x.id).join(",")+")",select:"product_id,warehouse_id,quantity_on_hand"},session,signal,null):Promise.resolve([])
