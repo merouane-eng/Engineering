@@ -183,6 +183,33 @@ export default function StockRelationsPage({requests = false}) {
   const load = requests ? readStockRequests : readStockParts;
   const {company, data, error, refresh} = useStockRelationsData(true, load);
   const [query, setQuery] = useState("");
+  const [requestUpdates,setRequestUpdates] = useState([]);
+  const previousStatuses = useRef(null);
+
+  // Keep the Engineering request tracker fresh while it is open. Stock Pro remains
+  // the source of truth for request status; this is read-only polling.
+  useEffect(()=>{
+    if(!requests || !company)return;
+    const timer=window.setInterval(()=>{void refresh();},30000);
+    return ()=>window.clearInterval(timer);
+  },[requests,company,refresh]);
+
+  useEffect(()=>{
+    if(!requests || !data?.headers)return;
+    const next=new Map(data.headers.map(row=>[row.id,{status:row.status,number:row.request_number,equipment:row.equipment_tag}]));
+    if(previousStatuses.current){
+      const changes=[];
+      for(const [id,row] of next){
+        const before=previousStatuses.current.get(id);
+        if(before && before.status!==row.status){
+          changes.push({id,number:row.number,equipment:row.equipment,from:before.status,to:row.status});
+        }
+      }
+      if(changes.length)setRequestUpdates(current=>[...changes,...current].slice(0,5));
+    }
+    previousStatuses.current=next;
+  },[requests,data]);
+
   return <section className="stock-relations-page">
     <header className="pageTitle">
       <div>
@@ -202,6 +229,11 @@ export default function StockRelationsPage({requests = false}) {
         </div>
         {!data && !error && <p role="status">Chargement des données Gestion Stock Pro…</p>}
         {error && <p className="formError" role="alert">{error}</p>}
+        {requests && requestUpdates.length>0 && <div className="stock-request-live-updates" role="status" aria-live="polite">
+          <div><strong>Mises à jour des demandes</strong><span>Les statuts ont changé dans Gestion Stock Pro.</span></div>
+          <ul>{requestUpdates.map((item,index)=><li key={item.id+item.to+index}><strong>{item.number||"Demande"}</strong> · {item.equipment||"Équipement"} · {requestStatuses[item.from]||item.from} → <strong>{requestStatuses[item.to]||item.to}</strong></li>)}</ul>
+          <button type="button" onClick={()=>setRequestUpdates([])}>Effacer</button>
+        </div>}
         {data && requests && account?.permissions?.some(p=>p.module_key==="requests"&&p.can_create===true) && <StockRequestForm company={company} session={account.session} data={data} onCreated={refresh}/> }
         {data && (requests ? <RequestsTable data={data} query={query} /> : <PartsTable data={data} query={query} />)}
       </>}
