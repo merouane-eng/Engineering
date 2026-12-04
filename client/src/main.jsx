@@ -5,7 +5,7 @@ import {
   Activity, CalendarClock, Gauge, LayoutDashboard, LogOut, Menu,
   Settings, Siren, Users, Wrench, ClipboardPlus, ClipboardList, Search, Plus, Save, X,
   ArrowUpRight, CalendarDays, CheckCircle2, CircleAlert, Clock3, PlusCircle, ClipboardCheck,
-  Filter, TrendingUp, BarChart3, PieChart, Layers, MapPin, Boxes, RotateCcw, Sun, Moon
+  Filter, TrendingUp, BarChart3, PieChart, Layers, MapPin, Boxes, RotateCcw, Sun, Moon, Scan
 } from "lucide-react";
 import "./styles.css";
 import Effectif from "./EffectifRH.jsx";
@@ -653,6 +653,7 @@ function FailureEntry({ user }) {
             </div>):<p className="hint">Aucune pièce affectée à cette unité avec stock positif dans vos magasins autorisés.</p>}
           </div>}
           {draft.machine&&stockAccount?.session&&!stockEquipment&&<p className="hint">Cet équipement n’est pas encore synchronisé dans le référentiel Engineering de Gestion Stock Pro.</p>}
+          {stockAvailableParts.length>0&&<div className="stockQuickPicker"><label>Choisir une pièce de Gestion Stock Pro<select value="" onChange={e=>{if(e.target.value)addStockRequestLine(e.target.value);}}><option value="">Sélectionner une pièce compatible…</option>{stockAvailableParts.map(part=><option key={part.product_id} value={part.product_id}>{part.product?.sku||part.part_number||"—"} · {part.product?.name||"Pièce"} · Dispo {part.available}</option>)}</select></label><small>La pièce sélectionnée est ajoutée à la demande Stock Pro, sans modifier les affectations.</small></div>}
           {stockRequestLines.length>0&&<div className="usedParts">{stockRequestLines.map((line,index)=>{
             const part=stockAvailableParts.find(row=>row.product_id===line.productId);
             const warehouse=stockData?.warehouses?.find(row=>row.id===line.warehouseId);
@@ -1140,6 +1141,78 @@ function OperatingTime({ user }) {
   </div>;
 }
 
+
+function QuickEquipmentScan({onClose}) {
+  const {account} = useStockRelations();
+  const {data:stockData,error:stockError} = useStockRelationsData(stockRelationsEnabled,readStockParts);
+  const [manual,setManual] = useState("");
+  const [machine,setMachine] = useState(null);
+  const [context,setContext] = useState(null);
+  const [error,setError] = useState("");
+  const [busy,setBusy] = useState(false);
+  const videoRef = useRef(null);
+  const lookup = async raw => {
+    const value=String(raw||"").trim(); if(!value)return;
+    let tag=value;
+    try { const url=new URL(value); tag=url.searchParams.get("equipment_tag")||url.searchParams.get("tag")||url.pathname.split("/").filter(Boolean).pop()||value; } catch {}
+    setBusy(true);setError("");setMachine(null);setContext(null);
+    try {
+      const [machines,pieces]=await Promise.all([
+        api("/api/modules/machines"),
+        api("/api/pieces/context?machine="+encodeURIComponent(tag))
+      ]);
+      const found=(Array.isArray(machines)?machines:[]).find(row=>String(row.tag||"").trim().toUpperCase()===tag.trim().toUpperCase());
+      if(!found) throw new Error("Équipement introuvable ou hors de votre périmètre Engineering.");
+      setMachine(found);setContext(pieces);setManual(found.tag);
+    } catch(e) { setError(e.message||"Recherche impossible."); }
+    finally { setBusy(false); }
+  };
+  useEffect(()=>{
+    let active=true,stream=null,frame=0;
+    const stop=()=>{active=false;if(frame)cancelAnimationFrame(frame);stream?.getTracks().forEach(track=>track.stop());};
+    if(!("BarcodeDetector" in window)||!navigator.mediaDevices?.getUserMedia)return stop;
+    const start=async()=>{
+      try{
+        const supported=await window.BarcodeDetector.getSupportedFormats();
+        const formats=["qr_code","code_128","code_39","ean_13","ean_8","data_matrix"].filter(x=>supported.includes(x));
+        if(!formats.length)throw new Error("Formats de scan non pris en charge.");
+        const detector=new window.BarcodeDetector({formats});
+        stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});
+        if(!active||!videoRef.current)return;
+        videoRef.current.srcObject=stream;await videoRef.current.play();
+        const scan=async()=>{
+          if(!active)return;
+          try{const codes=await detector.detect(videoRef.current);const code=codes.find(x=>x.rawValue)?.rawValue;if(code){stop();void lookup(code);return;}}catch{}
+          frame=requestAnimationFrame(scan);
+        };
+        scan();
+      }catch(e){if(active)setError(e.message||"Caméra indisponible. Utilisez la saisie manuelle.");}
+    };
+    void start();return stop;
+  },[]);
+  const equipment=(stockData?.equipment||[]).find(row=>row.equipment_tag===machine?.tag);
+  const assigned=new Set((stockData?.unitAssignments||[]).filter(row=>row.unit_id===equipment?.unit_id).map(row=>row.product_id));
+  const productsById=new Map((stockData?.products||[]).map(row=>[row.id,row]));
+  const compatible=[...(stockData?.details||[]).reduce((map,row)=>{if(assigned.has(row.product_id)&&!map.has(row.product_id))map.set(row.product_id,row);return map;},new Map()).values()]
+    .map(row=>({detail:row,product:productsById.get(row.product_id)}))
+    .filter(row=>row.product?.is_active!==false && (stockData?.balances||[]).some(b=>b.product_id===row.detail.product_id&&Number(b.quantity_on_hand||0)>0&&(account?.warehouseIds||[]).includes(b.warehouse_id)));
+  return <div className="quickScanBackdrop" role="dialog" aria-modal="true" aria-label="Scanner équipement">
+    <section className="quickScanPanel">
+      <header><div><span className="eyebrow">ENGINEERING · ASSET LOOKUP</span><h2><Scan/> Scanner équipement</h2><p>Pièces disponibles, consommations et historique des ordres de travail.</p></div><button type="button" className="quickScanClose" onClick={onClose}><X/></button></header>
+      <div className="quickScanBody">
+        {!machine&&<><video ref={videoRef} muted playsInline/><form onSubmit={e=>{e.preventDefault();void lookup(manual);}}><label>Ou saisir le tag / code équipement<input value={manual} onChange={e=>setManual(e.target.value)} placeholder="Ex. EQP-001"/></label><button className="primary" disabled={!manual.trim()||busy}>{busy?"Recherche…":"Rechercher"}</button></form></>}
+        {error&&<p className="quickScanError" role="alert">{error}</p>}
+        {machine&&<><div className="quickScanMachine"><strong>{machine.tag}</strong><span>{machine.designation||"Équipement"} · {machine.unite||"Localisation non renseignée"}</span><button type="button" onClick={()=>{setMachine(null);setContext(null);setError("");}}>Scanner un autre</button></div>
+          <section><h3>Pièces compatibles / affectées · Stock Pro</h3>{!account?.session?<p>{stockError||"Connexion Gestion Stock Pro indisponible."}</p>:!equipment?<p>Équipement non synchronisé dans Stock Pro.</p>:compatible.length?<div className="quickScanList">{compatible.map(({detail,product})=><article key={product.id}><strong>{product.sku||detail.part_number||"—"} · {product.name}</strong><span>{(stockData?.balances||[]).filter(b=>b.product_id===product.id&&(account?.warehouseIds||[]).includes(b.warehouse_id)).reduce((sum,b)=>sum+Number(b.quantity_on_hand||0),0)} disponible(s) dans vos magasins autorisés</span></article>)}</div>:<p>Aucune pièce affectée avec stock disponible dans vos magasins autorisés.</p>}</section>
+          <section><h3>Historique des pièces utilisées</h3>{context?.history?.length?<div className="quickScanTable"><table><thead><tr><th>Date</th><th>WO</th><th>Pièce</th><th>Qté</th></tr></thead><tbody>{context.history.slice(0,30).map(row=><tr key={row.id}><td>{row.date_utilisation||"—"}</td><td>{row.wo||"—"}</td><td>{row.nom}</td><td>{row.quantite}</td></tr>)}</tbody></table></div>:<p>Aucune consommation enregistrée.</p>}</section>
+          <section><h3>Historique des WO / pannes</h3>{context?.panneHistory?.length?<div className="quickScanTable"><table><thead><tr><th>Date</th><th>WO</th><th>Problème</th><th>Statut</th></tr></thead><tbody>{context.panneHistory.map(row=><tr key={row.id}><td>{row.date_panne||"—"}</td><td>{row.wo||"—"}</td><td>{row.probleme||"—"}</td><td>{panneStatusLabel(row.statut,languageForUI())}</td></tr>)}</tbody></table></div>:<p>Aucun WO / panne enregistré pour cet équipement.</p>}</section>
+        </>}
+      </div>
+      <footer><button type="button" onClick={onClose}>Fermer</button></footer>
+    </section>
+  </div>;
+}
+
 function App() {
   const { language, setLanguage } = useLanguage();
   const [theme, setTheme] = useState(() => localStorage.getItem("engineering_theme") === "light" ? "light" : "dark");
@@ -1149,6 +1222,7 @@ function App() {
   const [user, setUser] = useState(saved ? JSON.parse(saved) : null);
   const [module, setModule] = useState("accueil");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [quickScanOpen,setQuickScanOpen] = useState(false);
   const [excelRefreshKey,setExcelRefreshKey] = useState(0);
   useEffect(()=>{
     if(!user?.id)return;
@@ -1178,8 +1252,8 @@ function App() {
       <div className="userBlock"><div className="avatar">{user.nom?.[0]}{user.prenom?.[0]}</div><div><strong>{user.nom} {user.prenom || ""}</strong><small>{user.role}</small></div><button title="Déconnexion" onClick={logout}><LogOut /></button></div>
     </aside>
     {menuOpen && <button className="backdrop" aria-label="Fermer" onClick={() => setMenuOpen(false)} />}
-    <main className="main"><header className="mobileTopbar"><button type="button" className="mobileMenu" aria-label="Ouvrir le menu" aria-expanded={menuOpen} aria-controls="engineering-sidebar" onClick={() => setMenuOpen(true)}><Menu /></button><div className="mobileTopbarBrand"><img src="/engineering-logo.svg" alt="" /><span><strong>Engineering</strong><small>{modules.find(item => item[0] === visibleModule)?.[1] || "GMAO"}</small></span></div><LanguageSwitch language={language} setLanguage={setLanguage} className="appLanguage" /></header><div className="mainContent">{user.role === "admin" && <AdminExcelBar module={module} onSuccess={()=>setExcelRefreshKey(x=>x+1)} />}<div key={excelRefreshKey}>{content}</div></div></main>
-  </div></StockRelationsProvider>;
+    <main className="main"><header className="mobileTopbar"><button type="button" className="mobileMenu" aria-label="Ouvrir le menu" aria-expanded={menuOpen} aria-controls="engineering-sidebar" onClick={() => setMenuOpen(true)}><Menu /></button><div className="mobileTopbarBrand"><img src="/engineering-logo.svg" alt="" /><span><strong>Engineering</strong><small>{modules.find(item => item[0] === visibleModule)?.[1] || "GMAO"}</small></span></div><button type="button" className="headerScanButton" onClick={()=>setQuickScanOpen(true)}><Scan/><span>Scanner</span></button><LanguageSwitch language={language} setLanguage={setLanguage} className="appLanguage" /></header><div className="mainContent">{user.role === "admin" && <AdminExcelBar module={module} onSuccess={()=>setExcelRefreshKey(x=>x+1)} />}<div key={excelRefreshKey}>{content}</div></div></main>
+  </div>{quickScanOpen&&<QuickEquipmentScan onClose={()=>setQuickScanOpen(false)}/>}</StockRelationsProvider>;
 }
 
 createRoot(document.getElementById("root")).render(<App />);
