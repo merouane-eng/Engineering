@@ -1722,11 +1722,13 @@ app.post("/api/effectif", requireAuth, requirePermission("effectif","create"), (
     const role = req.body.is_admin ? "admin" :
       (/superviseur|supervisor/i.test(fonction) ? "superviseur" : "technicien");
     const { rh, units } = effectifRHPayload(req.body);
+    const emailBase=[prenom,nom].filter(Boolean).join(".").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().replace(/[^a-z0-9.]+/g,".").replace(/^\\.+|\\.+$/g,"");
+    const requestedEmail=String(req.body.email||"").trim().toLowerCase();
+    const internalEmail=requestedEmail||((emailBase||username.toLowerCase())+"@sophal.net");
     const payload = {
       matricule, nom, prenom, service, fonction, role, ...rh,
       ...(Object.prototype.hasOwnProperty.call(req.body,"telephone")?{telephone:String(req.body.telephone||"").trim()||null}:{}),
-      ...(Object.prototype.hasOwnProperty.call(req.body,"email")?{email:String(req.body.email||"").trim()||null}:{}),
-      actif: isAdmin(req.user)?req.body.actif !== false:false,
+      email:internalEmail,
       date_recrutement: req.body.date_recrutement || null,
       date_depart: req.body.date_depart || null,
       toutes_unites: Boolean(req.body.toutes_unites),
@@ -1745,8 +1747,15 @@ app.post("/api/effectif", requireAuth, requirePermission("effectif","create"), (
         body: units.map(unite => ({ effectif_id: employee.id, unite }))
       });
     }
+    let stockSync="not_eligible";
+    if(employee.actif===true&&String(employee.email||"").toLowerCase().endsWith("@sophal.net")){
+      try{
+        const synced=await stockSsoAdminRequest(req.user,"admin_sync",{users:[{engineering_user_id:String(employee.id),engineering_username:String(employee.username||username),email:String(employee.email).toLowerCase(),full_name:[employee.prenom,employee.nom].filter(Boolean).join(" ")}],inactive_users:[]});
+        stockSync=synced?.results?.[0]?.status||"pending";
+      }catch(e){console.warn("[STOCK_SSO_AUTO_SYNC]",e.message);stockSync="pending_retry";}
+    }
     const {password_hash,...safeEmployee}=employee;
-    return res.status(201).json({ ...safeEmployee, is_admin: role === "admin", units });
+    return res.status(201).json({ ...safeEmployee, is_admin: role === "admin", units, stock_sync:stockSync });
   } catch (error) {
     return res.status(502).json({ error: `Création Supabase impossible: ${error.message}` });
   }
@@ -1834,7 +1843,18 @@ app.put("/api/effectif/:id", requireAuth, requirePermission("effectif","edit"), 
         body: units.map(unite => ({ effectif_id: id, unite }))
       });
     }
-    return res.json({ ...updated[0], is_admin: role === "admin", units });
+    let stockSync="not_eligible";
+    try{
+      const employee=updated[0];
+      const syncPayload=employee.actif===false
+        ?{users:[],inactive_users:[{engineering_user_id:String(employee.id),engineering_username:String(employee.username||employee.matricule||"inactive")}]}
+        :{users:[{engineering_user_id:String(employee.id),engineering_username:String(employee.username||employee.matricule||""),email:String(employee.email||"").trim().toLowerCase(),full_name:[employee.prenom,employee.nom].filter(Boolean).join(" ")}],inactive_users:[]};
+      if(employee.actif===false||String(employee.email||"").toLowerCase().endsWith("@sophal.net")){
+        const synced=await stockSsoAdminRequest(req.user,"admin_sync",syncPayload);
+        stockSync=synced?.results?.[0]?.status||"pending";
+      }
+    }catch(e){console.warn("[STOCK_SSO_AUTO_SYNC]",e.message);stockSync="pending_retry";}
+    return res.json({ ...updated[0], is_admin: role === "admin", units, stock_sync:stockSync });
   } catch (error) {
     return res.status(502).json({ error: `Modification Supabase impossible: ${error.message}` });
   }
