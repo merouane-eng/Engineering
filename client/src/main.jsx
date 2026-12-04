@@ -424,7 +424,12 @@ function FailureEntry({ user }) {
     const start = async () => {
       try {
         if (!navigator.mediaDevices?.getUserMedia || !("BarcodeDetector" in window)) throw new Error("Scan QR non pris en charge. Saisissez le tag manuellement.");
-        const detector = new window.BarcodeDetector({ formats: ["qr_code"] });
+        const supported = typeof window.BarcodeDetector.getSupportedFormats === "function"
+          ? await window.BarcodeDetector.getSupportedFormats() : ["qr_code"];
+        const wanted = ["qr_code","code_128","code_39","code_93","codabar","ean_13","ean_8","upc_a","upc_e","itf","data_matrix"];
+        const formats = wanted.filter(format => supported.includes(format));
+        if (!formats.length) throw new Error("Aucun format QR/code-barres compatible. Saisissez le tag manuellement.");
+        const detector = new window.BarcodeDetector({ formats });
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
         if (!active || !qrVideoRef.current) return;
         qrVideoRef.current.srcObject = stream; await qrVideoRef.current.play();
@@ -604,7 +609,7 @@ function FailureEntry({ user }) {
           <label>Localisation<select required value={draft.unite} onChange={e=>setDraft({...draft,unite:e.target.value,machine:""})}><option value="">Sélectionner...</option>{context.units.map(unit=><option key={unit} value={unit}>{localisationName(unit,{withSite:true})}</option>)}</select></label>
           <label>Machine<select required value={draft.machine} onChange={e=>{const tag=e.target.value;const selectedMachine=machines.find(item=>item.tag===tag);setDraft(current=>({...current,machine:tag,area:selectedMachine?.zone||""}));}}><option value="">Sélectionner une machine...</option>{machines.map(machine=><option key={machine.tag} value={machine.tag}>{machine.tag} — {machine.designation||""}</option>)}</select></label>
           <div className="fullField" style={{display:"flex",gap:10,alignItems:"center",flexWrap:"wrap"}}>
-            <button type="button" className="secondary" onClick={()=>setQrScanOpen(true)}>Scanner le QR équipement</button>
+            <button type="button" className="secondary" onClick={()=>setQrScanOpen(true)}>Scanner QR / code équipement</button>
             {qrScanOpen&&<div className="machineParts" style={{width:"100%"}}><video ref={qrVideoRef} autoPlay muted playsInline style={{width:"100%",maxWidth:420,borderRadius:12}}/><button type="button" className="secondary" onClick={()=>setQrScanOpen(false)}>Fermer le scanner</button>{qrScanError&&<p role="alert">{qrScanError}</p>}</div>}
           </div>
           <label className="fullField">Zone<input required list="failure-zones" value={draft.area} onChange={e=>setDraft({...draft,area:e.target.value})} placeholder="Zone de la machine ou saisir une zone"/><datalist id="failure-zones">{context.zones.map(zone=><option key={zone} value={zone}/>)}</datalist></label>
@@ -653,6 +658,9 @@ function FailureEntry({ user }) {
           {permissionAllowed(user,"stockRequests","create")&&<button type="button" className="primary" disabled={stockRequestBusy||!stockRequestLines.length||!stockEquipment} onClick={submitStockRequest}>{stockRequestBusy?"Envoi…":"Envoyer la demande à Stock Pro"}</button>}
         </div>}
         {pieces.length>0?<div className="usedParts">{pieces.map((piece,index)=><div key={piece.reference_piece+"-"+index}><strong>{piece.nom_piece}</strong><span>{piece.reference_piece||"Sans référence"} · Qté {piece.quantite}</span><button type="button" className="dangerText" onClick={()=>setPieces(current=>current.filter((_,itemIndex)=>itemIndex!==index))}>Retirer</button></div>)}</div>:<div className="empty">Aucune pièce ajoutée à cet ordre de travail.</div>}
+      </section>
+      <section className="fm-card"><div className="fm-head"><span className="fm-icon"><ClipboardList/></span><div><h3>Historique des pannes de l’équipement</h3><p>Déclarations et interventions précédentes liées à la machine sélectionnée ou scannée.</p></div></div>
+        {draft.machine&&pieceContext.panneHistory?.length>0?<div className="fm-history"><table><thead><tr><th>Date</th><th>WO</th><th>Problème</th><th>Statut</th><th>Technicien</th><th>Downtime</th></tr></thead><tbody>{pieceContext.panneHistory.map(panne=><tr key={panne.id}><td>{panne.date_panne||"—"}{panne.heure_panne?" · "+panne.heure_panne:""}</td><td>{panne.wo||"—"}</td><td>{panne.probleme||"—"}</td><td>{panneStatusLabel(panne.statut,languageForUI())}</td><td>{panne.technicien||"—"}</td><td>{panne.downtime!=null?`${panne.downtime} min`:"—"}</td></tr>)}</tbody></table></div>:<div className="empty">{draft.machine?"Aucune panne enregistrée pour cet équipement.":"Scannez ou sélectionnez un équipement pour consulter son historique de pannes."}</div>}
       </section>
       <section className="fm-card"><div className="fm-head"><span className="fm-icon"><ClipboardCheck/></span><div><h3>Historique des pièces utilisées</h3><p>Traçabilité des consommations précédentes pour cette machine.</p></div></div>
         <div className="fm-history"><table><thead><tr><th>Date</th><th>WO</th><th>Machine</th><th>Pièce</th><th>Référence</th><th>Quantité</th><th>Action</th></tr></thead><tbody>{pieceContext.history.slice(0,50).map(piece=><tr key={piece.id}><td>{piece.date_utilisation||"—"}</td><td>{piece.wo||"—"}</td><td>{piece.machine}</td><td>{piece.nom}</td><td>{piece.reference||"—"}</td><td>{piece.quantite}</td><td><button type="button" className="secondary" onClick={()=>setPieceDraft({selected:piece.piece_id?String(piece.piece_id):"",nom_piece:piece.nom,reference_piece:piece.reference||"",quantite:1})}>Réutiliser</button></td></tr>)}</tbody></table></div>
