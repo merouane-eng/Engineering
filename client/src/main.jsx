@@ -14,6 +14,7 @@ import StatsMaster from "./StatsMaster.jsx";
 import MachineForm from "./MachineForm.jsx";
 import StockCompatibility from "./StockCompatibility.jsx";
 import StockRelationsPage from "./StockRelationsPages.jsx";
+import StockDashboard from "./StockDashboard.jsx";
 import { StockRelationsProvider } from "./StockRelationsSession.jsx";
 import { stockRelationsEnabled } from "./stockRelationsApi.js";
 import { readStockParts, createStockRequest } from "./stockRelationsApi.js";
@@ -32,7 +33,7 @@ const languageForUI=()=>localStorage.getItem("engineering_language")==="en"?"en-
 const modules = [
   ["accueil", "Accueil", LayoutDashboard],
   ["machines", "Machines", Wrench],
-  ...(stockRelationsEnabled ? [["stockParts", "Pièces de rechange", Boxes], ["stockRequests", "Demandes de pièces", ClipboardList]] : []),
+  ...(stockRelationsEnabled ? [["stockDashboard", "Dashboard Stock", LayoutDashboard], ["stockParts", "Pièces de rechange", Boxes], ["stockRequests", "Demandes de pièces", ClipboardList]] : []),
   ["effectif", "Effectif", Users],
   ["saisie", "Saisie panne", ClipboardPlus],
   ["liste", "Liste des pannes", ClipboardList],
@@ -1317,9 +1318,9 @@ function App() {
   const logout = async () => { try { await api("/api/auth/logout", { method: "POST" }); } catch {} localStorage.removeItem("engineering_token"); localStorage.removeItem("engineering_user"); setUser(null); };
   if (!user) return <Login onLogin={login} language={language} setLanguage={setLanguage} />;
   if(user.must_change_password)return <FirstPasswordChange onComplete={login} onLogout={logout}/>;
-  const allowed = item => permittedModule(user, item);
+  const allowed = item => item === "stockDashboard" ? (permissionAllowed(user,"stockParts","view") || permissionAllowed(user,"stockRequests","view")) : permittedModule(user, item);
   const visibleModule=allowed(module)?module:modules.find(([id])=>allowed(id))?.[0]||"";
-  const content = !visibleModule?<div className="formError">Aucun module autorisé pour ce compte. Contactez un administrateur.</div>:visibleModule === "accueil" ? <Dashboard user={user} onNavigate={setModule} /> : visibleModule === "stats" ? <StatsMaster theme={theme} onThemeChange={setTheme} language={language} /> : visibleModule === "machines" ? <MachinePage user={user} onCatalogue={()=>setModule("stockParts")} /> : visibleModule === "saisie" ? <FailureEntry user={user} /> : visibleModule === "pm" ? <PreventiveMaintenance user={user} /> : visibleModule === "operating" ? <OperatingTime user={user} /> : visibleModule === "effectif" ? <Effectif user={user} api={api} /> :
+  const content = !visibleModule?<div className="formError">Aucun module autorisé pour ce compte. Contactez un administrateur.</div>:visibleModule === "accueil" ? <Dashboard user={user} onNavigate={setModule} /> : visibleModule === "stats" ? <StatsMaster theme={theme} onThemeChange={setTheme} language={language} /> : visibleModule === "stockDashboard" ? <StockDashboard user={user} /> : visibleModule === "machines" ? <MachinePage user={user} onCatalogue={()=>setModule("stockParts")} /> : visibleModule === "saisie" ? <FailureEntry user={user} /> : visibleModule === "pm" ? <PreventiveMaintenance user={user} /> : visibleModule === "operating" ? <OperatingTime user={user} /> : visibleModule === "effectif" ? <Effectif user={user} api={api} /> :
     visibleModule === "stockParts" || visibleModule === "stockRequests" ? <StockRelationsPage key={visibleModule} requests={visibleModule==="stockRequests"} /> :
     visibleModule === "parametres" ? <AccessSettings user={user} /> : <DataPage key={visibleModule} module={visibleModule} user={user} />;
   return <StockRelationsProvider key={user.id} user={user}><div className="appShell">
