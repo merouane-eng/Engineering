@@ -4,7 +4,8 @@ import {
   stockRelationsTestHost,
   matchStockEquipment,
   resolveStockCompatibility,
-  joinCompatibleParts
+  joinCompatibleParts,
+  eligibleStockProductsForEquipment
 } from "./stockRelations.js";
 
 test("stock integration stays disabled on unknown hosts", () => {
@@ -84,4 +85,29 @@ test("Stock Pro request creation remains denied until an Engineering admin assig
   assert.equal(assigned.stockRequests.view, true);
   assert.equal(assigned.stockRequests.create, true);
   assert.equal(permissionAllowed({...user, permissions: assigned}, "stockRequests", "create"), true);
+});
+
+
+test("request catalog includes parts assigned to the unit or directly compatible with the selected equipment", () => {
+  const equipment = {id: "equipment-1", equipment_tag: "EQ-001", unit_id: "unit-1"};
+  const ids = eligibleStockProductsForEquipment(equipment,
+    [
+      {equipment_id: "equipment-1", equipment_tag: "EQ-001", product_id: "compatible-part"},
+      {equipment_id: "equipment-2", equipment_tag: "EQ-002", product_id: "other-equipment-part"}
+    ],
+    [
+      {unit_id: "unit-1", product_id: "unit-part"},
+      {unit_id: "unit-2", product_id: "other-unit-part"}
+    ]
+  );
+  assert.deepEqual([...ids].sort(), ["compatible-part", "unit-part"]);
+});
+
+test("request catalog returns no products for an unknown or unassigned equipment", () => {
+  assert.equal(eligibleStockProductsForEquipment(null, [{product_id: "part"}]).size, 0);
+  assert.equal(eligibleStockProductsForEquipment(
+    {id: "equipment-1", equipment_tag: "EQ-001", unit_id: "unit-1"},
+    [{equipment_id: "equipment-2", equipment_tag: "EQ-002", product_id: "other-part"}],
+    [{unit_id: "unit-2", product_id: "other-unit-part"}]
+  ).size, 0);
 });
