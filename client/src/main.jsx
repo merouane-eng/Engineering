@@ -405,7 +405,7 @@ function FailureEntry({ user }) {
   const [stockRequestBusy, setStockRequestBusy] = useState(false);
   const [stockRequestMessage, setStockRequestMessage] = useState("");
   const [stockPartMode, setStockPartMode] = useState("store");
-  const [stockStoreDraft, setStockStoreDraft] = useState({ productId: "", warehouseId: "", quantity: "1" });
+  const [stockFreeDraft, setStockFreeDraft] = useState({ name: "", reference: "", quantity: "1" });
   const [qrScanOpen, setQrScanOpen] = useState(false);
   const [qrScanError, setQrScanError] = useState("");
   const qrVideoRef = useRef(null);
@@ -510,18 +510,21 @@ function FailureEntry({ user }) {
     if (!part || !balance) return;
     setStockRequestLines(current => [...current, { productId: part.product_id, warehouseId: balance.warehouse_id, quantity: "1", notes: "" }]);
   };
-  const addStockStorePiece = () => {
-    const part = stockAvailableParts.find(row => String(row.product_id) === String(stockStoreDraft.productId));
-    const balance = part?.balances?.find(row => String(row.warehouse_id) === String(stockStoreDraft.warehouseId));
-    const quantity = Number(stockStoreDraft.quantity);
-    if (!part || !balance || !(quantity > 0) || quantity > Number(balance.quantity_on_hand || 0)) {
-      setStockRequestMessage("Choisissez une pièce, un magasin et une quantité disponible valide.");
+  const addStockFreePiece = () => {
+    const name = String(stockFreeDraft.name || "").trim();
+    const quantity = Number(stockFreeDraft.quantity);
+    if (!name || !(quantity > 0)) {
+      setStockRequestMessage("Saisissez le nom de la pièce libre et une quantité valide.");
       return;
     }
-    const warehouseName = stockData?.warehouses?.find(row => String(row.id) === String(balance.warehouse_id))?.name || "Magasin";
-    setPieces(current => [...current, { piece_id: null, nom_piece: part.product?.name || part.part_number || "Pièce Stock Pro", reference_piece: [part.product?.sku || part.part_number || part.manufacturer_reference, "Stock Pro · " + warehouseName].filter(Boolean).join(" · "), quantite: quantity }]);
-    setStockRequestMessage("Pièce ajoutée aux pièces consommées de la panne, sans créer de demande.");
-    setStockStoreDraft({ productId: "", warehouseId: "", quantity: "1" });
+    setPieces(current => [...current, {
+      piece_id: null,
+      nom_piece: name,
+      reference_piece: String(stockFreeDraft.reference || "").trim(),
+      quantite: quantity
+    }]);
+    setStockRequestMessage("Pièce libre ajoutée à la panne, sans demande ni mouvement de stock.");
+    setStockFreeDraft({ name: "", reference: "", quantity: "1" });
   };
   const submitStockRequest = async () => {
     setStockRequestMessage("");
@@ -669,29 +672,35 @@ function FailureEntry({ user }) {
         {draft.machine&&<div className="machineParts"><h4>Référentiel de la machine — {draft.machine}</h4>{pieceContext.machineParts.length>0?<div className="usedParts">{pieceContext.machineParts.map(piece=><div key={piece.id}><strong>{piece.nom}</strong><span>{piece.reference||"Sans référence"}</span><button type="button" className="secondary" onClick={()=>setPieceDraft({selected:String(piece.id),nom_piece:piece.nom,reference_piece:piece.reference||"",quantite:1})}>Utiliser</button></div>)}</div>:<p className="hint">Aucune pièce référentielle associée à cette machine pour le moment.</p>}{permissionAllowed(user,"machines","edit")&&pieceDraft.selected&&!pieceContext.machineParts.some(piece=>String(piece.id)===String(pieceDraft.selected))&&<button type="button" className="secondary" onClick={async()=>{try{await api("/api/pieces/"+pieceDraft.selected+"/machines",{method:"POST",body:JSON.stringify({machine:draft.machine})});const refreshed=await api("/api/pieces/context?machine="+encodeURIComponent(draft.machine));setPieceContext(refreshed);}catch(err){setError(err.message);}}}>Associer cette pièce au référentiel de la machine</button>}</div>}
         {stockRelationsEnabled&&<div className="machineParts stockPannePanel">
            <h4>Gestion Stock Pro — Pièces de rechange</h4>
-           {!draft.machine&&<p className="hint">Sélectionnez une machine pour afficher les pièces disponibles et les demandes.</p>}
+           {!draft.machine&&<p className="hint">Sélectionnez une machine pour ajouter une pièce libre ou créer une demande Stock Pro.</p>}
            {draft.machine&&!stockAccount?.session&&<p className="hint">Connexion Stock Pro en cours ou non disponible. {stockLoadError||""}</p>}
-           {draft.machine&&stockAccount?.session&&stockEquipment&&<>
+           {draft.machine&&<>
              <div className="stockPartModes" role="group" aria-label="Mode de sélection des pièces">
-               <button type="button" className={stockPartMode==="store"?"active":""} onClick={()=>{setStockPartMode("store");setStockRequestMessage("");}}><span>📦</span><strong>Pièce de magasin</strong><small>Déjà disponible · sans demande</small></button>
+               <button type="button" className={stockPartMode==="store"?"active":""} onClick={()=>{setStockPartMode("store");setStockRequestMessage("");}}><span>📦</span><strong>Pièce libre</strong><small>Saisie manuelle · sans demande Stock Pro</small></button>
                <button type="button" className={stockPartMode==="request"?"active":""} onClick={()=>{setStockPartMode("request");setStockRequestMessage("");}}><span>📝</span><strong>Demander une pièce</strong><small>Créer une demande Stock Pro</small></button>
              </div>
-             {stockAvailableParts.length===0?<p className="hint">Aucune pièce affectée à cette unité ou compatible avec cette machine avec stock positif dans vos magasins autorisés.</p>:stockPartMode==="store"?
+             {stockPartMode==="store" ?
                <div className="stockStorePicker">
-                 <label>Pièce disponible<select value={stockStoreDraft.productId} onChange={e=>{const part=stockAvailableParts.find(row=>String(row.product_id)===e.target.value);const balance=part?.balances?.[0];setStockStoreDraft({productId:e.target.value,warehouseId:balance?.warehouse_id||"",quantity:"1"});setStockRequestMessage("");}}><option value="">Sélectionner une pièce en stock…</option>{stockAvailableParts.map(part=><option key={part.product_id} value={part.product_id}>{part.product?.sku||part.part_number||"—"} · {part.product?.name||"Pièce"} · Dispo {part.available}</option>)}</select></label>
-                 <label>Magasin<select value={stockStoreDraft.warehouseId} onChange={e=>setStockStoreDraft(current=>({...current,warehouseId:e.target.value}))}><option value="">Choisir un magasin…</option>{(stockAvailableParts.find(row=>String(row.product_id)===String(stockStoreDraft.productId))?.balances||[]).map(balance=><option key={balance.warehouse_id} value={balance.warehouse_id}>{stockData?.warehouses?.find(item=>String(item.id)===String(balance.warehouse_id))?.name||"Magasin"} · {balance.quantity_on_hand} disponible(s)</option>)}</select></label>
-                 <label>Quantité utilisée<input type="number" min="0.001" step="0.001" value={stockStoreDraft.quantity} onChange={e=>setStockStoreDraft(current=>({...current,quantity:e.target.value}))}/></label>
-                 <button type="button" className="secondary" disabled={!stockStoreDraft.productId||!stockStoreDraft.warehouseId} onClick={addStockStorePiece}><Plus/> Ajouter aux pièces consommées</button>
-                 <small>Cette option enregistre la pièce dans la panne sans créer de demande Stock Pro. La quantité du stock ne sera pas débitée automatiquement.</small>
+                 <label>Nom de la pièce libre<input type="text" value={stockFreeDraft.name} onChange={e=>setStockFreeDraft(current=>({...current,name:e.target.value}))} placeholder="Ex. Roulement, joint, courroie…"/></label>
+                 <label>Référence (facultatif)<input type="text" value={stockFreeDraft.reference} onChange={e=>setStockFreeDraft(current=>({...current,reference:e.target.value}))} placeholder="Référence / code pièce"/></label>
+                 <label>Quantité<input type="number" min="0.001" step="0.001" value={stockFreeDraft.quantity} onChange={e=>setStockFreeDraft(current=>({...current,quantity:e.target.value}))}/></label>
+                 <button type="button" className="secondary" disabled={!stockFreeDraft.name.trim()} onClick={addStockFreePiece}><Plus/> Ajouter la pièce libre</button>
+                 <small>Pièce saisie manuellement : aucune sélection dans le catalogue Stock Pro, aucune demande et aucun mouvement de stock.</small>
                </div>
-             :<>
+             : !stockAccount?.session ?
+               <p className="hint">Connexion Stock Pro en cours ou non disponible. {stockLoadError||""}</p>
+             : !stockEquipment ?
+               <p className="hint">Cet équipement n’est pas encore synchronisé dans le référentiel Engineering de Gestion Stock Pro.</p>
+             : stockAvailableParts.length===0 ?
+               <p className="hint">Aucune pièce affectée à cette unité ou compatible avec cette machine avec stock positif dans vos magasins autorisés.</p>
+             : <>
                <div className="usedParts">{stockAvailableParts.map(part=><div key={part.product_id+":"+part.id}><strong>{part.product?.sku||part.part_number||"—"} · {part.product?.name||"Pièce"}</strong><span>Disponible : {part.available} · {part.unit_of_measure||part.product?.unit||"unité"} · {part.balances.length} magasin(s)</span><button type="button" className="secondary" onClick={()=>addStockRequestLine(part.product_id)}>Ajouter à la demande</button></div>)}</div>
                {stockRequestLines.length>0&&<div className="usedParts">{stockRequestLines.map((line,index)=>{const part=stockAvailableParts.find(row=>String(row.product_id)===String(line.productId));return <div key={line.productId+"-"+index}><strong>{part?.product?.name||part?.part_number||"Pièce"}</strong><span><select aria-label="Magasin de prélèvement" value={line.warehouseId} onChange={e=>setStockRequestLines(current=>current.map((row,i)=>i===index?{...row,warehouseId:e.target.value}:row))}>{(part?.balances||[]).map(balance=><option key={balance.warehouse_id} value={balance.warehouse_id}>{stockData?.warehouses?.find(item=>item.id===balance.warehouse_id)?.name||"Magasin"} · {balance.quantity_on_hand} disponible(s)</option>)}</select> · Qté <input aria-label="Quantité demandée" type="number" min="0.001" max={stockAvailableIn(line.productId,line.warehouseId)} step="0.001" value={line.quantity} onChange={e=>setStockRequestLines(current=>current.map((row,i)=>i===index?{...row,quantity:e.target.value}:row))}/><small>Max : {stockAvailableIn(line.productId,line.warehouseId)}</small></span><button type="button" className="dangerText" onClick={()=>setStockRequestLines(current=>current.filter((_,i)=>i!==index))}>Retirer</button></div>;})}</div>}
                {permissionAllowed(user,"stockRequests","create")&&<button type="button" className="primary" disabled={stockRequestBusy||!stockRequestLines.length||!stockEquipment} onClick={submitStockRequest}>{stockRequestBusy?"Envoi…":"Envoyer la demande à Stock Pro"}</button>}
              </>}
              {stockRequestMessage&&<p role="status">{stockRequestMessage}</p>}
            </>}
-           {draft.machine&&stockAccount?.session&&!stockEquipment&&<p className="hint">Cet équipement n’est pas encore synchronisé dans le référentiel Engineering de Gestion Stock Pro.</p>}
+           
          </div>}{pieces.length>0?<div className="usedParts">{pieces.map((piece,index)=><div key={piece.reference_piece+"-"+index}><strong>{piece.nom_piece}</strong><span>{piece.reference_piece||"Sans référence"} · Qté {piece.quantite}</span><button type="button" className="dangerText" onClick={()=>setPieces(current=>current.filter((_,itemIndex)=>itemIndex!==index))}>Retirer</button></div>)}</div>:<div className="empty">Aucune pièce ajoutée à cet ordre de travail.</div>}
       </section>
       <section className="fm-card"><div className="fm-head"><span className="fm-icon"><ClipboardList/></span><div><h3>Historique des pannes de l’équipement</h3><p>Déclarations et interventions précédentes liées à la machine sélectionnée ou scannée.</p></div></div>
