@@ -409,7 +409,7 @@ function FailureEntry({ user }) {
   const qrVideoRef = useRef(null);
   const empty = { wo: "", statut: "Open", service: "", technicien: "", unite: "", machine: "", area: "", probleme: "", commentaire: "", date_panne: "", date_debut: "", date_fin: "", downtime: "" };
   const [context, setContext] = useState({ units: [], machines: [], services: [], zones: [], technicians: [], technician: "", service: "" });
-  const [pieceContext, setPieceContext] = useState({ catalog: [], machineParts: [], history: [] });
+  const [pieceContext, setPieceContext] = useState({ catalog: [], machineParts: [], history: [], panneHistory: [] });
   const [pieces, setPieces] = useState([]);
   const [pieceDraft, setPieceDraft] = useState({ selected: "", nom_piece: "", reference_piece: "", quantite: 1 });
   const [pieceFormOpen, setPieceFormOpen] = useState(false);
@@ -463,8 +463,12 @@ function FailureEntry({ user }) {
     }).catch(() => setError("Impossible de charger les localisations autorisées"));
   }, []);
   useEffect(() => {
+    let current = true;
+    setPieceContext({ catalog: [], machineParts: [], history: [], panneHistory: [] });
     api(`/api/pieces/context${draft.machine ? `?machine=${encodeURIComponent(draft.machine)}` : ""}`)
-      .then(setPieceContext).catch(() => setPieceContext({ catalog: [], machineParts: [], history: [] }));
+      .then(data => { if (current) setPieceContext(data); })
+      .catch(() => { if (current) setPieceContext({ catalog: [], machineParts: [], history: [], panneHistory: [] }); });
+    return () => { current = false; };
   }, [draft.machine]);
   const machines = context.machines.filter(row => !draft.unite || row.unite === draft.unite);
   const calculatedDowntime = () => {
