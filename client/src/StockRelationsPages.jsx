@@ -122,7 +122,7 @@ function StockRequestForm({company,session,data,onCreated}){
  const equipment=data.equipment||[],selected=equipment.find(x=>x.id===equipmentId);
  const compatibleIds=new Set((data.compatibility||[]).filter(x=>x.equipment_tag===selected?.equipment_tag&&x.product_id).map(x=>x.product_id));
  const assignedIds=new Set((data.unitAssignments||[]).filter(x=>x.unit_id===selected?.unit_id).map(x=>x.product_id));
- const products=(data.products||[]).filter(x=>compatibleIds.has(x.id)&&assignedIds.has(x.id)&&x.is_active!==false);
+ const products=(data.products||[]).filter(x=>assignedIds.has(x.id)&&x.is_active!==false);
  const warehouses=data.warehouses||[];
  const selectScanned=value=>{const raw=String(value||"").trim();let code=raw;try{const url=new URL(raw);code=url.searchParams.get("equipment_tag")||url.searchParams.get("tag")||url.pathname.split("/").filter(Boolean).pop()||raw;}catch{}const normalized=code.trim().toUpperCase();const match=equipment.find(x=>String(x.equipment_tag||"").trim().toUpperCase()===normalized||String(x.id).toUpperCase()===normalized);if(match){setEquipmentId(match.id);setLines([{productId:"",warehouseId:warehouses.length===1?warehouses[0].id:"",quantity:"1",notes:""}]);setMessage("Équipement identifié : "+match.equipment_tag);setScannerOpen(false);}else setMessage("Code non reconnu ou équipement hors affectation Engineering.");};
  const updateLine=(index,key,value)=>setLines(current=>current.map((line,i)=>i===index?{...line,[key]:value}:line));
@@ -148,7 +148,7 @@ function StockRequestForm({company,session,data,onCreated}){
    <div className="stock-request-lines-title"><strong>Pièces demandées</strong><button type="button" disabled={!selected||!products.length||lines.length>=30} onClick={()=>setLines(current=>[...current,{productId:"",warehouseId:warehouses.length===1?warehouses[0].id:"",quantity:"1",notes:""}])}>+ Ajouter une pièce</button></div>
    {lines.map((line,index)=><div className="stock-request-line" key={index}>
     <span className="stock-request-line-number">Ligne {index+1}</span>
-    <label>Pièce compatible<select required value={line.productId} onChange={e=>updateLine(index,"productId",e.target.value)}><option value="">Sélectionner une pièce</option>{products.map(x=><option key={x.id} value={x.id}>{x.sku} · {x.name}</option>)}</select></label>
+    <label>Pièce compatible<select required value={line.productId} onChange={e=>updateLine(index,"productId",e.target.value)}><option value="">Sélectionner une pièce</option>{products.map(x=><option key={x.id} value={x.id}>{x.sku} · {x.name}{compatibleIds.has(x.id)?" · Compatible": " · Affectée à l’unité"}</option>)}</select></label>
     <label>Magasin autorisé<select required value={line.warehouseId} onChange={e=>updateLine(index,"warehouseId",e.target.value)}><option value="">Sélectionner un magasin</option>{warehouses.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
     <label>Quantité<input type="number" min="0.001" step="0.001" required value={line.quantity} onChange={e=>updateLine(index,"quantity",e.target.value)}/></label>
     <label>Note<input value={line.notes} onChange={e=>updateLine(index,"notes",e.target.value)} placeholder="Optionnel"/></label>
