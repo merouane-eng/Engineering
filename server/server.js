@@ -1025,7 +1025,7 @@ app.post("/api/settings/stock-sso/provision",requireAuth,async(req,res)=>{
     const results=[];
     const batches=Math.ceil(Math.max(active.length,inactive.length)/12);
     for(let i=0;i<batches;i++){
-      const users=active.slice(i*12,(i+1)*12).map(p=>({engineering_user_id:String(p.id),engineering_username:String(p.username||p.matricule).trim(),email:String(p.email).trim().toLowerCase(),full_name:[p.prenom,p.nom].filter(Boolean).join(" ").trim()}));
+      const users=active.slice(i*12,(i+1)*12).map(p=>({engineering_user_id:String(p.id),engineering_username:String(p.username||p.matricule).trim(),email:String(p.email).trim().toLowerCase(),full_name:[p.prenom,p.nom].filter(Boolean).join(" ").trim(),engineering_role:String(p.role||"technicien"),function:String(p.fonction||""),department:String(p.service||"")}));
       const inactive_users=inactive.slice(i*12,(i+1)*12).map(p=>({engineering_user_id:String(p.id),engineering_username:String(p.username||p.matricule).trim()}));
       const result=await stockSsoAdminRequest(req.user,"admin_sync",{users,inactive_users});
       results.push(...(Array.isArray(result.results)?result.results:[]));
@@ -1754,7 +1754,7 @@ app.post("/api/effectif", requireAuth, requirePermission("effectif","create"), (
     let stockSync="not_eligible";
     if(employee.actif===true&&String(employee.email||"").toLowerCase().endsWith("@sophal.net")&&await verifiedEngineeringAdmin(req.user)){
       try{
-        const synced=await stockSsoAdminRequest(req.user,"admin_sync",{users:[{engineering_user_id:String(employee.id),engineering_username:String(employee.username||username),email:String(employee.email).toLowerCase(),full_name:[employee.prenom,employee.nom].filter(Boolean).join(" ")}],inactive_users:[]});
+        const synced=await stockSsoAdminRequest(req.user,"admin_sync",{users:[{engineering_user_id:String(employee.id),engineering_username:String(employee.username||username),email:String(employee.email).toLowerCase(),full_name:[employee.prenom,employee.nom].filter(Boolean).join(" "),engineering_role:String(employee.role||"technicien"),function:String(employee.fonction||""),department:String(employee.service||"")}],inactive_users:[]});
         stockSync=synced?.results?.[0]?.status||"pending";
       }catch(e){console.warn("[STOCK_SSO_AUTO_SYNC]",e.message);stockSync="pending_retry";}
     }
@@ -1852,7 +1852,7 @@ app.put("/api/effectif/:id", requireAuth, requirePermission("effectif","edit"), 
       const employee=updated[0];
       const syncPayload=employee.actif===false
         ?{users:[],inactive_users:[{engineering_user_id:String(employee.id),engineering_username:String(employee.username||employee.matricule||"inactive")}]}
-        :{users:[{engineering_user_id:String(employee.id),engineering_username:String(employee.username||employee.matricule||""),email:String(employee.email||"").trim().toLowerCase(),full_name:[employee.prenom,employee.nom].filter(Boolean).join(" ")}],inactive_users:[]};
+        :{users:[{engineering_user_id:String(employee.id),engineering_username:String(employee.username||employee.matricule||""),email:String(employee.email||"").trim().toLowerCase(),full_name:[employee.prenom,employee.nom].filter(Boolean).join(" "),engineering_role:String(employee.role||"technicien"),function:String(employee.fonction||""),department:String(employee.service||"")}],inactive_users:[]};
       if(await verifiedEngineeringAdmin(req.user)&&(employee.actif===false||String(employee.email||"").toLowerCase().endsWith("@sophal.net"))){
         const synced=await stockSsoAdminRequest(req.user,"admin_sync",syncPayload);
         stockSync=synced?.results?.[0]?.status||"pending";
