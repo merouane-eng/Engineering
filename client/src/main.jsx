@@ -572,10 +572,19 @@ function Editor({ fields, values, onClose, onSave, options={} }) {
 
 function StockSsoAdmin(){
   const [data,setData]=useState(null),[engineeringId,setEngineeringId]=useState(""),[stockId,setStockId]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
+  const [warehouseUserId,setWarehouseUserId]=useState(""),[warehouseIds,setWarehouseIds]=useState([]),[canIssue,setCanIssue]=useState(false),[warehouseBusy,setWarehouseBusy]=useState(false);
   const load=()=>api("/api/settings/stock-sso").then(value=>{setData(value);setError("");}).catch(e=>setError(e.message||"Chargement des associations impossible."));
   useEffect(()=>{load();},[]);
   const engineeringUsers=data?.engineering_users||[],stockUsers=(data?.stock_users||[]).filter(x=>x.is_active===true),mappings=data?.mappings||[];
-  const mapped=new Set(mappings.filter(x=>x.is_active).map(x=>x.engineering_user_id));
+  const warehouses=data?.warehouses||[],warehouseAccess=data?.warehouse_access||[];
+  const mappedUsers=engineeringUsers.filter(x=>mappings.some(m=>m.is_active&&String(m.engineering_user_id)===String(x.id)&&m.stock_auth_user_id));
+  const selectedMapping=mappings.find(m=>m.is_active&&String(m.engineering_user_id)===String(warehouseUserId)&&m.stock_auth_user_id);
+  useEffect(()=>{
+    if(!selectedMapping){setWarehouseIds([]);setCanIssue(false);return;}
+    const rows=warehouseAccess.filter(x=>x.user_id===selectedMapping.stock_auth_user_id&&x.can_view===true);
+    setWarehouseIds(rows.map(x=>x.warehouse_id));
+    setCanIssue(rows.some(x=>x.can_issue===true));
+  },[warehouseUserId,data]);
   async function save(){
     if(!engineeringId||!stockId)return;
     setBusy(true);setError("");setNotice("");
@@ -583,9 +592,17 @@ function StockSsoAdmin(){
     catch(e){setError(e.message||"Association impossible.");}
     finally{setBusy(false);}
   }
+  async function saveWarehouses(){
+    if(!warehouseUserId||!selectedMapping)return;
+    setWarehouseBusy(true);setError("");setNotice("");
+    try{await api("/api/settings/stock-sso/warehouses",{method:"PUT",body:JSON.stringify({engineering_user_id:warehouseUserId,warehouse_ids:warehouseIds,can_issue:canIssue})});setNotice("Affectations des magasins enregistrées.");await load();}
+    catch(e){setError(e.message||"Enregistrement des magasins impossible.");}
+    finally{setWarehouseBusy(false);}
+  }
+  function toggleWarehouse(id,checked){setWarehouseIds(current=>checked?[...new Set([...current,id])]:current.filter(x=>x!==id));}
   return <section className="stock-sso-admin">
     <h3>Connexion unique · Gestion Stock Pro / SOPHAL</h3>
-    <p>Associez un compte Engineering actif à un compte SOPHAL existant. Les droits d’accès aux modules et les affectations restent pilotés depuis Engineering.</p>
+    <p>Associez les comptes Engineering et SOPHAL, puis attribuez les magasins accessibles à chaque utilisateur. Les autorisations restent limitées aux droits communs des deux logiciels.</p>
     {error&&<div className="formError">{error}</div>}{notice&&<p role="status">{notice}</p>}
     <div className="formGrid">
       <label>Utilisateur Engineering<select value={engineeringId} onChange={e=>setEngineeringId(e.target.value)}><option value="">Choisir un utilisateur</option>{engineeringUsers.map(x=><option key={x.id} value={x.id}>{[x.prenom,x.nom].filter(Boolean).join(" ")} · {x.username||x.matricule||x.id}</option>)}</select></label>
@@ -596,6 +613,11 @@ function StockSsoAdmin(){
       {mappings.map(row=><tr key={row.engineering_user_id}><td>{row.engineering_username||row.engineering_user_id}</td><td>{row.stock_display_name||row.stock_email||row.stock_auth_user_id}</td><td>{row.is_active&&row.stock_auth_user_id?"Associé":"Désactivé / à vérifier"}</td></tr>)}
       {!mappings.length&&<tr><td colSpan="3">Aucune association enregistrée.</td></tr>}
     </tbody></table></div>
+    <div className="stockWarehouseAccess">
+      <h4>Affectation des magasins SOPHAL</h4>
+      <label>Utilisateur Engineering associé<select value={warehouseUserId} onChange={e=>setWarehouseUserId(e.target.value)}><option value="">Choisir un utilisateur associé</option>{mappedUsers.map(x=><option key={x.id} value={x.id}>{[x.prenom,x.nom].filter(Boolean).join(" ")} · {x.username||x.matricule||x.id}</option>)}</select></label>
+      {warehouseUserId&&selectedMapping?<><div className="stockWarehouseChoices">{warehouses.map(w=><label key={w.id}><input type="checkbox" checked={warehouseIds.includes(w.id)} onChange={e=>toggleWarehouse(w.id,e.target.checked)}/><span><strong>{w.name}</strong><small>{w.code}</small></span></label>)}{!warehouses.length&&<p>Aucun magasin SOPHAL actif.</p>}</div><label className="stockWarehouseIssue"><input type="checkbox" checked={canIssue} onChange={e=>setCanIssue(e.target.checked)}/> Autoriser les sorties de stock dans les magasins sélectionnés</label><div className="modalActions"><button type="button" disabled={warehouseBusy} onClick={saveWarehouses}>{warehouseBusy?"Enregistrement…":"Enregistrer les affectations"}</button></div></>:<p className="hint">Associez d’abord le compte Engineering à un compte SOPHAL pour gérer ses magasins.</p>}
+    </div>
   </section>;
 }
 
