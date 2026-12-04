@@ -12,6 +12,19 @@ const requestStatuses = {
 
 const requestPriorities = {low: "Faible", normal: "Normale", high: "Haute", urgent: "Urgente", critical: "Critique"};
 
+function StockIcon({name}) {
+  const paths = {
+    box: <><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></>,
+    scan: <><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2"/><path d="M7 12h10M7 9h10M7 15h6"/></>,
+    plus: <><path d="M12 5v14M5 12h14"/></>,
+    send: <><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></>,
+    search: <><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></>,
+    refresh: <><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 12.4-3"/></>,
+    trash: <><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/></>
+  };
+  return <svg className="stock-ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name] || paths.box}</svg>;
+}
+
 function searchText(value) {
   return String(value ?? "").normalize("NFKD").replace(/\p{M}/gu, "").replace(/[\u2010-\u2015\u2212]/g, "-").trim().toLowerCase();
 }
@@ -135,9 +148,9 @@ function StockRequestForm({company,session,data,onCreated}){
   catch(e){setMessage(e.message||"Impossible d’envoyer la demande.");}finally{setBusy(false);}
  }
  return <form className="stock-request-form" onSubmit={submit}>
-  <h3>Nouvelle demande de pièces</h3>
+  <div className="stock-form-heading"><span className="stock-form-heading-icon"><StockIcon name="box"/></span><div><h3>Nouvelle demande de pièces</h3><p>Préparez votre demande depuis le stock autorisé</p></div><span className="stock-form-step">DEMANDE</span></div>
   <div className="stock-request-form-grid">
-   <label>Équipement affecté<div className="stock-equipment-select"><select required value={equipmentId} onChange={e=>{setEquipmentId(e.target.value);setLines([{productId:"",warehouseId:warehouses.length===1?warehouses[0].id:"",quantity:"1",notes:""}]);}}><option value="">Sélectionner un équipement</option>{equipment.map(x=><option key={x.id} value={x.id}>{x.equipment_tag} · {x.name}</option>)}</select><button type="button" onClick={()=>setScannerOpen(true)}>Scanner QR</button></div></label>
+   <label>Équipement affecté<div className="stock-equipment-select"><select required value={equipmentId} onChange={e=>{setEquipmentId(e.target.value);setLines([{productId:"",warehouseId:warehouses.length===1?warehouses[0].id:"",quantity:"1",notes:""}]);}}><option value="">Sélectionner un équipement</option>{equipment.map(x=><option key={x.id} value={x.id}>{x.equipment_tag} · {x.name}</option>)}</select><button type="button" onClick={()=>setScannerOpen(true)}><StockIcon name="scan"/> Scanner QR</button></div></label>
    <label>Priorité<select value={priority} onChange={e=>setPriority(e.target.value)}><option value="low">Basse</option><option value="normal">Normale</option><option value="high">Haute</option><option value="urgent">Urgente</option></select></label>
    <label>N° OT / intervention<input value={workOrder} onChange={e=>setWorkOrder(e.target.value)} placeholder="Référence OT"/></label>
    <label>Date souhaitée<input type="date" value={requiredDate} onChange={e=>setRequiredDate(e.target.value)}/></label>
@@ -147,18 +160,18 @@ function StockRequestForm({company,session,data,onCreated}){
   <label>Code équipement / QR<input value={manualTag} onChange={e=>setManualTag(e.target.value)} placeholder="Saisir ou coller un tag équipement"/><button type="button" disabled={!manualTag.trim()} onClick={()=>selectScanned(manualTag)}>Rechercher le code</button></label>
   {scannerOpen&&<EquipmentQrScanner onDetected={selectScanned} onClose={()=>setScannerOpen(false)}/>}
   <div className="stock-request-lines-editor">
-   <div className="stock-request-lines-title"><strong>Pièces demandées</strong><button type="button" disabled={!selected||!products.length||lines.length>=30} onClick={()=>setLines(current=>[...current,{productId:"",warehouseId:warehouses.length===1?warehouses[0].id:"",quantity:"1",notes:""}])}>+ Ajouter une pièce</button></div>
+   <div className="stock-request-lines-title"><span className="stock-lines-heading"><StockIcon name="box"/> Pièces demandées</span><button className="stock-add-line" type="button" disabled={!selected||!products.length||lines.length>=30} onClick={()=>setLines(current=>[...current,{productId:"",warehouseId:warehouses.length===1?warehouses[0].id:"",quantity:"1",notes:""}])}><StockIcon name="plus"/> Ajouter une pièce</button></div>
    {lines.map((line,index)=><div className="stock-request-line" key={index}>
-    <span className="stock-request-line-number">Ligne {index+1}</span>
+    <span className="stock-request-line-number"><span className="stock-line-index">{String(index+1).padStart(2,"0")}</span> Pièce {index+1}</span>
     <label>Pièce affectée avec stock<select required value={line.productId} onChange={e=>{const id=e.target.value;updateLine(index,"productId",id);updateLine(index,"warehouseId",warehousesFor(id)[0]?.id||"");}}><option value="">Sélectionner une pièce</option>{products.map(x=><option key={x.id} value={x.id}>{x.sku} · {x.name}{compatibleIds.has(x.id)?" · Compatible": " · Affectée à l’unité"}</option>)}</select></label>
     <label>Magasin avec disponibilité<select required value={line.warehouseId} onChange={e=>updateLine(index,"warehouseId",e.target.value)}><option value="">Sélectionner un magasin</option>{warehousesFor(line.productId).map(x=><option key={x.id} value={x.id}>{x.name} · Disponible : {availableIn(line.productId,x.id)}</option>)}</select></label>
     <label>Quantité · Max {line.productId&&line.warehouseId?availableIn(line.productId,line.warehouseId):"—"}<input type="number" min="0.001" max={line.productId&&line.warehouseId?availableIn(line.productId,line.warehouseId):undefined} step="0.001" required value={line.quantity} onChange={e=>updateLine(index,"quantity",e.target.value)}/></label>
     <label>Note<input value={line.notes} onChange={e=>updateLine(index,"notes",e.target.value)} placeholder="Optionnel"/></label>
-    {lines.length>1&&<button type="button" onClick={()=>setLines(current=>current.filter((_,i)=>i!==index))}>Supprimer</button>}
+    {lines.length>1&&<button type="button" onClick={()=>setLines(current=>current.filter((_,i)=>i!==index))}><StockIcon name="trash"/> Supprimer</button>}
    </div>)}
   </div>
   {message&&<p role="status">{message}</p>}
-  <button className="primary" type="submit" disabled={busy||!equipment.length||!warehouses.length||!products.length}>{busy?"Envoi…":"Envoyer la demande"}</button>
+  <button className="primary stock-submit" type="submit" disabled={busy||!equipment.length||!warehouses.length||!products.length}><StockIcon name="send"/>{busy?"Envoi…":"Envoyer la demande"}</button>
   {!equipment.length&&<p>Aucun équipement attribué à ce compte Engineering.</p>}
   {!!equipment.length&&!warehouses.length&&<p>Aucun magasin autorisé dans Gestion Stock Pro.</p>}
   {!!equipment.length&&!!warehouses.length&&!products.length&&<p>Aucune pièce affectée à l’unité avec stock disponible dans vos magasins autorisés.</p>}
@@ -184,7 +197,7 @@ export default function StockRelationsPage({requests = false}) {
           <label>{requests ? "Rechercher une demande" : "Rechercher une pièce"}
             <input type="search" value={query} onChange={event => setQuery(event.target.value)} />
           </label>
-          <button type="button" onClick={refresh}>Actualiser</button>
+          <button className="stock-refresh-button" type="button" onClick={refresh}><StockIcon name="refresh"/> Actualiser</button>
 
         </div>
         {!data && !error && <p role="status">Chargement des données Gestion Stock Pro…</p>}
