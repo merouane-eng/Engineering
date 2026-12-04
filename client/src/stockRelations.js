@@ -65,3 +65,20 @@ export function resolveStockCompatibility(tag, equipmentRows, compatibilityRows)
     rows: tagged
   };
 }
+
+
+export function eligibleStockProductsForEquipment(equipment, compatibilityRows = [], unitAssignments = []) {
+  if (!equipment?.id || !equipment?.equipment_tag) return new Set();
+  const tag = relationCode(equipment.equipment_tag);
+  const eligible = new Set();
+  for (const row of compatibilityRows) {
+    if (row?.product_id && (
+      row.equipment_id === equipment.id ||
+      (!row.equipment_id && relationCode(row.equipment_tag) === tag)
+    )) eligible.add(row.product_id);
+  }
+  for (const row of unitAssignments) {
+    if (row?.product_id && row.unit_id && row.unit_id === equipment.unit_id) eligible.add(row.product_id);
+  }
+  return eligible;
+}
