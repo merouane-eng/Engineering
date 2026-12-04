@@ -1,6 +1,6 @@
 import React, {useEffect,useRef,useState} from "react";
 import {useLanguage} from "./i18n.jsx";
-import {readStockParts, readStockRequests, createStockRequest} from "./stockRelationsApi.js";
+import {readStockParts, readStockRequests, createStockRequest, markStockRequestNotificationRead} from "./stockRelationsApi.js";
 import {StockRelationsAccess, useStockRelations, useStockRelationsData} from "./StockRelationsSession.jsx";
 import "./stockCompatibility.css";
 
@@ -229,6 +229,13 @@ export default function StockRelationsPage({requests = false}) {
         </div>
         {!data && !error && <p role="status">Chargement des données Gestion Stock Pro…</p>}
         {error && <p className="formError" role="alert">{error}</p>}
+        {requests && data?.notifications?.length>0 && <div className="stock-request-live-updates" aria-label="Notifications Gestion Stock Pro">
+          <div><strong>Notifications Stock Pro ({data.notifications.filter(item=>!item.is_read).length} non lues)</strong><span>Décisions et mises à jour de vos demandes</span></div>
+          <ul>{data.notifications.slice(0,8).map(item=><li key={item.id}>
+            <strong>{item.title}</strong> · {item.message}
+            {!item.is_read&&<button type="button" onClick={async()=>{try{await markStockRequestNotificationRead(company,account.session,item.id);await refresh();}catch(e){setRequestUpdates(current=>[{id:item.id,number:"Notification",equipment:"",from:"",to:e.message},...current].slice(0,5));}}}>Marquer comme lue</button>}
+          </li>)}</ul>
+        </div>}
         {requests && requestUpdates.length>0 && <div className="stock-request-live-updates" role="status" aria-live="polite">
           <div><strong>Mises à jour des demandes</strong><span>Les statuts ont changé dans Gestion Stock Pro.</span></div>
           <ul>{requestUpdates.map((item,index)=><li key={item.id+item.to+index}><strong>{item.number||"Demande"}</strong> · {item.equipment||"Équipement"} · {requestStatuses[item.from]||item.from} → <strong>{requestStatuses[item.to]||item.to}</strong></li>)}</ul>
