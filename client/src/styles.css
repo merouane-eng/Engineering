@@ -862,3 +862,21 @@ button{touch-action:manipulation}
  .adminExcelNumbers span{font-size:10px}
 }
 @media(max-width:360px){.adminExcelButton{font-size:10px}}
+
+
+/* Engineering → SOPHAL warehouse assignment panel */
+.stock-sso-admin{display:grid;gap:16px;padding:20px;border:1px solid var(--border,#29445c);border-radius:16px;background:var(--surface,#102337);min-width:0}
+.stock-sso-admin>h3,.stock-sso-admin h4{margin:0}
+.stock-sso-admin>p{margin:0;color:var(--muted,#a9bdce);line-height:1.55}
+.stock-sso-admin .formGrid{display:grid;gap:14px}
+.stock-sso-admin label{display:grid;gap:7px;min-width:0;font-weight:600}
+.stock-sso-admin select{width:100%;min-width:0;min-height:42px}
+.stockWarehouseAccess{display:grid;gap:13px;padding-top:16px;border-top:1px solid var(--border,#29445c)}
+.stockWarehouseAccess>label:first-of-type{max-width:560px}
+.stockWarehouseChoices{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.stockWarehouseChoices>label{display:flex;align-items:center;gap:11px;padding:12px;border:1px solid var(--border,#29445c);border-radius:12px;background:var(--surface-2,#142c42)}
+.stockWarehouseChoices input,.stockWarehouseIssue input{width:18px;height:18px;flex:0 0 auto;accent-color:var(--primary,#3b9bd8)}
+.stockWarehouseChoices span{display:grid;gap:3px;min-width:0}
+.stockWarehouseChoices small{color:var(--muted,#a9bdce);font-weight:500}
+.stockWarehouseIssue{display:flex!important;align-items:center;gap:10px;font-weight:500!important}
+@media(max-width:640px){.stock-sso-admin{padding:15px}.stock-sso-admin .formGrid{grid-template-columns:1fr}.stockWarehouseChoices{grid-template-columns:1fr}}
