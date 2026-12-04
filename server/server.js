@@ -1010,7 +1010,7 @@ app.get("/api/settings/stock-sso",requireAuth,async(req,res)=>{
       supabaseRequest("effectif",{query:"?select=id,username,matricule,nom,prenom,fonction,role,service,actif&actif=eq.true&order=nom.asc,prenom.asc"}),
       stockSsoAdminRequest(req.user,"admin_list")
     ]);
-    return res.set("Cache-Control","no-store").json({engineering_users:engineeringUsers,stock_users:stock.stock_users||[],mappings:stock.mappings||[]});
+    return res.set("Cache-Control","no-store").json({engineering_users:engineeringUsers,stock_users:stock.stock_users||[],mappings:stock.mappings||[],warehouses:stock.warehouses||[],warehouse_access:stock.warehouse_access||[]});
   }catch(e){return res.status(502).json({error:"Chargement des comptes Stock Pro impossible : "+e.message});}
 });
 app.put("/api/settings/stock-sso",requireAuth,async(req,res)=>{
@@ -1024,6 +1024,20 @@ app.put("/api/settings/stock-sso",requireAuth,async(req,res)=>{
     const result=await stockSsoAdminRequest(req.user,"admin_link",{target_engineering_user_id:people[0].id,target_engineering_username:people[0].username||"",stock_auth_user_id:stockId});
     return res.json({ok:result.ok===true});
   }catch(e){return res.status(502).json({error:"Association des comptes impossible : "+e.message});}
+});
+
+app.put("/api/settings/stock-sso/warehouses",requireAuth,async(req,res)=>{
+  try{
+    if(!await verifiedEngineeringAdmin(req.user))return res.status(403).json({error:"Réservé aux administrateurs Engineering actifs."});
+    const engineeringId=String(req.body?.engineering_user_id||"").trim();
+    const warehouseIds=Array.isArray(req.body?.warehouse_ids)?[...new Set(req.body.warehouse_ids.map(x=>String(x)))]:[];
+    const canIssue=req.body?.can_issue===true;
+    if(!/^[0-9a-f-]{36}$/i.test(engineeringId)||warehouseIds.length>50||warehouseIds.some(id=>!/^[0-9a-f-]{36}$/i.test(id)))return res.status(400).json({error:"Affectation de magasins invalide."});
+    const people=await supabaseRequest("effectif",{query:"?select=id,actif&id=eq."+encodeURIComponent(engineeringId)+"&actif=eq.true&limit=1"});
+    if(!people[0])return res.status(404).json({error:"Utilisateur Engineering introuvable ou inactif."});
+    const result=await stockSsoAdminRequest(req.user,"admin_warehouse_access",{target_engineering_user_id:engineeringId,warehouse_ids:warehouseIds,can_issue:canIssue});
+    return res.json({ok:result.ok===true});
+  }catch(e){return res.status(502).json({error:"Enregistrement des affectations impossible : "+e.message});}
 });
 
 app.get("/api/me", requireAuth, (req, res) => res.json(req.user));
