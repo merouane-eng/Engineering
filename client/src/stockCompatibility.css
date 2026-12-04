@@ -78,3 +78,36 @@
 .stock-request-line-number{grid-column:1/-1;font-weight:700;color:var(--muted,#64748b)}
 .stock-request-line label{display:flex;flex-direction:column;gap:.35rem}
 @media(max-width:700px){.stock-request-line{grid-template-columns:1fr}.stock-request-line-number{grid-column:auto}.stock-request-lines-title{align-items:flex-start;flex-direction:column}}
+
+/* Unified Engineering / Gestion Stock Pro experience */
+.stock-relations-page{display:grid;gap:16px}
+.stock-relations-page>.pageTitle{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;padding:4px 2px}
+.stock-relations-page>.pageTitle h2{margin:0;font-size:clamp(1.25rem,2vw,1.65rem);letter-spacing:-.025em}
+.stock-relations-page>.pageTitle p{margin:5px 0 0;color:var(--muted,#718096);font-size:.9rem}
+.stock-relations-card{box-shadow:0 12px 32px rgba(15,35,65,.06)}
+.stock-relations-card>.stock-compatibility-actions{display:flex;align-items:flex-end;gap:12px;padding:12px 0;border-bottom:1px solid var(--skin-line,#e5eaf1)}
+.stock-relations-card>.stock-compatibility-actions label{flex:1;max-width:520px;font-size:.82rem;font-weight:650;color:var(--muted,#64748b)}
+.stock-relations-card input,.stock-relations-card select{border:1px solid var(--skin-line,#dce4ee);border-radius:9px;padding:9px 11px;background:var(--skin-surface,#fff);color:var(--skin-text,#20324d)}
+.stock-compatibility-signin{max-width:none;padding:14px 16px;border:1px solid #d7e6f8;border-radius:12px;background:linear-gradient(110deg,rgba(41,103,185,.08),rgba(41,103,185,.025))}
+.stock-compatibility-signin p{margin:0;line-height:1.5}
+.stock-compatibility-signin p:first-child{font-weight:750;color:var(--skin-text,#20324d)}
+.stock-compatibility-signin button,.stock-relations-card>.stock-compatibility-actions>button{min-height:39px;padding:8px 14px;border:1px solid var(--skin-line,#dce4ee);border-radius:9px;background:var(--skin-surface,#fff);font-weight:700}
+.stock-request-form{box-shadow:0 6px 22px rgba(15,35,65,.045)}
+.stock-request-form h3{font-size:1.08rem;letter-spacing:-.015em}
+.stock-request-line{background:rgba(120,145,175,.035)}
+.stock-request-line label{font-size:.82rem;font-weight:650}
+.stock-request-line input:focus,.stock-request-line select:focus,.stock-request-form input:focus,.stock-request-form select:focus,.stock-request-form textarea:focus{outline:3px solid rgba(55,125,220,.14);border-color:#5b91d6}
+.stock-request-line-number{display:flex;align-items:center;gap:8px}
+.stock-request-line-number:before{content:"";width:7px;height:7px;border-radius:50%;background:#4386d6}
+.stock-compatibility-table{border:1px solid var(--skin-line,#e3e9f1);border-radius:12px;background:var(--skin-surface,#fff)}
+.stock-compatibility-table table{min-width:680px}
+.stock-compatibility-table thead th{position:sticky;top:0;background:var(--skin-surface,#f7f9fc);font-size:.76rem;text-transform:uppercase;letter-spacing:.035em;color:var(--muted,#66758a)}
+.stock-compatibility-table tbody tr:hover{background:rgba(55,125,220,.045)}
+.stock-request-lines li{line-height:1.5}
+.stock-request-lines li strong{font-size:.88rem}
+@media(max-width:700px){
+ .stock-relations-card>.stock-compatibility-actions{align-items:stretch;flex-direction:column}
+ .stock-relations-card>.stock-compatibility-actions label{max-width:none;width:100%}
+ .stock-relations-page>.pageTitle{align-items:flex-start;flex-direction:column}
+ .stock-request-line{padding:12px}
+}
