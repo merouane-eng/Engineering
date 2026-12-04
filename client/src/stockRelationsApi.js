@@ -8,10 +8,10 @@ export const stockRelationsEnabled = stockRelationsTestHost(window.location.host
 export class StockRelationsSessionExpired extends Error {}
 
 function validId(id){return typeof id==="string"&&/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(id);}
-async function request(path,{session,body,signal}={}){
+async function request(path,{session,body,signal,method}={}){
   if(!stockRelationsEnabled)throw new Error("Connexion Gestion Stock Pro indisponible.");
   if(session&&session.expiresAt<=Date.now())throw new StockRelationsSessionExpired();
-  const response=await fetch(origin+path,{method:body?"POST":"GET",headers:{apikey:key,...(session?{Authorization:"Bearer "+session.token}:{}),...(body?{"Content-Type":"application/json"}:{})},body:body?JSON.stringify(body):undefined,cache:"no-store",credentials:"omit",redirect:"error",referrerPolicy:"no-referrer",signal});
+  const response=await fetch(origin+path,{method:method||(body?"POST":"GET"),headers:{apikey:key,...(session?{Authorization:"Bearer "+session.token}:{}),...(body?{"Content-Type":"application/json"}:{})},body:body?JSON.stringify(body):undefined,cache:"no-store",credentials:"omit",redirect:"error",referrerPolicy:"no-referrer",signal});
   if(session&&response.status===401)throw new StockRelationsSessionExpired();
   if(!response.ok){const payload=await response.json().catch(()=>({}));throw new Error(payload.message||payload.error||"Gestion Stock Pro ne répond pas. Réessaie dans quelques instants.");}
   return response.json();
@@ -83,6 +83,7 @@ export async function readStockParts(company,session,signal){
 }
 export async function readStockRequests(company,session,signal){
   const relation={company_id:"eq."+company};
+  const notifications=session?.userId?await list("notifications",{company_id:"eq."+company,recipient_user_id:"eq."+session.userId,entity_type:"eq.spare_part_request",select:"id,title,message,notification_type,entity_id,is_read,created_at"},session,signal,"created_at.desc"):[];
   const [rawHeaders,warehouses,equipment,compatibility]=await Promise.all([
     list("spare_part_requests",{...relation,select:"id,request_number,work_order_reference,equipment_tag,equipment_id,site_id,unit_id,service_id,priority,required_date,status,created_at"},session,signal),
     readStockWarehouses(company,session,signal),
@@ -99,7 +100,11 @@ export async function readStockRequests(company,session,signal){
     readStockProducts(company,productIds,session,signal),
     productIds.length&&warehouses.length?fetchIds("stock_balances","product_id",productIds,{company_id:"eq."+company,warehouse_id:"in.("+warehouses.map(x=>x.id).join(",")+")",select:"product_id,warehouse_id,quantity_on_hand"},session,signal,null):Promise.resolve([])
   ]);
-  return {headers,items,products,warehouses,equipment,compatibility,unitAssignments,balances};
+  return {headers,items,products,warehouses,equipment,compatibility,unitAssignments,balances,notifications};
+}
+export async function markStockRequestNotificationRead(company,session,id,signal){
+  if(!validId(id)||!validId(company))throw new Error("Notification invalide.");
+  return request("/rest/v1/notifications?id=eq."+encodeURIComponent(id)+"&company_id=eq."+encodeURIComponent(company)+"&recipient_user_id=eq."+encodeURIComponent(session.userId),{session,signal,method:"PATCH",body:{is_read:true}});
 }
 export async function createStockRequest(company,session,input,signal){
   const equipment=input.equipment,lines=Array.isArray(input.lines)?input.lines:[];
