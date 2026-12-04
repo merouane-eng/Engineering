@@ -16,6 +16,8 @@ import StockCompatibility from "./StockCompatibility.jsx";
 import StockRelationsPage from "./StockRelationsPages.jsx";
 import { StockRelationsProvider } from "./StockRelationsSession.jsx";
 import { stockRelationsEnabled } from "./stockRelationsApi.js";
+import { readStockParts, createStockRequest } from "./stockRelationsApi.js";
+import { useStockRelations, useStockRelationsData } from "./StockRelationsSession.jsx";
 import {SITES, localisationSite, localisationLabel, localisationName, localisationsForSite} from "./locationModel.js";
 import {isAdmin,isLead,canManageMachines,canPlanPM,permittedModule,permissionAllowed} from "./accessPolicy.js";
 import DesktopSettings from "./DesktopSettings.jsx";
@@ -397,6 +399,11 @@ function DataPage({ module, user }) {
   </div>;
 }
 function FailureEntry({ user }) {
+  const { account: stockAccount } = useStockRelations();
+  const { data: stockData, error: stockLoadError } = useStockRelationsData(stockRelationsEnabled, readStockParts);
+  const [stockRequestLines, setStockRequestLines] = useState([]);
+  const [stockRequestBusy, setStockRequestBusy] = useState(false);
+  const [stockRequestMessage, setStockRequestMessage] = useState("");
   const empty = { wo: "", statut: "Open", service: "", technicien: "", unite: "", machine: "", area: "", probleme: "", commentaire: "", date_panne: "", date_debut: "", date_fin: "", downtime: "" };
   const [context, setContext] = useState({ units: [], machines: [], services: [], zones: [], technicians: [], technician: "", service: "" });
   const [pieceContext, setPieceContext] = useState({ catalog: [], machineParts: [], history: [] });
@@ -426,6 +433,46 @@ function FailureEntry({ user }) {
     return Math.round((end - start) / 60000);
   };
   const downtime = calculatedDowntime();
+  const stockEquipment = (stockData?.equipment || []).find(row => row.equipment_tag === draft.machine);
+  const assignedStockProductIds = new Set((stockData?.unitAssignments || []).filter(row => row.unit_id === stockEquipment?.unit_id).map(row => row.product_id));
+  const stockProductsById = new Map((stockData?.products || []).map(row => [row.id, row]));
+  const stockBalances = stockData?.balances || [];
+  const stockAvailableParts = (stockData?.details || []).filter(detail => assignedStockProductIds.has(detail.product_id))
+    .map(detail => {
+      const product = stockProductsById.get(detail.product_id);
+      const balances = stockBalances.filter(row => row.product_id === detail.product_id && Number(row.quantity_on_hand || 0) > 0);
+      const available = balances.reduce((sum, row) => sum + Number(row.quantity_on_hand || 0), 0);
+      return { ...detail, product, balances, available };
+    }).filter(row => row.product?.is_active !== false && row.available > 0);
+  const addStockRequestLine = productId => {
+    const part = stockAvailableParts.find(row => row.product_id === productId);
+    const balance = part?.balances?.[0];
+    if (!part || !balance) return;
+    setStockRequestLines(current => [...current, { productId, warehouseId: balance.warehouse_id, quantity: "1", notes: "" }]);
+  };
+  const submitStockRequest = async () => {
+    setStockRequestMessage("");
+    if (!stockAccount?.session || !stockEquipment || !stockRequestLines.length) {
+      setStockRequestMessage("Sélectionnez une machine et au moins une pièce affectée avec stock disponible.");
+      return;
+    }
+    setStockRequestBusy(true);
+    try {
+      await createStockRequest(stockAccount.companies[0].id, stockAccount.session, {
+        equipment: stockEquipment,
+        lines: stockRequestLines,
+        priority: "normal",
+        workOrder: draft.wo,
+        justification: draft.probleme || "Demande créée depuis la saisie de panne Engineering"
+      });
+      setStockRequestMessage("Demande envoyée à Gestion Stock Pro.");
+      setStockRequestLines([]);
+    } catch (e) {
+      setStockRequestMessage(e.message || "Impossible d'envoyer la demande à Gestion Stock Pro.");
+    } finally {
+      setStockRequestBusy(false);
+    }
+  };
   // Afficher d'abord les pièces de la machine dans le sélecteur principal.
   // Les autres références du catalogue restent accessibles sans doublons.
   const machineCatalog= draft.machine ? pieceContext.machineParts : [];
@@ -493,6 +540,8 @@ function FailureEntry({ user }) {
       });
       setSaved(true);
       setPieces([]);
+      setStockRequestLines([]);
+      setStockRequestMessage("");
       setPieceDraft({ selected: "", nom_piece: "", reference_piece: "", quantite: 1 });
       setDraft({ ...empty, unite: context.units[0] || "", technicien: context.technician, service: context.service });
     } catch (err) { setError(err.message); }
@@ -536,6 +585,26 @@ function FailureEntry({ user }) {
           <button className="secondary" type="button" onClick={addPiece}><Plus/> Ajouter</button>
         </div>
         {draft.machine&&<div className="machineParts"><h4>Référentiel de la machine — {draft.machine}</h4>{pieceContext.machineParts.length>0?<div className="usedParts">{pieceContext.machineParts.map(piece=><div key={piece.id}><strong>{piece.nom}</strong><span>{piece.reference||"Sans référence"}</span><button type="button" className="secondary" onClick={()=>setPieceDraft({selected:String(piece.id),nom_piece:piece.nom,reference_piece:piece.reference||"",quantite:1})}>Utiliser</button></div>)}</div>:<p className="hint">Aucune pièce référentielle associée à cette machine pour le moment.</p>}{permissionAllowed(user,"machines","edit")&&pieceDraft.selected&&!pieceContext.machineParts.some(piece=>String(piece.id)===String(pieceDraft.selected))&&<button type="button" className="secondary" onClick={async()=>{try{await api("/api/pieces/"+pieceDraft.selected+"/machines",{method:"POST",body:JSON.stringify({machine:draft.machine})});const refreshed=await api("/api/pieces/context?machine="+encodeURIComponent(draft.machine));setPieceContext(refreshed);}catch(err){setError(err.message);}}}>Associer cette pièce au référentiel de la machine</button>}</div>}
+        {stockRelationsEnabled&&<div className="machineParts">
+          <h4>Stock disponible — Gestion Stock Pro</h4>
+          {!draft.machine&&<p className="hint">Sélectionnez une machine pour charger les pièces affectées à sa localisation.</p>}
+          {draft.machine&&!stockAccount?.session&&<p className="hint">Connexion Stock Pro en cours ou non disponible. {stockLoadError||""}</p>}
+          {draft.machine&&stockAccount?.session&&stockEquipment&&<div className="usedParts">
+            {stockAvailableParts.length?stockAvailableParts.map(part=><div key={part.product_id+":"+part.id}>
+              <strong>{part.product?.sku||part.part_number||"—"} · {part.product?.name||part.part_number||"Pièce"}</strong>
+              <span>Disponible : {part.available} · {part.unit_of_measure||part.product?.unit||"unité"}</span>
+              <button type="button" className="secondary" onClick={()=>addStockRequestLine(part.product_id)}>Ajouter à la demande</button>
+            </div>):<p className="hint">Aucune pièce affectée à cette unité avec stock positif dans vos magasins autorisés.</p>}
+          </div>}
+          {draft.machine&&stockAccount?.session&&!stockEquipment&&<p className="hint">Cet équipement n’est pas encore synchronisé dans le référentiel Engineering de Gestion Stock Pro.</p>}
+          {stockRequestLines.length>0&&<div className="usedParts">{stockRequestLines.map((line,index)=>{
+            const part=stockAvailableParts.find(row=>row.product_id===line.productId);
+            const warehouse=stockData?.warehouses?.find(row=>row.id===line.warehouseId);
+            return <div key={line.productId+"-"+index}><strong>{part?.product?.name||part?.part_number||"Pièce"}</strong><span>{warehouse?.name||"Magasin"} · Qté <input aria-label="Quantité demandée" type="number" min="0.001" step="0.001" value={line.quantity} onChange={e=>setStockRequestLines(current=>current.map((row,i)=>i===index?{...row,quantity:e.target.value}:row))}/></span><button type="button" className="dangerText" onClick={()=>setStockRequestLines(current=>current.filter((_,i)=>i!==index))}>Retirer</button></div>;
+          })}</div>}
+          {stockRequestMessage&&<p role="status">{stockRequestMessage}</p>}
+          {permissionAllowed(user,"stockRequests","create")&&<button type="button" className="primary" disabled={stockRequestBusy||!stockRequestLines.length||!stockEquipment} onClick={submitStockRequest}>{stockRequestBusy?"Envoi…":"Envoyer la demande à Stock Pro"}</button>}
+        </div>}
         {pieces.length>0?<div className="usedParts">{pieces.map((piece,index)=><div key={piece.reference_piece+"-"+index}><strong>{piece.nom_piece}</strong><span>{piece.reference_piece||"Sans référence"} · Qté {piece.quantite}</span><button type="button" className="dangerText" onClick={()=>setPieces(current=>current.filter((_,itemIndex)=>itemIndex!==index))}>Retirer</button></div>)}</div>:<div className="empty">Aucune pièce ajoutée à cet ordre de travail.</div>}
       </section>
       <section className="fm-card"><div className="fm-head"><span className="fm-icon"><ClipboardCheck/></span><div><h3>Historique des pièces utilisées</h3><p>Traçabilité des consommations précédentes pour cette machine.</p></div></div>
