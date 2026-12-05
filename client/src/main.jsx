@@ -1,10 +1,10 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { registerSW } from "./registerSW";
 import {
   Activity, CalendarClock, Gauge, LayoutDashboard, LogOut, Menu,
   Settings, Siren, Users, Wrench, ClipboardPlus, ClipboardList, Search, Plus, Save, X,
-  ArrowUpRight, CalendarDays, CheckCircle2, CircleAlert, Clock3, PlusCircle, ClipboardCheck,
+  ArrowUpRight, CalendarDays, CheckCircle2, CircleAlert, Clock3, PlusCircle, ClipboardCheck, RefreshCw, ShieldCheck,
   Filter, TrendingUp, BarChart3, PieChart, Layers, MapPin, Boxes, RotateCcw, Sun, Moon
 } from "lucide-react";
 import "./styles.css";
@@ -19,6 +19,7 @@ const modules = [
   ["pm", "Maintenance préventive", CalendarClock],
   ["operating", "Operating Time", Gauge],
   ["stats", "Statistiques", Activity],
+  ["stock", "Gestion de stock", Boxes],
   ["parametres", "Paramètres", Settings]
 ];
 
@@ -239,7 +240,7 @@ function PageTitle({ title, subtitle }) {
   return <header className="pageTitle"><div><span className="eyebrow">ENGINEERING</span><h2>{title}</h2><p>{subtitle}</p></div></header>;
 }
 
-function MachinePage({ user }) {
+function MachinePage({ user, onRequestParts }) {
   const [rows,setRows]=useState([]),[query,setQuery]=useState(""),[unit,setUnit]=useState(""),[group,setGroup]=useState(""),[area,setArea]=useState(""),[editing,setEditing]=useState(null),[loading,setLoading]=useState(true),[error,setError]=useState("");
   const defs=fieldsByModule.machines;
   const load=async()=>{setLoading(true);setError("");try{const data=await api("/api/modules/machines");setRows(Array.isArray(data)?data:[]);}catch(e){setError(e.message||"Chargement impossible");}finally{setLoading(false);}};
@@ -261,7 +262,7 @@ function MachinePage({ user }) {
       .machineMaster{color:#1b3150;padding-bottom:28px}.machineMaster .mm-hero{display:flex;justify-content:space-between;align-items:center;gap:20px;padding:27px 30px;margin:4px 0 19px;border-radius:20px;color:#fff;background:linear-gradient(115deg,#102b54,#174b87 62%,#2874bd);box-shadow:0 12px 30px #163b681f}.machineMaster .mm-eyebrow{font-size:10px;font-weight:800;letter-spacing:1.6px;color:#b9d7ff}.machineMaster .mm-hero h1{font-size:26px;margin:9px 0 6px;color:#fff}.machineMaster .mm-hero p{margin:0;color:#d7e7fb;font-size:13px}.machineMaster .mm-heroIcon{width:62px;height:62px;display:grid;place-items:center;border:1px solid #ffffff38;border-radius:18px;background:#ffffff18}.machineMaster .mm-heroIcon svg{width:30px;height:30px}
       .machineMaster .mm-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:18px}.machineMaster .mm-kpi{padding:15px 17px;border:1px solid #e7edf5;border-radius:15px;background:#fff;box-shadow:0 5px 18px #183b6408;min-width:0}.machineMaster .mm-kpiTop{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.machineMaster .mm-kpiIcon{width:35px;height:35px;display:grid;place-items:center;border-radius:11px;background:#edf4ff;color:#2866c5}.machineMaster .mm-kpiIcon svg{width:18px;height:18px}.machineMaster .mm-kpi:nth-child(2) .mm-kpiIcon{background:#eaf8f0;color:#15945b}.machineMaster .mm-kpi:nth-child(3) .mm-kpiIcon{background:#f2edff;color:#7654c7}.machineMaster .mm-kpi:nth-child(4) .mm-kpiIcon{background:#fff4e8;color:#d47a22}.machineMaster .mm-kpi strong{display:block;font-size:27px;color:#1c3558;font-weight:850}.machineMaster .mm-kpi span:last-child{display:block;margin-top:5px;color:#7c8ba0;font-size:11px;font-weight:650}
       .machineMaster .mm-toolbar{display:flex;align-items:end;justify-content:space-between;gap:12px;margin-bottom:13px}.machineMaster .mm-sectionTitle h2{margin:3px 0 0;font-size:17px;color:#203958}.machineMaster .mm-filters{display:grid;grid-template-columns:minmax(190px,1.5fr) repeat(3,minmax(130px,1fr)) auto;gap:9px;padding:13px;margin-bottom:16px;border:1px solid #e6edf5;border-radius:14px;background:#fff}.machineMaster .mm-field{display:flex;flex-direction:column;gap:6px;min-width:0}.machineMaster .mm-field label{font-size:10px;font-weight:800;color:#687b94}.machineMaster .mm-field input,.machineMaster .mm-field select{box-sizing:border-box;width:100%;height:39px;min-width:0;border:1px solid #dfe7f0;border-radius:9px;background:#fbfcfe;color:#29415f;padding:0 10px;font:inherit;font-size:11px;outline:none}.machineMaster .mm-reset{height:39px;display:flex;align-items:center;gap:6px;padding:0 11px;border:1px solid #dfe7f0;border-radius:9px;background:#f7f9fc;color:#60748e;font-size:10px;font-weight:750;cursor:pointer;white-space:nowrap}.machineMaster .mm-reset svg{width:14px;height:14px}
-      .machineMaster .mm-content{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:14px;align-items:start}.machineMaster .mm-listPanel,.machineMaster .mm-sidePanel{border:1px solid #e6edf5;border-radius:15px;background:#fff;box-shadow:0 5px 18px #183b6408;min-width:0}.machineMaster .mm-listHead{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:15px 17px;border-bottom:1px solid #edf1f6}.machineMaster .mm-listHead h3{margin:0;font-size:13px;color:#29415f}.machineMaster .mm-listHead span{font-size:10px;color:#8291a5}.machineMaster .mm-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:13px}.machineMaster .mm-machine{padding:13px;border:1px solid #e9eef5;border-radius:12px;background:linear-gradient(145deg,#fff,#fbfcff);min-width:0}.machineMaster .mm-machineTop{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}.machineMaster .mm-tag{display:inline-flex;padding:5px 8px;border-radius:7px;background:#edf4ff;color:#245da9;font-size:10px;font-weight:850}.machineMaster .mm-status{display:inline-flex;align-items:center;gap:5px;font-size:9px;font-weight:750;color:#15945b}.machineMaster .mm-status.off{color:#9a6b39}.machineMaster .mm-status i{width:6px;height:6px;border-radius:50%;background:currentColor}.machineMaster .mm-machine h4{margin:10px 0 4px;font-size:13px;color:#213a5a;line-height:1.35;overflow-wrap:anywhere}.machineMaster .mm-machineMeta{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.machineMaster .mm-machineMeta span{display:inline-flex;align-items:center;gap:5px;padding:6px 7px;border-radius:7px;background:#f3f6fa;color:#647790;font-size:9px;font-weight:650}.machineMaster .mm-machineMeta svg{width:12px;height:12px}.machineMaster .mm-machineFoot{display:flex;justify-content:flex-end;gap:6px;margin-top:11px;padding-top:9px;border-top:1px solid #edf1f6}.machineMaster .mm-machineFoot button{padding:6px 8px;border:1px solid #e2e9f1;border-radius:7px;background:#fff;color:#47617f;font-size:9px;font-weight:750;cursor:pointer}.machineMaster .mm-machineFoot button.dangerText{color:#bd4c4c}
+      .machineMaster .mm-content{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:14px;align-items:start}.machineMaster .mm-listPanel,.machineMaster .mm-sidePanel{border:1px solid #e6edf5;border-radius:15px;background:#fff;box-shadow:0 5px 18px #183b6408;min-width:0}.machineMaster .mm-listHead{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:15px 17px;border-bottom:1px solid #edf1f6}.machineMaster .mm-listHead h3{margin:0;font-size:13px;color:#29415f}.machineMaster .mm-listHead span{font-size:10px;color:#8291a5}.machineMaster .mm-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:13px}.machineMaster .mm-machine{padding:13px;border:1px solid #e9eef5;border-radius:12px;background:linear-gradient(145deg,#fff,#fbfcff);min-width:0}.machineMaster .mm-machineTop{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}.machineMaster .mm-tag{display:inline-flex;padding:5px 8px;border-radius:7px;background:#edf4ff;color:#245da9;font-size:10px;font-weight:850}.machineMaster .mm-status{display:inline-flex;align-items:center;gap:5px;font-size:9px;font-weight:750;color:#15945b}.machineMaster .mm-status.off{color:#9a6b39}.machineMaster .mm-status i{width:6px;height:6px;border-radius:50%;background:currentColor}.machineMaster .mm-machine h4{margin:10px 0 4px;font-size:13px;color:#213a5a;line-height:1.35;overflow-wrap:anywhere}.machineMaster .mm-machineMeta{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.machineMaster .mm-machineMeta span{display:inline-flex;align-items:center;gap:5px;padding:6px 7px;border-radius:7px;background:#f3f6fa;color:#647790;font-size:9px;font-weight:650}.machineMaster .mm-machineMeta svg{width:12px;height:12px}.machineMaster .mm-machineFoot{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:6px;margin-top:11px;padding-top:9px;border-top:1px solid #edf1f6}.machineMaster .mm-machineFoot button{padding:6px 8px;border:1px solid #e2e9f1;border-radius:7px;background:#fff;color:#47617f;font-size:9px;font-weight:750;cursor:pointer}.machineMaster .mm-machineFoot button.dangerText{color:#bd4c4c}
       .machineMaster .mm-sidePanel{padding:15px}.machineMaster .mm-sidePanel h3{margin:0 0 4px;font-size:12px;color:#29415f}.machineMaster .mm-sidePanel>p{margin:0 0 15px;font-size:9px;color:#8a98aa}.machineMaster .mm-unitRow{margin:12px 0}.machineMaster .mm-unitLabel{display:flex;justify-content:space-between;gap:8px;margin-bottom:6px;font-size:10px;color:#5c718b}.machineMaster .mm-unitLabel strong{color:#29415f}.machineMaster .mm-track{height:6px;overflow:hidden;border-radius:9px;background:#edf1f6}.machineMaster .mm-track i{display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,#3478d4,#63a3ed)}.machineMaster .mm-sideStats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px;padding-top:13px;border-top:1px solid #edf1f6}.machineMaster .mm-sideStats div{padding:9px;border-radius:9px;background:#f7f9fc}.machineMaster .mm-sideStats strong{display:block;font-size:18px;color:#27466c}.machineMaster .mm-sideStats span{font-size:9px;color:#8391a4}.machineMaster .mm-empty{padding:35px 15px;text-align:center;color:#8291a5;font-size:11px}.machineMaster .mm-empty svg{display:block;width:25px;height:25px;margin:0 auto 9px;color:#9aabc0}.machineMaster .mm-notice{margin-bottom:12px;padding:10px 12px;border:1px solid #f2d7d7;border-radius:9px;background:#fff7f7;color:#a34242;font-size:11px}
       @media(max-width:1100px){.machineMaster .mm-content{grid-template-columns:1fr}.machineMaster .mm-sidePanel{display:none}}@media(max-width:850px){.machineMaster .mm-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.machineMaster .mm-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.machineMaster .mm-search{grid-column:1/-1}}@media(max-width:600px){.machineMaster .mm-hero{padding:21px 17px}.machineMaster .mm-hero h1{font-size:21px}.machineMaster .mm-grid{grid-template-columns:1fr}.machineMaster .mm-filters{grid-template-columns:1fr}.machineMaster .mm-search{grid-column:auto}.machineMaster .mm-toolbar{align-items:stretch;flex-direction:column}}
     `}</style>
@@ -287,7 +288,7 @@ function MachinePage({ user }) {
         <div className="mm-machineTop"><span className="mm-tag">{row.tag||"SANS TAG"}</span><span className={active(row.actif)?"mm-status":"mm-status off"}><i/>{active(row.actif)?"En service":"Inactive"}</span></div>
         <h4>{row.designation||"Machine sans désignation"}</h4><div className="mm-machineMeta"><span><Layers/>{row.unite||"Unité non définie"}</span><span><Boxes/>{row.groupe||"Sans groupe"}</span><span><MapPin/>{row.zone||"Zone non définie"}</span></div>
         {(row.marque||row.modele)&&<div className="mm-machineMeta"><span>{[row.marque,row.modele].filter(Boolean).join(" · ")}</span></div>}
-        <div className="mm-machineFoot"><button onClick={()=>setEditing(row)}>Modifier</button><button className="dangerText" onClick={()=>remove(row.id)}>Supprimer</button></div>
+        <div className="mm-machineFoot"><button type="button" disabled={!row.tag || !active(row.actif)} title={!active(row.actif) ? "Réactivez la machine avant de demander une pièce" : !row.tag ? "Tag équipement manquant" : "Créer une demande de pièce"} onClick={()=>onRequestParts?.(row)}><Boxes size={13}/> Demander une pièce</button><button onClick={()=>setEditing(row)}>Modifier</button><button className="dangerText" onClick={()=>remove(row.id)}>Supprimer</button></div>
       </article>)}</div>:<div className="mm-empty"><Wrench/>Aucune machine ne correspond à ces filtres.</div>}
     </article><aside className="mm-sidePanel"><h3>Répartition par unité</h3><p>Nombre d'équipements dans chaque unité</p>
       {byUnit.length?byUnit.map(item=><div className="mm-unitRow" key={item.name}><div className="mm-unitLabel"><span>{item.name}</span><strong>{item.count}</strong></div><div className="mm-track"><i style={{width:(item.count/maxUnit*100)+"%"}}/></div></div>):<div className="mm-empty">Aucune donnée</div>}
@@ -337,10 +338,16 @@ function DataPage({ module, user }) {
     {editing&&<Editor fields={defs} values={editing} onClose={()=>setEditing(null)} onSave={save}/>}
   </div>;
 }
-function FailureEntry({ user }) {
+function FailureEntry({ user, onRequestParts }) {
   const empty = { wo: "", statut: "Open", service: "", technicien: "", unite: "", machine: "", area: "", probleme: "", commentaire: "", date_panne: "", date_debut: "", date_fin: "", downtime: "" };
   const [context, setContext] = useState({ units: [], machines: [], services: [], zones: [], technicians: [], technician: "", service: "" });
   const [pieceContext, setPieceContext] = useState({ catalog: [], machineParts: [], history: [] });
+  const [workOrderHistory, setWorkOrderHistory] = useState([]);
+  const [scanOpen, setScanOpen] = useState(false);
+  const [scanError, setScanError] = useState("");
+  const [scanValue, setScanValue] = useState("");
+  const videoRef = useRef(null);
+  const streamRef = useRef(null);
   const [pieces, setPieces] = useState([]);
   const [pieceDraft, setPieceDraft] = useState({ selected: "", nom_piece: "", reference_piece: "", quantite: 1 });
   const [pieceFormOpen, setPieceFormOpen] = useState(false);
@@ -358,6 +365,61 @@ function FailureEntry({ user }) {
     api(`/api/pieces/context${draft.machine ? `?machine=${encodeURIComponent(draft.machine)}` : ""}`)
       .then(setPieceContext).catch(() => setPieceContext({ catalog: [], machineParts: [], history: [] }));
   }, [draft.machine]);
+  useEffect(() => {
+    if (!draft.machine) { setWorkOrderHistory([]); return; }
+    api("/api/modules/liste").then(rows => {
+      const matching = (Array.isArray(rows) ? rows : []).filter(row => String(row.machine || "").trim() === draft.machine);
+      matching.sort((a, b) => String(b.date_panne || "").localeCompare(String(a.date_panne || "")));
+      setWorkOrderHistory(matching.slice(0, 30));
+    }).catch(() => setWorkOrderHistory([]));
+  }, [draft.machine]);
+  useEffect(() => {
+    if (!scanOpen) return;
+    let stopped = false;
+    let frame = 0;
+    const stop = () => {
+      if (frame) cancelAnimationFrame(frame);
+      if (streamRef.current) streamRef.current.getTracks().forEach(track => track.stop());
+      streamRef.current = null;
+      if (videoRef.current) videoRef.current.srcObject = null;
+    };
+    const start = async () => {
+      try {
+        if (!navigator.mediaDevices?.getUserMedia) throw new Error("Caméra indisponible. Saisissez le tag manuellement.");
+        const Detector = window.BarcodeDetector;
+        if (!Detector) throw new Error("Scanner caméra non pris en charge par ce navigateur. Utilisez Chrome Android ou saisissez le tag.");
+        const detector = new Detector({ formats: ["qr_code", "code_128", "ean_13", "ean_8", "upc_a", "upc_e"] });
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+        if (stopped) { stream.getTracks().forEach(track => track.stop()); return; }
+        streamRef.current = stream;
+        if (videoRef.current) { videoRef.current.srcObject = stream; await videoRef.current.play(); }
+        const tick = async () => {
+          if (stopped || !videoRef.current) return;
+          try {
+            if (videoRef.current.readyState >= 2) {
+              const codes = await detector.detect(videoRef.current);
+              const raw = String(codes?.[0]?.rawValue || "").trim();
+              if (raw) {
+                let scanned = raw;
+                try { const parsed = new URL(raw); scanned = parsed.searchParams.get("equipment_tag") || parsed.searchParams.get("tag") || parsed.searchParams.get("equipment") || raw; } catch {}
+                const found = context.machines.find(row => String(row.tag || "").trim() === scanned || String(row.id || "").trim() === scanned);
+                if (found) {
+                  setDraft(value => ({ ...value, machine: found.tag, unite: found.unite || value.unite, area: found.zone || value.area }));
+                  setScanError(""); setScanOpen(false); stop(); return;
+                }
+                setScanValue(scanned);
+                setScanError("Code lu, mais aucun équipement autorisé ne correspond. Vérifiez le tag ou l'affectation.");
+              }
+            }
+          } catch (error) { if (!stopped) setScanError(error?.message || "Lecture du code impossible."); }
+          if (!stopped) frame = requestAnimationFrame(tick);
+        };
+        frame = requestAnimationFrame(tick);
+      } catch (error) { if (!stopped) setScanError(error?.message || "Impossible d’ouvrir la caméra."); }
+    };
+    void start();
+    return () => { stopped = true; stop(); };
+  }, [scanOpen, context.machines]);
   const machines = context.machines.filter(row => !draft.unite || row.unite === draft.unite);
   const calculatedDowntime = () => {
     if (!draft.date_debut || !draft.date_fin) return "";
@@ -442,7 +504,7 @@ function FailureEntry({ user }) {
           <label>N° WO <span className="fm-hint">Référence de l'ordre de travail</span><input required value={draft.wo||""} onChange={e=>setDraft({...draft,wo:e.target.value})} placeholder="Ex. WO-2026-001"/></label>
           <label>Date et heure de la panne<input type="datetime-local" required value={draft.date_panne||""} onChange={e=>setDraft({...draft,date_panne:e.target.value})}/></label>
           <label>Unité<select required value={draft.unite} onChange={e=>setDraft({...draft,unite:e.target.value,machine:""})}><option value="">Sélectionner...</option>{context.units.map(unit=><option key={unit} value={unit}>{unit}</option>)}</select></label>
-          <label>Machine<select required value={draft.machine} onChange={e=>{const tag=e.target.value;const selectedMachine=machines.find(item=>item.tag===tag);setDraft(current=>({...current,machine:tag,area:selectedMachine?.zone||""}));}}><option value="">Sélectionner une machine...</option>{machines.map(machine=><option key={machine.tag} value={machine.tag}>{machine.tag} — {machine.designation||""}</option>)}</select></label>
+          <label>Machine<select required value={draft.machine} onChange={e=>{const tag=e.target.value;const selectedMachine=machines.find(item=>item.tag===tag);setDraft(current=>({...current,machine:tag,area:selectedMachine?.zone||""}));}}><option value="">Sélectionner une machine...</option>{machines.map(machine=><option key={machine.tag} value={machine.tag}>{machine.tag} — {machine.designation||""}</option>)}</select><button type="button" className="secondary" style={{marginTop:7,alignSelf:"flex-start"}} onClick={()=>{setScanError("");setScanValue("");setScanOpen(true);}}>Scanner QR / code-barres</button></label>
           <label className="fullField">Zone<input required list="failure-zones" value={draft.area} onChange={e=>setDraft({...draft,area:e.target.value})} placeholder="Zone de la machine ou saisir une zone"/><datalist id="failure-zones">{context.zones.map(zone=><option key={zone} value={zone}/>)}</datalist></label>
         </div><div className="fm-meta"><span>Unité : <b>{draft.unite||"En attente"}</b></span><span>Machine : <b>{draft.machine||"Non sélectionnée"}</b></span></div>
       </section>
@@ -474,8 +536,10 @@ function FailureEntry({ user }) {
         <div className="fm-history"><table><thead><tr><th>Date</th><th>WO</th><th>Machine</th><th>Pièce</th><th>Référence</th><th>Quantité</th></tr></thead><tbody>{pieceContext.history.slice(0,50).map(piece=><tr key={piece.id}><td>{piece.date_utilisation||"—"}</td><td>{piece.wo||"—"}</td><td>{piece.machine}</td><td>{piece.nom}</td><td>{piece.reference||"—"}</td><td>{piece.quantite}</td></tr>)}</tbody></table></div>
         {!draft.machine&&<div className="empty">Sélectionnez une machine pour afficher son historique.</div>}{draft.machine&&!pieceContext.history.length&&<div className="empty">Aucun historique de pièce pour cette machine.</div>}
       </section>
-      <div className="fm-submit"><span>Vérifiez les informations avant de valider la déclaration.</span><button className="primary" type="submit"><Save/> Enregistrer la panne</button></div>
+      <section className="fm-card"><div className="fm-head"><span className="fm-icon"><ClipboardList/></span><div><h3>Historique des Work Orders</h3><p>Interventions précédentes rattachées à la machine sélectionnée.</p></div></div>{workOrderHistory.length ? <div className="fm-history"><table><thead><tr><th>WO</th><th>Date</th><th>Problème</th><th>Technicien</th><th>Statut</th></tr></thead><tbody>{workOrderHistory.map((row,index)=><tr key={row.uuid || row.id || index}><td>{row.wo || "—"}</td><td>{row.date_panne || "—"}</td><td>{row.probleme || "—"}</td><td>{row.technicien || "—"}</td><td>{row.statut || "—"}</td></tr>)}</tbody></table></div> : <div className="empty">{draft.machine ? "Aucun Work Order précédent trouvé." : "Sélectionnez une machine pour afficher son historique."}</div>}</section>
+      <div className="fm-submit"><span>Vérifiez les informations avant de valider la déclaration.</span><div style={{display:"flex",gap:8,flexWrap:"wrap"}}><button className="secondary" type="button" disabled={!draft.machine} onClick={()=>onRequestParts?.({page:"equipment",tag:draft.machine,workOrderReference:draft.wo})}><Wrench size={16}/> Fiche équipement & historique Stock Pro</button><button className="secondary" type="button" onClick={()=>onRequestParts?.({page:"mobileAssistant",tag:draft.machine,workOrderReference:draft.wo})}><Boxes size={16}/> Scanner mobile Stock Pro</button><button className="secondary" type="button" disabled={!draft.machine} onClick={()=>onRequestParts?.({page:"requests",tag:draft.machine,workOrderReference:draft.wo})}><Boxes size={16}/> Demander une pièce</button><button className="primary" type="submit"><Save/> Enregistrer la panne</button></div></div>
     </form>
+    {scanOpen&&<div className="modalBack" role="dialog" aria-modal="true" aria-label="Scanner un équipement"><div className="modal" style={{maxWidth:560}}><div className="modalHead"><h3>Scanner un équipement</h3><button className="iconButton" type="button" onClick={()=>setScanOpen(false)}><X/></button></div><p className="hint">Placez le QR code ou le code-barres devant la caméra arrière.</p><video ref={videoRef} playsInline muted style={{width:"100%",maxHeight:320,objectFit:"cover",borderRadius:12,background:"#0f172a"}}/><label style={{display:"block",marginTop:12}}>Tag / UUID (saisie manuelle ou lecteur USB)<input autoFocus value={scanValue} onChange={event=>setScanValue(event.target.value)} onKeyDown={event=>{if(event.key==="Enter"){event.preventDefault();const value=scanValue.trim();const found=context.machines.find(row=>String(row.tag||"").trim()===value||String(row.id||"").trim()===value);if(found){setDraft(current=>({...current,machine:found.tag,unite:found.unite||current.unite,area:found.zone||current.area}));setScanOpen(false);setScanError("");}else setScanError("Aucun équipement autorisé ne correspond à ce code.");}}}/></label>{scanError&&<p role="alert" style={{color:"#b91c1c",fontSize:12}}>{scanError}</p>}<div className="modalActions"><button type="button" onClick={()=>setScanOpen(false)}>Fermer</button><button className="primary" type="button" onClick={()=>{const value=scanValue.trim();const found=context.machines.find(row=>String(row.tag||"").trim()===value||String(row.id||"").trim()===value);if(found){setDraft(current=>({...current,machine:found.tag,unite:found.unite||current.unite,area:found.zone||current.area}));setScanOpen(false);setScanError("");}else setScanError("Aucun équipement autorisé ne correspond à ce code.");}}>Valider le tag</button></div></div></div>}
     {pieceFormOpen&&<div className="modalBack"><form className="modal" onSubmit={createPiece}><div className="modalHead"><h3>Nouvelle pièce de rechange</h3><button className="iconButton" type="button" onClick={()=>setPieceFormOpen(false)}><X/></button></div><div className="formGrid"><label>Nom<input required value={newPiece.nom} onChange={e=>setNewPiece({...newPiece,nom:e.target.value})}/></label><label>Référence<input value={newPiece.reference} onChange={e=>setNewPiece({...newPiece,reference:e.target.value})}/></label><label>Description<input value={newPiece.description} onChange={e=>setNewPiece({...newPiece,description:e.target.value})}/></label></div><div className="modalActions"><button type="button" onClick={()=>setPieceFormOpen(false)}>Annuler</button><button className="primary" type="submit"><Save/> Ajouter la pièce</button></div></form></div>}
   </div>;
 }
@@ -499,8 +563,57 @@ function Editor({ fields, values, onClose, onSave }) {
 
 function AccessSettings({ user }) {
   const [users, setUsers] = useState([]);
-  const load = () => api("/api/modules/effectif").then(setUsers);
-  useEffect(() => { load().catch(() => setUsers([])); }, []);
+  const [warehouses, setWarehouses] = useState([]);
+  const [stockAccessById, setStockAccessById] = useState({});
+  const [stockAuthUsers, setStockAuthUsers] = useState([]);
+  const [stockAuthUsersError, setStockAuthUsersError] = useState("");
+  const [selectedId, setSelectedId] = useState("");
+  const [draft, setDraft] = useState(null);
+  const [storeError, setStoreError] = useState("");
+  const [warehouseError, setWarehouseError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [saveMessage, setSaveMessage] = useState("");
+  const [equipmentSyncBusy, setEquipmentSyncBusy] = useState(false);
+  const [equipmentSyncMessage, setEquipmentSyncMessage] = useState("");
+  const moduleLabels = {
+    dashboard:"Tableau de bord", projects:"Projets", requests:"Demandes de pièces", products:"Produits",
+    categories:"Catégories", stock:"Mouvements de stock", warehouses:"Dépôts", suppliers:"Fournisseurs",
+    customers:"Clients", purchases:"Achats", sales:"Ventes", transfers:"Transferts", inventory:"Inventaire",
+    locations:"Emplacements", lots:"Lots", spareParts:"Pièces de rechange", returns:"Retours", expenses:"Dépenses",
+    payments:"Paiements", reports:"Rapports", users:"Utilisateurs", settings:"Paramètres", organization:"Organisation",
+    equipment:"Équipements", warehouseMap:"Carte des dépôts", mobileAssistant:"Assistant mobile & scanner",
+    controlCenter:"Centre de contrôle", ownerCenter:"Centre propriétaire"
+  };
+  const actionLabels = [
+    ["can_view","Voir"],["can_create","Créer"],["can_edit","Modifier"],
+    ["can_delete","Supprimer"],["can_approve","Approuver"],["can_issue","Sortir"],
+    ["can_receive","Réceptionner"],["can_transfer","Transférer"],["can_inventory","Inventorier"]
+  ];
+  const modules = Object.keys(moduleLabels);
+  const selectedEmployee = users.find(row => String(row.id) === selectedId);
+  const matchingAccounts = selectedEmployee?.email
+    ? stockAuthUsers.filter(account => String(account.email || "").toLowerCase() === String(selectedEmployee.email).toLowerCase())
+    : [];
+  const selectedStockAccountAvailable = Boolean(draft?.stockAuthUserId &&
+    stockAuthUsers.some(account => account.id === draft.stockAuthUserId));
+  const load = async () => {
+    const rows = await api("/api/modules/effectif");
+    setUsers(rows);
+  };
+  useEffect(() => {
+    load().catch(() => setUsers([]));
+    api("/api/stock/access/users").then(rows => {
+      const indexed = Object.fromEntries(rows.map(row => [String(row.id), row.stockAccess]));
+      setStockAccessById(indexed);
+      setStoreError("");
+    }).catch(error => setStoreError(error.message || "Stockage des affectations non configuré."));
+    api("/api/stock/access/warehouses").then(setWarehouses)
+      .catch(error => setWarehouseError(error.message || "Dépôts SOPHAL indisponibles."));
+    api("/api/stock/access/auth-users").then(rows => {
+      setStockAuthUsers(Array.isArray(rows) ? rows : []);
+      setStockAuthUsersError("");
+    }).catch(error => setStockAuthUsersError(error.message || "Comptes Auth SOPHAL indisponibles."));
+  }, []);
   const changeRole = async (id, role) => { await api(`/api/users/${id}/role`, { method: "PUT", body: JSON.stringify({ role }) }); load(); };
   const changePassword = async id => {
     const password = window.prompt("Nouveau mot de passe (4 caractères minimum)");
@@ -508,17 +621,122 @@ function AccessSettings({ user }) {
     await api(`/api/users/${id}/password`, { method: "PUT", body: JSON.stringify({ password }) });
     alert("Mot de passe mis à jour.");
   };
+  const emptyDraft = () => ({ enabled:false, stockAuthUserId:"", permissions:{}, warehouseIds:[] });
+  const openStockAccess = row => {
+    const access = row.stockAccess || stockAccessById[String(row.id)] || emptyDraft();
+    setSelectedId(String(row.id));
+    setDraft({
+      enabled: Boolean(access.enabled),
+      stockAuthUserId: access.stockAuthUserId || "",
+      permissions: access.permissions || {},
+      warehouseIds: Array.isArray(access.warehouseIds) ? access.warehouseIds : []
+    });
+    setSaveMessage("");
+  };
+  const updatePermission = (moduleKey, action, checked) => setDraft(current => {
+    const permissions = { ...current.permissions, [moduleKey]: { ...(current.permissions[moduleKey] || {}), [action]: checked } };
+    return { ...current, permissions };
+  });
+  const toggleWarehouse = id => setDraft(current => ({
+    ...current,
+    warehouseIds: current.warehouseIds.includes(id)
+      ? current.warehouseIds.filter(value => value !== id)
+      : [...current.warehouseIds, id]
+  }));
+  const syncEngineeringEquipment = async () => {
+    setEquipmentSyncBusy(true); setEquipmentSyncMessage("");
+    try {
+      const result = await api("/api/stock/access/equipment/sync", { method:"POST", body:JSON.stringify({}) });
+      setEquipmentSyncMessage(`Synchronisation terminée : ${result.synced || 0} équipement(s) synchronisé(s) sur ${result.received || 0}. ${result.failed ? result.failed + " échec(s) à vérifier." : "Aucune erreur."}`);
+    } catch(error) { setEquipmentSyncMessage(error.message || "Synchronisation impossible."); }
+    finally { setEquipmentSyncBusy(false); }
+  };
+  const saveStockAccess = async () => {
+    if (!selectedId || !draft) return;
+    setSaving(true); setSaveMessage("");
+    try {
+      const result = await api(`/api/stock/access/users/${selectedId}`, {
+        method:"PUT",
+        body:JSON.stringify(draft)
+      });
+      setUsers(current => current.map(row => String(row.id) === selectedId ? {
+        ...row,
+        stockAccess: { enabled:draft.enabled, identityLinked:result.identityLinked, stockAuthUserId:draft.stockAuthUserId, permissions:draft.permissions, warehouseIds:draft.warehouseIds }
+      } : row));
+      setStockAccessById(current => ({ ...current, [selectedId]: { enabled:draft.enabled, identityLinked:result.identityLinked, permissions:draft.permissions, warehouseIds:draft.warehouseIds } }));
+      setSaveMessage("Affectation enregistrée. Le compte Auth existant et l'appartenance SOPHAL ont été vérifiés côté serveur.");
+    } catch(error) { setSaveMessage(error.message || "Enregistrement impossible."); }
+    finally { setSaving(false); }
+  };
   return <div>
-    <PageTitle title="Paramètres & accès" subtitle="Gestion des rôles et comptes" />
-    <div className="tableWrap"><table><thead><tr><th>Nom</th><th>Utilisateur</th><th>Fonction</th><th>Rôle</th><th /></tr></thead><tbody>
+    <PageTitle title="Paramètres & accès" subtitle="Gestion des rôles, comptes et affectations Gestion Stock Pro · SOPHAL uniquement" />
+    <section style={{margin:"0 0 18px",padding:16,border:"1px solid #dbe3ef",borderRadius:14,background:"var(--card, #fff)",display:"flex",alignItems:"center",justifyContent:"space-between",gap:14,flexWrap:"wrap"}}>
+      <div><strong>Synchronisation du parc équipements</strong><p style={{margin:"5px 0 0",fontSize:13,color:"#64748b"}}>Transférer les équipements Engineering vers SOPHAL Stock Pro en conservant les tags, les caractéristiques et les unités.</p>{equipmentSyncMessage&&<p role="status" style={{margin:"8px 0 0",fontSize:13}}>{equipmentSyncMessage}</p>}</div>
+      <button className="primary" disabled={equipmentSyncBusy} onClick={syncEngineeringEquipment}>{equipmentSyncBusy?"Synchronisation…":"Synchroniser les équipements"}</button>
+    </section>
+    <div className="tableWrap"><table><thead><tr><th>Nom</th><th>Utilisateur</th><th>Fonction</th><th>Rôle Engineering</th><th>Accès Stock Pro</th><th /></tr></thead><tbody>
       {users.map(row => {
         const role = row.is_admin ? "admin" : /superviseur|supervisor/i.test(row.fonction || "") ? "superviseur" : "technicien";
+        const access = row.stockAccess || stockAccessById[String(row.id)] || emptyDraft();
         return <tr key={row.id}><td>{row.nom} {row.prenom || ""}</td><td>{row.username}</td><td>{row.fonction}</td>
           <td><select value={role} disabled={row.id === user.id} onChange={e => changeRole(row.id, e.target.value)}>
             <option value="technicien">Technicien</option><option value="superviseur">Superviseur</option><option value="admin">Administrateur</option>
-          </select></td><td><button onClick={() => changePassword(row.id)}>Mot de passe</button></td></tr>;
+          </select></td>
+          <td><span style={{fontWeight:700,color:access.enabled?"#16804a":"#64748b"}}>{access.enabled?"Affecté":"Non affecté"}</span><div style={{fontSize:12,color:"#64748b"}}>{access.identityLinked?"Compte relié":"Compte Stock Pro à relier"}</div></td>
+          <td style={{display:"flex",gap:8,flexWrap:"wrap"}}><button onClick={() => openStockAccess(row)}>Configurer Stock Pro</button><button onClick={() => changePassword(row.id)}>Mot de passe</button></td></tr>;
       })}
     </tbody></table></div>
+    {storeError && <div style={{marginTop:16,padding:14,borderRadius:10,background:"#fff7ed",color:"#9a3412"}}><strong>Stockage durable non configuré.</strong> {storeError} Les affectations ne sont pas enregistrées dans le stockage temporaire.</div>}
+    {warehouseError && <div style={{marginTop:12,padding:14,borderRadius:10,background:"#eff6ff",color:"#1d4ed8"}}>{warehouseError}</div>}
+    {draft && <section style={{marginTop:22,padding:20,border:"1px solid #dbe3ef",borderRadius:16,background:"var(--card, #fff)"}}>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12,flexWrap:"wrap"}}>
+        <div><h2 style={{margin:"0 0 4px"}}>Affectation Gestion Stock Pro</h2><p style={{margin:0,color:"#64748b",fontSize:13}}>Utilisateur : {users.find(row=>String(row.id)===selectedId)?.username || selectedId} · Entreprise autorisée : SOPHAL</p></div>
+        <button onClick={()=>{setDraft(null);setSelectedId("");}}>Fermer</button>
+      </div>
+      <label style={{display:"flex",gap:10,alignItems:"center",margin:"18px 0",fontWeight:700}}>
+        <input type="checkbox" checked={draft.enabled} onChange={e=>setDraft(current=>({...current,enabled:e.target.checked}))}/>
+        Autoriser l'accès après liaison du compte Stock Pro
+      </label>
+      <div style={{margin:"18px 0",padding:14,border:"1px solid #dbe3ef",borderRadius:12}}>
+        <label style={{display:"block",fontWeight:700,marginBottom:7}}>Compte utilisateur existant dans Gestion Stock Pro</label>
+        <select value={draft.stockAuthUserId || ""} onChange={e=>setDraft(current=>({...current,stockAuthUserId:e.target.value}))} style={{width:"100%",maxWidth:620,padding:11,border:"1px solid #cbd5e1",borderRadius:9,background:"var(--card, #fff)"}}>
+          <option value="">— Sélectionner un compte SOPHAL —</option>
+          {draft.stockAuthUserId && !stockAuthUsers.some(account=>account.id===draft.stockAuthUserId) &&
+            <option value={draft.stockAuthUserId}>Compte associé non disponible — vérifier son statut</option>}
+          {stockAuthUsers.map(account=><option key={account.id} value={account.id}>{account.displayName} · {account.email} · {account.role}</option>)}
+        </select>
+        {matchingAccounts.length===1&&<small style={{display:"block",color:"#16804a",marginTop:7}}>Correspondance d’e-mail trouvée : {matchingAccounts[0].email}. Sélectionnez-la pour confirmer la liaison.</small>}
+        {matchingAccounts.length>1&&<small style={{display:"block",color:"#9a6b39",marginTop:7}}>Plusieurs comptes Stock Pro correspondent à cet e-mail. Choisissez explicitement le bon compte.</small>}
+        {stockAuthUsersError&&<small role="alert" style={{display:"block",color:"#b91c1c",marginTop:7}}>{stockAuthUsersError}</small>}
+        {!stockAuthUsersError&&stockAuthUsers.length===0&&<small style={{display:"block",color:"#9a6b39",marginTop:7}}>Aucun membre Auth actif de SOPHAL disponible dans la liste.</small>}
+        <small style={{display:"block",color:"#64748b",marginTop:7}}>La liste contient uniquement les comptes Auth déjà existants et membres actifs de SOPHAL. Aucun compte ne sera créé automatiquement.</small>
+      </div>
+      <h3>Permissions par module et opération</h3>
+      <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(260px,1fr))",gap:12}}>
+        {modules.map(moduleKey=><div key={moduleKey} style={{border:"1px solid #e2e8f0",borderRadius:12,padding:12}}>
+          <strong>{moduleLabels[moduleKey]}</strong>
+          <div style={{display:"flex",flexWrap:"wrap",gap:"8px 14px",marginTop:10}}>
+            {actionLabels.map(([action,label])=><label key={action} style={{display:"inline-flex",alignItems:"center",gap:5,fontSize:12}}>
+              <input type="checkbox" checked={Boolean(draft.permissions[moduleKey]?.[action])} onChange={e=>updatePermission(moduleKey,action,e.target.checked)}/>{label}
+            </label>)}
+          </div>
+        </div>)}
+      </div>
+      <h3 style={{marginTop:22}}>Affectation des dépôts SOPHAL</h3>
+      {warehouses.length===0?<p style={{color:"#64748b"}}>La liste des dépôts apparaîtra après configuration sécurisée de la clé de lecture Stock Pro.</p>:
+        <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:8}}>
+          {warehouses.map(warehouse=><label key={warehouse.id} style={{display:"flex",gap:8,alignItems:"center",padding:10,border:"1px solid #e2e8f0",borderRadius:10}}>
+            <input type="checkbox" checked={draft.warehouseIds.includes(warehouse.id)} onChange={()=>toggleWarehouse(warehouse.id)}/>
+            <span><strong>{warehouse.name}</strong><small style={{display:"block",color:"#64748b"}}>{warehouse.code || warehouse.id}</small></span>
+          </label>)}
+        </div>}
+      <div style={{display:"flex",justifyContent:"flex-end",gap:10,marginTop:20,flexWrap:"wrap"}}>
+        <button onClick={()=>{setDraft(null);setSelectedId("");}}>Annuler</button>
+        <button className="primary" disabled={saving || Boolean(storeError) || (draft.enabled && !selectedStockAccountAvailable)} onClick={saveStockAccess}>{saving?"Enregistrement...":"Enregistrer l'affectation"}</button>
+      </div>
+      {saveMessage && <p role="status" style={{marginTop:12,color:"#475569"}}>{saveMessage}</p>}
+      <p style={{fontSize:12,color:"#64748b",marginTop:12}}>Le serveur vérifie le compte Auth existant et l'appartenance SOPHAL. Aucun compte Auth n'est créé automatiquement.</p>
+    </section>}
   </div>;
 }
 
@@ -850,6 +1068,163 @@ function OperatingTime({ user }) {
   </div>;
 }
 
+function StockIntegration({ launchContext }) {
+  const [readiness, setReadiness] = useState({ state: "checking", message: "Vérification de la passerelle sécurisée…" });
+  const [readinessRetry, setReadinessRetry] = useState(0);
+  const [ssoBusy, setSsoBusy] = useState(false);
+  const [ssoMessage, setSsoMessage] = useState("");
+  const [stockWorkspaceUrl, setStockWorkspaceUrl] = useState("");
+  const launchStockSso = async (page = "dashboard") => {
+    setSsoBusy(true);
+    setSsoMessage("");
+    try {
+      const carriesEquipmentContext = ["requests", "spareParts", "equipment", "mobileAssistant"].includes(page);
+      const launch = await api("/api/stock/access/sso-ticket", {
+        method: "POST",
+        body: JSON.stringify({
+          page,
+          equipmentTag: carriesEquipmentContext ? (launchContext?.tag || "") : "",
+          workOrderReference: carriesEquipmentContext ? (launchContext?.workOrderReference || "") : ""
+        })
+      });
+      if (!launch?.redirect_url) throw new Error("Connexion SSO indisponible ou non configurée.");
+      const target = new URL(launch.redirect_url);
+      if (target.protocol !== "https:" || !target.hostname.endsWith(".vercel.app")) throw new Error("Destination Stock Pro non autorisée.");
+      setStockWorkspaceUrl(target.toString());
+    } catch (error) {
+      setSsoMessage(error?.message || "Connexion SSO impossible.");
+    } finally { setSsoBusy(false); }
+  };
+  useEffect(() => {
+    let active = true;
+    api("/api/stock/readiness")
+      .then(result => { if (active) setReadiness({ state: result.ready ? "ready" : "blocked", message: result.message || "Passerelle non activée." }); })
+      .catch(error => { if (active) setReadiness({ state: "blocked", message: error.message || "Passerelle non disponible." }); });
+    return () => { active = false; };
+  }, [readinessRetry]);
+  const [query, setQuery] = useState("");
+  const [group, setGroup] = useState("Tous");
+  const groups = ["Tous", "Pilotage", "Référentiel", "Stock", "Achats & ventes", "Workflow", "Finance", "Administration", "Mobile", "Sécurité"];
+  const features = [
+    ["dashboard","Tableau de bord stock","KPI, alertes de seuil, valorisation et activité des dépôts.","Pilotage"],
+    ["projects","Projets","Affectation et suivi des besoins de pièces par projet.","Pilotage"],
+    ["products","Articles & produits","Références, désignations, unités, SKU, codes-barres et fiches article.","Référentiel"],
+    ["categories","Catégories","Familles, sous-familles et classification des articles.","Référentiel"],
+    ["spare-parts","Pièces de rechange","Détails techniques, compatibilités équipements et pièces critiques.","Référentiel"],
+    ["warehouses","Entrepôts","Dépôts, responsables, capacités et disponibilité par site.","Stock"],
+    ["locations","Emplacements","Zones, rayonnages, bacs et adressage des emplacements.","Stock"],
+    ["movements","Mouvements de stock","Entrées, sorties, ajustements et journal de traçabilité.","Stock"],
+    ["transfers","Transferts","Transferts inter-dépôts avec expédition et réception contrôlées.","Stock"],
+    ["inventory","Inventaires","Comptages, écarts, validation et régularisation des quantités.","Stock"],
+    ["lots","Lots & péremption","Numéros de lots, dates de péremption et traçabilité série.","Stock"],
+    ["suppliers","Fournisseurs","Fiches fournisseurs, coordonnées et historique d'achat.","Achats & ventes"],
+    ["purchases","Achats","Commandes fournisseurs, réceptions partielles et factures d'achat.","Achats & ventes"],
+    ["customers","Clients","Fiches clients et historique commercial.","Achats & ventes"],
+    ["sales","Ventes","Commandes, livraisons, factures et suivi des règlements.","Achats & ventes"],
+    ["requests","Demandes de pièces","Demandes rattachées au demandeur, unité, équipement et WO.","Workflow"],
+    ["approvals","Approbations","Validation, rejet, quantités autorisées et commentaires.","Workflow"],
+    ["reservations","Réservations","Réservation des quantités et suivi des reliquats.","Workflow"],
+    ["preparation","Préparation & délivrance","Préparation partielle, sortie et remise au demandeur.","Workflow"],
+    ["returns","Retours","Retours de pièces, contrôle d'état et remise en stock.","Workflow"],
+    ["expenses","Dépenses","Dépenses opérationnelles et pièces justificatives.","Finance"],
+    ["payments","Paiements","Échéances, règlements et rapprochement des factures.","Finance"],
+    ["reports","Rapports & exports","États de stock, consommation, mouvements et exports.","Pilotage"],
+    ["users","Utilisateurs & rôles","Comptes, rôles et permissions par module.","Administration"],
+    ["organization","Organisation","Entreprises, sites, unités, services et départements.","Administration"],
+    ["settings","Paramètres","Unités, préférences, seuils et paramètres métier.","Administration"],
+    ["scanner","Mobile Warehouse & scanner","QR, code-barres, caméra et recherche rapide mobile.","Mobile"],
+    ["warehouse-map","Carte des dépôts","Visualisation des zones et emplacements de stockage.","Mobile"],
+    ["equipment","Équipements & compatibilités","Registre des équipements et correspondance technique avec les pièces de rechange.","Référentiel"],
+    ["control-center","Centre de contrôle","Supervision opérationnelle, alertes et suivi des activités.","Pilotage"],
+    ["owner-center","Owner Control Center","Administration plateforme et supervision des espaces entreprises.","Administration"],
+    ["imports-exports","Import & export","Importation de données, exports CSV/Excel et rapports imprimables.","Pilotage"],
+    ["ai-assistant","Assistant IA stock","Assistance contextuelle pour rechercher et analyser les informations de stock.","Pilotage"],
+    ["notifications","Notifications & présence","Notifications en temps réel et présence des utilisateurs de l’entreprise.","Administration"],
+    ["sso","Connexion unique Engineering","Association d'identités vérifiée et contrôle d'accès multi-entreprises.","Sécurité"]
+  ];
+  const pageByFeature = {
+    dashboard:"dashboard", projects:"projects", products:"products", categories:"categories",
+    "spare-parts":"spareParts", warehouses:"warehouses", locations:"locations", movements:"stock",
+    transfers:"transfers", inventory:"inventory", lots:"lots", suppliers:"suppliers",
+    purchases:"purchases", customers:"customers", sales:"sales", requests:"requests",
+    approvals:"requests", reservations:"requests", preparation:"requests", returns:"returns",
+    expenses:"expenses", payments:"payments", reports:"reports", users:"users",
+    organization:"organization", settings:"settings", scanner:"mobileAssistant",
+    "warehouse-map":"warehouseMap", equipment:"equipment", "control-center":"controlCenter",
+    "owner-center":"ownerCenter", "imports-exports":"reports", "ai-assistant":"dashboard",
+    notifications:"dashboard", sso:"dashboard"
+  };
+  const featureItems = features.map(([id,title,description,category]) => ({
+    id,title,description,category,page:pageByFeature[id] || "dashboard"
+  }));
+  const visible = featureItems.filter(item =>
+    (group === "Tous" || item.category === group) &&
+    (item.title + " " + item.description + " " + item.category).toLocaleLowerCase("fr").includes(query.trim().toLocaleLowerCase("fr"))
+  );
+  if (stockWorkspaceUrl) return <section className="stockIntegrationPage stockWorkspaceEmbedded">
+    <div className="stockWorkspaceToolbar">
+      <div><strong>Gestion Stock Pro</strong><span>Session sécurisée · compte Engineering{launchContext?.tag ? ` · Équipement ${launchContext.tag}` : ""}</span></div>
+      <button type="button" onClick={() => setStockWorkspaceUrl("")}><ArrowUpRight size={15}/> Retour à Engineering</button>
+    </div>
+    <iframe title="Gestion Stock Pro" src={stockWorkspaceUrl} className="stockWorkspaceFrame"
+      allow="camera; microphone; clipboard-read; clipboard-write" referrerPolicy="no-referrer"
+      sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-modals allow-popups allow-popups-to-escape-sandbox"
+    />
+  </section>;
+  const done = readiness.state === "ready" ? 1 : 0;
+  return <section className="stockIntegrationPage">
+    <div className="stockIntegrationHero">
+      <div className="stockHeroCopy">
+        <span className="eyebrow">ENGINEERING · MODULE GESTION DE STOCK</span>
+        <h1>Gestion de stock</h1>
+        <p>Accédez aux modules et opérations de Gestion Stock Pro directement depuis Engineering, avec votre session unique et les permissions qui vous sont attribuées.</p>
+        <div className="stockIntegrationStatus"><span /> Espace intégré · accès sécurisé par module</div>
+      </div>
+      <div className="stockHeroMark"><Boxes size={54} strokeWidth={1.25} /><span>STOCK<br/>CONTROL</span></div>
+    </div>
+    <div className="stockOverview">
+      <article><span className="stockOverviewIcon"><Layers /></span><div><strong>{features.length}</strong><small>Domaines fonctionnels recensés</small></div></article>
+      <article><span className="stockOverviewIcon"><CheckCircle2 /></span><div><strong>{done ? "OK" : "—"}</strong><small>Passerelle SSO sécurisée</small></div></article>
+      <article><span className="stockOverviewIcon warning"><ShieldCheck /></span><div><strong>{featureItems.length}</strong><small>Modules soumis aux permissions</small></div></article>
+    </div>
+    <div className={`stockReadinessPanel ${readiness.state}`}>
+      <div className="stockReadinessIcon">{readiness.state === "checking" ? <RefreshCw size={19}/> : <ShieldCheck size={19}/>}</div>
+      <div className="stockReadinessCopy"><strong>{readiness.state === "checking" ? "Contrôle de connexion" : readiness.state === "ready" ? "Passerelle stock disponible" : "Connexion stock non activée"}</strong><p>{readiness.message}</p></div>
+      <button type="button" onClick={() => { setReadiness({ state: "checking", message: "Nouvelle vérification…" }); setReadinessRetry(value => value + 1); }} disabled={readiness.state === "checking"}><RefreshCw size={14}/> Réessayer</button>
+    </div>
+    <div className="stockIntegrationNotice">
+      <div className="stockNoticeIcon"><ShieldCheck /></div>
+      <div style={{flex:1}}>
+        <strong>Connexion unique Engineering → Gestion Stock Pro</strong>
+        <p>Ouvre le compte Stock Pro déjà associé à votre utilisateur Engineering. Accès limité à SOPHAL et aux modules et dépôts autorisés.</p>
+        <button type="button" className="primary" onClick={launchStockSso} disabled={ssoBusy}>
+          {ssoBusy ? "Connexion sécurisée…" : "Ouvrir Gestion Stock Pro"}
+        </button>
+        {launchContext?.tag && <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",marginTop:12}}>
+          <span style={{fontSize:12,color:"#64748b"}}>Équipement sélectionné : <strong>{launchContext.tag}</strong>{launchContext.workOrderReference ? " · WO " + launchContext.workOrderReference : ""}</span>
+          <button type="button" className="secondary" disabled={ssoBusy} onClick={() => launchStockSso(launchContext.page || "equipment")}>Ouvrir la fiche liée</button>
+        </div>}
+        {ssoMessage && <p role="alert" style={{marginTop:8,color:"#b91c1c"}}>{ssoMessage}</p>}
+      </div>
+    </div>
+    <div className="stockFeatureHeader">
+      <div><h2>Modules Gestion Stock Pro</h2><p>{visible.length} module(s) affiché(s) · chaque ouverture vérifie vos droits</p></div>
+      <label className="stockSearch"><Search size={17}/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Rechercher un module ou une opération…" aria-label="Rechercher un module"/></label>
+    </div>
+    <div className="stockFilters" role="group" aria-label="Filtrer les modules">
+      {groups.map(value => <button key={value} className={group === value ? "selected" : ""} onClick={() => setGroup(value)}>{value}</button>)}
+    </div>
+    <div className="stockIntegrationGrid">
+      {visible.map((item, index) => <article className="stockIntegrationCard" key={item.id}>
+        <div className="stockCardTop"><span className="stockIntegrationNumber">{String(index + 1).padStart(2, "0")}</span><span className="stockPriority p1">{item.category}</span></div>
+        <div className="stockCardBody"><small>{item.id.toUpperCase()}</small><h3>{item.title}</h3><p>{item.description}</p></div>
+        <div className="stockCardBottom"><span className="stockFeatureState planned">Ouvrir le module</span><button type="button" className="stockModuleOpen" onClick={() => launchStockSso(item.page)} disabled={ssoBusy}>Ouvrir <ArrowUpRight size={15}/></button></div>
+      </article>)}
+      {visible.length === 0 && <div className="stockEmpty">Aucun module ne correspond à votre recherche.</div>}
+    </div>
+    <div className="stockIntegrationFooter"><strong>Espace métier intégré</strong><span>Les écrans et opérations métier restent servis par Gestion Stock Pro. Engineering transmet le contexte équipement / WO via SSO et applique les permissions attribuées à chaque utilisateur et dépôt.</span></div>
+  </section>;
+}
 function App() {
   const { language, setLanguage } = useLanguage();
   const [theme, setTheme] = useState(() => localStorage.getItem("engineering_theme") === "light" ? "light" : "dark");
@@ -858,12 +1233,13 @@ function App() {
   const saved = localStorage.getItem("engineering_user");
   const [user, setUser] = useState(saved ? JSON.parse(saved) : null);
   const [module, setModule] = useState("accueil");
+  const [stockLaunchContext, setStockLaunchContext] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const login = value => { localStorage.setItem("engineering_user", JSON.stringify(value)); setUser(value); };
   const logout = async () => { try { await api("/api/auth/logout", { method: "POST" }); } catch {} localStorage.removeItem("engineering_token"); localStorage.removeItem("engineering_user"); setUser(null); };
   if (!user) return <Login onLogin={login} language={language} setLanguage={setLanguage} />;
   const allowed = item => item === "parametres" ? user.role === "admin" : true;
-  const content = module === "accueil" ? <Dashboard user={user} onNavigate={setModule} /> : module === "stats" ? <Stats /> : module === "machines" ? <MachinePage user={user} /> : module === "saisie" ? <FailureEntry user={user} /> : module === "pm" ? <PreventiveMaintenance user={user} /> : module === "operating" ? <OperatingTime user={user} /> : module === "effectif" ? <Effectif user={user} /> :
+  const content = module === "accueil" ? <Dashboard user={user} onNavigate={setModule} /> : module === "stock" ? <StockIntegration launchContext={stockLaunchContext} /> : module === "stats" ? <Stats /> : module === "machines" ? <MachinePage user={user} onRequestParts={row => { setStockLaunchContext({ page: "equipment", tag: String(row.tag || "").trim(), equipmentName: String(row.designation || "").trim(), workOrderReference: "" }); setModule("stock"); }} /> : module === "saisie" ? <FailureEntry user={user} onRequestParts={context => { setStockLaunchContext({ page: context.page || "requests", tag: String(context.tag || "").trim(), workOrderReference: String(context.workOrderReference || "").trim() }); setModule("stock"); }} /> : module === "pm" ? <PreventiveMaintenance user={user} /> : module === "operating" ? <OperatingTime user={user} /> : module === "effectif" ? <Effectif user={user} /> :
     module === "parametres" ? <AccessSettings user={user} /> : <DataPage key={module} module={module} user={user} />;
   return <div className="appShell">
     <LanguageSwitch language={language} setLanguage={setLanguage} className="appLanguage" />

@@ -5,6 +5,8 @@ import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import path from "path";
 import { fileURLToPath } from "url";
+import { getStockReadiness } from "./stock-readiness.js";
+import { registerStockAccessRoutes } from "./stock-access-routes.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -24,6 +26,11 @@ function readPythonSetting(name) {
 
 const SUPABASE_URL = (process.env.SUPABASE_URL || readPythonSetting("SUPABASE_URL")).replace(/\/$/, "");
 const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || readPythonSetting("SUPABASE_ANON_KEY");
+// The service-role key is server-only. Never expose it through client-side bundles or API responses.
+const SUPABASE_SERVER_KEY = process.env.ENGINEERING_DB_SERVICE_ROLE_KEY ||
+  process.env.SUPABASE_SERVICE_ROLE_KEY ||
+  (process.env.VERCEL ? "" : SUPABASE_ANON_KEY);
+
 
 function localTimestamp() {
   const now = new Date();
@@ -32,12 +39,12 @@ function localTimestamp() {
 }
 
 async function supabaseRequest(table, options = {}) {
-  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) throw new Error("Configuration Supabase manquante");
+  if (!SUPABASE_URL || !SUPABASE_SERVER_KEY) throw new Error("Configuration Supabase serveur manquante");
   const response = await fetch(`${SUPABASE_URL}/rest/v1/${table}${options.query || ""}`, {
     method: options.method || "GET",
     headers: {
-      apikey: SUPABASE_ANON_KEY,
-      Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+      apikey: SUPABASE_SERVER_KEY,
+      Authorization: `Bearer ${SUPABASE_SERVER_KEY}`,
       "Content-Type": "application/json",
       ...(options.prefer ? { Prefer: options.prefer } : {})
     },
@@ -63,7 +70,12 @@ const SUPABASE_TABLES = {
 app.use(express.json({ limit: "10mb" }));
 
 const sessions = new Map();
-const sessionSecret = process.env.SESSION_SECRET || SUPABASE_ANON_KEY || "engineering-local-session";
+// Use a server-only signing secret in production; the public anon key must never sign sessions.
+const sessionSecret = process.env.SESSION_SECRET || SUPABASE_SERVER_KEY ||
+  (!process.env.VERCEL ? "engineering-local-session" : "");
+if (process.env.VERCEL && !sessionSecret) {
+  throw new Error("SESSION_SECRET or ENGINEERING_DB_SERVICE_ROLE_KEY is required on Vercel");
+}
 
 function base64Url(value) {
   return Buffer.from(value).toString("base64url");
@@ -580,11 +592,15 @@ async function remoteEffectifWithUnits() {
     if (!unitsByEmployee.has(key)) unitsByEmployee.set(key, []);
     unitsByEmployee.get(key).push(association.unite);
   }
-  return employees.map(employee => ({
-    ...employee,
-    is_admin: employee.role === "admin",
-    units: unitsByEmployee.get(String(employee.id)) || []
-  }));
+  return employees.map(employee => {
+    // Never send password hashes to the browser, even to authenticated users.
+    const { password_hash: _passwordHash, ...safeEmployee } = employee;
+    return {
+      ...safeEmployee,
+      is_admin: employee.role === "admin",
+      units: unitsByEmployee.get(String(employee.id)) || []
+    };
+  });
 }
 
 function machineFieldsFromBody(body, includeCreation = false) {
@@ -670,9 +686,17 @@ function requireModule(module) {
   };
 }
 
-app.get("/api/health", (_req, res) => res.json({ ok: true, database: DB_PATH }));
+// Server-side only: Engineering admin assignments for SOPHAL Stock Pro.
+registerStockAccessRoutes(app, { requireAuth, requireModule, supabaseRequest });
 
-app.get("/api/supabase/status", async (_req, res) => {
+app.get("/api/health", (_req, res) => res.set("Cache-Control", "no-store").json({ ok: true }));
+
+// Fail closed until the server-side SSO broker and tenant authorization are implemented.
+app.get("/api/stock/readiness", requireAuth, (_req, res) => {
+  res.set("Cache-Control", "no-store").json(getStockReadiness());
+});
+
+app.get("/api/supabase/status", requireAuth, async (_req, res) => {
   if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
     return res.json({ linked: false, reason: "Configuration manquante" });
   }
