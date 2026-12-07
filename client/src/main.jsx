@@ -91,40 +91,33 @@ async function api(path, options = {}) {
   return body;
 }
 
-const rememberedUsernamesKey = "engineering.remembered-usernames";
-const usernameSearchKey = value => value.trim().toLowerCase();
-
-function readRememberedUsernames() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(rememberedUsernamesKey));
-    if (Array.isArray(saved)) {
-      return saved.filter(value => typeof value === "string" && value.trim()).slice(0, 5);
-    }
-  } catch {}
-  return [];
-}
-
-function saveRememberedUsernames(names) {
-  try {
-    if (names.length) localStorage.setItem(rememberedUsernamesKey, JSON.stringify(names));
-    else localStorage.removeItem(rememberedUsernamesKey);
-  } catch {}
-}
-
 function Login({ onLogin, language, setLanguage }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [rememberUsername, setRememberUsername] = useState(false);
-  const [usernames, setUsernames] = useState(readRememberedUsernames);
+  const [matches, setMatches] = useState({ prefix: "", usernames: [] });
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [activeSuggestion, setActiveSuggestion] = useState(-1);
   const passwordInput = useRef(null);
   const [error, setError] = useState("");
-  const prefix = usernameSearchKey(username);
-  const suggestions = prefix ? usernames.filter(value => {
-    const key = usernameSearchKey(value);
-    return key !== prefix && key.startsWith(prefix);
-  }) : [];
+  const prefix = username.trim().toLowerCase();
+  const suggestions = matches.prefix === prefix ? matches.usernames.filter(value => value.toLowerCase() !== prefix) : [];
+
+  useEffect(() => {
+    if (!showSuggestions || prefix.length < 2) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const names = await api("/api/auth/usernames?prefix=" + encodeURIComponent(prefix), {signal:controller.signal});
+        if (!controller.signal.aborted) setMatches({prefix, usernames:Array.isArray(names) ? names : []});
+      } catch {
+        if (!controller.signal.aborted) setMatches({prefix, usernames:[]});
+      }
+    }, 180);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [prefix, showSuggestions]);
 
   const expanded = showSuggestions && suggestions.length > 0;
   const suggestionId = index => "login-username-option-" + index;
@@ -160,13 +153,6 @@ function Login({ onLogin, language, setLanguage }) {
     try {
       const result = await api("/api/auth/login", { method: "POST", body: JSON.stringify({ username, password }) });
       localStorage.setItem("engineering_token", result.token);
-      if (rememberUsername) {
-        const account = (result.user?.username || username).trim();
-        if (account) {
-          const others = readRememberedUsernames().filter(name => usernameSearchKey(name) !== usernameSearchKey(account));
-          saveRememberedUsernames([account, ...others].slice(0, 5));
-        }
-      }
       onLogin(result.user);
     } catch (err) {
       setError(err.message);
@@ -199,16 +185,8 @@ function Login({ onLogin, language, setLanguage }) {
       <label htmlFor="login-password">Mot de passe</label>
       <input ref={passwordInput} id="login-password" name="password" type="password" autoComplete="current-password"
         value={password} onChange={e => setPassword(e.target.value)} />
-      <label className="rememberUsername">
-        <input type="checkbox" checked={rememberUsername} onChange={e => setRememberUsername(e.target.checked)} />
-        <span>Mémoriser cet identifiant sur cet appareil</span>
-      </label>
       {error && <div className="formError" role="alert">{error}</div>}
       <button className="primary" type="submit">Se connecter</button>
-      {usernames.length > 0 && <button className="forgetUsernames" type="button" onClick={() => {
-        saveRememberedUsernames([]);
-        setUsernames([]);
-      }}>Effacer les identifiants mémorisés</button>}
     </form>
   </main>;
 }

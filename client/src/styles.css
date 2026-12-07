@@ -74,10 +74,6 @@ input:focus, select:focus { border-color:#57c7ff; box-shadow:0 0 0 3px rgba(87,1
 .usernameSuggestions li:is(:hover,[aria-selected=true]) { background:#16304f; color:#aadeff; }
 :root[data-theme=light] .usernameSuggestions { background:#fff; color:#27445f; border-color:#dce5ef; }
 :root[data-theme=light] .usernameSuggestions li:is(:hover,[aria-selected=true]) { background:#e3f1ff; color:#214d78; }
-.loginCard .rememberUsername { flex-direction:row; align-items:center; gap:8px; cursor:pointer; }
-.loginCard .rememberUsername input[type=checkbox] { width:16px; height:16px; min-height:0; padding:0; margin:0; accent-color:#1975c6; }
-.loginCard .forgetUsernames { align-self:center; border:0; background:transparent; color:#8ba4bd; text-decoration:underline; font-size:12px; padding:4px; }
-:root[data-theme=light] .loginCard .forgetUsernames { color:#416582; }
 .formError { padding:10px; border-radius:7px; background:#3b1820; color:#ff9ca2; font-size:13px; }
 .failureForm { max-width:980px; }.failureForm section { margin-bottom:16px; padding:20px; border:1px solid #1c2b40; border-radius:12px; background:#0d1828; }.failureForm h3 { margin:0 0 16px; color:#57c7ff; }.failureForm textarea { min-height:110px; resize:vertical; padding:10px; border:1px solid #29415e; border-radius:7px; color:#d8e8f7; background:#091321; }.failureForm input:disabled { opacity:.75; }.fullField { display:flex; flex-direction:column; gap:7px; color:#91a5bb; font-size:12px; font-weight:700; }.success { margin-bottom:12px; padding:11px 14px; border:1px solid #245d48; border-radius:8px; color:#7ad6b0; background:#10271f; }
 .mobileMenu { display:none; }

@@ -892,18 +892,20 @@ app.get("/api/supabase/status", async (_req, res) => {
   }
 });
 
-app.get("/api/auth/usernames", (_req, res) => {
+app.get("/api/auth/usernames", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const prefix = typeof req.query.prefix === "string" ? req.query.prefix.trim().toLowerCase() : "";
+  if (!/^[a-z0-9.-]{2,64}$/.test(prefix)) return res.json([]);
   try {
-    if (hasRemoteDatabase) {
-      res.set("Cache-Control", "no-store");
-      return res.json([]);
-    }
-    const rows = dbAll(
-      "SELECT username FROM techniciens WHERE actif=1 AND username IS NOT NULL AND TRIM(username)<>'' ORDER BY LOWER(username)"
-    );
-    res.json(rows.map(row => row.username));
-  } catch (error) {
-    res.status(500).json({ error: error.message });
+    const rows = hasRemoteDatabase
+      ? await supabaseRequest("effectif", {
+          query: "?" + new URLSearchParams({select:"username", actif:"eq.true",
+            username:"ilike." + prefix + "%", order:"username.asc", limit:"5"})
+        })
+      : dbAll("SELECT username FROM techniciens WHERE actif=1 AND LOWER(username) LIKE ? ORDER BY LOWER(username) LIMIT 5", [prefix + "%"]);
+    return res.json(rows.map(row => row.username).filter(value => typeof value === "string"));
+  } catch {
+    return res.status(502).json({error:"Suggestions d’identifiants indisponibles."});
   }
 });
 

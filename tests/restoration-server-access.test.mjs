@@ -11,7 +11,8 @@ const password = "only-a-test-password";
 const password_hash = bcrypt.hashSync(password, 4);
 const accounts = [
   { id: adminId, username: "test-admin", role: "admin", actif: true, password_hash },
-  { id: technicianId, username: "test-tech", role: "technicien", service: "Maintenance", actif: true, password_hash }
+  { id: technicianId, username: "test-tech", role: "technicien", service: "Maintenance", actif: true, password_hash },
+  { id: "33333333-3333-4333-8333-333333333333", username: "test-inactive", role: "technicien", actif: false, password_hash }
 ];
 
 test("la restauration utilise la clé serveur et préserve la confidentialité Effectif", async () => {
@@ -21,9 +22,16 @@ test("la restauration utilise la clé serveur et préserve la confidentialité E
     calls.push({ path: url.pathname, key: req.headers.apikey, auth: req.headers.authorization });
     let rows = [];
     if (url.pathname.endsWith("/effectif")) {
-      const username = url.searchParams.get("username")?.split(".").at(-1);
+      const username = url.searchParams.get("username")?.slice("ilike.".length);
       const id = url.searchParams.get("id")?.split(".").at(-1);
-      rows = accounts.filter(account => (!username || account.username === username) && (!id || account.id === id));
+      rows = accounts.filter(account =>
+        (!username || (username.endsWith("%") ? account.username.startsWith(username.slice(0,-1)) : account.username === username)) &&
+        (!id || account.id === id) &&
+        (url.searchParams.get("actif") !== "eq.true" || account.actif));
+      if (url.searchParams.get("select") === "username") {
+        assert.equal(url.searchParams.get("limit"), "5");
+        rows = rows.map(({username}) => ({username}));
+      }
     }
     if (url.pathname.endsWith("/effectif_unites")) rows = [{ effectif_id: technicianId, unite: "U1" }];
     res.setHeader("Content-Type", "application/json");
@@ -50,7 +58,14 @@ test("la restauration utilise la clé serveur et préserve la confidentialité E
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username, password })
     })).json();
-    assert.deepEqual(await (await request("/api/auth/usernames")).json(), []);
+    const countBeforeSearch = calls.length;
+    for (const query of ["", "?prefix=t", "?prefix=%25", "?prefix=te&prefix=xx"]) {
+      assert.deepEqual(await (await request("/api/auth/usernames" + query)).json(), []);
+    }
+    assert.equal(calls.length, countBeforeSearch);
+    const suggestion = await request("/api/auth/usernames?prefix=TE");
+    assert.equal(suggestion.headers.get("cache-control"), "no-store");
+    assert.deepEqual(await suggestion.json(), ["test-admin","test-tech"]);
     assert.equal((await request("/api/modules/effectif")).status, 401);
     const admin = await login("test-admin");
     const technician = await login("test-tech");
