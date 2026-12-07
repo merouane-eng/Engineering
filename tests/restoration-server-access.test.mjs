@@ -70,7 +70,25 @@ test("la restauration utilise la clé serveur et préserve la confidentialité E
     assert.ok(calls.every(call => call.key === key && call.auth === undefined));
 
     delete process.env.ENGINEERING_DB_SERVER_KEY;
-    const { app: appWithoutKey } = await import("../server/server.js?test=without-credential");
+    const legacyKey = ["header", Buffer.from(JSON.stringify({role:"service_role"})).toString("base64url"), "signature"].join(".");
+    process.env.ENGINEERING_DB_SERVICE_ROLE_KEY = legacyKey;
+    const { app: legacyApp } = await import("../server/server.js?test=legacy-server-key");
+    const legacy = legacyApp.listen(0, "127.0.0.1");
+    servers.push(legacy);
+    await once(legacy, "listening");
+    const legacyOrigin = "http://127.0.0.1:" + legacy.address().port;
+    const legacyLogin = await fetch(legacyOrigin + "/api/auth/login", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: "test-admin", password })
+    });
+    assert.equal(legacyLogin.status, 200);
+    assert.ok((await legacyLogin.json()).token);
+    assert.equal(calls.at(-1).key, legacyKey);
+    assert.equal(calls.at(-1).auth, "Bearer " + legacyKey);
+
+    process.env.ENGINEERING_DB_SERVICE_ROLE_KEY = ["header",
+      Buffer.from(JSON.stringify({role:"anon"})).toString("base64url"), "signature"].join(".");
+    const { app: appWithoutKey } = await import("../server/server.js?test=with-anon-credential");
     const unconfigured = appWithoutKey.listen(0, "127.0.0.1");
     servers.push(unconfigured);
     await once(unconfigured, "listening");

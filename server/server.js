@@ -35,15 +35,28 @@ function readPythonSetting(name) {
 
 const SUPABASE_URL = (process.env.SUPABASE_URL || readPythonSetting("SUPABASE_URL")).replace(/\/$/, "");
 const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || readPythonSetting("SUPABASE_ANON_KEY");
-const serverKey = process.env.ENGINEERING_DB_SERVER_KEY?.trim();
+// Production already uses this server-only variable for its Data API credential.
+const serverKey = process.env.ENGINEERING_DB_SERVER_KEY?.trim() ||
+  process.env.ENGINEERING_DB_SERVICE_ROLE_KEY?.trim();
+
+function isPrivateSupabaseKey(key) {
+  if (!key || key === SUPABASE_ANON_KEY) return false;
+  if (key.startsWith("sb_secret_")) return true;
+  // Supabase verifies the signature, expiration, and project of legacy API keys.
+  const jwt = key.split(".");
+  if (jwt.length !== 3 || jwt.some(part => !/^[A-Za-z0-9_-]+$/.test(part))) return false;
+  try {
+    return JSON.parse(Buffer.from(jwt[1], "base64url").toString("utf8"))?.role === "service_role";
+  } catch {
+    return false;
+  }
+}
 const SUPABASE_KEY = serverKey || (process.env.VERCEL ? "" : SUPABASE_ANON_KEY);
 const sessionSecret = process.env.SESSION_SECRET || (process.env.VERCEL ? "" : "engineering-local-session");
 const hasRemoteDatabase = Boolean(SUPABASE_URL && SUPABASE_KEY);
 const invalidVercelSettings = [];
 if (!SUPABASE_URL) invalidVercelSettings.push("SUPABASE_URL absente");
-if (!serverKey) invalidVercelSettings.push("ENGINEERING_DB_SERVER_KEY absente");
-else if (!serverKey.startsWith("sb_secret_") || serverKey === SUPABASE_ANON_KEY)
-  invalidVercelSettings.push("ENGINEERING_DB_SERVER_KEY doit être une clé secrète Supabase");
+if (!isPrivateSupabaseKey(serverKey)) invalidVercelSettings.push("Clé serveur Supabase absente ou invalide");
 if (sessionSecret.length < 32 || sessionSecret === serverKey || sessionSecret === SUPABASE_ANON_KEY)
   invalidVercelSettings.push("SESSION_SECRET invalide");
 
