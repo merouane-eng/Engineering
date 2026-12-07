@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { registerSW } from "./registerSW";
 import {
@@ -116,12 +116,43 @@ function Login({ onLogin, language, setLanguage }) {
   const [password, setPassword] = useState("");
   const [rememberUsername, setRememberUsername] = useState(false);
   const [usernames, setUsernames] = useState(readRememberedUsernames);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [activeSuggestion, setActiveSuggestion] = useState(-1);
+  const passwordInput = useRef(null);
   const [error, setError] = useState("");
   const prefix = usernameSearchKey(username);
   const suggestions = prefix ? usernames.filter(value => {
     const key = usernameSearchKey(value);
     return key !== prefix && key.startsWith(prefix);
   }) : [];
+
+  const expanded = showSuggestions && suggestions.length > 0;
+  const suggestionId = index => "login-username-option-" + index;
+
+  function chooseUsername(value) {
+    setUsername(value);
+    setShowSuggestions(false);
+    setActiveSuggestion(-1);
+    passwordInput.current?.focus();
+  }
+
+  function onUsernameKeyDown(event) {
+    if (event.key === "Escape" && expanded) {
+      event.preventDefault();
+      setShowSuggestions(false);
+      setActiveSuggestion(-1);
+    } else if ((event.key === "ArrowDown" || event.key === "ArrowUp") && suggestions.length) {
+      event.preventDefault();
+      setShowSuggestions(true);
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      setActiveSuggestion(index => index < 0
+        ? (step > 0 ? 0 : suggestions.length - 1)
+        : (index + step + suggestions.length) % suggestions.length);
+    } else if (event.key === "Enter" && expanded && suggestions[activeSuggestion]) {
+      event.preventDefault();
+      chooseUsername(suggestions[activeSuggestion]);
+    }
+  }
 
   const submit = async event => {
     event.preventDefault();
@@ -147,14 +178,26 @@ function Login({ onLogin, language, setLanguage }) {
       <div className="loginBrand"><img src="/engineering-logo.svg" alt="Engineering GMAO" /></div>
       <h1>Engineering</h1>
       <p>Gestion de maintenance industrielle</p>
-      <label htmlFor="login-username">Nom d'utilisateur</label>
-      <input id="login-username" name="username" value={username} onChange={e => setUsername(e.target.value)}
-        list="login-username-suggestions" autoComplete="username" autoCapitalize="none" spellCheck={false} autoFocus />
-      <datalist id="login-username-suggestions">
-        {suggestions.map(value => <option key={value} value={value} />)}
-      </datalist>
+      <label id="login-username-label" htmlFor="login-username">Nom d'utilisateur</label>
+      <div className="usernameField">
+        <input id="login-username" name="username" value={username}
+          role="combobox" aria-autocomplete="list" aria-expanded={expanded}
+          aria-controls={expanded ? "login-username-suggestions" : undefined}
+          aria-activedescendant={expanded && suggestions[activeSuggestion] ? suggestionId(activeSuggestion) : undefined}
+          onChange={e => { setUsername(e.target.value); setShowSuggestions(true); setActiveSuggestion(-1); }}
+          onFocus={() => setShowSuggestions(true)}
+          onBlur={() => { setShowSuggestions(false); setActiveSuggestion(-1); }}
+          onKeyDown={onUsernameKeyDown}
+          autoComplete="username" autoCapitalize="none" spellCheck={false} autoFocus />
+        {expanded && <ul className="usernameSuggestions" id="login-username-suggestions" role="listbox"
+          aria-labelledby="login-username-label">
+          {suggestions.map((value, index) => <li key={value} id={suggestionId(index)} role="option"
+            aria-selected={index === activeSuggestion} onPointerDown={event => event.preventDefault()}
+            onClick={() => chooseUsername(value)}>{value}</li>)}
+        </ul>}
+      </div>
       <label htmlFor="login-password">Mot de passe</label>
-      <input id="login-password" name="password" type="password" autoComplete="current-password"
+      <input ref={passwordInput} id="login-password" name="password" type="password" autoComplete="current-password"
         value={password} onChange={e => setPassword(e.target.value)} />
       <label className="rememberUsername">
         <input type="checkbox" checked={rememberUsername} onChange={e => setRememberUsername(e.target.checked)} />
