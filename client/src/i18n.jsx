@@ -12,6 +12,8 @@ const EN = {
   "Gestion de maintenance industrielle":"Industrial maintenance management",
   "Nom d'utilisateur":"Username",
   "Se connecter":"Sign in",
+  "Mémoriser cet identifiant sur cet appareil":"Remember this username on this device",
+  "Effacer les identifiants mémorisés":"Clear remembered usernames",
   "Déconnexion":"Sign out",
   "Centre de pilotage":"Control center",
   "Indicateurs clés":"Key indicators",

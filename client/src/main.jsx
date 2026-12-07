@@ -82,7 +82,7 @@ async function api(path, options = {}) {
     headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) }
   });
   const body = await response.json().catch(() => ({}));
-  if (response.status === 401) {
+  if (response.status === 401 && token) {
     localStorage.removeItem("engineering_token");
     localStorage.removeItem("engineering_user");
     window.location.reload();
@@ -91,20 +91,37 @@ async function api(path, options = {}) {
   return body;
 }
 
+const rememberedUsernamesKey = "engineering.remembered-usernames";
+const usernameSearchKey = value => value.trim().toLowerCase();
+
+function readRememberedUsernames() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(rememberedUsernamesKey));
+    if (Array.isArray(saved)) {
+      return saved.filter(value => typeof value === "string" && value.trim()).slice(0, 5);
+    }
+  } catch {}
+  return [];
+}
+
+function saveRememberedUsernames(names) {
+  try {
+    if (names.length) localStorage.setItem(rememberedUsernamesKey, JSON.stringify(names));
+    else localStorage.removeItem(rememberedUsernamesKey);
+  } catch {}
+}
+
 function Login({ onLogin, language, setLanguage }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [rememberUsername, setRememberUsername] = useState(false);
+  const [usernames, setUsernames] = useState(readRememberedUsernames);
   const [error, setError] = useState("");
-  const [usernames, setUsernames] = useState([]);
-  const [showSuggestions, setShowSuggestions] = useState(false);
-
-  useEffect(() => {
-    api("/api/auth/usernames").then(setUsernames).catch(() => setUsernames([]));
-  }, []);
-
-  const suggestions = usernames.filter(value =>
-    value.toLowerCase().includes(username.trim().toLowerCase())
-  ).slice(0, 5);
+  const prefix = usernameSearchKey(username);
+  const suggestions = prefix ? usernames.filter(value => {
+    const key = usernameSearchKey(value);
+    return key !== prefix && key.startsWith(prefix);
+  }) : [];
 
   const submit = async event => {
     event.preventDefault();
@@ -112,6 +129,13 @@ function Login({ onLogin, language, setLanguage }) {
     try {
       const result = await api("/api/auth/login", { method: "POST", body: JSON.stringify({ username, password }) });
       localStorage.setItem("engineering_token", result.token);
+      if (rememberUsername) {
+        const account = (result.user?.username || username).trim();
+        if (account) {
+          const others = readRememberedUsernames().filter(name => usernameSearchKey(name) !== usernameSearchKey(account));
+          saveRememberedUsernames([account, ...others].slice(0, 5));
+        }
+      }
       onLogin(result.user);
     } catch (err) {
       setError(err.message);
@@ -123,28 +147,25 @@ function Login({ onLogin, language, setLanguage }) {
       <div className="loginBrand"><img src="/engineering-logo.svg" alt="Engineering GMAO" /></div>
       <h1>Engineering</h1>
       <p>Gestion de maintenance industrielle</p>
-      <label>Nom d'utilisateur</label>
-      <div className="usernameField">
-        <input
-          value={username}
-          onChange={e => { setUsername(e.target.value); setShowSuggestions(true); }}
-          onFocus={() => setShowSuggestions(true)}
-          onBlur={() => window.setTimeout(() => setShowSuggestions(false), 120)}
-          autoComplete="username"
-          autoFocus
-        />
-        {showSuggestions && username && suggestions.length > 0 && <div className="usernameSuggestions">
-          {suggestions.map(value => <button
-            type="button"
-            key={value}
-            onMouseDown={() => { setUsername(value); setShowSuggestions(false); }}
-          >{value}</button>)}
-        </div>}
-      </div>
-      <label>Mot de passe</label>
-      <input type="password" value={password} onChange={e => setPassword(e.target.value)} />
-      {error && <div className="formError">{error}</div>}
+      <label htmlFor="login-username">Nom d'utilisateur</label>
+      <input id="login-username" name="username" value={username} onChange={e => setUsername(e.target.value)}
+        list="login-username-suggestions" autoComplete="username" autoCapitalize="none" spellCheck={false} autoFocus />
+      <datalist id="login-username-suggestions">
+        {suggestions.map(value => <option key={value} value={value} />)}
+      </datalist>
+      <label htmlFor="login-password">Mot de passe</label>
+      <input id="login-password" name="password" type="password" autoComplete="current-password"
+        value={password} onChange={e => setPassword(e.target.value)} />
+      <label className="rememberUsername">
+        <input type="checkbox" checked={rememberUsername} onChange={e => setRememberUsername(e.target.checked)} />
+        <span>Mémoriser cet identifiant sur cet appareil</span>
+      </label>
+      {error && <div className="formError" role="alert">{error}</div>}
       <button className="primary" type="submit">Se connecter</button>
+      {usernames.length > 0 && <button className="forgetUsernames" type="button" onClick={() => {
+        saveRememberedUsernames([]);
+        setUsernames([]);
+      }}>Effacer les identifiants mémorisés</button>}
     </form>
   </main>;
 }
