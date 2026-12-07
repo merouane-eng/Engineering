@@ -1,6 +1,9 @@
 {
   "buildCommand": "npm run build",
   "outputDirectory": "client/dist",
+  "git": {
+    "deploymentEnabled": { "preview/restauration-25-novembre": false }
+  },
   "rewrites": [
     {
       "source": "/api/(.*)",

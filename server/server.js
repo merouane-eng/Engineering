@@ -27,6 +27,7 @@ let SQL;
 
 function readPythonSetting(name) {
   const configPath = path.resolve(__dirname, "../../config.py");
+  if (process.env.VERCEL || !fs.existsSync(configPath)) return "";
   const source = fs.readFileSync(configPath, "utf8");
   const match = source.match(new RegExp(`^${name}\\s*=\\s*[\"']([^\"']+)`, "m"));
   return match ? match[1].trim() : "";
@@ -34,6 +35,34 @@ function readPythonSetting(name) {
 
 const SUPABASE_URL = (process.env.SUPABASE_URL || readPythonSetting("SUPABASE_URL")).replace(/\/$/, "");
 const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || readPythonSetting("SUPABASE_ANON_KEY");
+const serverKey = process.env.ENGINEERING_DB_SERVER_KEY?.trim();
+const SUPABASE_KEY = serverKey || (process.env.VERCEL ? "" : SUPABASE_ANON_KEY);
+const sessionSecret = process.env.SESSION_SECRET || (process.env.VERCEL ? "" : "engineering-local-session");
+const hasRemoteDatabase = Boolean(SUPABASE_URL && SUPABASE_KEY);
+const validVercelConfiguration = hasRemoteDatabase && serverKey?.startsWith("sb_secret_") &&
+  serverKey !== SUPABASE_ANON_KEY && sessionSecret.length >= 32 && sessionSecret !== serverKey &&
+  sessionSecret !== SUPABASE_ANON_KEY;
+
+// The server credential is used only for the original Engineering Data API resources.
+const remoteResources = new Map([
+  ["effectif", "GET POST PATCH DELETE"],
+  ["effectif_unites", "GET POST DELETE"],
+  ["machines", "GET POST PATCH DELETE"],
+  ["pannes", "GET POST PATCH"],
+  ["pm_programmees", "GET POST PATCH"],
+  ["pm_realisees", "GET POST"],
+  ["operating_time", "GET POST PATCH"],
+  ["pieces", "GET POST"],
+  ["machine_pieces", "GET POST"],
+  ["panne_pieces", "GET POST"],
+  ["sop", "GET POST PATCH DELETE"],
+  ["ref_listes", "GET"],
+  ["pieces_rechange", "GET"],
+  ["pieces_machines", "GET"],
+  ["pieces_utilisees", "GET"],
+  ["rpc/engineering_permissions_rpc", "POST"],
+  ["rpc/engineering_references_rpc", "POST"]
+]);
 
 function localTimestamp() {
   const now = new Date();
@@ -42,12 +71,18 @@ function localTimestamp() {
 }
 
 async function supabaseRequest(table, options = {}) {
-  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) throw new Error("Configuration Supabase manquante");
+  if (!hasRemoteDatabase) throw new Error("Configuration Supabase serveur manquante");
+  const method = options.method ?? "GET";
+  if (!remoteResources.get(table)?.split(" ").includes(method)) {
+    throw new Error("Opération Supabase non configurée pour Engineering.");
+  }
+  if (options.query && !options.query.startsWith("?")) throw new Error("Requête Supabase invalide.");
   const response = await fetch(`${SUPABASE_URL}/rest/v1/${table}${options.query || ""}`, {
-    method: options.method || "GET",
+    method,
+    redirect: "error",
     headers: {
-      apikey: SUPABASE_ANON_KEY,
-      Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+      apikey: SUPABASE_KEY,
+      ...(SUPABASE_KEY.startsWith("sb_") ? {} : {Authorization: `Bearer ${SUPABASE_KEY}`}),
       "Content-Type": "application/json",
       ...(options.prefer ? { Prefer: options.prefer } : {})
     },
@@ -75,9 +110,14 @@ const SUPABASE_TABLES = {
 };
 
 app.use(express.json({ limit: "10mb" }));
+app.use("/api", (req, res, next) => {
+  if (process.env.VERCEL && !validVercelConfiguration && req.path !== "/health") {
+    return res.status(503).json({error:"Configuration serveur Engineering incomplète."});
+  }
+  next();
+});
 
 const sessions = new Map();
-const sessionSecret = process.env.SESSION_SECRET || SUPABASE_ANON_KEY || "engineering-local-session";
 
 function base64Url(value) {
   return Buffer.from(value).toString("base64url");
@@ -406,7 +446,7 @@ function initSchema() {
 }
 
 async function loadSupabaseDatabase() {
-  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return;
+  if (process.env.VERCEL || !hasRemoteDatabase) return;
 
   const insertRows = (table, rows, transform = row => row) => {
     if (!rows.length) return;
@@ -769,7 +809,7 @@ async function requireAuth(req,res,next){
   const tokenUser=currentUser(req);
   if(!tokenUser)return res.status(401).json({error:"Session expirée"});
   try{
-    if(SUPABASE_URL&&SUPABASE_ANON_KEY){
+    if(hasRemoteDatabase){
       const id=tokenUser.supabase_id||tokenUser.id;
       if(!id)return res.status(403).json({error:"Compte non identifié."});
       const rows=await supabaseRequest("effectif",{query:"?select=id,matricule,nom,prenom,role,fonction,service,site,toutes_unites,actif&id=eq."+encodeURIComponent(id)+"&limit=1"});
@@ -812,35 +852,30 @@ function requirePermission(module,action){
 app.get("/api/health", (_req, res) => res.json({ ok: true, database: DB_PATH }));
 
 app.get("/api/supabase/status", async (_req, res) => {
-  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
-    return res.json({ linked: false, reason: "Configuration manquante" });
+  if (!hasRemoteDatabase) {
+    return res.status(503).json({ linked: false });
   }
   try {
     const tables = {};
     await Promise.all(Object.values(SUPABASE_TABLES).map(async table => {
       try {
-        await supabaseRequest(table, { query: "?select=*&limit=1" });
+        await supabaseRequest(table, { query: "?select=id&limit=0" });
         tables[table] = true;
       } catch {
         tables[table] = false;
       }
     }));
-    res.json({ linked: true, url: SUPABASE_URL, tables });
+    res.json({ linked: true, tables });
   } catch (error) {
-    res.status(502).json({ linked: false, reason: error.message });
+    res.status(502).json({ linked: false });
   }
 });
 
 app.get("/api/auth/usernames", (_req, res) => {
   try {
-    if (SUPABASE_URL && SUPABASE_ANON_KEY) {
-      supabaseRequest("effectif", {
-        query: "?select=username&actif=eq.true&username=not.is.null&order=username.asc"
-      }).then(rows => res.json(rows.map(row => row.username).filter(Boolean))).catch(error => {
-        console.error("[AUTH] Chargement des noms Supabase impossible:", error.message);
-        res.status(502).json({ error: "Chargement des comptes impossible" });
-      });
-      return;
+    if (hasRemoteDatabase) {
+      res.set("Cache-Control", "no-store");
+      return res.json([]);
     }
     const rows = dbAll(
       "SELECT username FROM techniciens WHERE actif=1 AND username IS NOT NULL AND TRIM(username)<>'' ORDER BY LOWER(username)"
@@ -856,7 +891,7 @@ app.post("/api/auth/login", async (req, res) => {
     const username = String(req.body.username || "").trim().toLowerCase();
     const password = String(req.body.password || "");
     if (!username || !password) return res.status(400).json({ error: "Identifiants requis" });
-    if (SUPABASE_URL && SUPABASE_ANON_KEY) {
+    if (hasRemoteDatabase) {
       const rows = await supabaseRequest("effectif", {
         query: `?select=*&username=ilike.${encodeURIComponent(username)}&actif=eq.true&limit=1`
       });
@@ -898,7 +933,7 @@ app.post("/api/auth/change-password", requireAuth, async(req,res)=>{
     return res.status(400).json({error:"Choisir un nouveau mot de passe de 10 caractères minimum, différent du précédent."});
   try{
     const id=req.user.supabase_id||req.user.id;
-    if(SUPABASE_URL&&SUPABASE_ANON_KEY){
+    if(hasRemoteDatabase){
       const rows=await supabaseRequest("effectif",{
         query:"?select=id,matricule,password_hash,actif&id=eq."+encodeURIComponent(id)+"&limit=1"
       });
@@ -1956,7 +1991,7 @@ app.get("*", (_req, res) => res.sendFile(path.join(clientDist, "index.html")));
 export { app };
 export { initDatabase };
 // On Vercel, Supabase-backed endpoints must not await the legacy SQLite cache hydrate.
-export const remoteDatabaseConfigured=Boolean(SUPABASE_URL&&SUPABASE_ANON_KEY);
+export const remoteDatabaseConfigured=hasRemoteDatabase;
 
 if (!process.env.VERCEL) {
   initDatabase().then(() => {
