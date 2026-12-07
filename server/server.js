@@ -39,9 +39,13 @@ const serverKey = process.env.ENGINEERING_DB_SERVER_KEY?.trim();
 const SUPABASE_KEY = serverKey || (process.env.VERCEL ? "" : SUPABASE_ANON_KEY);
 const sessionSecret = process.env.SESSION_SECRET || (process.env.VERCEL ? "" : "engineering-local-session");
 const hasRemoteDatabase = Boolean(SUPABASE_URL && SUPABASE_KEY);
-const validVercelConfiguration = hasRemoteDatabase && serverKey?.startsWith("sb_secret_") &&
-  serverKey !== SUPABASE_ANON_KEY && sessionSecret.length >= 32 && sessionSecret !== serverKey &&
-  sessionSecret !== SUPABASE_ANON_KEY;
+const invalidVercelSettings = [];
+if (!SUPABASE_URL) invalidVercelSettings.push("SUPABASE_URL absente");
+if (!serverKey) invalidVercelSettings.push("ENGINEERING_DB_SERVER_KEY absente");
+else if (!serverKey.startsWith("sb_secret_") || serverKey === SUPABASE_ANON_KEY)
+  invalidVercelSettings.push("ENGINEERING_DB_SERVER_KEY doit être une clé secrète Supabase");
+if (sessionSecret.length < 32 || sessionSecret === serverKey || sessionSecret === SUPABASE_ANON_KEY)
+  invalidVercelSettings.push("SESSION_SECRET invalide");
 
 // The server credential is used only for the original Engineering Data API resources.
 const remoteResources = new Map([
@@ -111,8 +115,12 @@ const SUPABASE_TABLES = {
 
 app.use(express.json({ limit: "10mb" }));
 app.use("/api", (req, res, next) => {
-  if (process.env.VERCEL && !validVercelConfiguration && req.path !== "/health") {
-    return res.status(503).json({error:"Configuration serveur Engineering incomplète."});
+  if (process.env.VERCEL && invalidVercelSettings.length && req.path !== "/health") {
+    res.set("Cache-Control", "no-store");
+    return res.status(503).json({
+      error:"Configuration serveur Engineering incomplète.",
+      ...(req.path === "/supabase/status" ? {settings:invalidVercelSettings} : {})
+    });
   }
   next();
 });
