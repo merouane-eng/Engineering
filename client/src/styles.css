@@ -862,3 +862,19 @@ button{touch-action:manipulation}
  .adminExcelNumbers span{font-size:10px}
 }
 @media(max-width:360px){.adminExcelButton{font-size:10px}}
+
+/* Operating Time — machines critiques (administrateurs) */
+.criticalMachinesModal{max-width:760px;width:min(760px,calc(100vw - 24px))}
+.criticalMachinesModal .modalHead h3{display:flex;align-items:center;gap:8px}
+.criticalHint{margin:0 0 12px;opacity:.8;font-size:.9rem;line-height:1.4}
+.criticalNotice{margin:0 0 12px;padding:8px 12px;border-radius:8px;background:rgba(34,197,94,.12);color:#16a34a;font-size:.9rem}
+.criticalToolbar{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0 8px}
+.criticalToolbar span:last-child{display:flex;gap:8px}
+.criticalList{max-height:50vh;overflow:auto;display:flex;flex-direction:column;gap:4px;border:1px solid rgba(127,127,127,.25);border-radius:10px;padding:6px}
+.criticalItem{display:grid;grid-template-columns:auto minmax(90px,auto) 1fr auto;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;cursor:pointer}
+.criticalItem:hover{background:rgba(127,127,127,.08)}
+.criticalItem.isCritical{background:rgba(249,115,22,.12)}
+.criticalItem input{width:18px;height:18px;margin:0}
+.criticalItem small{opacity:.65}
+.criticalFieldHint{display:block;margin-top:4px;color:#f97316;font-size:.8rem}
+@media (max-width:640px){.criticalItem{grid-template-columns:auto 1fr}.criticalItem span,.criticalItem small{grid-column:2}}

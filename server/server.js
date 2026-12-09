@@ -16,6 +16,7 @@ import {isAdmin,isLead,isInstrumentation,pmLocationsForUser,permittedModule,perm
 import {createAccessManager} from "./accessSettings.js";
 import {pmVisibility} from "../client/src/pmVisibility.js";
 import { createSettingsHandlers } from "./desktopSettings.js";
+import { machineAllowedForEntry, postgrestInList } from "./operatingCritical.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -70,6 +71,7 @@ const remoteResources = new Map([
   ["pm_programmees", "GET POST PATCH"],
   ["pm_realisees", "GET POST"],
   ["operating_time", "GET POST PATCH"],
+  ["operating_machines_critiques", "GET POST DELETE"],
   ["pieces", "GET POST"],
   ["machine_pieces", "GET POST"],
   ["panne_pieces", "GET POST"],
@@ -1047,14 +1049,64 @@ app.get("/api/pm/context", requireAuth, requireModule("pm"), async (req, res) =>
 app.get("/api/operating/context", requireAuth, requireModule("operating"), async (req, res) => {
   try {
     const units = await allowedUnitsForUser(req.user);
-    const [allMachines, entries] = await Promise.all([
+    const [allMachines, critical, everyActive] = await Promise.all([
       visibleMachineRows(req.user),
-      supabaseReadAll("operating_time","?select=id,machine&order=id.asc")
+      readCriticalTags(),
+      supabaseReadAll("machines","?select=tag,unite&actif=eq.1&order=id.asc")
     ]);
-    const tracked = new Set(entries.map(row => row.machine));
-    const machines = allMachines.filter(row => Number(row.actif)===1 && units.includes(row.unite));
-    res.json({ units, machines, operator: [req.user.nom, req.user.prenom].filter(Boolean).join(" ").trim() });
+    // Les localisations « configurées » sont calculées sur tout le parc, pas seulement
+    // sur les machines visibles par l'utilisateur.
+    const configured = new Set(everyActive.filter(m => critical.has(m.tag)).map(m => m.unite));
+    const visible = allMachines.filter(row => Number(row.actif)===1 && units.includes(row.unite));
+    // machines : parc visible (filtres et historique) ; entryMachines : machines proposées à l'ajout.
+    const entryMachines = visible.filter(row => !configured.has(row.unite) || critical.has(row.tag));
+    res.json({ units, machines: visible, entryMachines, criticalUnits: [...configured].sort(), operator: [req.user.nom, req.user.prenom].filter(Boolean).join(" ").trim() });
   } catch (error) { res.status(502).json({ error: `Chargement Operating Time impossible: ${error.message}` }); }
+});
+
+async function readCriticalTags(){
+  const rows = await supabaseReadAll("operating_machines_critiques","?select=machine_tag&order=machine_tag.asc");
+  return new Set(rows.map(row => row.machine_tag).filter(Boolean));
+}
+
+// Administration des machines critiques Operating Time (administrateurs uniquement).
+app.get("/api/operating/critiques", requireAuth, async (req, res) => {
+  if (!isAdmin(req.user)) return res.status(403).json({ error: "Réservé aux administrateurs." });
+  try {
+    const [units, machines, critical] = await Promise.all([
+      allowedUnitsForUser(req.user),
+      supabaseReadAll("machines","?select=tag,designation,unite,departement,actif&actif=eq.1&order=tag.asc"),
+      readCriticalTags()
+    ]);
+    res.json({ units, machines: machines.map(m => ({ tag: m.tag, designation: m.designation || "", unite: m.unite, departement: m.departement || "", critique: critical.has(m.tag) })) });
+  } catch (error) { res.status(502).json({ error: `Chargement des machines critiques impossible: ${error.message}` }); }
+});
+
+app.put("/api/operating/critiques", requireAuth, async (req, res) => {
+  if (!isAdmin(req.user)) return res.status(403).json({ error: "Réservé aux administrateurs." });
+  try {
+    const unit = String(req.body?.unite || "").trim();
+    if (!unit) return res.status(400).json({ error: "Localisation obligatoire." });
+    if (!Array.isArray(req.body?.tags)) return res.status(400).json({ error: "Liste des machines invalide." });
+    const machines = await supabaseReadAll("machines", `?select=tag,unite&actif=eq.1&unite=eq.${encodeURIComponent(unit)}&order=id.asc`);
+    const unitTags = new Set(machines.map(m => m.tag).filter(Boolean));
+    const wanted = [...new Set(req.body.tags.map(String))];
+    const unknown = wanted.filter(tag => !unitTags.has(tag));
+    if (unknown.length) return res.status(400).json({ error: "Machines hors de la localisation : " + unknown.slice(0,5).join(", ") });
+    const keep = new Set(wanted);
+    const toRemove = [...unitTags].filter(tag => !keep.has(tag));
+    for (let i = 0; i < toRemove.length; i += 50) {
+      await supabaseRequest("operating_machines_critiques", { method: "DELETE", query: "?machine_tag=in." + encodeURIComponent(postgrestInList(toRemove.slice(i, i+50))) });
+    }
+    if (wanted.length) {
+      const by = [req.user.nom, req.user.prenom].filter(Boolean).join(" ").trim() || String(req.user.username || "");
+      await supabaseRequest("operating_machines_critiques", {
+        method: "POST", query: "?on_conflict=machine_tag", prefer: "resolution=merge-duplicates,return=minimal",
+        body: wanted.map(tag => ({ machine_tag: tag, modifie_par: by, updated_at: new Date().toISOString() }))
+      });
+    }
+    res.json({ unite: unit, tags: wanted });
+  } catch (error) { res.status(502).json({ error: `Enregistrement des machines critiques impossible: ${error.message}` }); }
 });
 
 app.post("/api/operating", requireAuth, requirePermission("operating","create"), async (req, res) => {
@@ -1065,6 +1117,11 @@ app.post("/api/operating", requireAuth, requirePermission("operating","create"),
     if (!allowed.includes(unit)) return res.status(403).json({ error: "Localisation non autorisée" });
     const machineRows = await supabaseRequest("machines", { query: `?select=tag,unite,actif,departement&tag=eq.${encodeURIComponent(machine)}&limit=1` });
     if (!machineRows[0] || machineRows[0].unite !== unit || Number(machineRows[0].actif) !== 1 || !machineInDepartment(req.user,machineRows[0])) return res.status(403).json({ error: "Machine ou département non autorisé" });
+    const [critical, unitMachines] = await Promise.all([
+      readCriticalTags(),
+      supabaseReadAll("machines", `?select=tag,unite&actif=eq.1&unite=eq.${encodeURIComponent(unit)}&order=id.asc`)
+    ]);
+    if (!machineAllowedForEntry(machineRows[0], unitMachines, critical)) return res.status(403).json({ error: "Cette machine n'est pas une machine critique de la localisation" });
     const hours = Number(req.body.heures_marche);
     if (!Number.isFinite(hours) || hours < 0 || hours > 24) return res.status(400).json({ error: "Heures de marche invalides" });
     const failures = await supabaseRequest("pannes", { query: `?select=downtime&machine=eq.${encodeURIComponent(machine)}&date_panne=eq.${encodeURIComponent(date)}` });
