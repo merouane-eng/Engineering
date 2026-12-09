@@ -6,6 +6,7 @@ import crypto from "crypto";
 import path from "path";
 import { fileURLToPath } from "url";
 import { registerExcelRoutes } from "./bulkExcel.js";
+import { samePmFrequency } from "./pmFrequency.js";
 import {availableUsername} from "./accountCredentials.js";
 import {referenceConsumedPiece} from "./partsReference.js";
 import { readAllSupabase } from "./paginatedSupabase.js";
@@ -1338,8 +1339,8 @@ app.post("/api/pm", requireAuth, requirePermission("pm","create"), async (req, r
     const date = String(req.body.date_prevue || "");
     const match = date.match(/^(\d{4})-(\d{2})-(\d{2})$/);
     if (!match || !req.body.frequence) return res.status(400).json({ error: "Date et fréquence obligatoires" });
-    const duplicate = await supabaseRequest("pm_programmees", { query: `?select=id&machine_tag=eq.${encodeURIComponent(tag)}&date_prevue=eq.${date}&limit=1` });
-    if (duplicate.length) return res.status(409).json({ error: "Cette PM existe déjà pour cette machine et cette date" });
+    const sameDay = await supabaseRequest("pm_programmees", { query: `?select=id,frequence&machine_tag=eq.${encodeURIComponent(tag)}&date_prevue=eq.${date}` });
+    if (sameDay.some(row => samePmFrequency(row.frequence, req.body.frequence))) return res.status(409).json({ error: "Cette PM existe déjà pour cette machine, cette date et cette fréquence" });
     const months = ["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
     const payload = {
       uuid: crypto.randomUUID(), machine_tag: tag, machine_designation: machine.designation || "",

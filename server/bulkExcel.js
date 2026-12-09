@@ -1,5 +1,6 @@
 /* Import/export Excel administrateur pour Engineering PC/mobile.
    Aucun remplacement silencieux des données existantes. */
+import { normalizePmFrequency } from "./pmFrequency.js";
 import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 import {availableUsername} from "./accountCredentials.js";
@@ -30,10 +31,10 @@ export const EXCEL_MODULES = {
       "Durée d'arrêt (downtime) en minutes.","Les pièces consommées sont conservées sous forme de texte."]
   },
   pm:{
-    title:"Maintenance préventive",table:"pm_programmees",key:["machine_tag","date_prevue"],
+    title:"Maintenance préventive",table:"pm_programmees",key:["machine_tag","date_prevue","frequence"],
     fields:["machine_tag","machine_designation","site","unite","frequence","tolerance_jours","date_prevue","statut","responsable","service_intervenant","commentaire","motif_report"],
     required:["machine_tag","unite","frequence","date_prevue"],
-    help:["Une PM existante (machine + date prévue) est ignorée.","Les PM réalisées ne sont jamais modifiées.",
+    help:["Une PM existante (machine + date prévue + fréquence) est ignorée. Une fréquence différente crée une nouvelle PM.","Les PM réalisées ne sont jamais modifiées.",
       "Service intervenant : Électricité, Mécanique, etc. Si vide, la PM reste non attribuée."]
   },
   operating:{
@@ -213,7 +214,7 @@ function normalizeForSave(module,row,context,existing){
   throw new Error("Module non importable.");
 }
 function keyOf(module,row){
-  return EXCEL_MODULES[module].key.map(key=>coerce(row[key]).toLowerCase()).join("\u001f");
+  return EXCEL_MODULES[module].key.map(key=>module==="pm"&&key==="frequence"?normalizePmFrequency(row[key]):coerce(row[key]).toLowerCase()).join("\u001f");
 }
 async function getRows(module,supabaseRequest,remoteEffectifWithUnits,user){
   if(module==="effectif"){

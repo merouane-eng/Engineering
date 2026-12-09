@@ -374,3 +374,21 @@ test("Import Effectif : compte généré automatiquement, mot de passe haché, a
  const bcrypt=await import("bcryptjs");
  assert.equal(bcrypt.default.compareSync("0456",added.password_hash),true);
 });
+test("Import PM : même machine et même date mais fréquence différente n'est pas un doublon",async()=>{
+  const h=createHarness();
+  h.data.pm_programmees.push({id:1,machine_tag:"M-1",unite:"U3-1",frequence:"Mensuelle",date_prevue:"2027-02-01"});
+  const file=xlsx(["machine_tag","unite","frequence","date_prevue"],[
+    ["M-1","U3-1","Trimestrielle","2027-02-01"],
+    ["M-1","U3-1","  mensuelle ","2027-02-01"],
+    ["M-1","U3-1","Annuelle","2027-02-01"]
+  ]);
+  const preview=await h.run("POST","/api/excel/:module/:action",{params:{module:"pm",action:"preview"},body:{file}});
+  assert.equal(preview.statusCode,200,preview.body.error);
+  assert.equal(preview.body.errors.length,0,JSON.stringify(preview.body.errors));
+  assert.equal(preview.body.creations,2);
+  assert.equal(preview.body.duplicates,1);
+  const dup=await h.run("POST","/api/excel/:module/:action",{params:{module:"pm",action:"preview"},body:{file:xlsx(
+    ["machine_tag","unite","frequence","date_prevue"],[["M-1","U3-1","Annuelle","2027-03-01"],["M-1","U3-1","ANNUELLE","2027-03-01"]])}});
+  assert.equal(dup.body.errors.length,1);
+  assert.match(dup.body.errors[0].message,/Doublon/);
+});
