@@ -198,7 +198,7 @@ test("La limite de 1 000 lignes est identique pour les cinq modules Excel",async
     ["machines",["tag","designation","unite"],i=>["EX-"+i,"Machine test","U3-1"]],
     ["effectif",["matricule","nom","prenom","service","fonction"],i=>["EMP-"+i,"Nom","Prénom","Électricité","Technicien"]],
     ["pannes",["wo","date_panne","unite","machine","probleme"],i=>["WO-"+i,"2027-01-01","U3-1","M-1","Test"]],
-    ["pm",["machine_tag","unite","frequence","date_prevue"],i=>["M-1","U3-1","Mensuelle",day(i)]],
+    ["pm",["machine_tag","unite","frequence","date_prevue","service_intervenant"],i=>["M-1","U3-1","Mensuelle",day(i),"Maintenance"]],
     ["operating",["machine","date_jour","heures_marche"],i=>["M-1",day(i),"8"]]
   ];
   for(const [module,columns,row] of cases){
@@ -377,10 +377,10 @@ test("Import Effectif : compte généré automatiquement, mot de passe haché, a
 test("Import PM : même machine et même date mais fréquence différente n'est pas un doublon",async()=>{
   const h=createHarness();
   h.data.pm_programmees.push({id:1,machine_tag:"M-1",unite:"U3-1",frequence:"Mensuelle",date_prevue:"2027-02-01"});
-  const file=xlsx(["machine_tag","unite","frequence","date_prevue"],[
-    ["M-1","U3-1","Trimestrielle","2027-02-01"],
-    ["M-1","U3-1","  mensuelle ","2027-02-01"],
-    ["M-1","U3-1","Annuelle","2027-02-01"]
+  const file=xlsx(["machine_tag","unite","frequence","date_prevue","service_intervenant"],[
+    ["M-1","U3-1","Trimestrielle","2027-02-01","Maintenance"],
+    ["M-1","U3-1","  mensuelle ","2027-02-01","Maintenance"],
+    ["M-1","U3-1","Annuelle","2027-02-01","Maintenance"]
   ]);
   const preview=await h.run("POST","/api/excel/:module/:action",{params:{module:"pm",action:"preview"},body:{file}});
   assert.equal(preview.statusCode,200,preview.body.error);
@@ -388,7 +388,15 @@ test("Import PM : même machine et même date mais fréquence différente n'est 
   assert.equal(preview.body.creations,2);
   assert.equal(preview.body.duplicates,1);
   const dup=await h.run("POST","/api/excel/:module/:action",{params:{module:"pm",action:"preview"},body:{file:xlsx(
-    ["machine_tag","unite","frequence","date_prevue"],[["M-1","U3-1","Annuelle","2027-03-01"],["M-1","U3-1","ANNUELLE","2027-03-01"]])}});
+    ["machine_tag","unite","frequence","date_prevue","service_intervenant"],[["M-1","U3-1","Annuelle","2027-03-01","Maintenance"],["M-1","U3-1","ANNUELLE","2027-03-01","Maintenance"]])}});
   assert.equal(dup.body.errors.length,1);
   assert.match(dup.body.errors[0].message,/Doublon/);
+});
+test("Import PM : une PM sans service intervenant est refusée (sinon impossible à réaliser)",async()=>{
+  const h=createHarness();
+  const file=xlsx(["machine_tag","unite","frequence","date_prevue"],[["M-1","U3-1","Mensuelle","2027-04-01"]]);
+  const preview=await h.run("POST","/api/excel/:module/:action",{params:{module:"pm",action:"preview"},body:{file}});
+  assert.equal(preview.statusCode,200,preview.body.error);
+  assert.equal(preview.body.errors.length,1);
+  assert.match(preview.body.errors[0].message,/Service intervenant obligatoire/);
 });

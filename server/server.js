@@ -1344,6 +1344,10 @@ app.post("/api/pm", requireAuth, requirePermission("pm","create"), async (req, r
     if (!match || !req.body.frequence) return res.status(400).json({ error: "Date et fréquence obligatoires" });
     const sameDay = await supabaseRequest("pm_programmees", { query: `?select=id,frequence&machine_tag=eq.${encodeURIComponent(tag)}&date_prevue=eq.${date}` });
     if (sameDay.some(row => samePmFrequency(row.frequence, req.body.frequence))) return res.status(409).json({ error: "Cette PM existe déjà pour cette machine, cette date et cette fréquence" });
+    // Une PM sans service intervenant ne peut être réalisée par aucun technicien :
+    // le service est donc obligatoire dès la programmation.
+    const service = req.user.role==="admin" ? String(req.body.service_intervenant || "").trim() : String(req.user.service || "").trim();
+    if (!service) return res.status(400).json({ error: req.user.role==="admin" ? "Service intervenant obligatoire" : "Votre compte n'est rattaché à aucun département : contactez un administrateur." });
     const months = ["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
     const payload = {
       uuid: crypto.randomUUID(), machine_tag: tag, machine_designation: machine.designation || "",
@@ -1351,7 +1355,7 @@ app.post("/api/pm", requireAuth, requirePermission("pm","create"), async (req, r
       tolerance_jours: Number(req.body.tolerance_jours || 7), date_prevue: date,
       mois: months[Number(match[2])-1] || "", annee: Number(match[1]),
       statut: "Planifiée", responsable: [req.user.nom, req.user.prenom].filter(Boolean).join(" ").trim(),
-      service_intervenant: req.user.role==="admin" ? (String(req.body.service_intervenant || "").trim() || null) : (req.user.service || null),
+      service_intervenant: service,
       commentaire: req.body.commentaire || "", motif_report: req.body.motif_report || "",
       date_creation: localTimestamp(), source: "web"
     };

@@ -864,7 +864,7 @@ function PreventiveMaintenance({ user }) {
         <label>Fréquence<select required value={form.frequence} onChange={e => setForm({ ...form, frequence: e.target.value })}><option value="">Sélectionner...</option>{context.frequencies.map(frequency => <option key={frequency} value={frequency}>{frequency}</option>)}</select></label>
         <label>Tolérance (jours)<input required type="number" min="0" value={form.tolerance_jours} onChange={e => setForm({ ...form, tolerance_jours: Number(e.target.value) })} /></label>
         <label>Responsable<input required value={form.responsable} disabled /></label>
-        {user.role==="admin"&&<label>Service intervenant<select value={form.service_intervenant||""} onChange={e=>setForm({...form,service_intervenant:e.target.value})}><option value="">Non attribué</option>{servicesPM.map(s=><option key={s} value={s}>{s}</option>)}</select></label>}
+        {user.role==="admin"?<label>Service intervenant<select required value={form.service_intervenant||""} onChange={e=>setForm({...form,service_intervenant:e.target.value})}><option value="">Sélectionner...</option>{servicesPM.map(s=><option key={s} value={s}>{s}</option>)}</select></label>:<label>Service intervenant<input value={user.service||"Non affecté"} disabled /></label>}
         <label className="fullField">Commentaire<textarea value={form.commentaire} onChange={e => setForm({ ...form, commentaire: e.target.value })} /></label>
       </div>
       <div className="modalActions"><button type="button" onClick={() => setForm(null)}>Annuler</button><button className="primary" type="submit"><Save /> Enregistrer</button></div>

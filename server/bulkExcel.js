@@ -194,6 +194,7 @@ function normalizeForSave(module,row,context,existing){
     const date=dateValue(row.date_prevue),tol=num(row.tolerance_jours??7);
     if(tol===null||tol<0||tol>365)throw new Error("Tolérance PM invalide.");
     if(coerce(row.statut).toLowerCase().includes("réalis"))throw new Error("Une PM réalisée ne peut pas être importée comme PM programmée.");
+    if(!coerce(row.service_intervenant))throw new Error("Service intervenant obligatoire (sinon la PM ne peut pas être réalisée).");
     return {...common,machine_tag:coerce(row.machine_tag),machine_designation:coerce(row.machine_designation)||machine.designation,
       unite:coerce(row.unite),
       frequence:coerce(row.frequence),tolerance_jours:tol,date_prevue:date,
