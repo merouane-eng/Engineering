@@ -1065,7 +1065,8 @@ app.get("/api/operating/context", requireAuth, requireModule("operating"), async
 });
 
 async function readCriticalTags(){
-  const rows = await supabaseReadAll("operating_machines_critiques","?select=machine_tag&order=machine_tag.asc");
+  // Table sans colonne id : lecture directe (supabaseReadAll trie sur id).
+  const rows = await supabaseRequest("operating_machines_critiques",{query:"?select=machine_tag&order=machine_tag.asc&limit=5000"});
   return new Set(rows.map(row => row.machine_tag).filter(Boolean));
 }
 
