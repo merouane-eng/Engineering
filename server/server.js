@@ -896,15 +896,18 @@ app.get("/api/supabase/status", async (_req, res) => {
 app.get("/api/auth/usernames", async (req, res) => {
   res.set("Cache-Control", "no-store");
   const prefix = typeof req.query.prefix === "string" ? req.query.prefix.trim().toLowerCase() : "";
-  if (!/^[a-z0-9.-]{2,64}$/.test(prefix)) return res.json([]);
+  if (!/^[a-z0-9.-]{1,64}$/.test(prefix)) return res.json([]);
   try {
     const rows = hasRemoteDatabase
       ? await supabaseRequest("effectif", {
           query: "?" + new URLSearchParams({select:"username", actif:"eq.true",
-            username:"ilike." + prefix + "%", order:"username.asc", limit:"5"})
+            username:"ilike.%" + prefix + "%", order:"username.asc", limit:"5"})
         })
-      : dbAll("SELECT username FROM techniciens WHERE actif=1 AND LOWER(username) LIKE ? ORDER BY LOWER(username) LIMIT 5", [prefix + "%"]);
-    return res.json(rows.map(row => row.username).filter(value => typeof value === "string"));
+      : dbAll("SELECT username FROM techniciens WHERE actif=1 AND LOWER(username) LIKE ? ORDER BY LOWER(username) LIMIT 5", ["%" + prefix + "%"]);
+    const names = rows.map(row => row.username).filter(value => typeof value === "string");
+    // Les identifiants qui commencent par la saisie passent en premier.
+    names.sort((a, b) => Number(!a.toLowerCase().startsWith(prefix)) - Number(!b.toLowerCase().startsWith(prefix)));
+    return res.json(names);
   } catch {
     return res.status(502).json({error:"Suggestions d’identifiants indisponibles."});
   }

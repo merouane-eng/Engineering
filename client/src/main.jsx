@@ -103,7 +103,7 @@ function Login({ onLogin, language, setLanguage }) {
   const suggestions = matches.prefix === prefix ? matches.usernames.filter(value => value.toLowerCase() !== prefix) : [];
 
   useEffect(() => {
-    if (!showSuggestions || prefix.length < 2) return;
+    if (!showSuggestions || prefix.length < 1) return;
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       try {
@@ -112,7 +112,7 @@ function Login({ onLogin, language, setLanguage }) {
       } catch {
         if (!controller.signal.aborted) setMatches({prefix, usernames:[]});
       }
-    }, 180);
+    }, 120);
     return () => {
       window.clearTimeout(timer);
       controller.abort();

@@ -25,7 +25,7 @@ test("la restauration utilise la clé serveur et préserve la confidentialité E
       const username = url.searchParams.get("username")?.slice("ilike.".length);
       const id = url.searchParams.get("id")?.split(".").at(-1);
       rows = accounts.filter(account =>
-        (!username || (username.endsWith("%") ? account.username.startsWith(username.slice(0,-1)) : account.username === username)) &&
+        (!username || (username.startsWith("%") && username.endsWith("%") ? account.username.toLowerCase().includes(username.slice(1,-1).toLowerCase()) : username.endsWith("%") ? account.username.startsWith(username.slice(0,-1)) : account.username === username)) &&
         (!id || account.id === id) &&
         (url.searchParams.get("actif") !== "eq.true" || account.actif));
       if (url.searchParams.get("select") === "username") {
@@ -59,13 +59,15 @@ test("la restauration utilise la clé serveur et préserve la confidentialité E
       body: JSON.stringify({ username, password })
     })).json();
     const countBeforeSearch = calls.length;
-    for (const query of ["", "?prefix=t", "?prefix=%25", "?prefix=te&prefix=xx"]) {
+    for (const query of ["", "?prefix=%25", "?prefix=te&prefix=xx", "?prefix=a%20b"]) {
       assert.deepEqual(await (await request("/api/auth/usernames" + query)).json(), []);
     }
     assert.equal(calls.length, countBeforeSearch);
     const suggestion = await request("/api/auth/usernames?prefix=TE");
     assert.equal(suggestion.headers.get("cache-control"), "no-store");
     assert.deepEqual(await suggestion.json(), ["test-admin","test-tech"]);
+    assert.deepEqual(await (await request("/api/auth/usernames?prefix=t")).json(), ["test-admin","test-tech"]);
+    assert.deepEqual(await (await request("/api/auth/usernames?prefix=tech")).json(), ["test-tech"]);
     assert.equal((await request("/api/modules/effectif")).status, 401);
     const admin = await login("test-admin");
     const technician = await login("test-tech");
