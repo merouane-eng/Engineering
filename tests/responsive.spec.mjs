@@ -71,14 +71,14 @@ for(const size of sizes){
       }
       if(module==="stats"){
         await expect(page.getByRole("heading",{name:/Intelligence maintenance/i})).toBeVisible();
-        await expect(page.locator(".sm-kpi")).toHaveCount(8);
-        await expect(page.locator(".sm-chartViewport svg").first()).toBeVisible();
+        await expect(page.locator(".sm-kpi")).toHaveCount(6);
+        await expect(page.locator(".sm-chartBox").first()).toBeVisible();
         await page.getByRole("tab",{name:/Fiabilité/}).click();
         await expect(page.getByText("Fiabilité & disponibilité")).toBeVisible();
+        await page.getByRole("tab",{name:/Pannes/}).click();
+        await expect(page.getByText("Analyse des pannes")).toBeVisible();
         await page.getByRole("tab",{name:/Maintenance préventive/}).click();
         await expect(page.getByText("Performance du préventif")).toBeVisible();
-        await page.getByRole("tab",{name:/Performance techniciens/}).click();
-        await expect(page.getByText("Activité des techniciens")).toBeVisible();
         await page.getByRole("button",{name:/Personnaliser/}).click();
         await expect(page.getByText("APPARENCE DU DASHBOARD")).toBeVisible();
         await page.locator(".sm-paletteOptions button[aria-label='Royal']").click();

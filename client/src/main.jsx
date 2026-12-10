@@ -10,7 +10,8 @@ import {
 import "./styles.css";
 import Effectif from "./EffectifRH.jsx";
 import {isClosedPanne,isOpenPanne,panneStatusLabel,canonicalPanneStatus} from "./panneStatus.js";
-import StatsMaster from "./StatsMaster.jsx";
+// Statistiques chargées à la demande (Recharts dans un fichier séparé).
+const StatsMaster = React.lazy(() => import("./StatsMaster.jsx"));
 import MachineForm from "./MachineForm.jsx";
 import {SITES, localisationSite, localisationLabel, localisationName, localisationsForSite} from "./locationModel.js";
 import {isAdmin,isLead,canManageMachines,canPlanPM,permittedModule,permissionAllowed} from "./accessPolicy.js";
@@ -1079,7 +1080,7 @@ function App() {
   if(user.must_change_password)return <FirstPasswordChange onComplete={login} onLogout={logout}/>;
   const allowed = item => permittedModule(user,item);
   const visibleModule=allowed(module)?module:modules.find(([id])=>allowed(id))?.[0]||"";
-  const content = !visibleModule?<div className="formError">Aucun module autorisé pour ce compte. Contactez un administrateur.</div>:visibleModule === "accueil" ? <Dashboard user={user} onNavigate={setModule} /> : visibleModule === "stats" ? <StatsMaster theme={theme} onThemeChange={setTheme} language={language} /> : visibleModule === "machines" ? <MachinePage user={user} /> : visibleModule === "saisie" ? <FailureEntry user={user} /> : visibleModule === "pm" ? <PreventiveMaintenance user={user} /> : visibleModule === "operating" ? <OperatingTime user={user} /> : visibleModule === "effectif" ? <Effectif user={user} api={api} /> :
+  const content = !visibleModule?<div className="formError">Aucun module autorisé pour ce compte. Contactez un administrateur.</div>:visibleModule === "accueil" ? <Dashboard user={user} onNavigate={setModule} /> : visibleModule === "stats" ? <React.Suspense fallback={<div className="statsMaster" aria-busy="true"><div className="sm-skel" style={{height:180}}/><div className="sm-skel" style={{height:320}}/></div>}><StatsMaster theme={theme} onThemeChange={setTheme} language={language} /></React.Suspense> : visibleModule === "machines" ? <MachinePage user={user} /> : visibleModule === "saisie" ? <FailureEntry user={user} /> : visibleModule === "pm" ? <PreventiveMaintenance user={user} /> : visibleModule === "operating" ? <OperatingTime user={user} /> : visibleModule === "effectif" ? <Effectif user={user} api={api} /> :
     visibleModule === "parametres" ? <AccessSettings user={user} /> : <DataPage key={visibleModule} module={visibleModule} user={user} />;
   return <div className="appShell">
     <aside id="engineering-sidebar" className={menuOpen ? "sidebar open" : "sidebar"}>

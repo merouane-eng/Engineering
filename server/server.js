@@ -1302,12 +1302,14 @@ app.post("/api/pieces/:id/machines", requireAuth, requirePermission("machines","
 // Aucun rôle ne peut élargir son périmètre via des paramètres de requête.
 app.get("/api/stats/overview", requireAuth, requireModule("stats"), async (req,res)=>{
   try{
-    const [units,pannes,pm,operating,machines]=await Promise.all([
+    const [units,pannes,pm,operating,machines,critical,realisations]=await Promise.all([
       allowedUnitsForUser(req.user),
       remoteModuleRows("liste",req.user),
       remoteModuleRows("pm",req.user),
       remoteModuleRows("operating",req.user),
-      visibleMachineRows(req.user)
+      visibleMachineRows(req.user),
+      readCriticalTags().catch(()=>new Set()),
+      supabaseReadAll("pm_realisees","?select=id,id_pm_prog,machine_tag,unite,date_prevue,date_fin,downtime,technicien,ponctualite,statut&order=id.desc").catch(()=>[])
     ]);
     const allowed=new Set(units);
     // Le périmètre d'un électricien s'applique aux WO/PM avant la consolidation.
@@ -1315,6 +1317,11 @@ app.get("/api/stats/overview", requireAuth, requireModule("stats"), async (req,r
     const assets=machines.filter(m=>allowed.has(m.unite));
     const tags=new Set(assets.map(m=>m.tag));
     const safeOperating=operating.filter(o=>tags.has(o.machine));
+    // Réalisations PM limitées aux PM visibles (ou, à défaut de lien, aux localisations autorisées).
+    const pmIds=new Set(pm.map(p=>String(p.id)));
+    const safeRealisations=realisations.filter(r=>r.id_pm_prog!=null&&r.id_pm_prog!==""?pmIds.has(String(r.id_pm_prog)):allowed.has(r.unite));
+    // Classement individuel des techniciens : administrateurs et superviseurs uniquement.
+    const teamAccess=isAdmin(req.user)||roleFor(req.user)==="superviseur";
     return res.json({
       pannes:pannes.map(p=>({
         id:p.id,wo:p.wo,machine:p.machine,unite:p.unite,service:p.service,
@@ -1329,9 +1336,14 @@ app.get("/api/stats/overview", requireAuth, requireModule("stats"), async (req,r
         machine:o.machine,date_jour:o.date_jour,heures_marche:o.heures_marche,
         heures_planifiees:o.heures_planifiees,heures_arret:o.heures_arret
       })),
-      machines:assets,
+      machines:assets.map(m=>({...m,critique:critical.has(m.tag)})),
+      realisations:safeRealisations.map(r=>({
+        id:r.id,id_pm_prog:r.id_pm_prog,machine_tag:r.machine_tag,unite:r.unite,
+        date_prevue:r.date_prevue,date_fin:r.date_fin,downtime:r.downtime,ponctualite:r.ponctualite,
+        ...(teamAccess?{technicien:r.technicien}:{})
+      })),
       units:[...allowed].sort((a,b)=>a.localeCompare(b,"fr")),
-      scope:{electricite:isElectrician(req.user),site:"Unités autorisées"}
+      scope:{electricite:isElectrician(req.user),site:"Unités autorisées",equipe:teamAccess}
     });
   }catch(err){
     return res.status(502).json({error:"Statistiques : "+String(err.message||"Données indisponibles")});

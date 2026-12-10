@@ -1,176 +1,30 @@
+// Module Statistiques — tableau de bord de pilotage maintenance (refonte déc. 2026).
+// Calculs : stats/statsModel.js · Graphiques : stats/charts.jsx · Tableaux : stats/DataTable.jsx
 import React,{useEffect,useMemo,useState} from "react";
 import {
- Activity,BarChart3,CalendarClock,CalendarDays,CheckCircle2,ChevronDown,Clock3,
- Download,Filter,Gauge,Layers,LineChart as LineIcon,Monitor, Moon,Sun,Palette,
- RefreshCw,TrendingUp,Wrench,Users,AlertCircle,ClipboardList,SlidersHorizontal,
- ArrowUpRight,ShieldCheck,ChartNoAxesCombined,Target,Timer,RotateCcw,
- Check,Info, Settings2, Sparkles, PieChart, Waves
+ Activity,AlertCircle,BarChart3,CalendarClock,CalendarDays,Check,CheckCircle2,ChevronDown,ChartNoAxesCombined,
+ ClipboardList,Clock3,Download,Filter,Gauge,Moon,Palette,RefreshCw,RotateCcw,ShieldCheck,SlidersHorizontal,
+ Sun,Target,Timer,TrendingUp,Users,Wrench,Waves,Info,Star,PieChart as PieIcon
 } from "lucide-react";
 import "./statsMaster.css";
+import "./stats/statsDashboard.css";
 import {localisationSite,localisationName,SITES} from "./locationModel.js";
+import {isClosedPanne} from "./panneStatus.js";
+import {
+ PERIODS,resolveRanges,granularityFor,bucketsFor,scopeData,periodMetrics,timeSeries,withPrevious,
+ variation,machineTable,technicianTable,overduePM,localToday,iso,punctuality
+} from "./stats/statsModel.js";
+import {KpiCard,Panel,TimeChart,GroupedBars,RankBars,Donut,COLORS,fmt} from "./stats/charts.jsx";
+import DataTable,{downloadCSV} from "./stats/DataTable.jsx";
 
-const empty={pannes:[],pm:[],operating:[],machines:[],units:[],scope:{}};
-const number=v=>new Intl.NumberFormat(localStorage.getItem("engineering_language")==="en"?"en-GB":"fr-FR",{maximumFractionDigits:1}).format(Number(v)||0);
-const n=v=>{const x=Number(v);return Number.isFinite(x)?Math.max(0,x):0};
-const iso=v=>String(v||"").slice(0,10);
-const dateOK=d=>/^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d+"T12:00:00Z"));
-const dateFR=(d,lang="fr")=>dateOK(iso(d))?new Intl.DateTimeFormat(lang==="en"?"en-GB":"fr-FR",{day:"2-digit",month:"short",year:"numeric"}).format(new Date(iso(d)+"T12:00:00Z")):"—";
-const norm=t=>String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
-const isClosed=p=>["close","closed","cloture","cloturee","termine","terminee"].includes(norm(p.statut));
-const isPMDone=p=>["realisee","realise","non conforme"].includes(norm(p.statut));
-const isPMCancelled=p=>["annulee","annule"].includes(norm(p.statut));
-const unitSite=localisationSite;
+const empty={pannes:[],pm:[],operating:[],machines:[],realisations:[],units:[],scope:{}};
 const unique=xs=>[...new Set(xs.filter(Boolean))].sort((a,b)=>String(a).localeCompare(String(b),"fr"));
 function safeLocal(key,def){try{return localStorage.getItem(key)||def;}catch{return def;}}
 function persist(key,value){try{localStorage.setItem(key,value);}catch{}}
-function csvValue(v){const s=String(v??"");return /^[=+\-@\t\r]/.test(s)?"'"+s:s;}
-function downloadCSV(name,headers,rows){
- const esc=v=>'"'+csvValue(v).replaceAll('"','""')+'"';
- const content="\uFEFF"+[headers,...rows].map(row=>row.map(esc).join(";")).join("\r\n");
- const url=URL.createObjectURL(new Blob([content],{type:"text/csv;charset=utf-8"}));
- const link=document.createElement("a");link.href=url;link.download=name;document.body.appendChild(link);link.click();link.remove();
- setTimeout(()=>URL.revokeObjectURL(url),1500);
-}
-function linePath(values,width=600,height=172){
- const max=Math.max(1,...values);
- return values.map((v,i)=>{
-  const x=40+(i/Math.max(values.length-1,1))*(width-72);
-  const y=height-22-(v/max)*(height-45);
-  return [x,y];
- });
-}
-const monthsFor=(latest,months=12,lang="fr")=>Array.from({length:months},(_,i)=>{
- const date=new Date(latest.getFullYear(),latest.getMonth()-(months-1-i),1);
- return {key:date.getFullYear()+"-"+String(date.getMonth()+1).padStart(2,"0"),
-   label:new Intl.DateTimeFormat(lang==="en"?"en-GB":"fr-FR",{month:"short"}).format(date),year:date.getFullYear()};
-});
-function Panel({eyebrow,title,subtitle,icon:Icon,children,extra,className=""}){
- return <article className={"sm-panel "+className}>
-  <div className="sm-panelHead"><div><span className="sm-eyebrow">{eyebrow}</span><h3>{title}</h3>{subtitle&&<p>{subtitle}</p>}</div>
-   <div className="sm-panelTopRight">{extra}{Icon&&<span className="sm-panelIcon"><Icon size={19}/></span>}</div></div>
-  {children}
- </article>;
-}
-function KPI({label,value,description,icon:Icon,tone="cyan",badge}){
- return <article className={"sm-kpi sm-kpi-"+tone}>
-  <div className="sm-kpiTop"><span className="sm-kpiIcon"><Icon size={21}/></span>{badge&&<span className="sm-kpiBadge">{badge}</span>}</div>
-  <div className="sm-kpiNumber">{value}</div><h3>{label}</h3><p>{description}</p>
- </article>;
-}
-function TrendGraph({series,labels,mode="line",height=218}){
- const [hover,setHover]=useState(null);
- const width=640,plotH=185,all=series.flatMap(s=>s.values),max=Math.max(1,...all);
- const points=series.map(s=>({...s,points:linePath(s.values,width,plotH)}));
- const poly=pts=>pts.map(p=>p.join(",")).join(" ");
- const active=hover===null?null:labels[hover];
- return <div className="sm-graph">
-  <div className="sm-chartLegend">{series.map(s=><span key={s.name}><i style={{background:s.color}}/>{s.name}</span>)}</div>
-  <div className="sm-chartViewport">
-   <svg viewBox="0 0 640 218" role="img" aria-label={"Graphique "+series.map(s=>s.name).join(" et ")+" sur "+labels.length+" périodes"} preserveAspectRatio="none">
-    {[0,1,2,3,4].map(step=><g key={step}><line x1="40" x2="615" y1={163-step*33} y2={163-step*33} stroke="var(--sm-grid)" strokeDasharray="4 6"/>
-      <text x="32" y={166-step*33} textAnchor="end" fontSize="10" fill="var(--sm-subtle)">{Math.round(max*step/4)}</text></g>)}
-    {points.map((s,k)=>mode==="bars"?<g key={s.name}>{s.values.map((v,i)=>{
-      const size=Math.min(21,Math.max(4,450/labels.length/series.length));
-      const total=labels.length,base=40+((i+.5)/total)*575,offset=(k-(series.length-1)/2)*(size+3);
-      return <rect key={i} x={base-size/2+offset} width={size} y={163-v/max*132} height={Math.max(v?3:0,v/max*132)} rx="4" fill={s.color} opacity={hover===i?1:.88}/>;
-    })}</g>:<g key={s.name}>
-      <polygon points={poly([[s.points[0]?.[0]||40,163],...s.points,[s.points.at(-1)?.[0]||615,163]])} fill={s.color} fillOpacity=".085"/>
-      <polyline points={poly(s.points)} fill="none" stroke={s.color} strokeWidth="3.5" strokeLinejoin="round" strokeLinecap="round"/>
-      {s.points.map(([x,y],i)=><circle key={i} cx={x} cy={y} r={hover===i?5:2.5} fill={s.color} stroke="var(--sm-card)" strokeWidth="2"/>)}
-     </g>)}
-    {labels.map((label,i)=><g key={i}><rect x={40+i*575/labels.length} y="14" width={575/labels.length} height="161" fill="transparent"
-      onMouseEnter={()=>setHover(i)} onMouseLeave={()=>setHover(null)} onFocus={()=>setHover(i)} tabIndex="0" aria-label={label+": "+series.map(s=>s.name+" "+s.values[i]).join(", ")}>
-      <title>{label+" · "+series.map(s=>s.name+": "+s.values[i]).join(" / ")}</title></rect>
-      {hover===i&&<line x1={40+(i+.5)*575/labels.length} x2={40+(i+.5)*575/labels.length} y1="17" y2="164" stroke="var(--sm-muted)" strokeDasharray="3 5"/>}
-      <text x={40+(i+.5)*575/labels.length} y="198" fontSize="10" textAnchor="middle" fill="var(--sm-subtle)">{label}</text>
-    </g>)}
-   </svg>
-  </div>
-  <div className="sm-chartHint">{active?active+" — "+series.map(s=>s.name+" : "+s.values[hover]).join(" · "):"Survolez ou touchez une période pour consulter les valeurs"}</div>
- </div>;
-}
-function Donut({parts,total,centerLabel}){
- const sum=parts.reduce((a,p)=>a+p.count,0);
- let offset=0;const r=68,circ=2*Math.PI*r;
- return <div className="sm-donutBody"><svg viewBox="0 0 220 220" role="img" aria-label={parts.map(p=>p.label+" : "+p.count).join(", ")}>
-  <circle cx="110" cy="110" r={r} fill="none" stroke="var(--sm-track)" strokeWidth="23"/>
-  {parts.map(p=>{const length=sum?p.count/sum*circ:0;const start=offset;offset+=length;
-   return <circle key={p.label} cx="110" cy="110" r={r} fill="none" stroke={p.color} strokeWidth="23"
-    strokeDasharray={length+" "+Math.max(0,circ-length)} strokeDashoffset={-start} transform="rotate(-90 110 110)"/>;
-  })}
-  <text x="110" y="105" fill="var(--sm-text)" fontSize="28" fontWeight="800" textAnchor="middle">{total}</text>
-  <text x="110" y="127" fill="var(--sm-muted)" fontSize="11" textAnchor="middle">{centerLabel}</text>
- </svg><div className="sm-donutLegend">{parts.map(p=><div key={p.label}><i style={{background:p.color}}/><span>{p.label}</span><strong>{p.count}</strong></div>)}</div></div>;
-}
-function Ranking({items,suffix="",empty="Aucune donnée sur la sélection.",tone="cyan"}){
- const max=Math.max(1,...items.map(x=>x.value));
- return items.length?<div className="sm-ranking">{items.map((it,i)=><div className="sm-rankRow" key={it.name}>
-  <span className="sm-rankIndex">{String(i+1).padStart(2,"0")}</span>
-  <div className="sm-rankContent"><div className="sm-rankLabels"><strong title={it.name}>{it.name}</strong><span>{number(it.value)} {suffix}</span></div>
-   <div className="sm-rankTrack"><i className={"sm-rankFill "+tone} style={{width:it.value/max*100+"%"}}/></div></div>
- </div>)}</div>:<div className="sm-noData"><Info size={19}/>{empty}</div>;
-}
-function GaugeRing({value,label,unit="%",tone="green"}){
- const percent=value===null?0:Math.max(0,Math.min(100,value));
- return <div className={"sm-ring sm-ring-"+tone} style={{"--pct":percent+"%"}}><div><strong>{value===null?"—":number(value)+unit}</strong><small>{label}</small></div></div>;
-}
-function statsReducer(data,site,unit,machine,period,month,now,lang="fr"){
- const assets=data.machines.filter(r=>(!site||unitSite(r.unite)===site)&&(!unit||r.unite===unit)&&(!machine||r.tag===machine));
- const tags=new Set(assets.map(r=>r.tag));
- // Inclure les interventions de services généraux sans machine de production,
- // mais appliquer toujours le périmètre d'localisations fourni par le serveur.
- const units=new Set(data.units.filter(u=>(!site||unitSite(u)===site)&&(!unit||u===unit)));
- const low=new Date(now);low.setHours(0,0,0,0);
- if(period==="30")low.setDate(low.getDate()-29);
- if(period==="90")low.setDate(low.getDate()-89);
- if(period==="365")low.setDate(low.getDate()-364);
- const inTime=d=>{const t=iso(d);if(!dateOK(t))return false;return (period==="all"||new Date(t+"T12:00:00Z")>=low) &&
-   (!month||t.startsWith(month));};
- const ps=data.pannes.filter(p=>units.has(p.unite)&&(!machine||p.machine===machine)&&inTime(p.date_panne));
- const pm=data.pm.filter(p=>units.has(p.unite)&&(!machine||p.machine_tag===machine)&&inTime(p.date_prevue));
- const ops=data.operating.filter(o=>tags.has(o.machine)&&inTime(o.date_jour));
- const open=ps.filter(p=>!isClosed(p)),closed=ps.filter(isClosed);
- const done=pm.filter(isPMDone),cancelled=pm.filter(isPMCancelled);
- const nowDate=iso(now.toISOString());
- const overdue=data.pm.filter(p=>units.has(p.unite)&&(!machine||p.machine_tag===machine)&&!isPMDone(p)&&!isPMCancelled(p)&&iso(p.date_prevue)<nowDate&&dateOK(iso(p.date_prevue)));
- const downtime=ps.reduce((a,p)=>a+n(p.downtime),0),closedDT=closed.reduce((a,p)=>a+n(p.downtime),0);
- const run=ops.reduce((a,o)=>a+n(o.heures_marche),0),planned=ops.reduce((a,o)=>a+n(o.heures_planifiees),0),stop=ops.reduce((a,o)=>a+n(o.heures_arret),0);
- const availability=planned>0?Math.min(100,run/planned*100):null;
- const mtbf=ps.length&&ops.length?run/ps.length:null;
- const mttr=closed.length?closedDT/closed.length:null;
- const machineStats=assets.map(a=>{
-  const p=ps.filter(x=>x.machine===a.tag),o=ops.filter(x=>x.machine===a.tag),
-   runM=o.reduce((v,x)=>v+n(x.heures_marche),0),planM=o.reduce((v,x)=>v+n(x.heures_planifiees),0),
-   closedM=p.filter(isClosed);
-  return {tag:a.tag,designation:a.designation,unite:a.unite,pannes:p.length,
-   downtime:p.reduce((v,x)=>v+n(x.downtime),0),
-   dispon:planM>0?Math.min(100,runM/planM*100):null,
-   mtbf:p.length&&o.length?runM/p.length:null,
-   mttr:closedM.length?closedM.reduce((v,x)=>v+n(x.downtime),0)/closedM.length:null};
- }).filter(x=>x.pannes||x.dispon!==null);
- const pareto=[...machineStats].sort((a,b)=>b.pannes-a.pannes).slice(0,7).map(x=>({name:x.tag,value:x.pannes}));
- const stopPareto=[...machineStats].sort((a,b)=>b.downtime-a.downtime).filter(x=>x.downtime>0).slice(0,7).map(x=>({name:x.tag,value:+(x.downtime/60).toFixed(1)}));
- const techMap=new Map();
- for(const p of ps){const name=String(p.technicien||"").trim();if(!name)continue;const prev=techMap.get(name)||{name,count:0,closed:0,minutes:0};
-   prev.count++;if(isClosed(p)){prev.closed++;prev.minutes+=n(p.downtime);}techMap.set(name,prev);}
- const technicians=[...techMap.values()].sort((a,b)=>b.count-a.count).slice(0,8);
- const byUnit=unique([...ps.map(p=>p.unite),...pm.map(p=>p.unite)]).map(u=>({name:localisationName(u,{withSite:true}),value:ps.filter(p=>p.unite===u).length,pm:pm.filter(p=>p.unite===u).length}));
- const endMonth=new Date(now.getFullYear(),now.getMonth(),1);
- const buckets=monthsFor(endMonth,12,lang);
- const series={
-  pannes:buckets.map(m=>ps.filter(p=>iso(p.date_panne).startsWith(m.key)).length),
-  pm:buckets.map(m=>pm.filter(p=>iso(p.date_prevue).startsWith(m.key)).length),
-  done:buckets.map(m=>done.filter(p=>iso(p.date_prevue).startsWith(m.key)).length),
-  downtime:buckets.map(m=>Math.round(ps.filter(p=>iso(p.date_panne).startsWith(m.key)).reduce((a,p)=>a+n(p.downtime),0)/60)),
-  availability:buckets.map(m=>{
-   const o=ops.filter(x=>iso(x.date_jour).startsWith(m.key)),planned=o.reduce((a,x)=>a+n(x.heures_planifiees),0);
-   return planned?Math.round(o.reduce((a,x)=>a+n(x.heures_marche),0)/planned*100):0;
-  })
- };
- return {assets,ps,pm,ops,open,closed,done,cancelled,overdue,downtime,run,planned,stop,availability,mtbf,mttr,
-   closureRate:ps.length?closed.length/ps.length*100:null,
-   pmRate:pm.length?done.length/pm.length*100:null,machineStats,pareto,stopPareto,technicians,byUnit,buckets,series};
-}
+const dateLabel=(d,lang)=>/^\d{4}-\d{2}-\d{2}$/.test(iso(d))?new Intl.DateTimeFormat(lang==="en"?"en-GB":"fr-FR",{day:"2-digit",month:"short",year:"numeric",timeZone:"UTC"}).format(new Date(iso(d)+"T12:00:00Z")):"—";
+const GRAN_LABEL={day:"par jour",week:"par semaine",month:"par mois"};
+const PUNCT_LABEL={ontime:"À l'heure",early:"En avance",late:"En retard"};
+
 function ThemeControls({theme,onThemeChange,palette,setPalette,compact,setCompact}){
  const [open,setOpen]=useState(false);
  return <div className="sm-themeSettings"><button type="button" className="sm-themeToggle" aria-expanded={open} onClick={()=>setOpen(!open)}>
@@ -188,13 +42,20 @@ function ThemeControls({theme,onThemeChange,palette,setPalette,compact,setCompac
   </div>}
  </div>;
 }
+
+const Section=({eyebrow,title,aside})=><div className="sm-sectionTitle"><div><span className="sm-eyebrow">{eyebrow}</span><h2>{title}</h2></div>{aside&&<span className="sm-sectionCount">{aside}</span>}</div>;
+const CritBadge="Critiques";
+
 export default function StatsMaster({theme="dark",onThemeChange=()=>{},language="fr"}){
  const [data,setData]=useState(empty),[loading,setLoading]=useState(true),[error,setError]=useState("");
- const [period,setPeriod]=useState("365"),[site,setSite]=useState(""),[unit,setUnit]=useState(""),[machine,setMachine]=useState(""),[month,setMonth]=useState("");
- const [tab,setTab]=useState("overview"),[graphMode,setGraphMode]=useState("line");
+ const [period,setPeriod]=useState(()=>safeLocal("engineering_stats_period","365"));
+ const [custom,setCustom]=useState({start:"",end:""});
+ const [site,setSite]=useState(""),[unit,setUnit]=useState(""),[machine,setMachine]=useState("");
+ const [tab,setTab]=useState("overview"),[relMetric,setRelMetric]=useState("availability");
  const [palette,setPalette]=useState(()=>safeLocal("engineering_stats_palette","ocean"));
  const [compact,setCompact]=useState(()=>safeLocal("engineering_stats_compact","false")==="true");
- const today=useMemo(()=>new Date(),[]);
+ const today=useMemo(()=>localToday(),[]);
+
  const load=async()=>{
   setLoading(true);setError("");
   try{
@@ -202,161 +63,227 @@ export default function StatsMaster({theme="dark",onThemeChange=()=>{},language=
    const response=await fetch("/api/stats/overview",{headers:{Authorization:"Bearer "+token}});
    if(!response.ok){const json=await response.json().catch(()=>({}));throw new Error(json.error||"Statistiques indisponibles");}
    const json=await response.json();
-   setData({pannes:json.pannes||[],pm:json.pm||[],operating:json.operating||[],machines:json.machines||[],units:json.units||[],scope:json.scope||{}});
-  }catch(e){setError(String(e.message||"Chargement impossible"))}finally{setLoading(false)}
+   setData({pannes:json.pannes||[],pm:json.pm||[],operating:json.operating||[],machines:json.machines||[],
+    realisations:json.realisations||[],units:json.units||[],scope:json.scope||{}});
+  }catch(e){setError(String(e.message||"Chargement impossible"));}finally{setLoading(false);}
  };
- useEffect(()=>{load()},[]);
+ useEffect(()=>{load();},[]);
  useEffect(()=>persist("engineering_stats_palette",palette),[palette]);
  useEffect(()=>persist("engineering_stats_compact",String(compact)),[compact]);
- const siteOptions=SITES;
- const units=useMemo(()=>unique(data.units.filter(u=>!site||unitSite(u)===site)),[data.units,site]);
- const machines=useMemo(()=>data.machines.filter(m=>(!site||unitSite(m.unite)===site)&&(!unit||m.unite===unit)).sort((a,b)=>String(a.tag).localeCompare(String(b.tag),"fr")),[data.machines,site,unit]);
- const stats=useMemo(()=>statsReducer(data,site,unit,machine,period,month,today,language),[data,site,unit,machine,period,month,today,language]);
- const reset=()=>{setPeriod("365");setSite("");setUnit("");setMachine("");setMonth("")};
- const mOptions=useMemo(()=>unique([...data.pannes.map(p=>iso(p.date_panne).slice(0,7)),...data.pm.map(p=>iso(p.date_prevue).slice(0,7))].filter(x=>/^\d{4}-\d{2}$/.test(x))).reverse(),[data]);
+ useEffect(()=>persist("engineering_stats_period",period),[period]);
+ const canTeam=Boolean(data.scope?.equipe);
+ useEffect(()=>{if(tab==="team"&&!loading&&!canTeam)setTab("overview");},[tab,canTeam,loading]);
+
+ const units=useMemo(()=>unique(data.units.filter(u=>!site||localisationSite(u)===site)),[data.units,site]);
+ const machineOptions=useMemo(()=>data.machines.filter(m=>(!site||localisationSite(m.unite)===site)&&(!unit||m.unite===unit))
+  .sort((a,b)=>String(a.tag).localeCompare(String(b.tag),"fr")),[data.machines,site,unit]);
+
+ // Tous les calculs dérivent des mêmes filtres globaux.
+ const S=useMemo(()=>{
+  const ranges=resolveRanges(period,custom,today);
+  const gran=granularityFor(ranges.days);
+  const scoped=scopeData(data,{site,unit,machine});
+  const cur=periodMetrics(scoped,ranges.current),prev=periodMetrics(scoped,ranges.previous);
+  const sCur=timeSeries(scoped,bucketsFor(ranges.current,gran,language));
+  const sPrev=timeSeries(scoped,bucketsFor(ranges.previous,gran,language));
+  const series=withPrevious(sCur,sPrev,["pannes","interventionH","availability","mtbf","mttr"]);
+  const monthly=timeSeries(scoped,bucketsFor(ranges.current,"month",language));
+  const machinesT=machineTable(scoped,cur);
+  return {ranges,gran,scoped,cur,prev,series,monthly,machinesT,techs:technicianTable(cur),overdue:overduePM(scoped,today)};
+ },[data,period,custom,today,site,unit,machine,language]);
+ const {ranges,gran,scoped,cur,prev,series,monthly,machinesT,techs,overdue}=S;
+ const critCount=scoped.critical.size;
+ const critHint=critCount?critCount+" machine(s) critique(s) dans le périmètre":"Aucune machine critique dans ce périmètre (à définir dans Operating Time)";
+
+ const reset=()=>{setPeriod("365");setCustom({start:"",end:""});setSite("");setUnit("");setMachine("");};
  const exportReport=()=>{
-  const rows=stats.machineStats.sort((a,b)=>b.pannes-a.pannes).map(x=>[x.tag,x.designation||"",localisationName(x.unite,{withSite:true}),x.pannes,number(x.downtime/60),x.mtbf===null?"":number(x.mtbf),x.mttr===null?"":number(x.mttr),x.dispon===null?"":number(x.dispon)]);
-  downloadCSV("Engineering_Statistiques_"+iso(new Date().toISOString())+".csv",["Machine","Désignation","Localisation","Pannes","Arrêt (h)","MTBF estimé (h)","MTTR (min)","Disponibilité (%)"],rows);
+  const rows=[...machinesT].sort((a,b)=>b.pannes-a.pannes).map(x=>[x.tag,x.designation,localisationName(x.unite,{withSite:true}),x.critique?"Oui":"Non",x.pannes,fmt(x.minutes/60),
+   x.critique&&x.availability!==null?fmt(x.availability):"",x.critique&&x.mtbf!==null?fmt(x.mtbf):"",x.critique&&x.mttr!==null?fmt(x.mttr):""]);
+  downloadCSV("Engineering_Statistiques_"+ranges.current.start+"_"+ranges.current.end+".csv",
+   ["Machine","Désignation","Localisation","Critique","Pannes","Temps d'intervention (h)","Disponibilité (%)","MTBF (h)","MTTR (min)"],rows);
  };
- const annual=stats.buckets.map(x=>x.label);
- const primary=getComputedStyleSafe(palette).primary,secondary=getComputedStyleSafe(palette).secondary;
- const views=[["overview","Vue générale",BarChart3],["reliability","Fiabilité & MTBF",Gauge],["pm","Maintenance préventive",CalendarClock],["team","Performance techniciens",Users]];
- const hasData=stats.ps.length||stats.pm.length||stats.ops.length;
- const periodText=period==="all"?"Toutes périodes":period==="365"?"12 derniers mois":period+" derniers jours";
+
+ const periodText=ranges.current.start+" → "+ranges.current.end+" · comparé à "+ranges.previous.start+" → "+ranges.previous.end;
  const scopeText=[site||"Tous les sites",unit?localisationName(unit,{withSite:true}):"Toutes les localisations",machine||"Toutes les machines"].join(" / ");
- const scheduled=stats.pm.length-stats.done.length-stats.cancelled.length;
+ const views=[["overview","Vue générale",BarChart3],["reliability","Fiabilité",Gauge],["pannes","Pannes",Wrench],["pm","Maintenance préventive",CalendarClock],...(canTeam?[["team","Techniciens",Users]]:[])];
+ const spark=k=>series.map(r=>r[k]);
+ const punctParts=[{label:PUNCT_LABEL.ontime,value:cur.punct.ontime,color:COLORS.green},{label:PUNCT_LABEL.early,value:cur.punct.early,color:COLORS.blue},{label:PUNCT_LABEL.late,value:cur.punct.late,color:COLORS.orange}];
+ const statusParts=[{label:"Clôturées",value:cur.closed.length,color:COLORS.secondary},{label:"Ouvertes",value:cur.open,color:COLORS.orange}];
+ const critRows=machinesT.filter(x=>x.critique);
+ const L=loading;
+
+ // KPI de fiabilité (machines critiques)
+ const kAvail=<KpiCard key="a" label="Disponibilité" value={cur.rel.availability} unit="%" delta={variation(cur.rel.availability,prev.rel.availability)} spark={spark("availability")} icon={Gauge} tone="green" badge={CritBadge} hint="Heures de marche / heures planifiées" loading={L}/>;
+ const kMtbf=<KpiCard key="b" label="MTBF" value={cur.rel.mtbf} unit="h" delta={variation(cur.rel.mtbf,prev.rel.mtbf)} spark={spark("mtbf")} icon={Target} tone="violet" badge={CritBadge} hint="Heures de marche / nombre de pannes" loading={L}/>;
+ const kMttr=<KpiCard key="c" label="MTTR" value={cur.rel.mttr} unit="min" delta={variation(cur.rel.mttr,prev.rel.mttr)} goodWhenUp={false} spark={spark("mttr")} icon={Timer} tone="blue" badge={CritBadge} hint="Durée moyenne d'intervention" loading={L}/>;
+
+ const pannesColumns=[
+  {key:"wo",label:"WO"},{key:"date_panne",label:"Date",render:r=>dateLabel(r.date_panne,language),csv:r=>iso(r.date_panne)},
+  {key:"machine",label:"Machine"},{key:"loc",label:"Localisation"},{key:"technicien",label:"Technicien"},
+  {key:"downtime",label:"Durée (min)",type:"number",digits:0},{key:"etat",label:"Statut"},{key:"probleme",label:"Problème",render:r=><span className="sm-clip" title={r.probleme||""}>{r.probleme||"—"}</span>}
+ ];
+ const pannesRows=useMemo(()=>cur.pannes.map(p=>({...p,loc:localisationName(p.unite,{withSite:true}),etat:isClosedPanne(p.statut)?"Clôturée":"Ouverte",downtime:Number(p.downtime)||0})),[cur.pannes]);
+ const realByPm=useMemo(()=>new Map(scoped.realisations.filter(r=>r.id_pm_prog!=null).map(r=>[String(r.id_pm_prog),r])),[scoped.realisations]);
+ const pmColumns=[
+  {key:"machine_tag",label:"Machine"},{key:"loc",label:"Localisation"},{key:"date_prevue",label:"Date prévue",render:r=>dateLabel(r.date_prevue,language),csv:r=>iso(r.date_prevue)},
+  {key:"frequence",label:"Fréquence"},{key:"service_intervenant",label:"Service"},{key:"statut",label:"Statut"},{key:"ponct",label:"Ponctualité"}
+ ];
+ const pmRows=useMemo(()=>cur.pm.map(p=>{const r=realByPm.get(String(p.id));const k=r?punctuality(r.ponctualite):"";
+  return {...p,loc:localisationName(p.unite,{withSite:true}),ponct:k?PUNCT_LABEL[k]:""};}),[cur.pm,realByPm]);
+ const machineColumns=[
+  {key:"tag",label:"Machine"},{key:"designation",label:"Désignation"},{key:"loc",label:"Localisation"},
+  {key:"availability",label:"Disponibilité (%)",type:"number"},{key:"mtbf",label:"MTBF (h)",type:"number"},{key:"mttr",label:"MTTR (min)",type:"number"},
+  {key:"pannes",label:"Pannes",type:"number",digits:0},{key:"run",label:"Heures de marche",type:"number"}
+ ];
+ const techColumns=[
+  {key:"name",label:"Technicien"},{key:"wo",label:"WO",type:"number",digits:0},{key:"hours",label:"Intervention (h)",type:"number"},
+  {key:"avg",label:"Durée moy. (min)",type:"number",digits:0},{key:"pm",label:"PM réalisées",type:"number",digits:0},{key:"punctRate",label:"Ponctualité PM (%)",type:"number"}
+ ];
+ const relSeries={availability:{key:"availability",name:"Disponibilité",color:COLORS.green,unit:"%"},mtbf:{key:"mtbf",name:"MTBF",color:COLORS.violet,unit:"h"},mttr:{key:"mttr",name:"MTTR",color:COLORS.blue,unit:"min"}}[relMetric];
+ const top=(rows,key,dir=-1,n=8)=>rows.filter(x=>x[key]!==null&&x[key]!==undefined).sort((a,b)=>(a[key]-b[key])*dir).slice(0,n).map(x=>({name:x.tag||x.name,value:+Number(x[key]).toFixed(1)}));
+ const byLoc=useMemo(()=>{const m=new Map();for(const p of cur.pannes){const k=localisationName(p.unite,{withSite:true});m.set(k,(m.get(k)||0)+1);}
+  return [...m.entries()].map(([name,value])=>({name,value})).sort((a,b)=>b.value-a.value).slice(0,10);},[cur.pannes]);
+
  return <div className={"statsMaster "+(compact?"sm-compact":"")} data-stats-palette={palette}>
-  <section className="sm-hero">
+  <section className="sm-hero sm-heroSlim">
    <div className="sm-heroMain"><div className="sm-kicker"><span className="sm-liveDot"/> ENGINEERING ANALYTICS <span className="sm-separator"/> COMMAND CENTER</div>
-     <h1>Intelligence <em>maintenance</em></h1>
-     <p>Pilotez la fiabilité, la disponibilité et la performance de votre parc industriel depuis un seul espace.</p>
-     <div className="sm-heroPills"><span><Activity size={14}/> Données réelles</span><span><CalendarDays size={14}/> {dateFR(today.toISOString(),language)}</span>
-       <span><ShieldCheck size={14}/> {data.scope.electricite?"Périmètre Électricité":"Périmètre autorisé"}</span></div></div>
-   <div className="sm-heroVisual" aria-hidden="true"><div className="sm-orbit sm-orbit1"/><div className="sm-orbit sm-orbit2"/><ChartNoAxesCombined size={84}/><div className="sm-visualTag">ANALYSE • PERFORMANCE</div></div>
+    <h1>Intelligence <em>maintenance</em></h1>
+    <p>Fiabilité des machines critiques, pannes, préventif et équipes : comparez chaque période à la précédente.</p>
+    <div className="sm-heroPills"><span><Activity size={14}/> Données réelles</span><span><CalendarDays size={14}/> {dateLabel(today,language)}</span>
+     <span><ShieldCheck size={14}/> {data.scope.electricite?"Périmètre Électricité":"Périmètre autorisé"}</span></div></div>
+   <div className="sm-heroVisual" aria-hidden="true"><div className="sm-orbit sm-orbit1"/><div className="sm-orbit sm-orbit2"/><ChartNoAxesCombined size={84}/></div>
   </section>
+
   <div className="sm-commandBar">
    <div className="sm-commandTitle"><span className="sm-commandIcon"><SlidersHorizontal size={19}/></span><div><strong>Configuration du rapport</strong><small>Filtres synchronisés pour tous les indicateurs</small></div></div>
    <ThemeControls theme={theme} onThemeChange={onThemeChange} palette={palette} setPalette={setPalette} compact={compact} setCompact={setCompact}/>
   </div>
-  <div className="sm-filterCard">
-   <div className="sm-periodGroup"><label><CalendarDays size={13}/> PÉRIODE</label><div className="sm-segments">
-    {[["30","30 jours"],["90","90 jours"],["365","12 mois"],["all","Tout"]].map(([key,label])=>
-     <button type="button" key={key} className={period===key?"selected":""} aria-pressed={period===key} onClick={()=>setPeriod(key)}>{label}</button>)}</div></div>
-   <label className="sm-field"><span>Site</span><select value={site} onChange={e=>{setSite(e.target.value);setUnit("");setMachine("")}}>
-    <option value="">Tous les sites</option>{siteOptions.filter(x=>data.units.some(u=>unitSite(u)===x)).map(x=><option key={x}>{x}</option>)}</select></label>
-   <label className="sm-field"><span>Localisation</span><select value={unit} onChange={e=>{setUnit(e.target.value);setMachine("")}}><option value="">Toutes les localisations</option>{units.map(u=><option key={u} value={u}>{localisationName(u,{withSite:true})}</option>)}</select></label>
-   <label className="sm-field"><span>Machine</span><select value={machine} onChange={e=>setMachine(e.target.value)}><option value="">Toutes les machines</option>{machines.map(m=><option value={m.tag} key={m.tag}>{m.tag} · {m.designation||""}</option>)}</select></label>
-   <label className="sm-field sm-month"><span>Mois précis</span><select value={month} onChange={e=>setMonth(e.target.value)}><option value="">Tous les mois</option>{mOptions.map(x=><option value={x} key={x}>{x}</option>)}</select></label>
-   <div className="sm-filterActions"><button className="sm-clear" title="Réinitialiser les filtres" onClick={reset}><RotateCcw size={15}/> Effacer</button>
-    <button className="sm-refresh" onClick={load} disabled={loading}><RefreshCw size={15} className={loading?"sm-spinning":""}/> {loading?"Chargement":"Actualiser"}</button></div>
+  <div className="sm-filterCard sm-filterCard2">
+   <div className="sm-periodGroup"><label><CalendarDays size={13}/> PÉRIODE</label>
+    <div className="sm-segments sm-segments5" role="group" aria-label="Période">{PERIODS.map(([key,label])=>
+     <button type="button" key={key} className={period===key?"selected":""} aria-pressed={period===key} onClick={()=>{setPeriod(key);
+      if(key==="custom"&&!custom.start)setCustom({start:ranges.current.start,end:ranges.current.end});}}>{label}</button>)}</div>
+    {period==="custom"&&<div className="sm-customRange">
+     <label><span>Du</span><input type="date" value={custom.start} max={custom.end||today} onChange={e=>setCustom(c=>({...c,start:e.target.value}))}/></label>
+     <label><span>Au</span><input type="date" value={custom.end} min={custom.start} max={today} onChange={e=>setCustom(c=>({...c,end:e.target.value}))}/></label></div>}
+   </div>
+   <label className="sm-field"><span>Site</span><select value={site} onChange={e=>{setSite(e.target.value);setUnit("");setMachine("");}}>
+    <option value="">Tous les sites</option>{SITES.filter(x=>data.units.some(u=>localisationSite(u)===x)).map(x=><option key={x}>{x}</option>)}</select></label>
+   <label className="sm-field"><span>Localisation</span><select value={unit} onChange={e=>{setUnit(e.target.value);setMachine("");}}><option value="">Toutes les localisations</option>{units.map(u=><option key={u} value={u}>{localisationName(u,{withSite:true})}</option>)}</select></label>
+   <label className="sm-field"><span>Machine</span><select value={machine} onChange={e=>setMachine(e.target.value)}><option value="">Toutes les machines</option>{machineOptions.map(m=><option value={m.tag} key={m.tag}>{m.tag}{m.critique?" ★":""} · {m.designation||""}</option>)}</select></label>
+   <div className="sm-filterActions"><button type="button" className="sm-clear" title="Réinitialiser les filtres" onClick={reset}><RotateCcw size={15}/> Effacer</button>
+    <button type="button" className="sm-refresh" onClick={load} disabled={loading}><RefreshCw size={15} className={loading?"sm-spinning":""}/> {loading?"Chargement":"Actualiser"}</button></div>
   </div>
-  {error&&<div className="sm-alert" role="alert"><AlertCircle size={19}/><span>{error}</span><button onClick={load}>Réessayer</button></div>}
+  {error&&<div className="sm-alert" role="alert"><AlertCircle size={19}/><span>{error}</span><button type="button" onClick={load}>Réessayer</button></div>}
   <div className="sm-statusLine"><span className="sm-scopeBadge"><Filter size={13}/>{scopeText}</span>
-    <span>{periodText}{month?" · "+month:""}</span><span className="sm-statusSpacer"/><button type="button" className="sm-export" onClick={exportReport} disabled={!stats.machineStats.length}><Download size={14}/> Export rapport CSV</button></div>
+   <span>{periodText} · {GRAN_LABEL[gran]}</span><span className="sm-statusSpacer"/>
+   <button type="button" className="sm-export" onClick={exportReport} disabled={!machinesT.length}><Download size={14}/> Export synthèse machines</button></div>
+
   <div className="sm-viewTabs" role="tablist" aria-label="Vues statistiques">{views.map(([key,label,Icon])=>
-   <button type="button" role="tab" aria-selected={tab===key} key={key} onClick={()=>setTab(key)} className={tab===key?"active":""}><Icon size={17}/>{label}</button>)}</div>
+   <button type="button" role="tab" id={"sm-tab-"+key} aria-controls="sm-tabpanel" aria-selected={tab===key} key={key} onClick={()=>setTab(key)} className={tab===key?"active":""}><Icon size={17}/>{label}</button>)}</div>
+
+  <div id="sm-tabpanel" role="tabpanel" aria-labelledby={"sm-tab-"+tab} className="sm-tabBody">
   {tab==="overview"&&<>
-   <div className="sm-sectionTitle"><div><span className="sm-eyebrow">EXECUTIVE SUMMARY</span><h2>Vue d’ensemble</h2></div><span className="sm-sectionCount">{stats.assets.length} équipements dans le périmètre</span></div>
-   <div className="sm-kpiGrid">
-    <KPI label="Total des pannes" value={loading?"—":number(stats.ps.length)} description="Ordres de travail sur la période" icon={ClipboardList} tone="cyan" badge="WO"/>
-    <KPI label="Pannes ouvertes" value={loading?"—":number(stats.open.length)} description="Interventions en cours" icon={AlertCircle} tone="orange"/>
-    <KPI label="Disponibilité" value={loading?"—":stats.availability===null?"—":number(stats.availability)+"%"} description="Heures de marche / planifiées" icon={Gauge} tone="green"/>
-    <KPI label="Arrêt cumulé" value={loading?"—":number(stats.downtime/60)+" h"} description="Durée déclarée dans les pannes" icon={Clock3} tone="red"/>
-    <KPI label="MTBF estimé" value={loading?"—":stats.mtbf===null?"—":number(stats.mtbf)+" h"} description="Heures de marche / nombre de pannes" icon={Target} tone="violet"/>
-    <KPI label="MTTR moyen" value={loading?"—":stats.mttr===null?"—":number(stats.mttr)+" min"} description="Arrêt des WO clôturés / clôtures" icon={Timer} tone="blue"/>
-    <KPI label="PM réalisées" value={loading?"—":number(stats.done.length)} description={stats.pmRate===null?"Aucune PM":"Taux : "+number(stats.pmRate)+"%"} icon={CheckCircle2} tone="green"/>
-    <KPI label="PM en retard" value={loading?"—":number(stats.overdue.length)} description="Échéances échues non réalisées" icon={CalendarClock} tone="orange"/>
+   <Section eyebrow="EXECUTIVE SUMMARY" title="Vue d’ensemble" aside={critHint}/>
+   <div className="sm-kpiGrid sm-kpiGrid6">
+    {kAvail}{kMtbf}{kMttr}
+    <KpiCard label="Pannes" value={cur.pannes.length} delta={variation(cur.pannes.length,prev.pannes.length)} goodWhenUp={false} spark={spark("pannes")} icon={ClipboardList} tone="cyan" badge="WO"
+     hint={cur.closed.length+" clôturée(s) · "+cur.open+" ouverte(s)"} loading={L}/>
+    <KpiCard label="Temps d'intervention cumulé" value={cur.intervention/60} unit="h" delta={variation(cur.intervention,prev.intervention)} goodWhenUp={false} spark={spark("interventionH")} icon={Clock3} tone="orange" hint="Somme des durées des pannes" loading={L}/>
+    <KpiCard label="Taux de réalisation PM" value={cur.pmRate} unit="%" delta={variation(cur.pmRate,prev.pmRate)} spark={monthly.map(r=>r.pmRate)} icon={CheckCircle2} tone="green"
+     hint={cur.done.length+" réalisée(s) / "+cur.pm.length+" planifiée(s)"} loading={L}/>
    </div>
-   <div className="sm-visualGrid">
-    <Panel title="Tendance des interventions" eyebrow="ÉVOLUTION SUR 12 MOIS" subtitle="Ordres de travail et préventif programmé" icon={LineIcon} className="sm-wide"
-      extra={<div className="sm-miniToggle"><button onClick={()=>setGraphMode("line")} className={graphMode==="line"?"selected":""} aria-label="Courbes"><LineIcon size={15}/></button><button onClick={()=>setGraphMode("bars")} className={graphMode==="bars"?"selected":""} aria-label="Barres"><BarChart3 size={15}/></button></div>}>
-      <TrendGraph mode={graphMode} labels={annual} series={[{name:"Pannes",values:stats.series.pannes,color:primary},{name:"PM",values:stats.series.pm,color:secondary}]}/></Panel>
-    <Panel eyebrow="STATUT DES WO" title="Répartition des pannes" subtitle="Proportion ouvertes et clôturées" icon={PieChart}>
-     <Donut centerLabel="PANNES" total={stats.ps.length} parts={[{label:"Clôturées",count:stats.closed.length,color:secondary},{label:"Ouvertes",count:stats.open.length,color:"#f4a261"}]}/>
-     <div className="sm-trackRow"><span>Taux de clôture</span><strong>{stats.closureRate===null?"—":number(stats.closureRate)+"%"}</strong></div><div className="sm-track"><i style={{width:(stats.closureRate||0)+"%"}}/></div>
-    </Panel>
-    <Panel eyebrow="PARETO MACHINES" title="Équipements critiques" subtitle="Top machines selon le nombre de pannes" icon={Wrench}>
-      <Ranking items={stats.pareto} suffix="WO" tone="cyan"/></Panel>
-    <Panel eyebrow="PRÉVENTIF" title="Avancement du planning" subtitle="Statuts des interventions PM" icon={CalendarClock}>
-      <div className="sm-statTiles"><div><strong>{stats.pm.length}</strong><span>Programmées</span></div><div><strong>{stats.done.length}</strong><span>Réalisées</span></div><div><strong>{scheduled}</strong><span>Restantes</span></div></div>
-      <GaugeRing value={stats.pmRate} label="RÉALISATION" tone="green"/>
-      <div className="sm-trackRow"><span>PM annulées</span><strong>{stats.cancelled.length}</strong></div>
-    </Panel>
-    <Panel eyebrow="DOWNTIME" title="Impact des arrêts" subtitle="Machines avec le plus d'heures d'arrêt" icon={Clock3} className="sm-wide">
-      <Ranking items={stats.stopPareto} suffix="h" tone="orange" empty="Aucun arrêt déclaré sur la sélection."/></Panel>
+   <div className="sm-dashGrid">
+    <Panel eyebrow={"TENDANCE · "+GRAN_LABEL[gran].toUpperCase()} title="Pannes dans le temps" subtitle="Période sélectionnée et période précédente (pointillés)" icon={TrendingUp} className="sm-span2">
+     <TimeChart data={series} loading={L} series={[{key:"pannes",name:"Pannes",color:COLORS.primary}]} empty="Aucune panne sur la période."/></Panel>
+    <Panel eyebrow="PONCTUALITÉ" title="Respect du planning PM" subtitle="Réalisations de la période" icon={PieIcon}>
+     <Donut parts={punctParts} loading={L} center={cur.punctRate===null?"—":fmt(cur.punctRate,0)+"%"} centerLabel="À L'HEURE OU AVANCE" empty="Aucune réalisation PM sur la période."/></Panel>
+    <Panel eyebrow="PRÉVENTIF · PAR MOIS" title="PM planifiées vs réalisées" icon={CalendarClock} className="sm-span2">
+     <GroupedBars data={monthly} loading={L} bars={[{key:"pmPlanned",name:"Planifiées",color:COLORS.primary},{key:"pmDone",name:"Réalisées",color:COLORS.secondary}]}
+      line={{key:"pmRate",name:"Taux de réalisation",color:COLORS.orange,unit:"%"}} empty="Aucune PM planifiée sur la période."/></Panel>
+    <Panel eyebrow="PARETO" title="Top 10 machines en panne" subtitle="Nombre de WO sur la période" icon={Wrench}>
+     <RankBars loading={L} items={top(machinesT,"pannes",-1,10)} unit="WO" valueName="Pannes" empty="Aucune panne sur la période."/></Panel>
    </div>
   </>}
+
   {tab==="reliability"&&<>
-   <div className="sm-sectionTitle"><div><span className="sm-eyebrow">RELIABILITY ENGINEERING</span><h2>Fiabilité & disponibilité</h2></div></div>
-   <div className="sm-kpiGrid sm-kpiGridSmall">
-    <KPI label="Disponibilité moyenne pondérée" value={stats.availability===null?"—":number(stats.availability)+"%"} description="Sur les heures saisies" icon={Gauge} tone="green"/>
-    <KPI label="MTBF estimé" value={stats.mtbf===null?"—":number(stats.mtbf)+" h"} description="Marche / pannes déclarées" icon={Target} tone="violet"/>
-    <KPI label="MTTR moyen" value={stats.mttr===null?"—":number(stats.mttr)+" min"} description="WO clôturés" icon={Timer} tone="cyan"/>
-    <KPI label="Heures de marche" value={number(stats.run)+" h"} description="Operating Time" icon={Activity} tone="blue"/>
-   </div>
-   <div className="sm-visualGrid">
-    <Panel title="Disponibilité par mois" eyebrow="TENDANCE TECHNIQUE" subtitle="Ratio des heures de marche et planifiées enregistrées" className="sm-wide" icon={Gauge}>
-      <TrendGraph labels={annual} series={[{name:"Disponibilité %",values:stats.series.availability,color:secondary}]}/></Panel>
-    <Panel title="Machines par disponibilité" eyebrow="PERFORMANCE ÉQUIPEMENT" subtitle="Moyenne des relevés Operating Time" icon={Wrench}>
-      <Ranking items={stats.machineStats.filter(x=>x.dispon!==null).sort((a,b)=>b.dispon-a.dispon).slice(0,7).map(x=>({name:x.tag,value:+x.dispon.toFixed(1)}))} suffix="%"/></Panel>
-    <Panel title="MTBF estimé par machine" eyebrow="TEMPS ENTRE PANNES" subtitle="Heures de marche déclarées / WO" icon={Target}>
-      <Ranking items={stats.machineStats.filter(x=>x.mtbf!==null).sort((a,b)=>b.mtbf-a.mtbf).slice(0,7).map(x=>({name:x.tag,value:+x.mtbf.toFixed(1)}))} suffix="h"/></Panel>
-    <Panel title="MTTR par machine" eyebrow="TEMPS DE RÉPARATION" subtitle="Durée moyenne des pannes clôturées" icon={Timer}>
-      <Ranking items={stats.machineStats.filter(x=>x.mttr!==null).sort((a,b)=>b.mttr-a.mttr).slice(0,7).map(x=>({name:x.tag,value:+x.mttr.toFixed(1)}))} suffix="min" tone="orange"/></Panel>
-    <Panel title="Arrêts par mois" eyebrow="ÉVOLUTION DOWNTIME" subtitle="Heures d'arrêt déclarées dans les WO" icon={Clock3}>
-      <TrendGraph mode="bars" labels={annual} series={[{name:"Arrêt (h)",values:stats.series.downtime,color:"#f4a261"}]}/></Panel>
+   <Section eyebrow="RELIABILITY ENGINEERING · MACHINES CRITIQUES" title="Fiabilité & disponibilité" aside={critHint}/>
+   <div className="sm-kpiGrid">{kAvail}{kMtbf}{kMttr}
+    <KpiCard label="Heures de marche" value={cur.rel.run} unit="h" delta={variation(cur.rel.run,prev.rel.run)} icon={Activity} tone="cyan" badge={CritBadge} hint={"Sur "+fmt(cur.rel.planned)+" h planifiées"} loading={L}/></div>
+   <div className="sm-dashGrid">
+    <Panel eyebrow={"ÉVOLUTION · "+GRAN_LABEL[gran].toUpperCase()} title={relSeries.name+" dans le temps"} subtitle="Machines critiques · période précédente en pointillés" icon={Gauge} className="sm-span3"
+     extra={<div className="sm-miniToggle sm-textToggle" role="group" aria-label="Indicateur">{[["availability","Dispo."],["mtbf","MTBF"],["mttr","MTTR"]].map(([k,l])=>
+      <button type="button" key={k} className={relMetric===k?"selected":""} aria-pressed={relMetric===k} onClick={()=>setRelMetric(k)}>{l}</button>)}</div>}>
+     <TimeChart type="line" data={series} loading={L} unit={relSeries.unit} series={[relSeries]} empty="Pas de relevé Operating Time sur les machines critiques pour cette période."/></Panel>
+    <Panel eyebrow="À SURVEILLER" title="Disponibilité la plus faible" icon={Gauge}>
+     <RankBars loading={L} items={top(critRows,"availability",1)} unit="%" color={COLORS.green} valueName="Disponibilité" empty="Aucun relevé sur la période."/></Panel>
+    <Panel eyebrow="À SURVEILLER" title="MTBF le plus court" icon={Target}>
+     <RankBars loading={L} items={top(critRows,"mtbf",1)} unit="h" color={COLORS.violet} valueName="MTBF" empty="Aucune panne sur les machines critiques."/></Panel>
+    <Panel eyebrow="À SURVEILLER" title="MTTR le plus long" icon={Timer}>
+     <RankBars loading={L} items={top(critRows,"mttr",-1)} unit="min" color={COLORS.blue} valueName="MTTR" empty="Aucune panne sur les machines critiques."/></Panel>
+    <Panel eyebrow="DÉTAIL" title="Machines critiques" subtitle="Indicateurs sur la période sélectionnée" icon={Star} className="sm-span3">
+     <DataTable loading={L} caption="Machines critiques" fileName={"Engineering_Machines_critiques_"+ranges.current.start+"_"+ranges.current.end+".csv"}
+      columns={machineColumns} rows={critRows.map(r=>({...r,loc:localisationName(r.unite,{withSite:true})}))} initialSort={{key:"availability",dir:"asc"}}/></Panel>
    </div>
   </>}
+
+  {tab==="pannes"&&<>
+   <Section eyebrow="CORRECTIF" title="Analyse des pannes" aside={cur.pannes.length+" WO sur la période"}/>
+   <div className="sm-dashGrid">
+    <Panel eyebrow={"TEMPS D'INTERVENTION · "+GRAN_LABEL[gran].toUpperCase()} title="Heures d'intervention dans le temps" subtitle="Période précédente en pointillés" icon={Clock3} className="sm-span2">
+     <TimeChart data={series} loading={L} unit="h" series={[{key:"interventionH",name:"Intervention (h)",color:COLORS.orange}]} empty="Aucune durée déclarée sur la période."/></Panel>
+    <Panel eyebrow="STATUT DES WO" title="Clôturées vs ouvertes" icon={PieIcon}>
+     <Donut parts={statusParts} loading={L} center={fmt(cur.pannes.length,0)} centerLabel="PANNES" empty="Aucune panne sur la période."/></Panel>
+    <Panel eyebrow="RÉPARTITION" title="Pannes par localisation" icon={BarChart3} className="sm-span3">
+     <RankBars loading={L} items={byLoc} unit="WO" valueName="Pannes" empty="Aucune panne sur la période."/></Panel>
+    <Panel eyebrow="DÉTAIL" title="Toutes les pannes de la période" subtitle="Triez, recherchez et exportez" icon={ClipboardList} className="sm-span3">
+     <DataTable loading={L} caption="Pannes" fileName={"Engineering_Pannes_"+ranges.current.start+"_"+ranges.current.end+".csv"}
+      columns={pannesColumns} rows={pannesRows} initialSort={{key:"date_panne",dir:"desc"}}/></Panel>
+   </div>
+  </>}
+
   {tab==="pm"&&<>
-   <div className="sm-sectionTitle"><div><span className="sm-eyebrow">PREVENTIVE MAINTENANCE</span><h2>Performance du préventif</h2></div></div>
-   <div className="sm-kpiGrid sm-kpiGridSmall">
-    <KPI label="PM programmées" value={stats.pm.length} description="Total sur la période" icon={CalendarClock} tone="cyan"/>
-    <KPI label="PM réalisées" value={stats.done.length} description="Réalisées et non conformes" icon={CheckCircle2} tone="green"/>
-    <KPI label="PM restantes" value={scheduled} description="Programmées hors annulation" icon={ClipboardList} tone="violet"/>
-    <KPI label="PM en retard" value={stats.overdue.length} description="Retard actuellement constaté" icon={AlertCircle} tone="orange"/>
+   <Section eyebrow="PREVENTIVE MAINTENANCE" title="Performance du préventif" aside={overdue.length+" PM en retard actuellement"}/>
+   <div className="sm-kpiGrid">
+    <KpiCard label="PM planifiées" value={cur.pm.length} delta={variation(cur.pm.length,prev.pm.length)} icon={CalendarClock} tone="cyan" loading={L}/>
+    <KpiCard label="PM réalisées" value={cur.done.length} delta={variation(cur.done.length,prev.done.length)} icon={CheckCircle2} tone="green" loading={L}/>
+    <KpiCard label="Taux de réalisation" value={cur.pmRate} unit="%" delta={variation(cur.pmRate,prev.pmRate)} spark={monthly.map(r=>r.pmRate)} icon={Gauge} tone="violet" loading={L}/>
+    <KpiCard label="Ponctualité" value={cur.punctRate} unit="%" delta={variation(cur.punctRate,prev.punctRate)} icon={Clock3} tone="orange" hint="À l'heure ou en avance" loading={L}/>
    </div>
-   <div className="sm-visualGrid">
-    <Panel eyebrow="SUIVI DES PM" title="Programmées vs réalisées" subtitle="Évolution sur 12 mois" icon={TrendingUp} className="sm-wide">
-      <TrendGraph mode="bars" labels={annual} series={[{name:"Planifiées",values:stats.series.pm,color:primary},{name:"Réalisées",values:stats.series.done,color:secondary}]}/></Panel>
-    <Panel eyebrow="TAUX DE RÉALISATION" title="Respect du programme" icon={Gauge}>
-      <GaugeRing value={stats.pmRate} label="PM RÉALISÉES"/>
-      <div className="sm-trackRow"><span>Annulées</span><strong>{stats.cancelled.length}</strong></div><div className="sm-track"><i style={{width:(stats.pm.length?stats.cancelled.length/stats.pm.length*100:0)+"%"}}/></div></Panel>
-    <Panel eyebrow="RÉPARTITION PAR LOCALISATION" title="Charge préventive" subtitle="Nombre de PM par localisation" icon={Layers}>
-      <Ranking items={[...stats.byUnit].sort((a,b)=>b.pm-a.pm).filter(x=>x.pm).slice(0,8).map(x=>({name:x.name,value:x.pm}))} suffix="PM"/></Panel>
-    <Panel eyebrow="À SURVEILLER" title="Prochaines échéances en retard" icon={CalendarClock} className="sm-wide">
-      <div className="sm-overdueList">{stats.overdue.length?[...stats.overdue].sort((a,b)=>iso(a.date_prevue).localeCompare(iso(b.date_prevue))).slice(0,12).map(p=><div key={p.id}>
-       <span className="sm-overdueTag">RETARD</span><strong>{p.machine_tag||"Machine non renseignée"}</strong><span>{localisationName(p.unite,{withSite:true})}</span><time>{dateFR(p.date_prevue,language)}</time></div>):
-       <div className="sm-noData"><CheckCircle2 size={20}/>Aucune échéance PM en retard dans ce périmètre.</div>}</div></Panel>
+   <div className="sm-dashGrid">
+    <Panel eyebrow="PAR MOIS" title="Planifiées vs réalisées" subtitle="Avec le taux de réalisation (axe de droite)" icon={TrendingUp} className="sm-span2">
+     <GroupedBars data={monthly} loading={L} bars={[{key:"pmPlanned",name:"Planifiées",color:COLORS.primary},{key:"pmDone",name:"Réalisées",color:COLORS.secondary}]}
+      line={{key:"pmRate",name:"Taux de réalisation",color:COLORS.orange,unit:"%"}} empty="Aucune PM planifiée sur la période."/></Panel>
+    <Panel eyebrow="PONCTUALITÉ" title="Répartition" icon={PieIcon}>
+     <Donut parts={punctParts} loading={L} center={cur.punctRate===null?"—":fmt(cur.punctRate,0)+"%"} centerLabel="PONCTUELLES" empty="Aucune réalisation PM sur la période."/></Panel>
+    <Panel eyebrow="PAR MOIS" title="Ponctualité des réalisations" icon={CalendarDays} className="sm-span2">
+     <GroupedBars stacked data={monthly} loading={L} bars={[{key:"ontime",name:PUNCT_LABEL.ontime,color:COLORS.green},{key:"early",name:PUNCT_LABEL.early,color:COLORS.blue},{key:"late",name:PUNCT_LABEL.late,color:COLORS.orange}]} empty="Aucune réalisation PM sur la période."/></Panel>
+    <Panel eyebrow="À SURVEILLER" title="PM en retard" subtitle="Échéances passées non réalisées" icon={AlertCircle}>
+     <div className="sm-overdueList">{L?<div className="sm-skel" style={{height:200}}/>:overdue.length?overdue.slice(0,12).map(p=><div key={p.id}>
+      <span className="sm-overdueTag">RETARD</span><strong>{p.machine_tag||"Machine non renseignée"}</strong><span>{localisationName(p.unite,{withSite:true})}</span><time>{dateLabel(p.date_prevue,language)}</time></div>):
+      <div className="sm-noData"><CheckCircle2 size={20}/>Aucune PM en retard dans ce périmètre.</div>}</div></Panel>
+    <Panel eyebrow="DÉTAIL" title="PM de la période" subtitle="Triez, recherchez et exportez" icon={ClipboardList} className="sm-span3">
+     <DataTable loading={L} caption="Maintenance préventive" fileName={"Engineering_PM_"+ranges.current.start+"_"+ranges.current.end+".csv"}
+      columns={pmColumns} rows={pmRows} initialSort={{key:"date_prevue",dir:"desc"}}/></Panel>
    </div>
   </>}
-  {tab==="team"&&<>
-   <div className="sm-sectionTitle"><div><span className="sm-eyebrow">PERFORMANCE INDIVIDUELLE</span><h2>Activité des techniciens</h2></div></div>
-   <div className="sm-kpiGrid sm-kpiGridSmall">
-    <KPI label="Techniciens actifs sur WO" value={stats.technicians.length} description="Noms renseignés sur les pannes" icon={Users} tone="cyan"/>
-    <KPI label="WO clôturés" value={stats.closed.length} description="Pannes clôturées dans le périmètre" icon={CheckCircle2} tone="green"/>
-    <KPI label="Taux de clôture" value={stats.closureRate===null?"—":number(stats.closureRate)+"%"} description="Sur les WO sélectionnés" icon={Target} tone="violet"/>
-    <KPI label="Durée d’arrêt des WO" value={number(stats.downtime/60)+" h"} description="Durée cumulée déclarée" icon={Clock3} tone="orange"/>
+
+  {tab==="team"&&canTeam&&<>
+   <Section eyebrow="ACTIVITÉ DES ÉQUIPES · ADMINISTRATEURS ET SUPERVISEURS" title="Activité des techniciens" aside={techs.length+" technicien(s)"}/>
+   <div className="sm-dashGrid">
+    <Panel eyebrow="CHARGE CORRECTIVE" title="WO par technicien" icon={Users}>
+     <RankBars loading={L} items={top(techs,"wo",-1,10)} unit="WO" valueName="WO" empty="Aucun technicien renseigné sur les WO."/></Panel>
+    <Panel eyebrow="TEMPS PASSÉ" title="Heures d'intervention" icon={Clock3}>
+     <RankBars loading={L} items={top(techs.map(t=>({...t,hours:t.minutes/60})),"hours",-1,10)} unit="h" color={COLORS.orange} valueName="Heures" empty="Aucune durée renseignée."/></Panel>
+    <Panel eyebrow="PRÉVENTIF" title="PM réalisées" icon={CheckCircle2}>
+     <RankBars loading={L} items={top(techs,"pm",-1,10).filter(x=>x.value>0)} unit="PM" color={COLORS.green} valueName="PM" empty="Aucune réalisation PM sur la période."/></Panel>
+    <Panel eyebrow="DÉTAIL" title="Synthèse par technicien" icon={ClipboardList} className="sm-span3">
+     <DataTable loading={L} caption="Techniciens" fileName={"Engineering_Techniciens_"+ranges.current.start+"_"+ranges.current.end+".csv"}
+      columns={techColumns} rows={techs.map(t=>({...t,hours:t.minutes/60}))} initialSort={{key:"wo",dir:"desc"}}/></Panel>
    </div>
-   <div className="sm-visualGrid">
-    <Panel eyebrow="CHARGE D'INTERVENTION" title="Top techniciens par WO" subtitle="Classement des interventions déclarées" className="sm-wide" icon={Users}>
-     <Ranking items={stats.technicians.map(x=>({name:x.name,value:x.count}))} suffix="WO"/></Panel>
-    <Panel eyebrow="PERFORMANCE DE CLÔTURE" title="Suivi individuel" subtitle="Basé sur les WO associés au technicien" className="sm-wide" icon={CheckCircle2}>
-     {stats.technicians.length?<div className="sm-teamTableWrap"><table className="sm-teamTable"><thead><tr><th>Technicien</th><th>WO</th><th>Clôturés</th><th>Clôture</th><th>MTTR déclaré</th></tr></thead>
-      <tbody>{stats.technicians.map(t=><tr key={t.name}><td>{t.name}</td><td>{t.count}</td><td>{t.closed}</td>
-       <td><span className="sm-rateTag">{number(t.closed/t.count*100)} %</span></td><td>{t.closed?number(t.minutes/t.closed)+" min":"—"}</td></tr>)}</tbody></table></div>:
-      <div className="sm-noData"><Users size={20}/>Aucun technicien identifié sur les WO de la sélection.</div>}
-    </Panel>
-   </div>
-   <div className="sm-infoLine"><Info size={17}/> Ces indicateurs reflètent uniquement les interventions dont le champ technicien est renseigné, et non une évaluation RH du personnel.</div>
+   <div className="sm-infoLine"><Info size={17}/> Ces indicateurs reflètent les interventions où le technicien est renseigné ; ce n'est pas une évaluation RH.</div>
   </>}
-  {!loading&&!hasData&&<div className="sm-noData sm-globalEmpty"><BarChart3 size={23}/>Aucune donnée sur la période et le périmètre sélectionnés. Choisissez une période plus large.</div>}
-  <div className="sm-footnote"><span><Waves size={14}/> ENGINEERING · INDUSTRIAL INTELLIGENCE</span><span>MTBF estimé et MTTR calculés à partir des relevés disponibles. Aucun chiffre inventé.</span></div>
+  </div>
+  <div className="sm-footnote"><span><Waves size={14}/> ENGINEERING · INDUSTRIAL INTELLIGENCE</span><span>Disponibilité, MTBF et MTTR : machines critiques d'Operating Time. Durée d'une panne = temps d'intervention. Aucun chiffre inventé.</span></div>
  </div>;
-}
-function getComputedStyleSafe(palette){
- return {
-  ocean:{primary:"#43c6eb",secondary:"#36caaa"},
-  emerald:{primary:"#47d3a4",secondary:"#8dbaf6"},
-  royal:{primary:"#a798fc",secondary:"#54cfe6"}
- }[palette]||{primary:"#43c6eb",secondary:"#36caaa"};
 }
