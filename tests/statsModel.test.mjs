@@ -78,3 +78,12 @@ test("resolveRanges : filtre par mois calendaire, comparé au mois précédent",
   assert.deepEqual(now.current, { start: "2026-12-01", end: "2026-12-11" });
   assert.deepEqual(now.previous, { start: "2026-11-01", end: "2026-11-30" });
 });
+
+test("scopeData : plusieurs localisations d'un même groupe", async () => {
+  const { scopeData } = await import("../client/src/stats/statsModel.js");
+  const data = { units: ["U1", "U4", "U2"], machines: [{ tag: "A", unite: "U1" }, { tag: "B", unite: "U4" }, { tag: "C", unite: "U2" }],
+    pannes: [{ unite: "U1", machine: "A" }, { unite: "U4", machine: "B" }, { unite: "U2", machine: "C" }], pm: [], realisations: [], operating: [] };
+  const scoped = scopeData(data, { units: ["U1", "U4"] });
+  assert.equal(scoped.pannes.length, 2);
+  assert.deepEqual(scoped.assets.map(m => m.tag), ["A", "B"]);
+});

@@ -83,8 +83,9 @@ const bucketIndex=(buckets,d)=>{const t=iso(d);if(!validDate(t))return -1;
  for(let i=0;i<buckets.length;i++)if(t>=buckets[i].start&&t<=buckets[i].end)return i;return -1;};
 
 /** Applique les filtres globaux (site, localisation, machine) une seule fois. */
-export function scopeData(data,{site="",unit="",machine=""}={}){
- const unitOK=u=>(!site||localisationSite(u)===site)&&(!unit||u===unit);
+export function scopeData(data,{site="",unit="",units:unitList=[],machine=""}={}){
+ const list=(unitList||[]).filter(Boolean);
+ const unitOK=u=>(!site||localisationSite(u)===site)&&(!unit||u===unit)&&(!list.length||list.includes(u));
  const units=new Set((data.units||[]).filter(unitOK));
  const assets=(data.machines||[]).filter(m=>unitOK(m.unite)&&(!machine||m.tag===machine));
  const tags=new Set(assets.map(m=>m.tag));

@@ -10,5 +10,5 @@ test("Localisations regroupées dans l'ordre demandé", () => {
   assert.deepEqual(groups[1].items, ["U2", "U3-1", "U3-2"]);
   assert.deepEqual(groups[7].items, ["QC__S01", "QC__S02"]);
   assert.equal(localisationLabel("ELECTRICIEN__S01"), "Électricité");
-  assert.equal(localisationLabel("SG02"), "Services généraux 02");
+  assert.equal(localisationLabel("SG02"), "Services généraux");
 });

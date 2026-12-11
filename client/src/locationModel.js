@@ -20,8 +20,8 @@ export const LOCALISATION_CODES=[
  {code:"INSTRUMENTATIONS__S02",label:"Instrumentation",site:"Site 02"},
  {code:"ELECTRICIEN__S01",label:"Électricité",site:"Site 01"},
  {code:"ELECTRICITE__S02",label:"Électricité",site:"Site 02"},
- {code:"SG01",label:"Services généraux 01",site:"Site 01"},
- {code:"SG02",label:"Services généraux 02",site:"Site 02"}
+ {code:"SG01",label:"Services généraux",site:"Site 01"},
+ {code:"SG02",label:"Services généraux",site:"Site 02"}
 ];
 
 // Classement demandé par Merouane (11 déc 2026) : groupes métier, dans cet ordre.

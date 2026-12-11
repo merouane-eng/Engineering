@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import "./statsMaster.css";
 import "./stats/statsDashboard.css";
-import {localisationSite,localisationName,localisationLabel,groupLocalisations,sortLocalisations,SITES} from "./locationModel.js";
+import {localisationSite,localisationName,localisationLabel,localisationGroup,groupLocalisations,sortLocalisations,SITES} from "./locationModel.js";
 import {isClosedPanne} from "./panneStatus.js";
 import {
  PERIODS,resolveRanges,granularityFor,bucketsFor,scopeData,periodMetrics,timeSeries,withPrevious,
@@ -51,7 +51,7 @@ export default function StatsMaster({theme="dark",onThemeChange=()=>{},language=
  const [period,setPeriod]=useState(()=>safeLocal("engineering_stats_period","365"));
  const [custom,setCustom]=useState({start:"",end:""});
  const [month,setMonth]=useState(()=>safeLocal("engineering_stats_month",""));
- const [site,setSite]=useState(""),[unitChoice,setUnitChoice]=useState(()=>safeLocal("engineering_stats_unit","")),[machine,setMachine]=useState("");
+ const [site,setSite]=useState(""),[unitChoice,setUnitChoice]=useState(()=>safeLocal("engineering_stats_units",safeLocal("engineering_stats_unit",""))),[machine,setMachine]=useState("");
  const [tab,setTab]=useState("overview"),[relMetric,setRelMetric]=useState("availability");
  const [palette,setPalette]=useState(()=>safeLocal("engineering_stats_palette","ocean"));
  const [compact,setCompact]=useState(()=>safeLocal("engineering_stats_compact","false")==="true");
@@ -85,25 +85,39 @@ export default function StatsMaster({theme="dark",onThemeChange=()=>{},language=
   const count=new Map();for(const p of data.pannes)count.set(p.unite,(count.get(p.unite)||0)+1);
   return [...units].sort((a,b)=>(count.get(b)||0)-(count.get(a)||0))[0];
  },[units,data.pannes]);
- const unit=units.includes(unitChoice)?unitChoice:defaultUnit;
- const setUnit=value=>{setUnitChoice(value);persist("engineering_stats_unit",value);};
- const machineOptions=useMemo(()=>data.machines.filter(m=>(!site||localisationSite(m.unite)===site)&&(!unit||m.unite===unit))
-  .sort((a,b)=>String(a.tag).localeCompare(String(b.tag),"fr")),[data.machines,site,unit]);
+ // Plusieurs localisations possibles, mais uniquement dans un même groupe (ex. Stérile : U1 + U4).
+ const selectedUnits=useMemo(()=>{
+  const wanted=String(unitChoice||"").split(",").filter(u=>units.includes(u));
+  if(!wanted.length)return defaultUnit?[defaultUnit]:[];
+  const g=localisationGroup(wanted[0]).id;
+  return wanted.filter(u=>localisationGroup(u).id===g);
+ },[unitChoice,units,defaultUnit]);
+ const unit=selectedUnits[0]||"";
+ const setUnits=list=>{const value=list.join(",");setUnitChoice(value);persist("engineering_stats_units",value);};
+ const setUnit=value=>setUnits(value?[value]:[]);
+ const toggleUnit=u=>{
+  if(!selectedUnits.length||localisationGroup(u).id!==localisationGroup(selectedUnits[0]).id)return setUnits([u]);
+  if(selectedUnits.includes(u))return selectedUnits.length>1?setUnits(selectedUnits.filter(x=>x!==u)):null;
+  setUnits(sortLocalisations([...selectedUnits,u]));
+ };
+ const groupUnits=useMemo(()=>unit?units.filter(u=>localisationGroup(u).id===localisationGroup(unit).id):[],[units,unit]);
+ const machineOptions=useMemo(()=>data.machines.filter(m=>(!site||localisationSite(m.unite)===site)&&(!selectedUnits.length||selectedUnits.includes(m.unite)))
+  .sort((a,b)=>String(a.tag).localeCompare(String(b.tag),"fr")),[data.machines,site,selectedUnits]);
 
  // Tous les calculs dérivent des mêmes filtres globaux.
  const S=useMemo(()=>{
   const ranges=resolveRanges(period,{...custom,month:month||today.slice(0,7)},today);
   const gran=granularityFor(ranges.days);
-  const scoped=scopeData(data,{site,unit,machine});
+  const scoped=scopeData(data,{site,units:selectedUnits,machine});
   const cur=periodMetrics(scoped,ranges.current),prev=periodMetrics(scoped,ranges.previous);
   const sCur=timeSeries(scoped,bucketsFor(ranges.current,gran,language));
   const sPrev=timeSeries(scoped,bucketsFor(ranges.previous,gran,language));
   const series=withPrevious(sCur,sPrev,["pannes","interventionH","availability","mtbf","mttr"]);
   const monthly=timeSeries(scoped,bucketsFor(ranges.current,"month",language));
   const machinesT=machineTable(scoped,cur);
-  const siteCur=periodMetrics(scopeData(data,{site:site||localisationSite(unit)}),ranges.current);
+  const siteCur=periodMetrics(scopeData(data,{units:groupUnits}),ranges.current);
   return {ranges,gran,scoped,cur,prev,series,monthly,machinesT,techs:technicianTable(cur),overdue:overduePM(scoped,today),sitePannes:siteCur.pannes};
- },[data,period,custom,month,today,site,unit,machine,language]);
+ },[data,period,custom,month,today,site,selectedUnits,groupUnits,machine,language]);
  const {ranges,gran,scoped,cur,prev,series,monthly,machinesT,techs,overdue,sitePannes}=S;
  const critCount=scoped.critical.size;
  const critHint=critCount?critCount+" machine(s) critique(s) dans le périmètre":"Aucune machine critique dans ce périmètre (à définir dans Operating Time)";
@@ -116,7 +130,7 @@ export default function StatsMaster({theme="dark",onThemeChange=()=>{},language=
   return out;},[today,language]);
  const shiftMonth=step=>{const i=monthOptions.findIndex(([k])=>k===currentMonth);const next=monthOptions[i-step];if(next)setMonth(next[0]);};
  const unitsByGroup=groupLocalisations(units).map(g=>[g.label,g.items]);
- const chipLabel=u=>{const l=localisationLabel(u);if(/^U\d/i.test(u)||/0[12]$/.test(l))return l;return l+" "+(localisationSite(u)==="Site 02"?"02":"01");};
+ const chipLabel=u=>{const l=localisationLabel(u);if(/^U\d/i.test(u))return l;return l+" "+localisationSite(u);};
  const exportReport=()=>{
   const rows=[...machinesT].sort((a,b)=>b.pannes-a.pannes).map(x=>[x.tag,x.designation,localisationName(x.unite,{withSite:true}),x.critique?"Oui":"Non",x.pannes,fmt(x.minutes/60),
    x.critique&&x.availability!==null?fmt(x.availability):"",x.critique&&x.mtbf!==null?fmt(x.mtbf):"",x.critique&&x.mttr!==null?fmt(x.mttr):""]);
@@ -125,7 +139,7 @@ export default function StatsMaster({theme="dark",onThemeChange=()=>{},language=
  };
 
  const periodText=ranges.current.start+" → "+ranges.current.end+" · comparé à "+ranges.previous.start+" → "+ranges.previous.end;
- const scopeText=[unit?localisationName(unit,{withSite:true}):"Toutes les localisations",machine||"Toutes les machines"].join(" / ");
+const scopeText=[selectedUnits.length?selectedUnits.map(u=>localisationName(u,{withSite:true})).join(" + "):"Aucune localisation",machine||"Toutes les machines"].join(" / ");
  const views=[["overview","Vue générale",BarChart3],["reliability","Fiabilité",Gauge],["pannes","Pannes",Wrench],["pm","Maintenance préventive",CalendarClock],...(canTeam?[["team","Techniciens",Users]]:[])];
  const spark=k=>series.map(r=>r[k]);
  const punctParts=[{label:PUNCT_LABEL.ontime,value:cur.punct.ontime,color:COLORS.green},{label:PUNCT_LABEL.early,value:cur.punct.early,color:COLORS.blue},{label:PUNCT_LABEL.late,value:cur.punct.late,color:COLORS.orange}];
@@ -184,8 +198,8 @@ export default function StatsMaster({theme="dark",onThemeChange=()=>{},language=
     <div className="sf-label"><MapPin size={14}/> LOCALISATION</div>
     <div className="sf-sites">{unitsByGroup.length?unitsByGroup.map(([siteName,list])=><div className="sf-site" key={siteName}>
      <span className="sf-siteName">{siteName}</span>
-     <div className="sf-chips" role="radiogroup" aria-label={"Localisations "+siteName}>{list.map(u=>
-      <button type="button" role="radio" aria-checked={unit===u} key={u} title={localisationName(u,{withSite:true})} className={unit===u?"sf-chip active":"sf-chip"} onClick={()=>{setUnit(u);setMachine("");}}>{chipLabel(u)}</button>)}</div>
+     <div className="sf-chips" role="group" aria-label={"Localisations "+siteName}>{list.length>1&&(()=>{const all=list.every(u=>selectedUnits.includes(u));return <button type="button" aria-pressed={all} className={all?"sf-chip sf-all active":"sf-chip sf-all"} onClick={()=>{setUnits(list);setMachine("");}}>Tout {siteName}</button>;})()}{list.map(u=>
+      <button type="button" aria-pressed={selectedUnits.includes(u)} key={u} title={localisationName(u,{withSite:true})} className={selectedUnits.includes(u)?"sf-chip active":"sf-chip"} onClick={()=>{toggleUnit(u);setMachine("");}}>{chipLabel(u)}</button>)}</div>
     </div>):<span className="sf-none">Aucune localisation autorisée</span>}</div>
    </div>
    <div className="sf-mainRow">
@@ -268,7 +282,7 @@ export default function StatsMaster({theme="dark",onThemeChange=()=>{},language=
      <TimeChart data={series} loading={L} unit="h" series={[{key:"interventionH",name:"Intervention (h)",color:COLORS.orange}]} empty="Aucune durée déclarée sur la période."/></Panel>
     <Panel eyebrow="STATUT DES WO" title="Clôturées vs ouvertes" icon={PieIcon}>
      <Donut parts={statusParts} loading={L} center={fmt(cur.pannes.length,0)} centerLabel="PANNES" empty="Aucune panne sur la période."/></Panel>
-    <Panel eyebrow="RÉPARTITION" title="Pannes par localisation (comparaison du site)" icon={BarChart3} className="sm-span3">
+    <Panel eyebrow="RÉPARTITION" title="Pannes par localisation (comparaison du groupe)" icon={BarChart3} className="sm-span3">
      <RankBars loading={L} items={byLoc} unit="WO" valueName="Pannes" empty="Aucune panne sur la période."/></Panel>
     <Panel eyebrow="DÉTAIL" title="Toutes les pannes de la période" subtitle="Triez, recherchez et exportez" icon={ClipboardList} className="sm-span3">
      <DataTable loading={L} caption="Pannes" fileName={"Engineering_Pannes_"+ranges.current.start+"_"+ranges.current.end+".csv"}

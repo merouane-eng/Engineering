@@ -356,7 +356,7 @@ function MachinePage({ user, preset }) {
     <section className="mm-filters">
       <div className="mm-field mm-search"><label>RECHERCHE RAPIDE</label><input placeholder="Tag, désignation, marque…" value={query} onChange={e=>setQuery(e.target.value)}/></div>
       <div className="mm-field"><label>SITE</label><select value={site} onChange={e=>{setSite(e.target.value);setUnit("");setArea("");}}><option value="">Tous les sites</option>{SITES.map(v=><option key={v} value={v}>{v}</option>)}</select></div>
-       <div className="mm-field"><label>LOCALISATION</label><select value={unit} onChange={e=>{setUnit(e.target.value);setArea("");}}><option value="">Toutes les localisations</option><LocalisationOptions codes={units} withSite={false}/></select></div>
+       <div className="mm-field"><label>LOCALISATION</label><select value={unit} onChange={e=>{setUnit(e.target.value);setArea("");}}><option value="">Toutes les localisations</option><LocalisationOptions codes={units}/></select></div>
       <div className="mm-field"><label>AREA / ZONE</label><select value={area} onChange={e=>setArea(e.target.value)}><option value="">Toutes les zones</option>{areas.map(v=><option key={v}>{v}</option>)}</select></div>
       <button className="mm-reset" onClick={reset}><RotateCcw/> Effacer</button>
     </section>
