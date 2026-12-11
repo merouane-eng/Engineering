@@ -15,10 +15,12 @@ const extract=(start,end)=>{
  return src.slice(a,b);
 };
 const employees=[
- {id:"e1",nom:"Touati",prenom:"Leila",service:"Électricité",role:"technicien",password_hash:"SECRET"},
- {id:"e2",nom:"Kader",prenom:"Omar",service:"Maintenance",role:"technicien"},
- {id:"e3",nom:"Haddad",prenom:"Youssef",service:"Électricité",role:"technicien"},
- {id:"e4",nom:"Haddad",prenom:"Youssef",service:"Maintenance",role:"technicien"}
+ {id:"e1",nom:"Touati",prenom:"Leila",service:"Électricité",role:"technicien",password_hash:"SECRET",actif:true},
+ {id:"e2",nom:"Kader",prenom:"Omar",service:"Maintenance",role:"technicien",actif:true},
+ {id:"e3",nom:"Haddad",prenom:"Youssef",service:"Électricité",role:"technicien",actif:true},
+ {id:"e5",nom:"Parti",prenom:"Ancien",service:"Électricité",role:"technicien",actif:false},
+ {id:"e6",nom:"Sorti",prenom:"Date",service:"Électricité",role:"technicien",actif:true,date_depart:"2026-01-15"},
+ {id:"e4",nom:"Haddad",prenom:"Youssef",service:"Maintenance",role:"technicien",actif:true}
 ];
 const pannes=[
  {id:1,unite:"U1",service:"Maintenance",technicien:"TOUATI Leila"},
@@ -66,7 +68,7 @@ test("Effectif : visibilité des responsables limitée à département et locali
  const team=await ctx.remoteEffectifWithUnits(lead);
  assert.deepEqual(team.map(x=>x.id),["e1","e3"]);
  assert.ok(team.every(x=>!("password_hash" in x)));
- assert.equal((await ctx.remoteEffectifWithUnits(admin)).length,4);
+ assert.equal((await ctx.remoteEffectifWithUnits(admin)).length,6);
 });
 test("Shift Leader peut modifier les pannes de son département, pas les autres",async()=>{
  const team=await ctx.remoteModuleRows("liste",lead);

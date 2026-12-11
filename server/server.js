@@ -671,7 +671,7 @@ async function remoteEffectifWithUnits(user) {
   const [employees, associations] = await Promise.all([
     supabaseRequest("effectif", { query: isAdmin(user)
       ? "?select=*&order=nom.asc,prenom.asc"
-      : "?select=id,nom,prenom,fonction,service,site,toutes_unites,actif&order=nom.asc,prenom.asc" }),
+      : "?select=id,nom,prenom,fonction,service,site,toutes_unites,actif,date_depart&order=nom.asc,prenom.asc" }),
     supabaseRequest("effectif_unites", { query: "?select=effectif_id,unite&order=unite.asc" })
   ]);
   const unitsByEmployee = new Map();
@@ -685,6 +685,10 @@ async function remoteEffectifWithUnits(user) {
     if(isAdmin(user))return true;
     if(!permissionAllowed(user,"effectif","view"))return false;
     if(!sameDepartment(user,employee.service))return false;
+    // Les non-administrateurs ne voient que les salariés actifs (pas ceux qui ont quitté).
+    if(employee.actif!==true&&String(employee.actif).toLowerCase()!=="true"&&String(employee.actif)!=="1")return false;
+    const depart=String(employee.date_depart||"").slice(0,10);
+    if(/^\d{4}-\d{2}-\d{2}$/.test(depart)&&depart<=new Date().toISOString().slice(0,10))return false;
     const linked=unitsByEmployee.get(String(employee.id))||[];
     const overlapping=linked.some(unit=>units.has(unit));
     // Un superviseur ne consulte que les salariés partageant une localisation autorisée.
