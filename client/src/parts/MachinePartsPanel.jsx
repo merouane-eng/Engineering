@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { permissionAllowed } from "../accessPolicy.js";
+import { permissionAllowed, isAdmin } from "../accessPolicy.js";
 import "./parts.css";
 
 const token = () => localStorage.getItem("engineering_token");
@@ -28,6 +28,7 @@ export default function MachinePartsPanel({ api, user, machines, machine, onMach
   const [form, setForm] = useState(null);
   const picker = useRef(null);
   const canEdit = permissionAllowed(user, "machines", "edit");
+  const canDelete = isAdmin(user);
 
   const load = async () => {
     setLoading(true);
@@ -83,8 +84,13 @@ export default function MachinePartsPanel({ api, user, machines, machine, onMach
     } catch (e) { setMessage({ error: true, text: e.message }); }
   };
   const removeLink = async row => {
-    if (!window.confirm(`Retirer « ${row.nom} » du référentiel de ${row.machine} ? L'historique est conservé.`)) return;
-    try { await api("/api/machine-pieces/referentiel/" + row.id, { method: "DELETE" }); load(); }
+    if (!window.confirm(`Supprimer « ${row.nom} » du référentiel de ${row.machine} ?\n\nLa pièce sera aussi retirée de l'historique et des pannes / PM où elle a été saisie pour cette machine.`)) return;
+    try { const result = await api("/api/machine-pieces/referentiel/" + row.id, { method: "DELETE" }); setMessage({ text: result.message }); load(); }
+    catch (e) { setMessage({ error: true, text: e.message }); }
+  };
+  const removeHistory = async row => {
+    if (!window.confirm(`Supprimer « ${row.nom} » (${row.date_utilisation}, ${row.machine}) de l'historique ?\n\nElle sera aussi retirée de la ${row.source === "PM" ? "PM" : row.source === "Panne" ? "panne " + (row.wo || "") : "ligne importée"}.`)) return;
+    try { const result = await api("/api/machine-pieces/historique/" + encodeURIComponent(row.uid), { method: "DELETE" }); setMessage({ text: result.message }); load(); }
     catch (e) { setMessage({ error: true, text: e.message }); }
   };
 
@@ -121,12 +127,12 @@ export default function MachinePartsPanel({ api, user, machines, machine, onMach
       {message.errors?.length > 0 && <ul>{message.errors.slice(0, 8).map(err => <li key={err.line + err.message}>Ligne {err.line} : {err.message}</li>)}</ul>}</div>}
     <div className="mp-table">
       {loading ? <div className="mp-empty">Chargement…</div> : !filtered.length ? <div className="mp-empty">{tab === "referentiel" ? "Aucune pièce dans le référentiel." : "Aucune pièce dans l'historique."}</div> :
-        tab === "referentiel" ? <table><thead><tr><th>Machine</th><th>Pièce</th><th>Référence</th><th>Description</th><th>Utilisations</th><th>Dernière utilisation</th>{canEdit && <th></th>}</tr></thead>
+        tab === "referentiel" ? <table><thead><tr><th>Machine</th><th>Pièce</th><th>Référence</th><th>Description</th><th>Utilisations</th><th>Dernière utilisation</th>{canDelete && <th></th>}</tr></thead>
           <tbody>{visible.map(r => <tr key={r.id}><td><b>{r.machine}</b><small>{r.designation}</small></td><td>{r.nom}</td><td>{r.reference || "—"}</td><td>{r.description || "—"}</td>
-            <td>{r.utilisations || 0}</td><td>{r.derniere_utilisation || "—"}</td>{canEdit && <td><button type="button" className="dangerText" onClick={() => removeLink(r)}>Retirer</button></td>}</tr>)}</tbody></table>
-        : <table><thead><tr><th>Date</th><th>Machine</th><th>Origine</th><th>WO</th><th>Pièce</th><th>Référence</th><th>Qté</th><th>Technicien</th></tr></thead>
+            <td>{r.utilisations || 0}</td><td>{r.derniere_utilisation || "—"}</td>{canDelete && <td><button type="button" className="dangerText" onClick={() => removeLink(r)}>Supprimer</button></td>}</tr>)}</tbody></table>
+        : <table><thead><tr><th>Date</th><th>Machine</th><th>Origine</th><th>WO</th><th>Pièce</th><th>Référence</th><th>Qté</th><th>Technicien</th>{canDelete && <th></th>}</tr></thead>
           <tbody>{visible.map(r => <tr key={r.uid}><td>{r.date_utilisation || "—"}</td><td><b>{r.machine}</b><small>{r.designation}</small></td>
-            <td><span className={"mp-src mp-" + String(r.source).toLowerCase()}>{r.source}</span></td><td>{r.wo || "—"}</td><td>{r.nom}</td><td>{r.reference || "—"}</td><td>{r.quantite}</td><td>{r.technicien || "—"}</td></tr>)}</tbody></table>}
+            <td><span className={"mp-src mp-" + String(r.source).toLowerCase()}>{r.source}</span></td><td>{r.wo || "—"}</td><td>{r.nom}</td><td>{r.reference || "—"}</td><td>{r.quantite}</td><td>{r.technicien || "—"}</td>{canDelete && <td><button type="button" className="dangerText" onClick={() => removeHistory(r)}>Supprimer</button></td>}</tr>)}</tbody></table>}
     </div>
     {pages > 1 && <div className="mp-pager"><button type="button" disabled={page === 0} onClick={() => setPage(page - 1)}>‹</button><span>{page + 1} / {pages} · {filtered.length} lignes</span><button type="button" disabled={page >= pages - 1} onClick={() => setPage(page + 1)}>›</button></div>}
     {form && <div className="modalBack"><form className="modal" onSubmit={addReferentiel}>

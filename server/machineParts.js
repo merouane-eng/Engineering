@@ -83,6 +83,7 @@ export function registerMachinePartsRoutes(app, deps) {
   const canEdit = user => permissionAllowed(user, "machines", "edit");
   const readAccess = (req, res, next) => canRead(req.user) ? next() : res.status(403).json({ error: "Accès refusé" });
   const editAccess = (req, res, next) => canEdit(req.user) ? next() : res.status(403).json({ error: "Action non autorisée pour ce module." });
+  const adminOnly = (req, res, next) => isAdmin(req.user) ? next() : res.status(403).json({ error: "Suppression réservée aux administrateurs." });
 
   const optionalHistory = query => supabaseReadAll(HISTORY_TABLE, query).catch(() => []);
 
@@ -209,13 +210,44 @@ export function registerMachinePartsRoutes(app, deps) {
     } catch (error) { fail(res, error, "Ajout au référentiel impossible"); }
   });
 
-  app.delete("/api/machine-pieces/referentiel/:id", requireAuth, editAccess, async (req, res) => {
+  /* Supprime des lignes d'historique là où elles ont été saisies (panne ou PM),
+     et met à jour le texte « pièces consommées » des pannes concernées. */
+  async function deleteHistoryRows(rows) {
+    if (!rows.length) return 0;
+    const historyIds = rows.filter(row => String(row.uid).startsWith("hist-")).map(row => row.id);
+    const panneRowIds = [...new Set(rows.map(row => row.uid.startsWith("panne-") ? row.id : row.panne_piece_id).filter(Boolean))];
+    const panneIds = [...new Set(rows.map(row => row.panne_id).filter(Boolean))];
+    if (historyIds.length) await supabaseRequest(HISTORY_TABLE, { method: "DELETE", query: "?id=in.(" + historyIds.map(Number).join(",") + ")", prefer: "return=minimal" });
+    if (panneRowIds.length) await supabaseRequest("panne_pieces", { method: "DELETE", query: "?id=in.(" + panneRowIds.map(Number).join(",") + ")", prefer: "return=minimal" });
+    for (const panneId of panneIds) {
+      const remaining = await supabaseRequest("panne_pieces", { query: "?select=reference,nom,quantite&panne_id=eq." + Number(panneId) + "&order=id.asc" });
+      const textValue = remaining.map(p => `${p.reference ? p.reference + " — " : ""}${p.nom} (x${Math.max(1, Number(p.quantite || 1))})`).join("; ") || null;
+      await supabaseRequest("pannes", { method: "PATCH", query: "?id=eq." + Number(panneId), prefer: "return=minimal", body: { pieces_consommees: textValue } });
+    }
+    return rows.length;
+  }
+
+  app.delete("/api/machine-pieces/historique/:uid", requireAuth, adminOnly, async (req, res) => {
     try {
-      const found = await supabaseRequest("machine_pieces", { query: "?select=id,machine&id=eq." + encodeURIComponent(req.params.id) + "&limit=1" });
-      if (!found[0]) return res.status(404).json({ error: "Lien introuvable." });
-      await scope(req.user, found[0].machine);
-      await supabaseRequest("machine_pieces", { method: "DELETE", query: "?id=eq." + encodeURIComponent(found[0].id), prefer: "return=minimal" });
-      res.json({ ok: true });
+      const all = await historique(req.user, "");
+      const row = all.find(item => item.uid === String(req.params.uid));
+      if (!row) return res.status(404).json({ error: "Ligne d'historique introuvable." });
+      await deleteHistoryRows([row]);
+      res.json({ ok: true, message: `« ${row.nom} » retirée de l'historique${row.source === "Panne" ? " et de la panne " + (row.wo || "") : row.source === "PM" ? " et de la PM" : ""}.` });
+    } catch (error) { fail(res, error, "Suppression de l'historique impossible"); }
+  });
+
+  app.delete("/api/machine-pieces/referentiel/:id", requireAuth, adminOnly, async (req, res) => {
+    try {
+      const found = await supabaseRequest("machine_pieces", { query: "?select=id,machine,piece_id,reference,nom&id=eq." + encodeURIComponent(req.params.id) + "&limit=1" });
+      const link = found[0];
+      if (!link) return res.status(404).json({ error: "Lien introuvable." });
+      const key = partKey(link.reference, link.nom);
+      const used = (await historique(req.user, link.machine)).filter(row =>
+        (link.piece_id && String(row.piece_id) === String(link.piece_id)) || partKey(row.reference, row.nom) === key);
+      const removed = await deleteHistoryRows(used);
+      await supabaseRequest("machine_pieces", { method: "DELETE", query: "?id=eq." + encodeURIComponent(link.id), prefer: "return=minimal" });
+      res.json({ ok: true, message: `« ${link.nom} » retirée du référentiel de ${link.machine}` + (removed ? ` et de ${removed} ligne(s) d'historique (pannes / PM).` : ".") });
     } catch (error) { fail(res, error, "Retrait du référentiel impossible"); }
   });
 
