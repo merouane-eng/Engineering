@@ -137,8 +137,8 @@ function EffectifRH({ user, api }) {
   // nom, prénom, fonction et localisations autorisées.
   if(!admin)return <div className="effectifMaster ef-rh">
     <section className="ef-hero"><div><span className="ef-eyebrow">ENGINEERING · ÉQUIPES</span>
-      <h1>Effectifs de mes localisations</h1>
-      <p>Consultation des collaborateurs affectés à vos localisations. Lecture seule.</p>
+      <h1>Effectifs de mon département</h1>
+      <p>Collaborateurs de votre département et de vos localisations. Lecture seule.</p>
     </div><div className="ef-heroIcon"><Users/></div></section>
     <section className="ef-toolbar"><div className="ef-search"><Search/>
       <input placeholder="Rechercher nom, prénom, fonction ou localisation..." value={query}

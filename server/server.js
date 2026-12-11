@@ -665,11 +665,13 @@ const electricPM = (row,names) => normService(row.service_intervenant)==="electr
   (!row.service_intervenant && names.has(normPerson(row.responsable)));
 
 async function remoteEffectifWithUnits(user) {
-  if(!isAdmin(user) && !isLead(user))return [];
+  // Admin : tout l'effectif. Autres comptes autorisés à voir l'Effectif (responsables par défaut,
+  // ou permission personnalisée) : uniquement les salariés de LEUR département ET d'une de leurs localisations.
+  if(!isAdmin(user) && !permissionAllowed(user,"effectif","view"))return [];
   const [employees, associations] = await Promise.all([
     supabaseRequest("effectif", { query: isAdmin(user)
       ? "?select=*&order=nom.asc,prenom.asc"
-      : "?select=id,nom,prenom,fonction,service,site,toutes_unites&order=nom.asc,prenom.asc" }),
+      : "?select=id,nom,prenom,fonction,service,site,toutes_unites,actif&order=nom.asc,prenom.asc" }),
     supabaseRequest("effectif_unites", { query: "?select=effectif_id,unite&order=unite.asc" })
   ]);
   const unitsByEmployee = new Map();
@@ -682,6 +684,7 @@ async function remoteEffectifWithUnits(user) {
   return employees.filter(employee=>{
     if(isAdmin(user))return true;
     if(!permissionAllowed(user,"effectif","view"))return false;
+    if(!sameDepartment(user,employee.service))return false;
     const linked=unitsByEmployee.get(String(employee.id))||[];
     const overlapping=linked.some(unit=>units.has(unit));
     // Un superviseur ne consulte que les salariés partageant une localisation autorisée.
@@ -691,7 +694,8 @@ async function remoteEffectifWithUnits(user) {
   }).map(employee => {
     const linked=unitsByEmployee.get(String(employee.id))||[];
     if(!isAdmin(user))return {
-      nom:employee.nom||"",prenom:employee.prenom||"",fonction:employee.fonction||"",
+      id:employee.id,nom:employee.nom||"",prenom:employee.prenom||"",fonction:employee.fonction||"",service:employee.service||"",
+      ...(employee.actif!==undefined?{actif:employee.actif}:{}),
       units:linked.filter(unit=>units.has(unit)),
       ...(employee.toutes_unites?{units:[...units].filter(unit=>SITES.some(site=>String(employee.site||"").includes(site)&&localisationSite(unit)===site))}:{})
     };
@@ -1381,7 +1385,7 @@ app.get("/api/modules/:module", requireAuth, (req, res, next) => requireModule(r
     catch (error) { return res.status(502).json({ error: `Chargement machines impossible: ${error.message}` }); }
   }
   if (module === "effectif") {
-    if(!isAdmin(req.user)&&!isLead(req.user))return res.status(403).json({error:"Module Effectif réservé aux responsables."});
+    if(!isAdmin(req.user)&&!permissionAllowed(req.user,"effectif","view"))return res.status(403).json({error:"Module Effectif non autorisé pour ce compte."});
     try { return res.json(await remoteEffectifWithUnits(req.user)); }
     catch (error) { return res.status(502).json({ error: `Chargement effectif impossible: ${error.message}` }); }
   }
