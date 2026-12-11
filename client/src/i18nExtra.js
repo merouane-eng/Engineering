@@ -687,4 +687,7 @@ export const EXTRA_EN = {
   "Toutes les pièces consommées : pannes, PM et lignes importées.": "All consumed parts: breakdowns, PM and imported rows.",
   "Ajouter une pièce au référentiel": "Add a part to the reference list",
   "Sélectionnez d'abord une machine pour voir son historique et son référentiel de pièces.": "Select a machine first to see its parts history and reference list.",
+  "Aucune pièce utilisée": "No part used",
+  "Aucune pièce de rechange ne sera enregistrée.": "No spare part will be recorded.",
+  "Aucune pièce ajoutée : la panne sera enregistrée sans pièce de rechange.": "No part added: it will be saved without spare parts.",
 };

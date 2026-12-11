@@ -26,7 +26,10 @@ export default function PartsPicker({ api, machine, value, onChange, compact = f
   }, [machine]);
 
   const isNew = draft.choice === "new";
+  const isNone = draft.choice === "none";
   const choose = choice => {
+    setError("");
+    if (choice === "none") { onChange([]); return setDraft({ ...EMPTY, choice }); }
     if (choice === "new" || choice === "") return setDraft({ ...EMPTY, choice });
     const [list, index] = choice.split(":");
     const item = (list === "h" ? data.historique : data.referentiel)[Number(index)];
@@ -49,6 +52,7 @@ export default function PartsPicker({ api, machine, value, onChange, compact = f
         <label className="pp-choice">Pièce de rechange
           <select value={draft.choice} onChange={e => choose(e.target.value)} disabled={loading}>
             <option value="">{loading ? "Chargement…" : "Choisir une pièce…"}</option>
+            <option value="none">Aucune pièce utilisée</option>
             <optgroup label={"Historique de la machine (" + data.historique.length + ")"}>
               {data.historique.length ? data.historique.map((item, index) => <option key={"h" + index} value={"h:" + index}>
                 {label(item)}{item.derniere_utilisation ? " · dernière fois " + item.derniere_utilisation : ""}{item.utilisations > 1 ? " · " + item.utilisations + " fois" : ""}
@@ -61,19 +65,20 @@ export default function PartsPicker({ api, machine, value, onChange, compact = f
             <option value="new">＋ Nouvelle pièce (saisie manuelle)</option>
           </select>
         </label>
-        <label>Nom de la pièce<input value={draft.nom_piece} disabled={!isNew && Boolean(draft.choice)} placeholder={isNew ? "Désignation" : "—"}
+        <label>Nom de la pièce<input value={draft.nom_piece} disabled={isNone || (!isNew && Boolean(draft.choice))} placeholder={isNew ? "Désignation" : "—"}
           onChange={e => setDraft({ ...draft, choice: draft.choice || "new", nom_piece: e.target.value })} /></label>
-        <label>Référence<input value={draft.reference_piece} disabled={!isNew && Boolean(draft.choice)} placeholder={isNew ? "Référence (facultatif)" : "—"}
+        <label>Référence<input value={draft.reference_piece} disabled={isNone || (!isNew && Boolean(draft.choice))} placeholder={isNew ? "Référence (facultatif)" : "—"}
           onChange={e => setDraft({ ...draft, choice: draft.choice || "new", reference_piece: e.target.value })} /></label>
-        <label className="pp-qty">Quantité<input type="number" min="1" value={draft.quantite} onChange={e => setDraft({ ...draft, quantite: e.target.value })} /></label>
-        <button className="secondary pp-add" type="button" onClick={add}>＋ Ajouter</button>
+        <label className="pp-qty">Quantité<input type="number" min="1" disabled={isNone} value={draft.quantite} onChange={e => setDraft({ ...draft, quantite: e.target.value })} /></label>
+        <button className="secondary pp-add" type="button" disabled={isNone} onClick={add}>＋ Ajouter</button>
       </div>
+      {isNone && <div className="pp-hint">Aucune pièce de rechange ne sera enregistrée.</div>}
       {isNew && <div className="pp-hint">La nouvelle pièce sera ajoutée automatiquement à l'historique et au référentiel de {machine} à l'enregistrement.</div>}
     </>}
     {error && <div className="pp-error">{error}</div>}
     {(value || []).length > 0 ? <div className="pp-list">{value.map((piece, index) => <div key={index} className="pp-item">
       <div><strong>{piece.nom_piece}</strong><span>{piece.reference_piece || "Sans référence"} · Qté {piece.quantite}{piece.nouvelle ? " · nouvelle" : ""}</span></div>
       <button type="button" className="dangerText" onClick={() => onChange(value.filter((_, i) => i !== index))}>Retirer</button>
-    </div>)}</div> : machine && <div className="pp-empty">Aucune pièce ajoutée.</div>}
+    </div>)}</div> : machine && <div className="pp-empty">Aucune pièce ajoutée : la panne sera enregistrée sans pièce de rechange.</div>}
   </div>;
 }
