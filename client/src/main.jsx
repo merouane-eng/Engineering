@@ -11,6 +11,8 @@ import "./styles.css";
 import Effectif from "./EffectifRH.jsx";
 import {isClosedPanne,isOpenPanne,panneStatusLabel,canonicalPanneStatus} from "./panneStatus.js";
 import HomeDashboard from "./home/HomeDashboard.jsx";
+import PartsPicker from "./parts/PartsPicker.jsx";
+import MachinePartsPanel from "./parts/MachinePartsPanel.jsx";
 // Statistiques chargées à la demande (Recharts dans un fichier séparé).
 const StatsMaster = React.lazy(() => import("./StatsMaster.jsx"));
 import MachineForm from "./MachineForm.jsx";
@@ -313,6 +315,7 @@ function PageTitle({ title, subtitle }) {
 
 function MachinePage({ user, preset }) {
   const [presetActive,setPresetActive]=useState(Boolean(preset?.actifOnly));
+  const [view,setView]=useState(preset?.pieces?"pieces":"parc"),[partsMachine,setPartsMachine]=useState(preset?.machine||"");
   const [rows,setRows]=useState([]),[query,setQuery]=useState(""),[site,setSite]=useState(""),[unit,setUnit]=useState(""),[area,setArea]=useState(""),[editing,setEditing]=useState(null),[loading,setLoading]=useState(true),[error,setError]=useState("");
   const [referenceOptions,setReferenceOptions]=useState({});
   const load=async()=>{setLoading(true);setError("");try{const data=await api("/api/modules/machines");setRows(Array.isArray(data)?data:[]);}catch(e){setError(e.message||"Chargement impossible");}finally{setLoading(false);}};
@@ -340,6 +343,8 @@ function MachinePage({ user, preset }) {
       @media(max-width:1100px){.machineMaster .mm-content{grid-template-columns:1fr}.machineMaster .mm-sidePanel{display:none}}@media(max-width:850px){.machineMaster .mm-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.machineMaster .mm-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.machineMaster .mm-search{grid-column:1/-1}}@media(max-width:600px){.machineMaster .mm-hero{padding:21px 17px}.machineMaster .mm-hero h1{font-size:21px}.machineMaster .mm-grid{grid-template-columns:1fr}.machineMaster .mm-filters{grid-template-columns:1fr}.machineMaster .mm-search{grid-column:auto}.machineMaster .mm-toolbar{align-items:stretch;flex-direction:column}}
     `}</style>
     <section className="mm-hero"><div><span className="mm-eyebrow">ENGINEERING · ASSET MANAGEMENT</span><h1>Parc machines</h1><p>Explorez vos équipements par site, localisation et zone, et suivez votre parc en un coup d'œil.</p></div><div className="mm-heroIcon"><Wrench/></div></section>
+    <div className="mm-viewTabs" role="tablist"><button type="button" className={view==="parc"?"active":""} onClick={()=>setView("parc")}>Parc machines</button><button type="button" className={view==="pieces"?"active":""} onClick={()=>setView("pieces")}>Pièces de rechange</button></div>
+    {view==="pieces"?<MachinePartsPanel api={api} user={user} machines={rows} machine={partsMachine} onMachine={setPartsMachine}/>:<>
     <section className="mm-kpis">
       <article className="mm-kpi"><div className="mm-kpiTop"><span className="mm-kpiIcon"><Wrench/></span><span className="eyebrow">PARC TOTAL</span></div><strong>{loading?"—":rows.length}</strong><span>Machines référencées</span></article>
       <article className="mm-kpi"><div className="mm-kpiTop"><span className="mm-kpiIcon"><Activity/></span><span className="eyebrow">EN SERVICE</span></div><strong>{loading?"—":activeCount}</strong><span>Machines actives</span></article>
@@ -362,12 +367,12 @@ function MachinePage({ user, preset }) {
         <div className="mm-machineTop"><span className="mm-tag">{row.tag||"SANS TAG"}</span><span className={active(row.actif)?"mm-status":"mm-status off"}><i/>{active(row.actif)?"En service":"Inactive"}</span></div>
         <h4>{row.designation||"Machine sans désignation"}</h4><div className="mm-machineMeta"><span><MapPin/>{row.site||localisationSite(row.unite)}</span><span><Layers/>{localisationLabel(row.unite)||"Localisation non définie"}</span><span><MapPin/>{row.zone||"Zone non définie"}</span><span><Users/>{row.departement||"Équipement partagé"}</span></div>
         {(row.marque||row.modele)&&<div className="mm-machineMeta"><span>{[row.marque,row.modele].filter(Boolean).join(" · ")}</span></div>}
-        {(permissionAllowed(user,"machines","edit")||isAdmin(user))&&<div className="mm-machineFoot">{permissionAllowed(user,"machines","edit")&&<button onClick={()=>setEditing(row)}>Modifier</button>}{isAdmin(user)&&<button className="dangerText" onClick={()=>remove(row.id)}>Supprimer</button>}</div>}
+        <div className="mm-machineFoot"><button onClick={()=>{setPartsMachine(row.tag);setView("pieces");}}>Pièces de rechange</button>{permissionAllowed(user,"machines","edit")&&<button onClick={()=>setEditing(row)}>Modifier</button>}{isAdmin(user)&&<button className="dangerText" onClick={()=>remove(row.id)}>Supprimer</button>}</div>
       </article>)}</div>:<div className="mm-empty"><Wrench/>Aucune machine ne correspond à ces filtres.</div>}
     </article><aside className="mm-sidePanel"><h3>Répartition par localisation</h3><p>Nombre d'équipements par localisation et site</p>
       {byUnit.length?byUnit.map(item=><div className="mm-unitRow" key={item.name}><div className="mm-unitLabel"><span>{item.name}</span><strong>{item.count}</strong></div><div className="mm-track"><i style={{width:(item.count/maxUnit*100)+"%"}}/></div></div>):<div className="mm-empty">Aucune donnée</div>}
       <div className="mm-sideStats"><div><strong>{siteCount}</strong><span>Sites</span></div><div><strong>{inactiveCount}</strong><span>Inactives</span></div></div>
-    </aside></section>
+    </aside></section></>}
     {editing&&<MachineForm user={user} values={editing} locations={[...(referenceOptions.unite||[]),...rows.map(r=>r.unite)]} zones={[...(referenceOptions.zone||[]),...rows.map(r=>r.zone).filter(Boolean)]} departments={referenceOptions.service||[]} onClose={()=>setEditing(null)} onSave={save}/>}
   </div>;
 }
@@ -545,19 +550,11 @@ function FailureEntry({ user }) {
         <label>Statut<select value={canonicalPanneStatus(draft.statut)} onChange={e=>setDraft({...draft,statut:e.target.value})}>{[...new Set([...(context.statuses||["Open","Close"]),draft.statut].filter(Boolean).map(canonicalPanneStatus))].map(s=><option key={s} value={s}>{panneStatusLabel(s,languageForUI())}</option>)}</select></label>
       </div><div className="fm-meta"><span>Durée calculée : <b>{downtime!==""?downtime+" min":"À déterminer"}</b></span><span>État : <b>{panneStatusLabel(draft.statut,languageForUI())}</b></span></div></section>
       <section className="fm-card"><div className="fm-head"><span className="fm-icon"><Wrench/></span><div><h3>Pièces de rechange</h3><p>Sélectionnez les pièces consommées ou ajoutez une nouvelle référence.</p></div></div>
-        <div className="failurePartsToolbar"><p>Les pièces utilisées sont conservées dans l’historique et ajoutées automatiquement au référentiel de la machine après l’enregistrement de la panne.</p>{permissionAllowed(user,"machines","edit")&&<button className="secondary" type="button" onClick={()=>setPieceFormOpen(true)}><Plus/> Nouvelle pièce au catalogue</button>}</div>
-        <div className="piecePicker">
-          <label>Catalogue de pièces<select value={pieceDraft.selected} onChange={e=>selectPiece(e.target.value)}><option value="">Saisir ou choisir une pièce...</option>{draft.machine&&machineCatalog.length>0&&<optgroup label={"Pièces de cette machine ("+machineCatalog.length+")"}>{machineCatalog.map(piece=><option key={"machine-"+piece.id} value={piece.id}>{piece.reference?piece.reference+" — ":""}{piece.nom}</option>)}</optgroup>}{otherCatalog.length>0&&<optgroup label="Autres pièces du catalogue">{otherCatalog.map(piece=><option key={"catalogue-"+piece.id} value={piece.id}>{piece.reference?piece.reference+" — ":""}{piece.nom}</option>)}</optgroup>}</select></label>
-          <label>Nom de la pièce<input value={pieceDraft.nom_piece} onChange={e=>setPieceDraft({...pieceDraft,nom_piece:e.target.value})} placeholder="Désignation"/></label>
-          <label>Référence<input value={pieceDraft.reference_piece} onChange={e=>setPieceDraft({...pieceDraft,reference_piece:e.target.value})} placeholder="Référence"/></label>
-          <label>Quantité<input type="number" min="1" value={pieceDraft.quantite} onChange={e=>setPieceDraft({...pieceDraft,quantite:e.target.value})}/></label>
-          <button className="secondary" type="button" onClick={addPiece}><Plus/> Ajouter</button>
-        </div>
-        {draft.machine&&<div className="machineParts"><h4>Référentiel de la machine — {draft.machine}</h4>{pieceContext.machineParts.length>0?<div className="usedParts">{pieceContext.machineParts.map(piece=><div key={piece.id}><strong>{piece.nom}</strong><span>{piece.reference||"Sans référence"}</span><button type="button" className="secondary" onClick={()=>setPieceDraft({selected:String(piece.id),nom_piece:piece.nom,reference_piece:piece.reference||"",quantite:1})}>Utiliser</button></div>)}</div>:<p className="hint">Aucune pièce référentielle associée à cette machine pour le moment.</p>}{permissionAllowed(user,"machines","edit")&&pieceDraft.selected&&!pieceContext.machineParts.some(piece=>String(piece.id)===String(pieceDraft.selected))&&<button type="button" className="secondary" onClick={async()=>{try{await api("/api/pieces/"+pieceDraft.selected+"/machines",{method:"POST",body:JSON.stringify({machine:draft.machine})});const refreshed=await api("/api/pieces/context?machine="+encodeURIComponent(draft.machine));setPieceContext(refreshed);}catch(err){setError(err.message);}}}>Associer cette pièce au référentiel de la machine</button>}</div>}
-        {pieces.length>0?<div className="usedParts">{pieces.map((piece,index)=><div key={piece.reference_piece+"-"+index}><strong>{piece.nom_piece}</strong><span>{piece.reference_piece||"Sans référence"} · Qté {piece.quantite}</span><button type="button" className="dangerText" onClick={()=>setPieces(current=>current.filter((_,itemIndex)=>itemIndex!==index))}>Retirer</button></div>)}</div>:<div className="empty">Aucune pièce ajoutée à cet ordre de travail.</div>}
+        <div className="failurePartsToolbar"><p>Choisissez une pièce dans l’historique ou le référentiel de la machine, ou saisissez une nouvelle pièce : elle sera ajoutée automatiquement à l’historique et au référentiel après l’enregistrement de la panne.</p></div>
+        <PartsPicker api={api} machine={draft.machine} value={pieces} onChange={setPieces}/>
       </section>
       <section className="fm-card"><div className="fm-head"><span className="fm-icon"><ClipboardCheck/></span><div><h3>Historique des pièces utilisées</h3><p>Traçabilité des consommations précédentes pour cette machine.</p></div></div>
-        <div className="fm-history"><table><thead><tr><th>Date</th><th>WO</th><th>Machine</th><th>Pièce</th><th>Référence</th><th>Quantité</th><th>Action</th></tr></thead><tbody>{pieceContext.history.slice(0,50).map(piece=><tr key={piece.id}><td>{piece.date_utilisation||"—"}</td><td>{piece.wo||"—"}</td><td>{piece.machine}</td><td>{piece.nom}</td><td>{piece.reference||"—"}</td><td>{piece.quantite}</td><td><button type="button" className="secondary" onClick={()=>setPieceDraft({selected:piece.piece_id?String(piece.piece_id):"",nom_piece:piece.nom,reference_piece:piece.reference||"",quantite:1})}>Réutiliser</button></td></tr>)}</tbody></table></div>
+        <div className="fm-history"><table><thead><tr><th>Date</th><th>Origine</th><th>WO</th><th>Machine</th><th>Pièce</th><th>Référence</th><th>Quantité</th><th>Action</th></tr></thead><tbody>{pieceContext.history.slice(0,50).map(piece=><tr key={(piece.source||"")+piece.id}><td>{piece.date_utilisation||"—"}</td><td>{piece.source||"Panne"}</td><td>{piece.wo||"—"}</td><td>{piece.machine}</td><td>{piece.nom}</td><td>{piece.reference||"—"}</td><td>{piece.quantite}</td><td><button type="button" className="secondary" onClick={()=>setPieces(current=>[...current,{piece_id:piece.piece_id||null,nom_piece:piece.nom,reference_piece:piece.reference||"",quantite:1}])}>Réutiliser</button></td></tr>)}</tbody></table></div>
         {!draft.machine&&<div className="empty">Sélectionnez une machine pour afficher son historique.</div>}{draft.machine&&!pieceContext.history.length&&<div className="empty">Aucun historique de pièce pour cette machine.</div>}
       </section>
       <div className="fm-submit"><span>Vérifiez les informations avant de valider la déclaration.</span><button className="primary" type="submit"><Save/> Enregistrer la panne</button></div>
@@ -780,7 +777,7 @@ function PreventiveMaintenance({ user, preset }) {
   const openRealization = row => {
     if(row.consultation_seule){setError("Service non attribué : contactez un administrateur.");return;}
     setRealization(row);
-    setRealizationDraft({ date_debut: "", date_fin: "", commentaire: "", technicien: context.technician });
+    setRealizationDraft({ date_debut: "", date_fin: "", commentaire: "", technicien: context.technician, pieces: [] });
   };
 
   const realize = async event => {
@@ -788,10 +785,11 @@ function PreventiveMaintenance({ user, preset }) {
     event.preventDefault();
     setError("");
     try {
-      await api(`/api/pm/${realization.id}/realiser`, {
+      const done = await api(`/api/pm/${realization.id}/realiser`, {
         method: "POST",
         body: JSON.stringify(realizationDraft)
       });
+      if (done?.avertissement) setError(done.avertissement);
       setRealization(null);
       load();
     } catch (err) { setError(err.message); }
@@ -866,6 +864,8 @@ function PreventiveMaintenance({ user, preset }) {
         <label>Date début<input required type="datetime-local" value={realizationDraft.date_debut} onChange={e => setRealizationDraft({ ...realizationDraft, date_debut: e.target.value })} /></label>
         <label>Date fin<input required type="datetime-local" value={realizationDraft.date_fin} onChange={e => setRealizationDraft({ ...realizationDraft, date_fin: e.target.value })} /></label>
         <label className="fullField">Commentaire<textarea value={realizationDraft.commentaire} onChange={e => setRealizationDraft({ ...realizationDraft, commentaire: e.target.value })} /></label>
+        <div className="fullField pmPartsField"><span className="pmPartsTitle">Pièces de rechange utilisées</span>
+          <PartsPicker api={api} machine={realization.machine_tag} compact value={realizationDraft.pieces || []} onChange={pieces => setRealizationDraft(current => ({ ...current, pieces }))} /></div>
       </div>
       <div className="modalActions"><button type="button" onClick={() => setRealization(null)}>Annuler</button><button className="primary" type="submit"><Save /> Valider la réalisation</button></div>
     </form></div>}

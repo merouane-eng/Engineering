@@ -9,6 +9,7 @@ import { registerExcelRoutes } from "./bulkExcel.js";
 import { samePmFrequency } from "./pmFrequency.js";
 import {availableUsername} from "./accountCredentials.js";
 import {referenceConsumedPiece} from "./partsReference.js";
+import {registerMachinePartsRoutes,HISTORY_TABLE} from "./machineParts.js";
 import { readAllSupabase } from "./paginatedSupabase.js";
 import {isClosedPanne,canonicalPanneStatus} from "../client/src/panneStatus.js";
 import { localisationSite, SITES, LOCALISATION_CODES } from "../client/src/locationModel.js";
@@ -1197,7 +1198,7 @@ app.put("/api/operating/:id",requireAuth,requirePermission("operating","edit"),a
   }catch(e){return res.status(502).json({error:"Modification Operating Time impossible : "+e.message});}
 });
 
-app.get("/api/pieces/context", requireAuth, requireModule("saisie"), async (req, res) => {
+app.get("/api/pieces/context", requireAuth, (req,res,next)=>["saisie","pm"].some(m=>modules[m]?.includes(req.user.role)&&permittedModule(req.user,m))?next():res.status(403).json({error:"Accès refusé"}), async (req, res) => {
   try {
     const machine = String(req.query.machine || "").trim();
     if(machine){
@@ -1253,7 +1254,10 @@ app.get("/api/pieces/context", requireAuth, requireModule("saisie"), async (req,
       reference: link.reference || catalogById.get(String(link.piece_id))?.reference || "",
       nom: link.nom || catalogById.get(String(link.piece_id))?.nom || ""
     })).filter(piece => piece.nom);
-    res.json({catalog,machineParts,history:visibleHistory});
+    const extra=machine?await supabaseReadAll(HISTORY_TABLE,"?select=*&machine=eq."+encodeURIComponent(machine)+"&order=id.desc").catch(()=>[]):[];
+    const fullHistory=[...visibleHistory.map(row=>({...row,source:"Panne"})),...extra.map(row=>({...row,source:row.source||"PM"}))]
+      .sort((a,b)=>String(b.date_utilisation||"").localeCompare(String(a.date_utilisation||"")));
+    res.json({catalog,machineParts,history:fullHistory});
   } catch (error) {
     res.status(502).json({ error: `Chargement du référentiel pièces impossible: ${error.message}` });
   }
@@ -1495,7 +1499,19 @@ app.post("/api/pm/:id/realiser", requireAuth, requirePermission("pm","edit"), as
     };
     const realized = await supabaseRequest("pm_realisees", { method: "POST", query: "?select=*", prefer: "return=representation", body: [payload] });
     await supabaseRequest("pm_programmees", { method: "PATCH", query: `?id=eq.${encodeURIComponent(pm.id)}`, prefer: "return=minimal", body: { statut: "Réalisée", date_modification: now } });
-    return res.status(201).json(realized?.[0] || payload);
+    const usedParts=(Array.isArray(req.body.pieces)?req.body.pieces:[]).filter(part=>String(part.nom_piece||"").trim()).slice(0,50);
+    let piecesWarning="";
+    if(usedParts.length){
+      try{
+        await machineParts.recordHistory(usedParts.map(part=>({
+          source:"PM",pm_realisee_id:realized?.[0]?.id||null,pm_programmee_id:pm.id,piece_id:part.piece_id?Number(part.piece_id)||null:null,
+          machine:pm.machine_tag,wo:null,reference:String(part.reference_piece||"").trim().slice(0,120)||null,
+          nom:String(part.nom_piece).trim().slice(0,300),quantite:Math.max(1,Math.round(Number(part.quantite)||1)),
+          date_utilisation:endText.slice(0,10),technicien:technician,commentaire:null,cree_par:technician
+        })));
+      }catch(error){piecesWarning="PM enregistrée, mais les pièces n'ont pas pu être historisées : "+error.message;}
+    }
+    return res.status(201).json({...(realized?.[0] || payload),...(piecesWarning?{avertissement:piecesWarning}:{})});
   } catch (error) { return res.status(502).json({ error: `Réalisation PM Supabase impossible: ${error.message}` }); }
 });
 
@@ -2097,6 +2113,7 @@ app.delete("/api/tables/:table/:id", requireAuth, async (req, res) => {
 
 
 registerExcelRoutes(app,{requireAuth,supabaseRequest,remoteEffectifWithUnits,localTimestamp});
+const machineParts=registerMachinePartsRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll,visibleMachineRows,remoteModuleRows,isAdmin,isLead,permittedModule,permissionAllowed,localTimestamp});
 accessManager.register(app,requireAuth);
 const desktopSettings=createSettingsHandlers({supabaseRequest,remoteEffectifWithUnits});
 desktopSettings.register(app,requireAuth);

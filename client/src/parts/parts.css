@@ -1,0 +1,58 @@
+/* Pièces de rechange : sélecteur (panne / PM) et tableaux référentiel / historique.
+   Couleurs via les variables de thème (--skin-*), clair et sombre. */
+.partsPicker,.machineParts2{--pp-surface:var(--skin-surface,#fff);--pp-field:var(--skin-field,#f6f9fd);--pp-line:var(--skin-line,#dce5ef);--pp-text:var(--skin-text,#203953);--pp-muted:var(--skin-muted,#637991);--pp-accent:var(--skin-blue,#256ac2);color:var(--pp-text)}
+.partsPicker .pp-row{display:grid;grid-template-columns:2.2fr 1.3fr 1.1fr .6fr auto;gap:9px;align-items:end;padding:13px;border:1px solid var(--pp-line);border-radius:12px;background:var(--pp-field)}
+.partsPicker.compact .pp-row{grid-template-columns:1fr 1fr}
+.partsPicker.compact .pp-choice{grid-column:1/-1}
+.partsPicker label{display:flex;flex-direction:column;gap:6px;min-width:0;font-size:11px;font-weight:750;color:var(--pp-muted)}
+.partsPicker select,.partsPicker input{box-sizing:border-box;width:100%;height:40px;min-width:0;border:1px solid var(--pp-line);border-radius:9px;background:var(--pp-surface);color:var(--pp-text);padding:0 10px;font:inherit;font-size:12px;font-weight:500}
+.partsPicker input:disabled{opacity:.75}
+.partsPicker .pp-add{height:40px;white-space:nowrap}
+.partsPicker .pp-hint{margin-top:8px;font-size:10.5px;color:var(--pp-muted)}
+.partsPicker .pp-error{margin-top:8px;font-size:11px;color:#d14d4d}
+.partsPicker .pp-list{display:grid;gap:7px;margin-top:11px}
+.partsPicker .pp-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 11px;border:1px solid var(--pp-line);border-left:3px solid var(--pp-accent);border-radius:9px;background:var(--pp-surface)}
+.partsPicker .pp-item strong{display:block;font-size:12px}
+.partsPicker .pp-item span{font-size:10.5px;color:var(--pp-muted)}
+.partsPicker .pp-empty{margin-top:10px;font-size:11px;color:var(--pp-muted)}
+@media(max-width:900px){.partsPicker .pp-row{grid-template-columns:1fr 1fr}.partsPicker .pp-choice{grid-column:1/-1}}
+@media(max-width:560px){.partsPicker .pp-row{grid-template-columns:1fr}.partsPicker .pp-choice{grid-column:auto}}
+
+.machineParts2{border:1px solid var(--pp-line);border-radius:15px;background:var(--pp-surface);padding:14px;min-width:0}
+.machineParts2 .mp-head{display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap}
+.machineParts2 .mp-tabs{display:inline-flex;gap:4px;padding:4px;border-radius:11px;background:var(--pp-field);border:1px solid var(--pp-line)}
+.machineParts2 .mp-tabs button{border:0;background:transparent;color:var(--pp-muted);padding:8px 13px;border-radius:8px;font-weight:750;font-size:12px;cursor:pointer}
+.machineParts2 .mp-tabs button b{margin-left:5px;padding:1px 7px;border-radius:99px;background:var(--pp-line);font-size:10px}
+.machineParts2 .mp-tabs button.active{background:linear-gradient(135deg,#7b61ff,#3f8cff);color:#fff}
+.machineParts2 .mp-tabs button.active b{background:#ffffff38}
+.machineParts2 .mp-filters{display:flex;gap:9px;flex-wrap:wrap}
+.machineParts2 .mp-filters label,.machineParts2 .modal label{display:flex;flex-direction:column;gap:5px;font-size:10px;font-weight:800;color:var(--pp-muted)}
+.machineParts2 .mp-filters select,.machineParts2 .mp-filters input{height:37px;min-width:200px;max-width:280px;border:1px solid var(--pp-line);border-radius:9px;background:var(--pp-field);color:var(--pp-text);padding:0 10px;font:inherit;font-size:12px}
+.machineParts2 .mp-actions{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:13px 0 10px}
+.machineParts2 .mp-actions>div{display:flex;gap:7px;flex-wrap:wrap}
+.machineParts2 .mp-intro{font-size:11px;color:var(--pp-muted)}
+.machineParts2 .mp-msg{margin-bottom:10px;padding:9px 12px;border-radius:9px;border:1px solid #9bd8b8;background:color-mix(in srgb,#21a366 12%,transparent);font-size:12px}
+.machineParts2 .mp-msg.error{border-color:#f0b4b4;background:color-mix(in srgb,#d14d4d 12%,transparent)}
+.machineParts2 .mp-msg ul{margin:6px 0 0;padding-left:18px;font-size:11px}
+.machineParts2 .mp-table{overflow:auto;border:1px solid var(--pp-line);border-radius:11px}
+.machineParts2 table{width:100%;border-collapse:collapse;font-size:12px}
+.machineParts2 th{position:sticky;top:0;text-align:left;padding:9px 10px;background:var(--pp-field);color:var(--pp-muted);font-size:10px;text-transform:uppercase;letter-spacing:.4px;white-space:nowrap}
+.machineParts2 td{padding:9px 10px;border-top:1px solid var(--pp-line);vertical-align:top}
+.machineParts2 td small{display:block;color:var(--pp-muted);font-size:10px;margin-top:2px}
+.machineParts2 .mp-src{display:inline-block;padding:3px 8px;border-radius:99px;font-size:10px;font-weight:800;color:#fff;background:#6b7c93}
+.machineParts2 .mp-panne{background:linear-gradient(135deg,#ff6b6b,#e2455a)}
+.machineParts2 .mp-pm{background:linear-gradient(135deg,#22c1a6,#10988a)}
+.machineParts2 .mp-import{background:linear-gradient(135deg,#8f7bff,#5e60e6)}
+.machineParts2 .mp-empty{padding:30px;text-align:center;color:var(--pp-muted);font-size:12px}
+.machineParts2 .mp-pager{display:flex;justify-content:flex-end;align-items:center;gap:10px;margin-top:9px;font-size:11px;color:var(--pp-muted)}
+.machineParts2 .mp-pager button{width:30px;height:30px;border:1px solid var(--pp-line);border-radius:8px;background:var(--pp-field);color:var(--pp-text);cursor:pointer}
+@media(max-width:600px){.machineParts2 .mp-filters,.machineParts2 .mp-filters label{width:100%}.machineParts2 .mp-filters select,.machineParts2 .mp-filters input{min-width:0;max-width:none;width:100%}}
+
+.mm-viewTabs{display:inline-flex;gap:4px;margin-bottom:14px;padding:4px;border-radius:12px;background:var(--skin-field,#f6f9fd);border:1px solid var(--skin-line,#dce5ef)}
+.mm-viewTabs button{border:0;background:transparent;color:var(--skin-muted,#637991);padding:9px 15px;border-radius:9px;font-weight:800;font-size:12px;cursor:pointer}
+.mm-viewTabs button.active{background:linear-gradient(135deg,#7b61ff,#3f8cff);color:#fff;box-shadow:0 6px 16px #5b6cff33}
+.pmPartsField{display:flex;flex-direction:column;gap:7px;grid-column:1/-1}
+.pmPartsField .pmPartsTitle{font-size:12px;font-weight:800;color:var(--skin-text,#203953)}
+.machineParts2 .mp-actions button{height:35px;padding:0 12px;font-size:12px;font-weight:750;border-radius:9px}
+.machineParts2 td button.dangerText,.partsPicker .pp-item button{padding:5px 9px;font-size:11px;border-radius:7px}
+.partsPicker .pp-add{font-size:12px;font-weight:750;padding:0 13px}
