@@ -129,10 +129,15 @@ export function registerMachinePartsRoutes(app, deps) {
       const rows = await remoteModuleRows("liste", user);
       visiblePannes = new Set(rows.map(row => String(row.id)));
     }
+    // Table unique pieces_historique (Panne / PM / Import). Les lignes de panne_pieces
+    // pas encore recopiées (créées par la production) sont ajoutées pour ne rien perdre.
+    const linked = new Set(others.map(row => String(row.panne_piece_id || "")).filter(Boolean));
+    const panneVisible = row => !visiblePannes || visiblePannes.has(String(row.panne_id));
     return [
-      ...pannes.filter(row => byTag.has(row.machine) && (!visiblePannes || visiblePannes.has(String(row.panne_id))))
-        .map(row => ({ ...row, uid: "panne-" + row.id, source: "Panne" })),
-      ...others.filter(row => byTag.has(row.machine)).map(row => ({ ...row, uid: "hist-" + row.id, source: row.source || "PM" }))
+      ...others.filter(row => byTag.has(row.machine) && (row.source !== "Panne" || panneVisible(row)))
+        .map(row => ({ ...row, uid: "hist-" + row.id, source: row.source || "PM" })),
+      ...pannes.filter(row => !linked.has(String(row.id)) && byTag.has(row.machine) && panneVisible(row))
+        .map(row => ({ ...row, uid: "panne-" + row.id, source: "Panne" }))
     ].map(row => ({ ...row, designation: byTag.get(row.machine)?.designation || "", date_utilisation: String(row.date_utilisation || "").slice(0, 10) }))
       .sort((a, b) => b.date_utilisation.localeCompare(a.date_utilisation) || String(b.uid).localeCompare(String(a.uid)));
   }

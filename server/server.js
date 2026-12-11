@@ -1255,7 +1255,7 @@ app.get("/api/pieces/context", requireAuth, (req,res,next)=>["saisie","pm"].some
       nom: link.nom || catalogById.get(String(link.piece_id))?.nom || ""
     })).filter(piece => piece.nom);
     const extra=machine?await supabaseReadAll(HISTORY_TABLE,"?select=*&machine=eq."+encodeURIComponent(machine)+"&order=id.desc").catch(()=>[]):[];
-    const fullHistory=[...visibleHistory.map(row=>({...row,source:"Panne"})),...extra.map(row=>({...row,source:row.source||"PM"}))]
+    const fullHistory=[...visibleHistory.map(row=>({...row,source:"Panne"})),...extra.filter(row=>row.source!=="Panne").map(row=>({...row,source:row.source||"PM"}))]
       .sort((a,b)=>String(b.date_utilisation||"").localeCompare(String(a.date_utilisation||"")));
     res.json({catalog,machineParts,history:fullHistory});
   } catch (error) {
@@ -1894,7 +1894,13 @@ app.post("/api/pannes", requireAuth, requirePermission("saisie","create"), async
           technicien: payload.technicien || null
         });
       }
-      await supabaseRequest("panne_pieces", { method: "POST", query: "?select=*", prefer: "return=representation", body: historyRows });
+      const savedParts=await supabaseRequest("panne_pieces", { method: "POST", query: "?select=*", prefer: "return=representation", body: historyRows });
+      // Historique unique (pannes + PM) : copie dans pieces_historique, liée à la ligne panne_pieces.
+      try{
+        if(Array.isArray(savedParts)&&savedParts.length)await supabaseRequest(HISTORY_TABLE,{method:"POST",query:"?select=id",prefer:"return=representation",
+          body:savedParts.map(row=>({source:"Panne",panne_id:row.panne_id,panne_piece_id:row.id,pm_realisee_id:null,pm_programmee_id:null,piece_id:row.piece_id,machine:row.machine,
+            wo:row.wo,reference:row.reference,nom:row.nom,quantite:row.quantite,date_utilisation:row.date_utilisation,technicien:row.technicien,commentaire:null,cree_par:row.technicien}))});
+      }catch(error){console.warn("Copie historique pièces impossible :",error.message);}
     }
     return res.status(201).json(created);
   } catch (error) {
