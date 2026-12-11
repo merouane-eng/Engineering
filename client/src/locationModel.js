@@ -10,9 +10,16 @@ export const LOCALISATION_CODES=[
  {code:"TRAITEMENT_EAU__S01",label:"Traitement d’eau",site:"Site 01"},
  {code:"TRAITEMENT_EAU__S02",label:"Traitement d’eau",site:"Site 02"},
  {code:"CLIMATISATION__S01",label:"Climatisation",site:"Site 01"},
- {code:"UTILITIES_STERILE__S01",label:"Utilities stérile",site:"Site 01"},
+ {code:"TRAITEMENT_AIR__S01",label:"Traitement d’air",site:"Site 01"},
+ {code:"TRAITEMENT_AIR__S02",label:"Traitement d’air",site:"Site 02"},
+ {code:"BLACK_UTILITIES__S01",label:"Black utilities",site:"Site 01"},
+ {code:"BLACK_UTILITIES__S02",label:"Black utilities",site:"Site 02"},
+ {code:"CLEAN_UTILITIES__S01",label:"Clean utilities",site:"Site 01"},
+ {code:"CLEAN_UTILITIES__S02",label:"Clean utilities",site:"Site 02"},
  {code:"INSTRUMENTATIONS__S01",label:"Instrumentation",site:"Site 01"},
+ {code:"INSTRUMENTATIONS__S02",label:"Instrumentation",site:"Site 02"},
  {code:"ELECTRICIEN__S01",label:"Électricité",site:"Site 01"},
+ {code:"ELECTRICITE__S02",label:"Électricité",site:"Site 02"},
  {code:"SG01",label:"Services généraux 01",site:"Site 01"},
  {code:"SG02",label:"Services généraux 02",site:"Site 02"}
 ];
@@ -28,8 +35,8 @@ export const LOCALISATION_GROUPS=[
  {id:"services",label:"Services généraux",codes:["SG01","SG02"],match:/^(SG0?[12]|SERVICES?_GENERAUX)/},
  {id:"microbiologie",label:"Microbiologie",codes:["MICROBIOLOGIE__S01","MICROBIOLOGIE__S02"],match:/^MICROBIO/},
  {id:"qc",label:"QC",codes:["QC__S01","QC__S02"],match:/^QC/},
- {id:"utilities",label:"Utilities",codes:["BLACK_UTILITIES__S01","BLACK_UTILITIES__S02","CLEAN_UTILITIES__S01","CLEAN_UTILITIES__S02","UTILITIES_STERILE__S01","UTILITIES_STERILE__S02",
-  "TRAITEMENT_AIR__S01","TRAITEMENT_AIR__S02","TRAITEMENT_AIR_EAU__S01","TRAITEMENT_AIR_EAU__S02","TRAITEMENT_EAU__S01","TRAITEMENT_EAU__S02"],match:/UTILIT|^TRAITEMENT/}
+ {id:"utilities",label:"Utilities",codes:["BLACK_UTILITIES__S01","BLACK_UTILITIES__S02","CLEAN_UTILITIES__S01","CLEAN_UTILITIES__S02",
+  "TRAITEMENT_AIR__S01","TRAITEMENT_AIR__S02","TRAITEMENT_EAU__S01","TRAITEMENT_EAU__S02"],match:/UTILIT|^TRAITEMENT/}
 ];
 const OTHER_GROUP={id:"autres",label:"Autres",codes:[]};
 const aliases=new Map(LOCALISATION_CODES.map(x=>[x.code,x]));
