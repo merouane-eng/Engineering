@@ -116,3 +116,21 @@ button.hm-card:hover .hm-cardCta svg{transform:translateX(3px)}
 @media(max-width:800px){.hm-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.hm-grid{grid-template-columns:1fr}.hm-heroArt{display:none}.hm-hero{min-height:0;padding:24px 20px}.hm-quickGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:480px){.hm-cards{gap:9px}.hm-card{padding:13px;border-radius:15px}.hm-cardIcon{width:34px;height:34px}.hm-cardGo{display:none}.hm-cardLabel{font-size:12px}.hm-cardCta{font-size:9px;padding:4px 8px}.hm-quickGrid{grid-template-columns:1fr}.hm-trendBars{gap:3px;height:160px}.hm-sectionHead{align-items:stretch;flex-direction:column}.hm-sectionHead .hm-refresh{align-self:flex-start}}
 @media(prefers-reduced-motion:reduce){.hm-card,.hm-quickBtn,.hm-skel,.hm-spin{transition:none!important;animation:none!important}}
+/* Thème clair : versions pastel (le sombre garde les dégradés vifs) */
+:root[data-theme="light"] .hm-hero{color:#1d2b5a;background:radial-gradient(circle at 85% 15%,#ffd6ea 0,transparent 38%),radial-gradient(circle at 60% 120%,#fff1c7 0,transparent 42%),linear-gradient(120deg,#e3e8ff 0%,#eadfff 50%,#ffe3f0 100%);box-shadow:0 16px 36px #6a5cff1f;border:1px solid #e3dcff}
+:root[data-theme="light"] .hm-hero::before{background:repeating-linear-gradient(115deg,#6a5cff0a 0 2px,transparent 2px 28px)}
+:root[data-theme="light"] .hm-hero p{color:#4a5680}
+:root[data-theme="light"] .hm-eyebrow{background:#6a5cff1c;color:#5546e8}
+:root[data-theme="light"] .hm-heroMeta>span{background:#ffffffb3;border-color:#d9d2ff;color:#33406b}
+:root[data-theme="light"] .hm-heroIcon{background:#ffffff99;border-color:#fff}
+:root[data-theme="light"] .hm-heroIcon svg{color:#6a5cff}
+:root[data-theme="light"] .hm-card{color:#1d3653;background:linear-gradient(135deg,color-mix(in srgb,var(--c1) 13%,#fff),color-mix(in srgb,var(--c2) 16%,#fff));border:1px solid color-mix(in srgb,var(--c1) 22%,#fff);box-shadow:0 10px 24px color-mix(in srgb,var(--c1) 14%,transparent)}
+:root[data-theme="light"] .hm-card::after{background:color-mix(in srgb,var(--c2) 18%,transparent)}
+:root[data-theme="light"] .hm-card::before{background:color-mix(in srgb,var(--c1) 10%,transparent)}
+:root[data-theme="light"] .hm-cardIcon{color:#fff;border:0;background:linear-gradient(135deg,var(--c1),var(--c2))}
+:root[data-theme="light"] .hm-cardGo{color:var(--c1);background:#fff}
+:root[data-theme="light"] .hm-cardValue{color:color-mix(in srgb,var(--c1) 80%,#0b1a33);text-shadow:none}
+:root[data-theme="light"] .hm-cardNote{color:#5b6f88}
+:root[data-theme="light"] .hm-cardCta{color:#fff;background:linear-gradient(135deg,var(--c1),var(--c2))}
+:root[data-theme="light"] button.hm-card:focus-visible{outline-color:var(--c1)}
+:root[data-theme="light"] .presetBanner{color:#2b2f5e;background:linear-gradient(90deg,#eef0ff,#f6ecff)}
