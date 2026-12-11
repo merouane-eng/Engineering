@@ -11,12 +11,13 @@ import "./styles.css";
 import Effectif from "./EffectifRH.jsx";
 import {isClosedPanne,isOpenPanne,panneStatusLabel,canonicalPanneStatus} from "./panneStatus.js";
 import HomeDashboard from "./home/HomeDashboard.jsx";
+import LocalisationOptions from "./LocalisationOptions.jsx";
 import PartsPicker from "./parts/PartsPicker.jsx";
 import MachinePartsPanel from "./parts/MachinePartsPanel.jsx";
 // Statistiques chargées à la demande (Recharts dans un fichier séparé).
 const StatsMaster = React.lazy(() => import("./StatsMaster.jsx"));
 import MachineForm from "./MachineForm.jsx";
-import {SITES, localisationSite, localisationLabel, localisationName, localisationsForSite} from "./locationModel.js";
+import {SITES, localisationSite, localisationLabel, localisationName, localisationsForSite, sortLocalisations} from "./locationModel.js";
 import {isAdmin,isLead,canManageMachines,canPlanPM,permittedModule,permissionAllowed} from "./accessPolicy.js";
 import DesktopSettings from "./DesktopSettings.jsx";
 import AccessPermissions from "./AccessPermissions.jsx";
@@ -295,7 +296,7 @@ function StatsAncien() {
   ];
   return <div className="statsPage">
     <div className="statsHero"><div><span className="eyebrow">ENGINEERING · PERFORMANCE & FIABILITÉ</span><h1>Centre de pilotage</h1><p>Une vision consolidée de la performance de maintenance, des arrêts et du préventif.</p><div className="statsHeroMeta"><span><Activity/> Analyse opérationnelle</span><span><CalendarDays/> {new Intl.DateTimeFormat(languageForUI(),{day:"2-digit",month:"long",year:"numeric"}).format(today)}</span></div></div><div className="statsHeroMark"><div className="statsHeroOrbit"/><div className="statsHeroIcon"><BarChart3/></div><span>ENGINEERING</span></div></div>
-    <div className="statsToolbar"><div className="statsFilterGroup"><label><CalendarDays/> Période</label><div className="statsPeriod">{[["7","7 jours"],["30","30 jours"],["90","90 jours"],["year","12 mois"],["all","Tout"]].map(([v,l])=><button key={v} className={period===v?"active":""} onClick={()=>setPeriod(v)}>{l}</button>)}</div></div><div className="statsFilterGroup statsUnitFilter"><label><Filter/> Localisation</label><select value={unit} onChange={e=>setUnit(e.target.value)}>{units.map(v=><option key={v} value={v}>{localisationName(v,{withSite:true})}</option>)}</select></div><button className="statsReload" onClick={load} disabled={loading}><Activity/> {loading?"Chargement…":"Actualiser"}</button></div>
+    <div className="statsToolbar"><div className="statsFilterGroup"><label><CalendarDays/> Période</label><div className="statsPeriod">{[["7","7 jours"],["30","30 jours"],["90","90 jours"],["year","12 mois"],["all","Tout"]].map(([v,l])=><button key={v} className={period===v?"active":""} onClick={()=>setPeriod(v)}>{l}</button>)}</div></div><div className="statsFilterGroup statsUnitFilter"><label><Filter/> Localisation</label><select value={unit} onChange={e=>setUnit(e.target.value)}><LocalisationOptions codes={units}/></select></div><button className="statsReload" onClick={load} disabled={loading}><Activity/> {loading?"Chargement…":"Actualiser"}</button></div>
     {error&&<div className="statsNotice"><CircleAlert/>{error}<button onClick={load}>Réessayer</button></div>}
     <div className="statsSectionTitle"><div><span className="eyebrow">SYNTHÈSE DE PERFORMANCE</span><h2>Indicateurs clés</h2></div><span className="statsScope">{unit} · {period==="all"?"Toutes les périodes":period==="year"?"12 derniers mois":"Derniers "+period+" jours"}</span></div>
     <section className="statsKpiGrid">{cards.map(([label,value,detail,Icon,tone])=><article className="statsKpi" key={label}><div className="statsKpiTop"><span className={"statsKpiIcon "+tone}><Icon/></span><span className="statsKpiTag">KPI</span></div><strong>{loading?"—":value}</strong><b>{label}</b><small>{detail}</small></article>)}</section>
@@ -355,7 +356,7 @@ function MachinePage({ user, preset }) {
     <section className="mm-filters">
       <div className="mm-field mm-search"><label>RECHERCHE RAPIDE</label><input placeholder="Tag, désignation, marque…" value={query} onChange={e=>setQuery(e.target.value)}/></div>
       <div className="mm-field"><label>SITE</label><select value={site} onChange={e=>{setSite(e.target.value);setUnit("");setArea("");}}><option value="">Tous les sites</option>{SITES.map(v=><option key={v} value={v}>{v}</option>)}</select></div>
-       <div className="mm-field"><label>LOCALISATION</label><select value={unit} onChange={e=>{setUnit(e.target.value);setArea("");}}><option value="">Toutes les localisations</option>{units.map(v=><option key={v} value={v}>{localisationLabel(v)}</option>)}</select></div>
+       <div className="mm-field"><label>LOCALISATION</label><select value={unit} onChange={e=>{setUnit(e.target.value);setArea("");}}><option value="">Toutes les localisations</option><LocalisationOptions codes={units} withSite={false}/></select></div>
       <div className="mm-field"><label>AREA / ZONE</label><select value={area} onChange={e=>setArea(e.target.value)}><option value="">Toutes les zones</option>{areas.map(v=><option key={v}>{v}</option>)}</select></div>
       <button className="mm-reset" onClick={reset}><RotateCcw/> Effacer</button>
     </section>
@@ -405,7 +406,7 @@ function DataPage({ module, user, preset }) {
       </section>
       <section className="bl-filters">
         <div className="bl-search"><Search/><input placeholder="Rechercher WO, machine, problème..." value={query} onChange={e=>setQuery(e.target.value)}/></div>
-        <div className="bl-filter"><label>Localisation</label><select value={unitFilter} onChange={e=>setUnitFilter(e.target.value)}><option value="">Toutes les localisations</option>{units.map(v=><option key={v} value={v}>{localisationName(v,{withSite:true})}</option>)}</select></div>
+        <div className="bl-filter"><label>Localisation</label><select value={unitFilter} onChange={e=>setUnitFilter(e.target.value)}><option value="">Toutes les localisations</option><LocalisationOptions codes={units}/></select></div>
         <div className="bl-filter"><label>Département</label><select value={departmentFilter} onChange={e=>setDepartmentFilter(e.target.value)}><option value="">Tous les départements</option>{departments.map(v=><option key={v}>{v}</option>)}</select></div>
         <div className="bl-filter"><label>Area / Zone</label><select value={areaFilter} onChange={e=>setAreaFilter(e.target.value)}><option value="">Toutes les areas</option>{areas.map(v=><option key={v}>{v}</option>)}</select></div>
         <div className="bl-filter"><label>Technicien</label><select value={technicianFilter} onChange={e=>setTechnicianFilter(e.target.value)}><option value="">Tous les techniciens</option>{technicians.map(v=><option key={v}>{v}</option>)}</select></div>
@@ -416,7 +417,7 @@ function DataPage({ module, user, preset }) {
     </>}
     {module!=="liste"&&<section className="toolbar"><div className="search"><Search/><input placeholder="Rechercher..." value={query} onChange={e=>setQuery(e.target.value)}/></div>{permissionAllowed(user,module,"create")&&<button className="primary" onClick={()=>setEditing({})}><Plus/> Ajouter</button>}</section>}
     <div className="tableWrap"><table><thead><tr>{defs.map(([key,label])=><th key={key}>{label}</th>)}<th/></tr></thead><tbody>{filtered.map(row=><tr key={row.id}>{defs.map(([key])=><td key={key} className={key==="technicien"?"bl-technician-cell":""}>{key==="actif"?(row[key]?"Oui":"Non"):key==="unite"?localisationName(row.unite,{withSite:true}):key==="technicien"?<span className="bl-tech"><i>{String(row[key]||"—").slice(0,1).toUpperCase()}</i>{row[key]||"—"}</span>:key==="wo"?<span className="bl-wo">{row[key]??"—"}</span>:key==="statut"&&module==="liste"?panneStatusLabel(row.statut,languageForUI()):row[key]??"—"}</td>)}<td className="actions">{permissionAllowed(user,module,"edit")&&(module!=="liste"||row.peut_modifier===true)&&<button onClick={()=>setEditing(row)}>Modifier</button>}{module!=="liste"&&isAdmin(user)&&<button className="dangerText" onClick={()=>remove(row.id)}>Supprimer</button>}</td></tr>)}</tbody></table>{!filtered.length&&<div className="empty">Aucun résultat</div>}</div>
-    {editing&&<Editor fields={module==="liste"&&!isLead(user)?defs.filter(([key])=>["probleme","area","statut","commentaire","pieces_consommees"].includes(key)):defs} values={editing} onClose={()=>setEditing(null)} onSave={save}/>}
+    {editing&&<Editor fields={module==="liste"&&!isLead(user)?defs.filter(([key])=>["probleme","area","statut","commentaire","pieces_consommees"].includes(key)):defs} values={editing} options={{unite:units}} onClose={()=>setEditing(null)} onSave={save}/>}
   </div>;
 }
 function FailureEntry({ user }) {
@@ -433,7 +434,7 @@ function FailureEntry({ user }) {
   useEffect(() => {
     api("/api/saisie/context").then(data => {
       setContext(data);
-      setDraft(current => ({ ...current, unite: data.units[0] || "", technicien: data.technician, service: data.service }));
+      setDraft(current => ({ ...current, unite: sortLocalisations(data.units)[0] || "", technicien: data.technician, service: data.service }));
     }).catch(() => setError("Impossible de charger les localisations autorisées"));
   }, []);
   useEffect(() => {
@@ -532,7 +533,7 @@ function FailureEntry({ user }) {
         <div className="formGrid">
           <label>N° WO <span className="fm-hint">Référence de l'ordre de travail</span><input required value={draft.wo||""} onChange={e=>setDraft({...draft,wo:e.target.value})} placeholder="Ex. WO-2026-001"/></label>
           <label>Date et heure de la panne<input type="datetime-local" required value={draft.date_panne||""} onChange={e=>setDraft({...draft,date_panne:e.target.value})}/></label>
-          <label>Localisation<select required value={draft.unite} onChange={e=>setDraft({...draft,unite:e.target.value,machine:""})}><option value="">Sélectionner...</option>{context.units.map(unit=><option key={unit} value={unit}>{localisationName(unit,{withSite:true})}</option>)}</select></label>
+          <label>Localisation<select required value={draft.unite} onChange={e=>setDraft({...draft,unite:e.target.value,machine:""})}><option value="">Sélectionner...</option><LocalisationOptions codes={context.units}/></select></label>
           <label>Machine<select required value={draft.machine} onChange={e=>{const tag=e.target.value;const selectedMachine=machines.find(item=>item.tag===tag);setDraft(current=>({...current,machine:tag,area:selectedMachine?.zone||""}));}}><option value="">Sélectionner une machine...</option>{machines.map(machine=><option key={machine.tag} value={machine.tag}>{machine.tag} — {machine.designation||""}</option>)}</select></label>
           <label className="fullField">Zone<input required list="failure-zones" value={draft.area} onChange={e=>setDraft({...draft,area:e.target.value})} placeholder="Zone de la machine ou saisir une zone"/><datalist id="failure-zones">{context.zones.map(zone=><option key={zone} value={zone}/>)}</datalist></label>
         </div><div className="fm-meta"><span>Localisation : <b>{draft.unite?localisationName(draft.unite,{withSite:true}):"En attente"}</b></span><span>Machine : <b>{draft.machine||"Non sélectionnée"}</b></span></div>
@@ -571,6 +572,7 @@ function Editor({ fields, values, onClose, onSave, options={} }) {
       <div className="modalHead"><h3>{values.id ? "Modifier" : "Nouvel élément"}</h3><button type="button" className="iconButton" onClick={onClose}><X /></button></div>
       <div className="formGrid">{fields.map(([key, label, kind]) => <label key={key}>{label}
         {kind === true ? <select value={draft[key] ?? 1} onChange={e => setDraft({ ...draft, [key]: Number(e.target.value) })}><option value={1}>Oui</option><option value={0}>Non</option></select>
+          : key==="unite"&&options.unite?.length ? <select value={draft[key]??""} onChange={e=>setDraft({...draft,[key]:e.target.value})}><option value="">Sélectionner…</option><LocalisationOptions codes={[...options.unite,draft[key]].filter(Boolean)}/></select>
           : options[key]?.length ? <select value={draft[key]??""} onChange={e=>setDraft({...draft,[key]:e.target.value})}>
             <option value="">Sélectionner…</option>
             {[...new Set([...(options[key]||[]),draft[key]].filter(Boolean))].map(value=><option key={value} value={value}>{value}</option>)}
@@ -812,7 +814,7 @@ function PreventiveMaintenance({ user, preset }) {
     </section>
     <section className="bl-filters">
       <div className="bl-search"><Search /><input aria-label="Rechercher une PM" placeholder="Rechercher machine, responsable..." value={query} onChange={e => setQuery(e.target.value)} /></div>
-      <div className="bl-filter"><label>Localisation</label><select value={filterUnit} onChange={e => setFilterUnit(e.target.value)}><option value="">Toutes les localisations</option>{units.map(u => <option key={u} value={u}>{localisationName(u,{withSite:true})}</option>)}</select></div>
+      <div className="bl-filter"><label>Localisation</label><select value={filterUnit} onChange={e => setFilterUnit(e.target.value)}><option value="">Toutes les localisations</option><LocalisationOptions codes={units}/></select></div>
       <div className="bl-filter"><label>Statut</label><select value={filterStatus} onChange={e => setFilterStatus(e.target.value)}><option value="">Tous les statuts</option><option value="planned">Planifiées</option><option value="done">Réalisées</option></select></div>
       <div className="bl-filter"><label>Mois prévu</label><input aria-label="Filtrer par mois prévu" type="month" value={filterMonth} onChange={e => setFilterMonth(e.target.value)} /></div>
       <button className="bl-reset" onClick={resetFilters}><RotateCcw /> Réinitialiser</button>
@@ -839,7 +841,7 @@ function PreventiveMaintenance({ user, preset }) {
     {form && <div className="modalBack"><form className="modal" onSubmit={save}>
       <div className="modalHead"><h3>Programmer une PM</h3><button type="button" className="iconButton" onClick={() => setForm(null)}><X /></button></div>
       <div className="formGrid">
-        <label>Localisation<select required value={form.unite} onChange={e => setForm({ ...form, unite: e.target.value, machine_tag: "" })}><option value="">Sélectionner...</option>{context.units.map(unit => <option key={unit} value={unit}>{localisationName(unit,{withSite:true})}</option>)}</select></label>
+        <label>Localisation<select required value={form.unite} onChange={e => setForm({ ...form, unite: e.target.value, machine_tag: "" })}><option value="">Sélectionner...</option><LocalisationOptions codes={context.units}/></select></label>
         <label>Machine<select required value={form.machine_tag} onChange={e => {
           const machine = filteredMachines.find(item => item.tag === e.target.value);
           setForm(current => ({ ...current, machine_tag: e.target.value, unite: machine?.unite || current.unite }));
@@ -1008,7 +1010,7 @@ function OperatingTime({ user }) {
     </section>
     <section className="bl-filters">
       <div className="bl-search"><Search /><input aria-label="Rechercher une saisie" placeholder="Rechercher machine, commentaire..." value={query} onChange={e => setQuery(e.target.value)} /></div>
-      <div className="bl-filter"><label>Localisation</label><select value={filterUnit} onChange={e => {setFilterUnit(e.target.value);setFilterMachine("");}}><option value="">Toutes les localisations</option>{units.map(u=><option key={u} value={u}>{u}</option>)}</select></div>
+      <div className="bl-filter"><label>Localisation</label><select value={filterUnit} onChange={e => {setFilterUnit(e.target.value);setFilterMachine("");}}><option value="">Toutes les localisations</option><LocalisationOptions codes={units}/></select></div>
       <div className="bl-filter"><label>Machine</label><select value={filterMachine} onChange={e => setFilterMachine(e.target.value)}><option value="">Toutes les machines</option>{machines.map(m=><option key={m} value={m}>{m}</option>)}</select></div>
       <div className="bl-filter"><label>Mois</label><input aria-label="Filtrer par mois" type="month" value={filterMonth} onChange={e => setFilterMonth(e.target.value)} /></div>
       <button className="bl-reset" onClick={resetFilters}><RotateCcw /> Réinitialiser</button>
@@ -1025,7 +1027,7 @@ function OperatingTime({ user }) {
     {editing && <div className="modalBack"><form className="modal" onSubmit={save}>
       <div className="modalHead"><h3>{editing?.id?"Modifier Operating Time":"Ajouter Operating Time"}</h3><button type="button" className="iconButton" onClick={() => setEditing(null)}><X /></button></div>
       <div className="formGrid">
-        <label>Localisation<select required disabled={Boolean(editing?.id)} value={draft.unite} onChange={e => setDraft({ ...draft, unite: e.target.value, machine: "" })}><option value="">Sélectionner...</option>{context.units.map(unit => <option key={unit} value={unit}>{localisationName(unit,{withSite:true})}</option>)}</select></label>
+        <label>Localisation<select required disabled={Boolean(editing?.id)} value={draft.unite} onChange={e => setDraft({ ...draft, unite: e.target.value, machine: "" })}><option value="">Sélectionner...</option><LocalisationOptions codes={context.units}/></select></label>
         <label>Machine<select required disabled={Boolean(editing?.id)} value={draft.machine} onChange={e => setDraft({ ...draft, machine: e.target.value })}><option value="">Sélectionner...</option>{unitMachines.map(machine => <option key={machine.tag} value={machine.tag}>{machine.tag} — {machine.designation || ""}</option>)}</select>{!editing?.id&&draft.unite&&(context.criticalUnits||[]).includes(draft.unite)&&<small className="criticalFieldHint">Machines critiques uniquement</small>}</label>
         <label>Date<input required type="date" disabled={Boolean(editing?.id)} value={draft.date_jour} onChange={e => setDraft({ ...draft, date_jour: e.target.value })} /></label>
         <label>Heures<input required type="number" min="0" max="24" value={draft.hours} onChange={e => setDraft({ ...draft, hours: e.target.value })} /></label>

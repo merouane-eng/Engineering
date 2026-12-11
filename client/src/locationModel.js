@@ -12,8 +12,26 @@ export const LOCALISATION_CODES=[
  {code:"CLIMATISATION__S01",label:"Climatisation",site:"Site 01"},
  {code:"UTILITIES_STERILE__S01",label:"Utilities stérile",site:"Site 01"},
  {code:"INSTRUMENTATIONS__S01",label:"Instrumentation",site:"Site 01"},
- {code:"ELECTRICIEN__S01",label:"Électricien",site:"Site 01"}
+ {code:"ELECTRICIEN__S01",label:"Électricité",site:"Site 01"},
+ {code:"SG01",label:"Services généraux 01",site:"Site 01"},
+ {code:"SG02",label:"Services généraux 02",site:"Site 02"}
 ];
+
+// Classement demandé par Merouane (11 déc 2026) : groupes métier, dans cet ordre.
+// Les codes historiques (colonne unite) ne changent pas ; seul l'affichage est regroupé.
+export const LOCALISATION_GROUPS=[
+ {id:"sterile",label:"Stérile",codes:["U1","U4","U5","U6"]},
+ {id:"osd",label:"OSD",codes:["U2","U3-1","U3-2"]},
+ {id:"electricite",label:"Électricité",codes:["ELECTRICIEN__S01","ELECTRICITE__S01","ELECTRICIEN__S02","ELECTRICITE__S02"],match:/^ELECTRIC/},
+ {id:"instrumentation",label:"Instrumentation",codes:["INSTRUMENTATIONS__S01","INSTRUMENTATION__S01","INSTRUMENTATIONS__S02","INSTRUMENTATION__S02"],match:/^INSTRUMENT/},
+ {id:"climatisation",label:"Climatisation",codes:["CLIMATISATION__S01","CLIMATISATION__S02"],match:/^CLIMATIS/},
+ {id:"services",label:"Services généraux",codes:["SG01","SG02"],match:/^(SG0?[12]|SERVICES?_GENERAUX)/},
+ {id:"microbiologie",label:"Microbiologie",codes:["MICROBIOLOGIE__S01","MICROBIOLOGIE__S02"],match:/^MICROBIO/},
+ {id:"qc",label:"QC",codes:["QC__S01","QC__S02"],match:/^QC/},
+ {id:"utilities",label:"Utilities",codes:["BLACK_UTILITIES__S01","BLACK_UTILITIES__S02","CLEAN_UTILITIES__S01","CLEAN_UTILITIES__S02","UTILITIES_STERILE__S01","UTILITIES_STERILE__S02",
+  "TRAITEMENT_AIR__S01","TRAITEMENT_AIR__S02","TRAITEMENT_AIR_EAU__S01","TRAITEMENT_AIR_EAU__S02","TRAITEMENT_EAU__S01","TRAITEMENT_EAU__S02"],match:/UTILIT|^TRAITEMENT/}
+];
+const OTHER_GROUP={id:"autres",label:"Autres",codes:[]};
 const aliases=new Map(LOCALISATION_CODES.map(x=>[x.code,x]));
 // Une seule identité métier pour « Traitement d’eau » : anciennes graphies,
 // apostrophes et codes générés automatiquement restent compatibles en lecture.
@@ -54,7 +72,33 @@ export function localisationCode(label,site){
  if(!slug||slug.length>90)throw new Error("Nom de localisation invalide.");
  return slug+"__"+(site==="Site 02"?"S02":"S01");
 }
+export function localisationGroup(code){
+ const c=canonicalLocalisationCode(code);
+ const stem=c.toUpperCase().replace(/__S0[12]$/,"");
+ const index=LOCALISATION_GROUPS.findIndex(g=>g.codes.includes(c)||g.match?.test(stem));
+ return index<0?{...OTHER_GROUP,order:LOCALISATION_GROUPS.length}:{...LOCALISATION_GROUPS[index],order:index};
+}
+/** Tri : ordre des groupes, puis ordre défini dans le groupe, puis site, puis nom. */
+export function compareLocalisations(a,b){
+ const ga=localisationGroup(a),gb=localisationGroup(b);
+ if(ga.order!==gb.order)return ga.order-gb.order;
+ const ia=ga.codes.indexOf(canonicalLocalisationCode(a)),ib=gb.codes.indexOf(canonicalLocalisationCode(b));
+ if(ia!==ib)return (ia<0?999:ia)-(ib<0?999:ib);
+ return localisationSite(a).localeCompare(localisationSite(b))||localisationLabel(a).localeCompare(localisationLabel(b),"fr");
+}
+export function sortLocalisations(codes){
+ return [...new Set((codes||[]).filter(Boolean).map(canonicalLocalisationCode))].sort(compareLocalisations);
+}
+/** Regroupe des codes : [{id,label,items:[code…]}] dans l'ordre métier. */
+export function groupLocalisations(codes){
+ const groups=new Map();
+ for(const code of sortLocalisations(codes)){
+  const g=localisationGroup(code);
+  if(!groups.has(g.id))groups.set(g.id,{id:g.id,label:g.label,items:[]});
+  groups.get(g.id).items.push(code);
+ }
+ return [...groups.values()];
+}
 export function localisationsForSite(codes,site){
- return [...new Set((codes||[]).map(canonicalLocalisationCode).filter(c=>!site||localisationSite(c)===site))].sort((a,b)=>
-  localisationLabel(a).localeCompare(localisationLabel(b),"fr"));
+ return sortLocalisations((codes||[]).map(canonicalLocalisationCode).filter(c=>!site||localisationSite(c)===site));
 }

@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import "./statsMaster.css";
 import "./stats/statsDashboard.css";
-import {localisationSite,localisationName,SITES} from "./locationModel.js";
+import {localisationSite,localisationName,localisationLabel,groupLocalisations,sortLocalisations,SITES} from "./locationModel.js";
 import {isClosedPanne} from "./panneStatus.js";
 import {
  PERIODS,resolveRanges,granularityFor,bucketsFor,scopeData,periodMetrics,timeSeries,withPrevious,
@@ -76,7 +76,7 @@ export default function StatsMaster({theme="dark",onThemeChange=()=>{},language=
  const canTeam=Boolean(data.scope?.equipe);
  useEffect(()=>{if(tab==="team"&&!loading&&!canTeam)setTab("overview");},[tab,canTeam,loading]);
 
- const units=useMemo(()=>unique(data.units.filter(u=>!site||localisationSite(u)===site)),[data.units,site]);
+ const units=useMemo(()=>sortLocalisations(data.units.filter(u=>!site||localisationSite(u)===site)),[data.units,site]);
  // Une seule localisation à la fois : additionner plusieurs localisations fausse Disponibilité, MTBF et MTTR.
  // Par défaut : dernier choix, sinon U4, sinon la localisation qui a le plus de pannes.
  const defaultUnit=useMemo(()=>{
@@ -115,7 +115,8 @@ export default function StatsMaster({theme="dark",onThemeChange=()=>{},language=
   for(let i=0;i<36;i++){const key=y+"-"+String(m).padStart(2,"0");const label=fmtM.format(new Date(Date.UTC(y,m-1,15)));out.push([key,label.charAt(0).toUpperCase()+label.slice(1)]);m--;if(!m){m=12;y--;}}
   return out;},[today,language]);
  const shiftMonth=step=>{const i=monthOptions.findIndex(([k])=>k===currentMonth);const next=monthOptions[i-step];if(next)setMonth(next[0]);};
- const unitsBySite=SITES.map(siteName=>[siteName,units.filter(u=>localisationSite(u)===siteName)]).filter(([,list])=>list.length);
+ const unitsByGroup=groupLocalisations(units).map(g=>[g.label,g.items]);
+ const chipLabel=u=>{const l=localisationLabel(u);if(/^U\d/i.test(u)||/0[12]$/.test(l))return l;return l+" "+(localisationSite(u)==="Site 02"?"02":"01");};
  const exportReport=()=>{
   const rows=[...machinesT].sort((a,b)=>b.pannes-a.pannes).map(x=>[x.tag,x.designation,localisationName(x.unite,{withSite:true}),x.critique?"Oui":"Non",x.pannes,fmt(x.minutes/60),
    x.critique&&x.availability!==null?fmt(x.availability):"",x.critique&&x.mtbf!==null?fmt(x.mtbf):"",x.critique&&x.mttr!==null?fmt(x.mttr):""]);
@@ -181,10 +182,10 @@ export default function StatsMaster({theme="dark",onThemeChange=()=>{},language=
   <div className="sf-panel">
    <div className="sf-locRow">
     <div className="sf-label"><MapPin size={14}/> LOCALISATION</div>
-    <div className="sf-sites">{unitsBySite.length?unitsBySite.map(([siteName,list])=><div className="sf-site" key={siteName}>
+    <div className="sf-sites">{unitsByGroup.length?unitsByGroup.map(([siteName,list])=><div className="sf-site" key={siteName}>
      <span className="sf-siteName">{siteName}</span>
      <div className="sf-chips" role="radiogroup" aria-label={"Localisations "+siteName}>{list.map(u=>
-      <button type="button" role="radio" aria-checked={unit===u} key={u} className={unit===u?"sf-chip active":"sf-chip"} onClick={()=>{setUnit(u);setMachine("");}}>{localisationName(u)}</button>)}</div>
+      <button type="button" role="radio" aria-checked={unit===u} key={u} title={localisationName(u,{withSite:true})} className={unit===u?"sf-chip active":"sf-chip"} onClick={()=>{setUnit(u);setMachine("");}}>{chipLabel(u)}</button>)}</div>
     </div>):<span className="sf-none">Aucune localisation autorisée</span>}</div>
    </div>
    <div className="sf-mainRow">

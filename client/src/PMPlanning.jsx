@@ -1,4 +1,5 @@
 import React,{useMemo,useState} from "react";
+import LocalisationOptions from "./LocalisationOptions.jsx";
 import {CalendarDays,ChevronLeft,ChevronRight,CheckCircle2,Clock3,AlertTriangle,MapPin,UserRound,Wrench,CalendarCheck,Layers,ArrowUpRight,Search,SlidersHorizontal,X,RotateCcw} from "lucide-react";
 import {gridDays,monthKey,moveMonth,monthFromKey,validDay,pmStatus,initials,isPMDone} from "./pmCalendarModel.js";
 import {localisationName} from "./locationModel.js";
@@ -85,7 +86,7 @@ export default function PMPlanning({items=[],user,canRealize=false,onRealize,can
 
     {showFilters&&<div className="pmcal-filters">
       <label className="pmcal-search"><Search size={16}/><input aria-label="Rechercher dans le planning" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Machine, responsable, fréquence..."/></label>
-      <label>Localisation<select value={unit} onChange={e=>setUnit(e.target.value)}><option value="">Toutes</option>{units.map(v=><option key={v} value={v}>{localisationName(v,{withSite:true})}</option>)}</select></label>
+      <label>Localisation<select value={unit} onChange={e=>setUnit(e.target.value)}><option value="">Toutes</option><LocalisationOptions codes={units}/></select></label>
       <label>Service<select value={service} onChange={e=>setService(e.target.value)}><option value="">Tous</option>{services.map(v=><option key={v} value={v}>{v}</option>)}</select></label>
       <label>Statut<select value={status} onChange={e=>setStatus(e.target.value)}><option value="all">Tous</option>{Object.entries(STATUSES).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
       <button type="button" onClick={clearFilters} title="Effacer les filtres"><RotateCcw size={15}/> Effacer</button>

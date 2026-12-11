@@ -1,4 +1,5 @@
 import React,{useMemo,useState} from "react";
+import LocalisationOptions from "./LocalisationOptions.jsx";
 import {Save,X,MapPin} from "lucide-react";
 import {SITES,localisationSite,localisationLabel,localisationsForSite} from "./locationModel.js";
 import {isAdmin} from "./accessPolicy.js";
@@ -40,7 +41,7 @@ export default function MachineForm({user,values={},locations=[],zones=[],depart
      {SITES.map(s=><option key={s} value={s}>{s}</option>)}</select></label>
     <label>Localisation *<select required value={draft.unite} onChange={e=>update("unite",e.target.value)}>
      <option value="">Sélectionner une localisation</option>
-     {allowed.map(loc=><option value={loc} key={loc}>{localisationLabel(loc)}</option>)}</select></label>
+     <LocalisationOptions codes={allowed} withSite={false}/></select></label>
     <label>Département {isAdmin(user)?<select value={draft.departement||""} onChange={e=>update("departement",e.target.value)}>
       <option value="">Équipement partagé (tous départements)</option>
       {[...new Set([...departments,draft.departement].filter(Boolean))].sort().map(dep=><option key={dep} value={dep}>{dep}</option>)}
