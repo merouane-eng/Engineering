@@ -50,7 +50,7 @@ export default function StatsMaster({theme="dark",onThemeChange=()=>{},language=
  const [data,setData]=useState(empty),[loading,setLoading]=useState(true),[error,setError]=useState("");
  const [period,setPeriod]=useState(()=>safeLocal("engineering_stats_period","365"));
  const [custom,setCustom]=useState({start:"",end:""});
- const [site,setSite]=useState(""),[unit,setUnit]=useState(""),[machine,setMachine]=useState("");
+ const [site,setSite]=useState(""),[unitChoice,setUnitChoice]=useState(()=>safeLocal("engineering_stats_unit","")),[machine,setMachine]=useState("");
  const [tab,setTab]=useState("overview"),[relMetric,setRelMetric]=useState("availability");
  const [palette,setPalette]=useState(()=>safeLocal("engineering_stats_palette","ocean"));
  const [compact,setCompact]=useState(()=>safeLocal("engineering_stats_compact","false")==="true");
@@ -75,6 +75,16 @@ export default function StatsMaster({theme="dark",onThemeChange=()=>{},language=
  useEffect(()=>{if(tab==="team"&&!loading&&!canTeam)setTab("overview");},[tab,canTeam,loading]);
 
  const units=useMemo(()=>unique(data.units.filter(u=>!site||localisationSite(u)===site)),[data.units,site]);
+ // Une seule localisation à la fois : additionner plusieurs localisations fausse Disponibilité, MTBF et MTTR.
+ // Par défaut : dernier choix, sinon U4, sinon la localisation qui a le plus de pannes.
+ const defaultUnit=useMemo(()=>{
+  if(!units.length)return "";
+  if(units.includes("U4"))return "U4";
+  const count=new Map();for(const p of data.pannes)count.set(p.unite,(count.get(p.unite)||0)+1);
+  return [...units].sort((a,b)=>(count.get(b)||0)-(count.get(a)||0))[0];
+ },[units,data.pannes]);
+ const unit=units.includes(unitChoice)?unitChoice:defaultUnit;
+ const setUnit=value=>{setUnitChoice(value);persist("engineering_stats_unit",value);};
  const machineOptions=useMemo(()=>data.machines.filter(m=>(!site||localisationSite(m.unite)===site)&&(!unit||m.unite===unit))
   .sort((a,b)=>String(a.tag).localeCompare(String(b.tag),"fr")),[data.machines,site,unit]);
 
@@ -89,9 +99,10 @@ export default function StatsMaster({theme="dark",onThemeChange=()=>{},language=
   const series=withPrevious(sCur,sPrev,["pannes","interventionH","availability","mtbf","mttr"]);
   const monthly=timeSeries(scoped,bucketsFor(ranges.current,"month",language));
   const machinesT=machineTable(scoped,cur);
-  return {ranges,gran,scoped,cur,prev,series,monthly,machinesT,techs:technicianTable(cur),overdue:overduePM(scoped,today)};
+  const siteCur=periodMetrics(scopeData(data,{site:site||localisationSite(unit)}),ranges.current);
+  return {ranges,gran,scoped,cur,prev,series,monthly,machinesT,techs:technicianTable(cur),overdue:overduePM(scoped,today),sitePannes:siteCur.pannes};
  },[data,period,custom,today,site,unit,machine,language]);
- const {ranges,gran,scoped,cur,prev,series,monthly,machinesT,techs,overdue}=S;
+ const {ranges,gran,scoped,cur,prev,series,monthly,machinesT,techs,overdue,sitePannes}=S;
  const critCount=scoped.critical.size;
  const critHint=critCount?critCount+" machine(s) critique(s) dans le périmètre":"Aucune machine critique dans ce périmètre (à définir dans Operating Time)";
 
@@ -141,8 +152,8 @@ export default function StatsMaster({theme="dark",onThemeChange=()=>{},language=
  ];
  const relSeries={availability:{key:"availability",name:"Disponibilité",color:COLORS.green,unit:"%"},mtbf:{key:"mtbf",name:"MTBF",color:COLORS.violet,unit:"h"},mttr:{key:"mttr",name:"MTTR",color:COLORS.blue,unit:"min"}}[relMetric];
  const top=(rows,key,dir=-1,n=8)=>rows.filter(x=>x[key]!==null&&x[key]!==undefined).sort((a,b)=>(a[key]-b[key])*dir).slice(0,n).map(x=>({name:x.tag||x.name,value:+Number(x[key]).toFixed(1)}));
- const byLoc=useMemo(()=>{const m=new Map();for(const p of cur.pannes){const k=localisationName(p.unite,{withSite:true});m.set(k,(m.get(k)||0)+1);}
-  return [...m.entries()].map(([name,value])=>({name,value})).sort((a,b)=>b.value-a.value).slice(0,10);},[cur.pannes]);
+ const byLoc=useMemo(()=>{const m=new Map();for(const p of sitePannes){const k=localisationName(p.unite,{withSite:true});m.set(k,(m.get(k)||0)+1);}
+  return [...m.entries()].map(([name,value])=>({name,value})).sort((a,b)=>b.value-a.value).slice(0,10);},[sitePannes]);
 
  return <div className={"statsMaster "+(compact?"sm-compact":"")} data-stats-palette={palette}>
   <section className="sm-hero sm-heroSlim">
@@ -167,9 +178,9 @@ export default function StatsMaster({theme="dark",onThemeChange=()=>{},language=
      <label><span>Du</span><input type="date" value={custom.start} max={custom.end||today} onChange={e=>setCustom(c=>({...c,start:e.target.value}))}/></label>
      <label><span>Au</span><input type="date" value={custom.end} min={custom.start} max={today} onChange={e=>setCustom(c=>({...c,end:e.target.value}))}/></label></div>}
    </div>
-   <label className="sm-field"><span>Site</span><select value={site} onChange={e=>{setSite(e.target.value);setUnit("");setMachine("");}}>
+   <label className="sm-field"><span>Site</span><select value={site} onChange={e=>{setSite(e.target.value);setUnitChoice("");setMachine("");}}>
     <option value="">Tous les sites</option>{SITES.filter(x=>data.units.some(u=>localisationSite(u)===x)).map(x=><option key={x}>{x}</option>)}</select></label>
-   <label className="sm-field"><span>Localisation</span><select value={unit} onChange={e=>{setUnit(e.target.value);setMachine("");}}><option value="">Toutes les localisations</option>{units.map(u=><option key={u} value={u}>{localisationName(u,{withSite:true})}</option>)}</select></label>
+   <label className="sm-field"><span>Localisation</span><select value={unit} onChange={e=>{setUnit(e.target.value);setMachine("");}}>{!units.length&&<option value="">Aucune localisation</option>}{units.map(u=><option key={u} value={u}>{localisationName(u,{withSite:true})}</option>)}</select></label>
    <label className="sm-field"><span>Machine</span><select value={machine} onChange={e=>setMachine(e.target.value)}><option value="">Toutes les machines</option>{machineOptions.map(m=><option value={m.tag} key={m.tag}>{m.tag}{m.critique?" ★":""} · {m.designation||""}</option>)}</select></label>
    <div className="sm-filterActions"><button type="button" className="sm-clear" title="Réinitialiser les filtres" onClick={reset}><RotateCcw size={15}/> Effacer</button>
     <button type="button" className="sm-refresh" onClick={load} disabled={loading}><RefreshCw size={15} className={loading?"sm-spinning":""}/> {loading?"Chargement":"Actualiser"}</button></div>
@@ -234,7 +245,7 @@ export default function StatsMaster({theme="dark",onThemeChange=()=>{},language=
      <TimeChart data={series} loading={L} unit="h" series={[{key:"interventionH",name:"Intervention (h)",color:COLORS.orange}]} empty="Aucune durée déclarée sur la période."/></Panel>
     <Panel eyebrow="STATUT DES WO" title="Clôturées vs ouvertes" icon={PieIcon}>
      <Donut parts={statusParts} loading={L} center={fmt(cur.pannes.length,0)} centerLabel="PANNES" empty="Aucune panne sur la période."/></Panel>
-    <Panel eyebrow="RÉPARTITION" title="Pannes par localisation" icon={BarChart3} className="sm-span3">
+    <Panel eyebrow="RÉPARTITION" title="Pannes par localisation (comparaison du site)" icon={BarChart3} className="sm-span3">
      <RankBars loading={L} items={byLoc} unit="WO" valueName="Pannes" empty="Aucune panne sur la période."/></Panel>
     <Panel eyebrow="DÉTAIL" title="Toutes les pannes de la période" subtitle="Triez, recherchez et exportez" icon={ClipboardList} className="sm-span3">
      <DataTable loading={L} caption="Pannes" fileName={"Engineering_Pannes_"+ranges.current.start+"_"+ranges.current.end+".csv"}
