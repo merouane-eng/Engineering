@@ -68,3 +68,13 @@ test("variation, retards PM et tables",()=>{
  assert.equal(machineTable(s,m).find(x=>x.tag==="M1").pannes,2);
  assert.equal(reliability([],[],new Set()).availability,null);
 });
+
+test("resolveRanges : filtre par mois calendaire, comparé au mois précédent", async () => {
+  const { resolveRanges } = await import("../client/src/stats/statsModel.js");
+  const r = resolveRanges("month", { month: "2026-03" }, "2026-12-11");
+  assert.deepEqual(r.current, { start: "2026-03-01", end: "2026-03-31" });
+  assert.deepEqual(r.previous, { start: "2026-02-01", end: "2026-02-28" });
+  const now = resolveRanges("month", { month: "2026-12" }, "2026-12-11");
+  assert.deepEqual(now.current, { start: "2026-12-01", end: "2026-12-11" });
+  assert.deepEqual(now.previous, { start: "2026-11-01", end: "2026-11-30" });
+});

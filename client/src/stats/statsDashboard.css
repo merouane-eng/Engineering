@@ -75,3 +75,40 @@
 @media(max-width:800px){.sm-kpiGrid6{grid-template-columns:repeat(2,minmax(0,1fr))}.sm-dashGrid{grid-template-columns:1fr}.sm-filterCard2{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.sm-segments5{grid-template-columns:repeat(3,minmax(0,1fr))}.sm-segments5 button{font-size:10px}.sm-kpiFoot{flex-direction:column;align-items:stretch;gap:4px}.sm-spark{flex:0 0 28px;height:28px}.sm-heroSlim .sm-heroPills{display:none}.sm-tableWrap{max-height:420px}}
 @media(prefers-reduced-motion:reduce){.sm-tabBody,.sm-skel{animation:none!important}}
+
+/* Filtre (déc. 2026) : localisation en puces, période, mois, machine. */
+.sf-panel{display:grid;gap:14px;padding:16px 18px;border:1px solid var(--sm-border);border-radius:18px;background:var(--sm-panel);box-shadow:var(--sm-shadow);min-width:0}
+.sf-label{display:flex;align-items:center;gap:6px;font-size:10px;font-weight:850;letter-spacing:1.1px;color:var(--sm-muted);margin-bottom:7px}
+.sf-locRow{display:grid;grid-template-columns:140px minmax(0,1fr);gap:12px;align-items:start;padding-bottom:13px;border-bottom:1px dashed var(--sm-border)}
+.sf-locRow>.sf-label{margin:9px 0 0}
+.sf-sites{display:grid;gap:9px;min-width:0}
+.sf-site{display:flex;align-items:center;gap:10px;min-width:0}
+.sf-siteName{flex:0 0 auto;padding:4px 9px;border-radius:7px;background:var(--sm-track);color:var(--sm-muted);font-size:10px;font-weight:850;white-space:nowrap}
+.sf-chips{display:flex;flex-wrap:wrap;gap:7px;min-width:0}
+.sf-chip{height:34px;padding:0 15px;border:1px solid var(--sm-border);border-radius:999px;background:var(--sm-bg);color:var(--sm-text);font:inherit;font-size:12px;font-weight:750;cursor:pointer;transition:.15s}
+.sf-chip:hover{border-color:var(--sm-accent,#38bdf8)}
+.sf-chip.active{border-color:transparent;background:linear-gradient(135deg,#22d3ee,#6366f1);color:#fff;box-shadow:0 6px 16px #6366f133}
+.sf-none{font-size:12px;color:var(--sm-muted)}
+.sf-mainRow{display:flex;flex-wrap:wrap;align-items:flex-end;gap:14px}
+.sf-block{min-width:0}
+.sf-period{flex:1 1 430px}
+.sf-segments{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px;padding:4px;border:1px solid var(--sm-border);border-radius:12px;background:var(--sm-bg)}
+.sf-segments button{height:32px;border:0;border-radius:9px;background:transparent;color:var(--sm-muted);font:inherit;font-size:11.5px;font-weight:800;cursor:pointer;white-space:nowrap}
+.sf-segments button.active{background:var(--sm-panel);color:var(--sm-text);box-shadow:0 2px 8px #0000001f,inset 0 0 0 1px var(--sm-border)}
+.sf-monthPicker{display:flex;align-items:center;gap:5px}
+.sf-monthPicker button{width:34px;height:40px;display:grid;place-items:center;border:1px solid var(--sm-border);border-radius:10px;background:var(--sm-bg);color:var(--sm-text);cursor:pointer}
+.sf-monthPicker button:disabled{opacity:.4;cursor:default}
+.sf-month select,.sf-machine select{height:40px;border:1px solid var(--sm-border);border-radius:10px;background:var(--sm-bg);color:var(--sm-text);padding:0 10px;font:inherit;font-size:12px;font-weight:700}
+.sf-month select{min-width:150px}
+.sf-machine{flex:0 1 240px}.sf-machine select{width:100%}
+.sf-rangeInputs{display:flex;align-items:center;gap:6px}
+.sf-rangeInputs input{height:40px;border:1px solid var(--sm-border);border-radius:10px;background:var(--sm-bg);color:var(--sm-text);padding:0 8px;font:inherit;font-size:12px;color-scheme:dark}
+:root[data-theme="light"] .sf-rangeInputs input{color-scheme:light}
+.sf-rangeInputs span{color:var(--sm-muted)}
+.sf-actions{display:flex;gap:7px;margin-left:auto}
+.sf-actions button{height:40px;display:inline-flex;align-items:center;gap:6px;padding:0 14px;border-radius:10px;font:inherit;font-size:12px;font-weight:800;cursor:pointer}
+.sf-ghost{border:1px solid var(--sm-border);background:transparent;color:var(--sm-muted)}
+.sf-primary{border:0;background:linear-gradient(135deg,#22d3ee,#6366f1);color:#fff}
+.sf-primary:disabled{opacity:.6}
+@media(max-width:800px){.sf-locRow{grid-template-columns:1fr;gap:4px}.sf-locRow>.sf-label{margin:0}.sf-site{align-items:flex-start;flex-direction:column;gap:6px}.sf-period,.sf-machine,.sf-month,.sf-range{flex:1 1 100%}.sf-month select{flex:1}.sf-actions{margin-left:0;width:100%}.sf-actions button{flex:1;justify-content:center}}
+@media(max-width:600px){.sf-segments{grid-template-columns:repeat(3,minmax(0,1fr))}.sf-panel{padding:13px}.sf-chip{height:32px;padding:0 12px}}

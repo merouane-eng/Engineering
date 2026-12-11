@@ -10,7 +10,7 @@ import {localisationSite} from "../locationModel.js";
 /** @typedef {{start:string,end:string}} Range  dates ISO incluses (AAAA-MM-JJ) */
 /** @typedef {{key:string,start:string,end:string,label:string}} Bucket */
 
-export const PERIODS=[["7","7 j"],["30","30 j"],["90","90 j"],["365","12 mois"],["custom","Personnalisée"]];
+export const PERIODS=[["7","7 j"],["30","30 j"],["90","90 j"],["365","12 mois"],["month","Mois"],["custom","Personnalisée"]];
 const DAY=86400000;
 export const num=v=>{const x=Number(v);return Number.isFinite(x)?Math.max(0,x):0;};
 export const iso=v=>String(v||"").slice(0,10);
@@ -30,6 +30,15 @@ export const localToday=(now=new Date())=>{const d=new Date(now.getTime()-now.ge
 /** Période courante et période précédente de même durée. */
 export function resolveRanges(period,custom,today){
  let start,end=today;
+ if(period==="month"){
+  // Mois calendaire choisi ; comparaison avec le mois calendaire précédent complet.
+  const ym=/^\d{4}-\d{2}$/.test(custom?.month||"")&&custom.month<=today.slice(0,7)?custom.month:today.slice(0,7);
+  const y=+ym.slice(0,4),m=+ym.slice(5,7);
+  start=ym+"-01";
+  const last=toISO(new Date(Date.UTC(y,m,0,12)));end=last<today?last:today;
+  const pStart=toISO(new Date(Date.UTC(y,m-2,1,12))),pEnd=toISO(new Date(Date.UTC(y,m-1,0,12)));
+  return {current:{start,end},previous:{start:pStart,end:pEnd},days:daysBetween(start,end)};
+ }
  if(period==="custom"&&validDate(custom?.start)&&validDate(custom?.end)){
   start=custom.start<=custom.end?custom.start:custom.end;end=custom.start<=custom.end?custom.end:custom.start;
  }else{

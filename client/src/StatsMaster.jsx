@@ -4,7 +4,7 @@ import React,{useEffect,useMemo,useState} from "react";
 import {
  Activity,AlertCircle,BarChart3,CalendarClock,CalendarDays,Check,CheckCircle2,ChevronDown,ChartNoAxesCombined,
  ClipboardList,Clock3,Download,Filter,Gauge,Moon,Palette,RefreshCw,RotateCcw,ShieldCheck,SlidersHorizontal,
- Sun,Target,Timer,TrendingUp,Users,Wrench,Waves,Info,Star,PieChart as PieIcon
+ Sun,Target,Timer,TrendingUp,Users,Wrench,Waves,Info,Star,PieChart as PieIcon,MapPin,ChevronLeft,ChevronRight,Cpu
 } from "lucide-react";
 import "./statsMaster.css";
 import "./stats/statsDashboard.css";
@@ -50,6 +50,7 @@ export default function StatsMaster({theme="dark",onThemeChange=()=>{},language=
  const [data,setData]=useState(empty),[loading,setLoading]=useState(true),[error,setError]=useState("");
  const [period,setPeriod]=useState(()=>safeLocal("engineering_stats_period","365"));
  const [custom,setCustom]=useState({start:"",end:""});
+ const [month,setMonth]=useState(()=>safeLocal("engineering_stats_month",""));
  const [site,setSite]=useState(""),[unitChoice,setUnitChoice]=useState(()=>safeLocal("engineering_stats_unit","")),[machine,setMachine]=useState("");
  const [tab,setTab]=useState("overview"),[relMetric,setRelMetric]=useState("availability");
  const [palette,setPalette]=useState(()=>safeLocal("engineering_stats_palette","ocean"));
@@ -71,6 +72,7 @@ export default function StatsMaster({theme="dark",onThemeChange=()=>{},language=
  useEffect(()=>persist("engineering_stats_palette",palette),[palette]);
  useEffect(()=>persist("engineering_stats_compact",String(compact)),[compact]);
  useEffect(()=>persist("engineering_stats_period",period),[period]);
+ useEffect(()=>persist("engineering_stats_month",month),[month]);
  const canTeam=Boolean(data.scope?.equipe);
  useEffect(()=>{if(tab==="team"&&!loading&&!canTeam)setTab("overview");},[tab,canTeam,loading]);
 
@@ -90,7 +92,7 @@ export default function StatsMaster({theme="dark",onThemeChange=()=>{},language=
 
  // Tous les calculs dérivent des mêmes filtres globaux.
  const S=useMemo(()=>{
-  const ranges=resolveRanges(period,custom,today);
+  const ranges=resolveRanges(period,{...custom,month:month||today.slice(0,7)},today);
   const gran=granularityFor(ranges.days);
   const scoped=scopeData(data,{site,unit,machine});
   const cur=periodMetrics(scoped,ranges.current),prev=periodMetrics(scoped,ranges.previous);
@@ -101,12 +103,19 @@ export default function StatsMaster({theme="dark",onThemeChange=()=>{},language=
   const machinesT=machineTable(scoped,cur);
   const siteCur=periodMetrics(scopeData(data,{site:site||localisationSite(unit)}),ranges.current);
   return {ranges,gran,scoped,cur,prev,series,monthly,machinesT,techs:technicianTable(cur),overdue:overduePM(scoped,today),sitePannes:siteCur.pannes};
- },[data,period,custom,today,site,unit,machine,language]);
+ },[data,period,custom,month,today,site,unit,machine,language]);
  const {ranges,gran,scoped,cur,prev,series,monthly,machinesT,techs,overdue,sitePannes}=S;
  const critCount=scoped.critical.size;
  const critHint=critCount?critCount+" machine(s) critique(s) dans le périmètre":"Aucune machine critique dans ce périmètre (à définir dans Operating Time)";
 
- const reset=()=>{setPeriod("365");setCustom({start:"",end:""});setSite("");setUnit("");setMachine("");};
+ const reset=()=>{setPeriod("365");setCustom({start:"",end:""});setMonth("");setSite("");setMachine("");};
+ const currentMonth=month||today.slice(0,7);
+ const monthOptions=useMemo(()=>{const out=[];let y=+today.slice(0,4),m=+today.slice(5,7);
+  const fmtM=new Intl.DateTimeFormat(language==="en"?"en-GB":"fr-FR",{month:"long",year:"numeric",timeZone:"UTC"});
+  for(let i=0;i<36;i++){const key=y+"-"+String(m).padStart(2,"0");const label=fmtM.format(new Date(Date.UTC(y,m-1,15)));out.push([key,label.charAt(0).toUpperCase()+label.slice(1)]);m--;if(!m){m=12;y--;}}
+  return out;},[today,language]);
+ const shiftMonth=step=>{const i=monthOptions.findIndex(([k])=>k===currentMonth);const next=monthOptions[i-step];if(next)setMonth(next[0]);};
+ const unitsBySite=SITES.map(siteName=>[siteName,units.filter(u=>localisationSite(u)===siteName)]).filter(([,list])=>list.length);
  const exportReport=()=>{
   const rows=[...machinesT].sort((a,b)=>b.pannes-a.pannes).map(x=>[x.tag,x.designation,localisationName(x.unite,{withSite:true}),x.critique?"Oui":"Non",x.pannes,fmt(x.minutes/60),
    x.critique&&x.availability!==null?fmt(x.availability):"",x.critique&&x.mtbf!==null?fmt(x.mtbf):"",x.critique&&x.mttr!==null?fmt(x.mttr):""]);
@@ -115,7 +124,7 @@ export default function StatsMaster({theme="dark",onThemeChange=()=>{},language=
  };
 
  const periodText=ranges.current.start+" → "+ranges.current.end+" · comparé à "+ranges.previous.start+" → "+ranges.previous.end;
- const scopeText=[site||"Tous les sites",unit?localisationName(unit,{withSite:true}):"Toutes les localisations",machine||"Toutes les machines"].join(" / ");
+ const scopeText=[unit?localisationName(unit,{withSite:true}):"Toutes les localisations",machine||"Toutes les machines"].join(" / ");
  const views=[["overview","Vue générale",BarChart3],["reliability","Fiabilité",Gauge],["pannes","Pannes",Wrench],["pm","Maintenance préventive",CalendarClock],...(canTeam?[["team","Techniciens",Users]]:[])];
  const spark=k=>series.map(r=>r[k]);
  const punctParts=[{label:PUNCT_LABEL.ontime,value:cur.punct.ontime,color:COLORS.green},{label:PUNCT_LABEL.early,value:cur.punct.early,color:COLORS.blue},{label:PUNCT_LABEL.late,value:cur.punct.late,color:COLORS.orange}];
@@ -169,21 +178,34 @@ export default function StatsMaster({theme="dark",onThemeChange=()=>{},language=
    <div className="sm-commandTitle"><span className="sm-commandIcon"><SlidersHorizontal size={19}/></span><div><strong>Configuration du rapport</strong><small>Filtres synchronisés pour tous les indicateurs</small></div></div>
    <ThemeControls theme={theme} onThemeChange={onThemeChange} palette={palette} setPalette={setPalette} compact={compact} setCompact={setCompact}/>
   </div>
-  <div className="sm-filterCard sm-filterCard2">
-   <div className="sm-periodGroup"><label><CalendarDays size={13}/> PÉRIODE</label>
-    <div className="sm-segments sm-segments5" role="group" aria-label="Période">{PERIODS.map(([key,label])=>
-     <button type="button" key={key} className={period===key?"selected":""} aria-pressed={period===key} onClick={()=>{setPeriod(key);
-      if(key==="custom"&&!custom.start)setCustom({start:ranges.current.start,end:ranges.current.end});}}>{label}</button>)}</div>
-    {period==="custom"&&<div className="sm-customRange">
-     <label><span>Du</span><input type="date" value={custom.start} max={custom.end||today} onChange={e=>setCustom(c=>({...c,start:e.target.value}))}/></label>
-     <label><span>Au</span><input type="date" value={custom.end} min={custom.start} max={today} onChange={e=>setCustom(c=>({...c,end:e.target.value}))}/></label></div>}
+  <div className="sf-panel">
+   <div className="sf-locRow">
+    <div className="sf-label"><MapPin size={14}/> LOCALISATION</div>
+    <div className="sf-sites">{unitsBySite.length?unitsBySite.map(([siteName,list])=><div className="sf-site" key={siteName}>
+     <span className="sf-siteName">{siteName}</span>
+     <div className="sf-chips" role="radiogroup" aria-label={"Localisations "+siteName}>{list.map(u=>
+      <button type="button" role="radio" aria-checked={unit===u} key={u} className={unit===u?"sf-chip active":"sf-chip"} onClick={()=>{setUnit(u);setMachine("");}}>{localisationName(u)}</button>)}</div>
+    </div>):<span className="sf-none">Aucune localisation autorisée</span>}</div>
    </div>
-   <label className="sm-field"><span>Site</span><select value={site} onChange={e=>{setSite(e.target.value);setUnitChoice("");setMachine("");}}>
-    <option value="">Tous les sites</option>{SITES.filter(x=>data.units.some(u=>localisationSite(u)===x)).map(x=><option key={x}>{x}</option>)}</select></label>
-   <label className="sm-field"><span>Localisation</span><select value={unit} onChange={e=>{setUnit(e.target.value);setMachine("");}}>{!units.length&&<option value="">Aucune localisation</option>}{units.map(u=><option key={u} value={u}>{localisationName(u,{withSite:true})}</option>)}</select></label>
-   <label className="sm-field"><span>Machine</span><select value={machine} onChange={e=>setMachine(e.target.value)}><option value="">Toutes les machines</option>{machineOptions.map(m=><option value={m.tag} key={m.tag}>{m.tag}{m.critique?" ★":""} · {m.designation||""}</option>)}</select></label>
-   <div className="sm-filterActions"><button type="button" className="sm-clear" title="Réinitialiser les filtres" onClick={reset}><RotateCcw size={15}/> Effacer</button>
-    <button type="button" className="sm-refresh" onClick={load} disabled={loading}><RefreshCw size={15} className={loading?"sm-spinning":""}/> {loading?"Chargement":"Actualiser"}</button></div>
+   <div className="sf-mainRow">
+    <div className="sf-block sf-period"><div className="sf-label"><CalendarDays size={14}/> PÉRIODE</div>
+     <div className="sf-segments" role="group" aria-label="Période">{PERIODS.map(([key,label])=>
+      <button type="button" key={key} className={period===key?"active":""} aria-pressed={period===key} onClick={()=>{setPeriod(key);
+       if(key==="custom"&&!custom.start)setCustom({start:ranges.current.start,end:ranges.current.end});}}>{label}</button>)}</div>
+    </div>
+    {period==="month"&&<div className="sf-block sf-month"><div className="sf-label">MOIS</div>
+     <div className="sf-monthPicker"><button type="button" aria-label="Mois précédent" onClick={()=>shiftMonth(-1)} disabled={currentMonth===monthOptions[monthOptions.length-1][0]}><ChevronLeft size={16}/></button>
+      <select value={currentMonth} onChange={e=>setMonth(e.target.value)}>{monthOptions.map(([k,l])=><option key={k} value={k}>{l}</option>)}</select>
+      <button type="button" aria-label="Mois suivant" onClick={()=>shiftMonth(1)} disabled={currentMonth===monthOptions[0][0]}><ChevronRight size={16}/></button></div></div>}
+    {period==="custom"&&<div className="sf-block sf-range"><div className="sf-label">DATES</div><div className="sf-rangeInputs">
+     <input type="date" aria-label="Du" value={custom.start} max={custom.end||today} onChange={e=>setCustom(c=>({...c,start:e.target.value}))}/>
+     <span>→</span>
+     <input type="date" aria-label="Au" value={custom.end} min={custom.start} max={today} onChange={e=>setCustom(c=>({...c,end:e.target.value}))}/></div></div>}
+    <div className="sf-block sf-machine"><div className="sf-label"><Cpu size={14}/> MACHINE</div>
+     <select value={machine} onChange={e=>setMachine(e.target.value)}><option value="">Toutes les machines</option>{machineOptions.map(m=><option value={m.tag} key={m.tag}>{m.tag}{m.critique?" ★":""} · {m.designation||""}</option>)}</select></div>
+    <div className="sf-actions"><button type="button" className="sf-ghost" title="Réinitialiser les filtres" onClick={reset}><RotateCcw size={15}/> Effacer</button>
+     <button type="button" className="sf-primary" onClick={load} disabled={loading}><RefreshCw size={15} className={loading?"sm-spinning":""}/> {loading?"Chargement":"Actualiser"}</button></div>
+   </div>
   </div>
   {error&&<div className="sm-alert" role="alert"><AlertCircle size={19}/><span>{error}</span><button type="button" onClick={load}>Réessayer</button></div>}
   <div className="sm-statusLine"><span className="sm-scopeBadge"><Filter size={13}/>{scopeText}</span>
