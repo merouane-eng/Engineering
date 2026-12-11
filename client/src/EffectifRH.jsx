@@ -95,10 +95,10 @@ function EffectifRH({ user, api }) {
   const changeService=v=>{setService(v);setFonction("");setUnite("");};
   const newForm=()=>{setError("");setForm({matricule:"",nom:"",prenom:"",initiale:"",service:"",fonction:"",telephone:"",email:"",
     site:"",type_contrat:"",date_debut_contrat:"",date_fin_contrat:"",date_recrutement:"",date_depart:"",commentaire_depart:"",
-    actif:admin,is_admin:false,toutes_unites:false,units:[],service:admin?"":(user.service||"")});};
+    actif:admin,is_admin:false,toutes_unites:false,masquer_effectif:false,units:[],service:admin?"":(user.service||"")});};
   const editForm=r=>{setError("");setForm({...r,initiale:r.initiale||"",type_contrat:r.type_contrat||"",
     date_fin_contrat:iso(r.date_fin_contrat),date_debut_contrat:iso(r.date_debut_contrat),commentaire_depart:r.commentaire_depart||"",date_recrutement:iso(r.date_recrutement),date_depart:iso(r.date_depart),
-    actif:trueValue(r.actif),is_admin:trueValue(r.is_admin),toutes_unites:trueValue(r.toutes_unites),units:employeeUnits(r)});};
+    actif:trueValue(r.actif),is_admin:trueValue(r.is_admin),toutes_unites:trueValue(r.toutes_unites),masquer_effectif:trueValue(r.masquer_effectif),units:employeeUnits(r)});};
   const removeEmployee=async row=>{
     if(!admin||!window.confirm("Supprimer définitivement ce collaborateur ? Les comptes actifs et les personnes liées à des historiques sont protégés."))return;
     setError("");
@@ -267,7 +267,7 @@ function EffectifRH({ user, api }) {
       <fieldset className="unitPicker" disabled={!admin&&Boolean(form.id)}><legend>Affectations aux localisations</legend><label><input type="checkbox" checked={Boolean(form.toutes_unites)} onChange={e=>patch("toutes_unites",e.target.checked)}/> Toutes les localisations</label>
         {!form.toutes_unites&&<div className="unitGrid">{allUnitOptions.map(u=><label key={u}><input type="checkbox" checked={form.units.includes(u)} onChange={()=>toggleUnit(u)}/>{localisationName(u,{withSite:true})}</label>)}</div>}
       </fieldset>
-      <div className="formGrid"><label><input type="checkbox" disabled={!admin} checked={Boolean(form.actif)} onChange={e=>patch("actif",e.target.checked)}/> Actif</label><label><input type="checkbox" disabled={!admin} checked={Boolean(form.is_admin)} onChange={e=>patch("is_admin",e.target.checked)}/> Administrateur</label></div>
+      <div className="formGrid"><label><input type="checkbox" disabled={!admin} checked={Boolean(form.actif)} onChange={e=>patch("actif",e.target.checked)}/> Actif</label><label><input type="checkbox" disabled={!admin} checked={Boolean(form.is_admin)} onChange={e=>patch("is_admin",e.target.checked)}/> Administrateur</label>{admin&&<label title="Personne non technicienne : invisible pour les autres comptes dans le module Effectif"><input type="checkbox" checked={Boolean(form.masquer_effectif)} onChange={e=>patch("masquer_effectif",e.target.checked)}/> Masquer de l’effectif (visible seulement par les administrateurs)</label>}</div>
       {error&&<div className="formError" role="alert">{error}</div>}
       <div className="modalActions"><button type="button" onClick={()=>setForm(null)}>Annuler</button><button className="primary" type="submit" disabled={saving}><Save/>{saving?"Enregistrement…":"Enregistrer"}</button></div>
     </form></div>}

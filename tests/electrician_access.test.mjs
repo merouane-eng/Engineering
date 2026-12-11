@@ -19,6 +19,7 @@ const employees=[
  {id:"e2",nom:"Kader",prenom:"Omar",service:"Maintenance",role:"technicien",actif:true},
  {id:"e3",nom:"Haddad",prenom:"Youssef",service:"Électricité",role:"technicien",actif:true},
  {id:"e5",nom:"Parti",prenom:"Ancien",service:"Électricité",role:"technicien",actif:false},
+ {id:"e7",nom:"Cadre",prenom:"Masque",service:"Électricité",role:"technicien",actif:true,masquer_effectif:true},
  {id:"e6",nom:"Sorti",prenom:"Date",service:"Électricité",role:"technicien",actif:true,date_depart:"2026-01-15"},
  {id:"e4",nom:"Haddad",prenom:"Youssef",service:"Maintenance",role:"technicien",actif:true}
 ];
@@ -68,7 +69,7 @@ test("Effectif : visibilité des responsables limitée à département et locali
  const team=await ctx.remoteEffectifWithUnits(lead);
  assert.deepEqual(team.map(x=>x.id),["e1","e3"]);
  assert.ok(team.every(x=>!("password_hash" in x)));
- assert.equal((await ctx.remoteEffectifWithUnits(admin)).length,6);
+ assert.equal((await ctx.remoteEffectifWithUnits(admin)).length,7);
 });
 test("Shift Leader peut modifier les pannes de son département, pas les autres",async()=>{
  const team=await ctx.remoteModuleRows("liste",lead);

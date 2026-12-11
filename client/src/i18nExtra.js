@@ -644,4 +644,7 @@ export const EXTRA_EN = {
   "Durée moy. (min)": "Avg. duration (min)",
   "PM réalisées": "Completed PM",
   "Ponctualité PM (%)": "PM punctuality (%)",
+  "Masquer de l’effectif (visible seulement par les administrateurs)": "Hide from workforce (visible to administrators only)",
+  "Effectifs de mon département": "My department's workforce",
+  "Collaborateurs de votre département et de vos localisations. Lecture seule.": "Staff in your department and locations. Read only.",
 };

@@ -671,7 +671,7 @@ async function remoteEffectifWithUnits(user) {
   const [employees, associations] = await Promise.all([
     supabaseRequest("effectif", { query: isAdmin(user)
       ? "?select=*&order=nom.asc,prenom.asc"
-      : "?select=id,nom,prenom,fonction,service,site,toutes_unites,actif,date_depart&order=nom.asc,prenom.asc" }),
+      : "?select=id,nom,prenom,fonction,service,site,toutes_unites,actif,date_depart,masquer_effectif&order=nom.asc,prenom.asc" }),
     supabaseRequest("effectif_unites", { query: "?select=effectif_id,unite&order=unite.asc" })
   ]);
   const unitsByEmployee = new Map();
@@ -685,6 +685,8 @@ async function remoteEffectifWithUnits(user) {
     if(isAdmin(user))return true;
     if(!permissionAllowed(user,"effectif","view"))return false;
     if(!sameDepartment(user,employee.service))return false;
+    // Personnes masquées par l'administrateur (case « Masquer de l'effectif » de la fiche).
+    if(employee.masquer_effectif===true)return false;
     // Les non-administrateurs ne voient que les salariés actifs (pas ceux qui ont quitté).
     if(employee.actif!==true&&String(employee.actif).toLowerCase()!=="true"&&String(employee.actif)!=="1")return false;
     const depart=String(employee.date_depart||"").slice(0,10);
@@ -1705,6 +1707,7 @@ app.post("/api/effectif", requireAuth, requirePermission("effectif","create"), (
       date_recrutement: req.body.date_recrutement || null,
       date_depart: req.body.date_depart || null,
       toutes_unites: Boolean(req.body.toutes_unites),
+      ...(isAdmin(req.user)&&Object.prototype.hasOwnProperty.call(req.body,"masquer_effectif")?{masquer_effectif:Boolean(req.body.masquer_effectif)}:{}),
       username,
       password_hash: bcrypt.hashSync(matricule, 10)
     };
@@ -1792,6 +1795,7 @@ app.put("/api/effectif/:id", requireAuth, requirePermission("effectif","edit"), 
       date_recrutement: req.body.date_recrutement || null,
       date_depart: req.body.date_depart || null,
       toutes_unites: Boolean(req.body.toutes_unites),
+      ...(Object.prototype.hasOwnProperty.call(req.body,"masquer_effectif")?{masquer_effectif:Boolean(req.body.masquer_effectif)}:{}),
       updated_at: new Date().toISOString()
     };
     const updated = await supabaseRequest("effectif", {
