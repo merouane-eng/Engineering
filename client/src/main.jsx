@@ -10,6 +10,7 @@ import {
 import "./styles.css";
 import Effectif from "./EffectifRH.jsx";
 import {isClosedPanne,isOpenPanne,panneStatusLabel,canonicalPanneStatus} from "./panneStatus.js";
+import HomeDashboard from "./home/HomeDashboard.jsx";
 // Statistiques chargées à la demande (Recharts dans un fichier séparé).
 const StatsMaster = React.lazy(() => import("./StatsMaster.jsx"));
 import MachineForm from "./MachineForm.jsx";
@@ -226,34 +227,10 @@ function FirstPasswordChange({onComplete,onLogout}) {
  </form></main>;
 }
 
-function Dashboard({ user, onNavigate }) {
-  const [data,setData] = useState(null), [cloud,setCloud] = useState(null), [loading,setLoading] = useState(true), [error,setError] = useState("");
-  const load = async () => { setLoading(true); setError(""); try { const r = await Promise.all([api("/api/dashboard"),api("/api/supabase/status").catch(() => ({linked:false}))]); setData(r[0]); setCloud(r[1]); } catch(e) { setError(e.message || "Chargement impossible"); } finally { setLoading(false); } };
-  useEffect(() => { load(); }, []);
-  const dateLabel = new Intl.DateTimeFormat(languageForUI(),{weekday:"long",day:"numeric",month:"long",year:"numeric"}).format(new Date());
-  const formatDate = value => { if(!value) return "—"; const d=new Date(value); return Number.isNaN(d.getTime())?value:new Intl.DateTimeFormat(languageForUI(),{day:"2-digit",month:"short"}).format(d); };
-  const cards = [["Machines en service",data?.machines,Wrench,"blue","Parc autorisé"],...(isLead(user)?[["Techniciens actifs",data?.techniciens,Users,"violet","Effectif disponible"]]:[]),["Pannes ouvertes",data?.pannesOuvertes,CircleAlert,"orange","À traiter"],["Pannes clôturées",data?.pannesFermees,CheckCircle2,"green","Ce mois-ci"],["PM à réaliser",data?.pmProgrammee,CalendarClock,"orange","En retard ou ce mois"],["PM réalisées",data?.pmRealisees,ClipboardCheck,"green","Ce mois-ci"]];
-  return <div className="dashboard">
-    <section className="dashboardHero"><div className="dashboardHeroText"><span className="eyebrow">CENTRE DE PILOTAGE · ENGINEERING</span><h1>Bonjour {user?.prenom || user?.nom || "Utilisateur"} <span>👋</span></h1><p>Voici la situation de votre maintenance aujourd'hui.</p>{!isAdmin(user)&&<p className="dashboardScope">Département : <strong>{data?.scope?.department||user.service||"Non affecté"}</strong> · Localisations : <strong>{data?.scope?.locations?.map(loc=>localisationName(loc,{withSite:true})).join(", ")||"Aucune localisation affectée"}</strong></p>}<div className="dashboardHeroMeta"><CalendarDays/><span>{dateLabel}</span></div></div>
-      <div className="dashboardHeroAside"><div className={cloud?.linked?"cloudState connected":"cloudState"}><span className="cloudDot"/>{cloud?.linked?"Base de données connectée":"Connexion à vérifier"}</div><div className="heroIllustration"><div className="heroRing heroRingOne"/><div className="heroRing heroRingTwo"/><div className="heroIcon"><Gauge/></div><span className="heroSpark heroSparkOne">✦</span><span className="heroSpark heroSparkTwo">＋</span></div></div>
-    </section>
-    <div className="dashboardSectionHead"><div><span className="eyebrow">VUE GÉNÉRALE</span><h2>Indicateurs clés</h2></div><button className="dashboardRefresh" onClick={load} disabled={loading}><Activity/> Actualiser</button></div>
-    {error&&<div className="dashboardError">{error}<button onClick={load}>Réessayer</button></div>}
-    <section className="dashboardKpis">{cards.map(([label,value,Icon,tone,note])=><article className="dashboardKpi" key={label}><div className="dashboardKpiTop"><span className={"dashboardKpiIcon "+tone}><Icon/></span><span className="dashboardKpiArrow"><ArrowUpRight/></span></div><strong>{loading&&!data?"—":value??0}</strong><span className="dashboardKpiLabel">{label}</span><small>{note}</small></article>)}</section>
-    <section className="dashboardLower">
-      <article className="dashboardPanel"><div className="dashboardPanelHead"><div><span className="eyebrow">SUIVI OPÉRATIONNEL</span><h3>Dernières pannes</h3></div><button onClick={()=>onNavigate("liste")}>Tout voir <ArrowUpRight/></button></div>
-      {data?.recentPannes?.length?<div className="dashboardRows">{data.recentPannes.map((row,index)=><div className="dashboardRow" key={row.id||row.wo||index}><span className={isClosedPanne(row.statut)?"rowStatus closed":"rowStatus open"}>{isClosedPanne(row.statut)?<CheckCircle2/>:<CircleAlert/>}</span><div className="dashboardRowMain"><strong>{row.machine||"Machine non précisée"}</strong><span>{row.wo?"WO "+row.wo+" · ":""}{row.probleme||"Intervention de maintenance"}</span></div><div className="dashboardRowMeta"><span>{formatDate(row.date_panne)}</span><small>{localisationName(row.unite,{withSite:true})}</small></div></div>)}</div>:<div className="dashboardEmpty"><ClipboardList/><strong>Aucune panne récente à afficher</strong><span>Les nouvelles déclarations apparaîtront ici.</span></div>}</article>
-      <article className="dashboardPanel"><div className="dashboardPanelHead"><div><span className="eyebrow">ANTICIPER LES ARRÊTS</span><h3>Maintenance préventive</h3></div><button onClick={()=>onNavigate("pm")}>Planning <ArrowUpRight/></button></div>
-      {data?.upcomingPM?.length?<div className="dashboardRows">{data.upcomingPM.map((row,index)=><div className="dashboardRow" key={row.id||row.machine_tag||index}><span className="pmDate"><strong>{new Date(row.date_prevue+"T00:00:00").getDate()}</strong><small>{new Intl.DateTimeFormat(languageForUI(),{month:"short"}).format(new Date(row.date_prevue+"T00:00:00"))}</small></span><div className="dashboardRowMain"><strong>{row.machine_tag||"Machine"}</strong><span>{row.frequence||"Maintenance préventive"} · {localisationName(row.unite,{withSite:true})}</span></div><span className="pmBadge">{row.statut||"Planifiée"}</span></div>)}</div>:<div className="dashboardEmpty"><CalendarClock/><strong>Aucune PM à venir</strong><span>Le planning préventif est à jour.</span></div>}</article>
-    </section>
-    <section className="dashboardQuick"><div className="dashboardQuickTitle"><span className="eyebrow">ACCÈS RAPIDE</span><h3>Que souhaitez-vous faire ?</h3></div><div className="dashboardQuickGrid">
-      <button onClick={()=>onNavigate("saisie")}><span className="quickIcon orange"><PlusCircle/></span><span><strong>Déclarer une panne</strong><small>Créer un nouvel ordre de travail</small></span><ArrowUpRight/></button>
-      <button onClick={()=>onNavigate("machines")}><span className="quickIcon blue"><Wrench/></span><span><strong>Consulter les machines</strong><small>Voir le parc et ses équipements</small></span><ArrowUpRight/></button>
-      <button onClick={()=>onNavigate("pm")}><span className="quickIcon green"><CalendarClock/></span><span><strong>Planifier une PM</strong><small>Organiser la maintenance préventive</small></span><ArrowUpRight/></button>
-      {isLead(user)&&<button onClick={()=>onNavigate("stats")}><span className="quickIcon violet"><Activity/></span><span><strong>Voir les statistiques</strong><small>Analyser les indicateurs maintenance</small></span><ArrowUpRight/></button>}
-    </div></section>
-    <div className="dashboardFooter"><span>ENGINEERING · Gestion de maintenance industrielle</span><span><Clock3/> Données actualisées à la demande</span></div>
-  </div>;
+// Bandeau « filtre appliqué depuis l'Accueil », avec bouton pour le retirer.
+function PresetBanner({ label, onClear }) {
+  if(!label) return null;
+  return <div className="presetBanner" role="status"><Filter/><span>Filtre depuis l’Accueil : <strong>{label}</strong></span><button type="button" onClick={onClear} aria-label="Retirer le filtre"><X/> Retirer</button></div>;
 }
 function StatsAncien() {
   const [dataset,setDataset]=useState({pannes:[],pm:[],operating:[],machines:[],units:[]});
@@ -334,7 +311,8 @@ function PageTitle({ title, subtitle }) {
   return <header className="pageTitle"><div><span className="eyebrow">ENGINEERING</span><h2>{title}</h2><p>{subtitle}</p></div></header>;
 }
 
-function MachinePage({ user }) {
+function MachinePage({ user, preset }) {
+  const [presetActive,setPresetActive]=useState(Boolean(preset?.actifOnly));
   const [rows,setRows]=useState([]),[query,setQuery]=useState(""),[site,setSite]=useState(""),[unit,setUnit]=useState(""),[area,setArea]=useState(""),[editing,setEditing]=useState(null),[loading,setLoading]=useState(true),[error,setError]=useState("");
   const [referenceOptions,setReferenceOptions]=useState({});
   const load=async()=>{setLoading(true);setError("");try{const data=await api("/api/modules/machines");setRows(Array.isArray(data)?data:[]);}catch(e){setError(e.message||"Chargement impossible");}finally{setLoading(false);}};
@@ -344,14 +322,14 @@ function MachinePage({ user }) {
   const units=localisationsForSite(unique(rows.map(r=>r.unite)),site);
   const areas=unique(rows.filter(r=>(!site||(r.site||localisationSite(r.unite))===site)&&(!unit||r.unite===unit)).map(r=>r.zone));
   const active=v=>v===true||v===1||v==="1"||String(v).toLowerCase()==="true";
-  const filtered=rows.filter(r=>[r.tag,r.designation,r.unite,localisationLabel(r.unite),r.site,r.zone,r.marque,r.modele].join(" ").toLowerCase().includes(query.toLowerCase())&&(!site||(r.site||localisationSite(r.unite))===site)&&(!unit||r.unite===unit)&&(!area||r.zone===area));
+  const filtered=rows.filter(r=>[r.tag,r.designation,r.unite,localisationLabel(r.unite),r.site,r.zone,r.marque,r.modele].join(" ").toLowerCase().includes(query.toLowerCase())&&(!site||(r.site||localisationSite(r.unite))===site)&&(!unit||r.unite===unit)&&(!area||r.zone===area)&&(!presetActive||active(r.actif)));
   const activeCount=rows.filter(r=>active(r.actif)).length,inactiveCount=rows.length-activeCount;
   const unitCount=unique(rows.map(r=>r.unite)).length,siteCount=sites.length,areaCount=unique(rows.map(r=>r.zone)).length;
   const byUnit=unique(rows.map(r=>r.unite)).map(code=>({name:localisationName(code,{withSite:true}),code,count:rows.filter(r=>r.unite===code).length})).sort((x,y)=>y.count-x.count);
   const maxUnit=Math.max(1,...byUnit.map(x=>x.count));
   const save=async values=>{await api(editing?.id?"/api/tables/machines/"+editing.id:"/api/tables/machines",{method:editing?.id?"PUT":"POST",body:JSON.stringify(values)});setEditing(null);load();};
   const remove=async id=>{if(!window.confirm("Supprimer cette machine ?"))return;try{await api("/api/tables/machines/"+id,{method:"DELETE"});load();}catch(e){setError(e.message);}};
-  const reset=()=>{setSite("");setUnit("");setArea("");setQuery("");};
+  const reset=()=>{setSite("");setUnit("");setArea("");setQuery("");setPresetActive(false);};
   return <div className="machineMaster">
     <style>{`
       .machineMaster{color:#1b3150;padding-bottom:28px}.machineMaster .mm-hero{display:flex;justify-content:space-between;align-items:center;gap:20px;padding:27px 30px;margin:4px 0 19px;border-radius:20px;color:#fff;background:linear-gradient(115deg,#102b54,#174b87 62%,#2874bd);box-shadow:0 12px 30px #163b681f}.machineMaster .mm-eyebrow{font-size:10px;font-weight:800;letter-spacing:1.6px;color:#b9d7ff}.machineMaster .mm-hero h1{font-size:26px;margin:9px 0 6px;color:#fff}.machineMaster .mm-hero p{margin:0;color:#d7e7fb;font-size:13px}.machineMaster .mm-heroIcon{width:62px;height:62px;display:grid;place-items:center;border:1px solid #ffffff38;border-radius:18px;background:#ffffff18}.machineMaster .mm-heroIcon svg{width:30px;height:30px}
@@ -376,6 +354,7 @@ function MachinePage({ user }) {
       <div className="mm-field"><label>AREA / ZONE</label><select value={area} onChange={e=>setArea(e.target.value)}><option value="">Toutes les zones</option>{areas.map(v=><option key={v}>{v}</option>)}</select></div>
       <button className="mm-reset" onClick={reset}><RotateCcw/> Effacer</button>
     </section>
+    <PresetBanner label={presetActive?"Machines en service":""} onClear={()=>setPresetActive(false)}/>
     {error&&<div className="mm-notice">{error}</div>}
     <section className="mm-content"><article className="mm-listPanel">
       <div className="mm-listHead"><h3>Liste des équipements</h3><span>{filtered.length} / {rows.length} machine(s)</span></div>
@@ -393,21 +372,23 @@ function MachinePage({ user }) {
   </div>;
 }
 
-function DataPage({ module, user }) {
+function DataPage({ module, user, preset }) {
   const defs = fieldsByModule[module];
-  const [rows,setRows]=useState([]), [query,setQuery]=useState(""), [editing,setEditing]=useState(null);
+  const [statusFilter,setStatusFilter]=useState(module==="liste"?(preset?.status||""):"");
+  const [presetLabel,setPresetLabel]=useState(module==="liste"?(preset?.label||""):"");
+  const [rows,setRows]=useState([]), [query,setQuery]=useState(module==="liste"?(preset?.query||""):""), [editing,setEditing]=useState(null);
   const [context,setContext]=useState({units:[],services:[],zones:[],technicians:[]});
-  const [unitFilter,setUnitFilter]=useState(""), [departmentFilter,setDepartmentFilter]=useState(""), [areaFilter,setAreaFilter]=useState(""), [technicianFilter,setTechnicianFilter]=useState(""), [monthFilter,setMonthFilter]=useState("");
+  const [unitFilter,setUnitFilter]=useState(""), [departmentFilter,setDepartmentFilter]=useState(""), [areaFilter,setAreaFilter]=useState(""), [technicianFilter,setTechnicianFilter]=useState(""), [monthFilter,setMonthFilter]=useState(module==="liste"?(preset?.month||""):"");
   const load=()=>api("/api/modules/"+module).then(setRows);
   useEffect(()=>{load().catch(()=>setRows([]));if(module==="liste")api("/api/saisie/context").then(setContext).catch(()=>setContext({units:[],services:[],zones:[],technicians:[]}));},[module]);
-  const filtered=rows.filter(row=>{if(!JSON.stringify(row).toLowerCase().includes(query.toLowerCase()))return false;if(module!=="liste")return true;const date=String(row.date_panne||"").slice(0,10);return(!unitFilter||row.unite===unitFilter)&&(!departmentFilter||row.service===departmentFilter)&&(!areaFilter||(row.area||row.zone)===areaFilter)&&(!technicianFilter||row.technicien===technicianFilter)&&(!monthFilter||date.startsWith(monthFilter));});
+  const filtered=rows.filter(row=>{if(!JSON.stringify(row).toLowerCase().includes(query.toLowerCase()))return false;if(module!=="liste")return true;const date=String(row.date_panne||"").slice(0,10);return(!unitFilter||row.unite===unitFilter)&&(!departmentFilter||row.service===departmentFilter)&&(!areaFilter||(row.area||row.zone)===areaFilter)&&(!technicianFilter||row.technicien===technicianFilter)&&(!monthFilter||date.startsWith(monthFilter))&&(!statusFilter||(statusFilter==="open"?isOpenPanne(row.statut):isClosedPanne(row.statut)));});
   const save=async values=>{const table=tables[module];await api(editing?.id?"/api/tables/"+table+"/"+editing.id:"/api/tables/"+table,{method:editing?.id?"PUT":"POST",body:JSON.stringify(values)});setEditing(null);load();};
   const remove=async id=>{if(!window.confirm("Supprimer cet élément ?"))return;await api("/api/tables/"+tables[module]+"/"+id,{method:"DELETE"});load();};
   const title=modules.find(item=>item[0]===module)?.[1]||module;
   const unique=values=>[...new Set(values.filter(value=>value&&String(value).trim()).map(value=>String(value).trim()))].sort((a,b)=>a.localeCompare(b,"fr"));
   const units=unique([...(context.units||[]),...rows.map(r=>r.unite)]), departments=unique([...(context.services||[]),...rows.map(r=>r.service)]), areas=unique([...(context.zones||[]),...rows.map(r=>r.area||r.zone)]), technicians=unique([...(context.technicians||[]).map(t=>typeof t==="string"?t:t.name),...rows.map(r=>r.technicien)]);
   const openCount=rows.filter(r=>isOpenPanne(r.statut)).length, closedCount=rows.length-openCount, currentMonth=new Date().toISOString().slice(0,7), monthCount=rows.filter(r=>String(r.date_panne||"").slice(0,7)===currentMonth).length;
-  const reset=()=>{setQuery("");setUnitFilter("");setDepartmentFilter("");setAreaFilter("");setTechnicianFilter("");setMonthFilter("");};
+  const reset=()=>{setQuery("");setUnitFilter("");setDepartmentFilter("");setAreaFilter("");setTechnicianFilter("");setMonthFilter("");setStatusFilter("");setPresetLabel("");};
   return <div className={module==="liste"?"breakdownListMaster":""}>
     <PageTitle title={title} subtitle={filtered.length+" / "+rows.length+" enregistrement(s)"} />
     {module==="liste"&&<>
@@ -425,6 +406,7 @@ function DataPage({ module, user }) {
         <div className="bl-filter"><label>Technicien</label><select value={technicianFilter} onChange={e=>setTechnicianFilter(e.target.value)}><option value="">Tous les techniciens</option>{technicians.map(v=><option key={v}>{v}</option>)}</select></div>
         <div className="bl-filter"><label>Mois</label><input type="month" value={monthFilter} onChange={e=>setMonthFilter(e.target.value)}/></div><button className="bl-reset" onClick={reset}>Réinitialiser</button>
       </section>
+      <PresetBanner label={presetLabel} onClear={reset}/>
       <div className="bl-count"><span><strong>{filtered.length}</strong> panne(s) affichée(s) sur {rows.length}</span><span>Filtres cumulables · Données inchangées</span></div>
     </>}
     {module!=="liste"&&<section className="toolbar"><div className="search"><Search/><input placeholder="Rechercher..." value={query} onChange={e=>setQuery(e.target.value)}/></div>{permissionAllowed(user,module,"create")&&<button className="primary" onClick={()=>setEditing({})}><Plus/> Ajouter</button>}</section>}
@@ -724,14 +706,16 @@ function EffectifAncien({ user }) {
     </form></div>}
   </div>;
 }
-function PreventiveMaintenance({ user }) {
+function PreventiveMaintenance({ user, preset }) {
   const [rows, setRows] = useState([]);
+  const [presetLabel,setPresetLabel] = useState(preset?.label||"");
+  const [dueBy,setDueBy] = useState(preset?.dueBy||"");
   const [context, setContext] = useState({ units: [], machines: [], technicians: [], technician: "", frequencies: [] });
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(preset?.query||"");
   const [filterUnit, setFilterUnit] = useState("");
-  const [filterStatus, setFilterStatus] = useState("");
-  const [filterMonth, setFilterMonth] = useState("");
-  const [pmView,setPmView] = useState("planning");
+  const [filterStatus, setFilterStatus] = useState(preset?.status||"");
+  const [filterMonth, setFilterMonth] = useState(preset?.month||"");
+  const [pmView,setPmView] = useState(preset?"liste":"planning");
   const [serviceDrafts, setServiceDrafts] = useState({});
   const [form, setForm] = useState(null);
   const [realization, setRealization] = useState(null);
@@ -756,11 +740,11 @@ function PreventiveMaintenance({ user }) {
   const filteredMachines = context.machines.filter(machine => !form?.unite || machine.unite === form.unite);
   const units = [...new Set([...(context.units || []), ...rows.map(r => r.unite)].filter(Boolean))].sort((a,b) => a.localeCompare(b,"fr"));
   const done = r => ["réalisée","realisee","réalisé","realise","done","completed"].includes(String(r.statut || "").trim().toLowerCase());
-  const filtered = rows.filter(r => JSON.stringify(r).toLowerCase().includes(query.toLowerCase()) && (!filterUnit || r.unite === filterUnit) && (!filterMonth || String(r.date_prevue || "").slice(0,7) === filterMonth) && (!filterStatus || (filterStatus === "done" ? done(r) : !done(r))));
+  const filtered = rows.filter(r => JSON.stringify(r).toLowerCase().includes(query.toLowerCase()) && (!filterUnit || r.unite === filterUnit) && (!filterMonth || String(r.date_prevue || "").slice(0,7) === filterMonth) && (!dueBy || String(r.date_prevue || "").slice(0,10) <= dueBy) && (!filterStatus || (filterStatus === "done" ? done(r) : !done(r))));
   const realizedCount = filtered.filter(done).length;
   const plannedCount = filtered.length - realizedCount;
   const completion = filtered.length ? Math.round(realizedCount / filtered.length * 100) : 0;
-  const resetFilters = () => {setQuery("");setFilterUnit("");setFilterStatus("");setFilterMonth("");};
+  const resetFilters = () => {setQuery("");setFilterUnit("");setFilterStatus("");setFilterMonth("");setDueBy("");setPresetLabel("");};
   const canPlan = canPlanPM(user);
   const servicesPM = [...new Set([...(context.services||[]), "Électricité"].filter(Boolean))].sort((a,b)=>a.localeCompare(b,"fr"));
   const assignService = async row => {
@@ -835,6 +819,7 @@ function PreventiveMaintenance({ user }) {
       <div className="bl-filter"><label>Mois prévu</label><input aria-label="Filtrer par mois prévu" type="month" value={filterMonth} onChange={e => setFilterMonth(e.target.value)} /></div>
       <button className="bl-reset" onClick={resetFilters}><RotateCcw /> Réinitialiser</button>
     </section>
+    <PresetBanner label={presetLabel} onClear={resetFilters}/>
     <div className="bl-count"><span><strong>{filtered.length}</strong> PM sur {rows.length}</span><span>Cartes et liste synchronisées avec les filtres</span></div>
     <div className="operationsActions">{canPlan && <button className="primary" onClick={openForm}><Plus /> Ajouter une PM</button>}</div>
     </>}
@@ -1061,6 +1046,9 @@ function App() {
   const saved = localStorage.getItem("engineering_user");
   const [user, setUser] = useState(saved ? JSON.parse(saved) : null);
   const [module, setModule] = useState("accueil");
+  // Filtre transmis par une carte de l'Accueil au module ouvert (null = aucun).
+  const [preset, setPreset] = useState(null);
+  const navigate = (id, next = null) => { setPreset(next ? { ...next, ts: Date.now() } : null); setModule(id); };
   const [menuOpen, setMenuOpen] = useState(false);
   const [excelRefreshKey,setExcelRefreshKey] = useState(0);
   useEffect(()=>{
@@ -1080,12 +1068,12 @@ function App() {
   if(user.must_change_password)return <FirstPasswordChange onComplete={login} onLogout={logout}/>;
   const allowed = item => permittedModule(user,item);
   const visibleModule=allowed(module)?module:modules.find(([id])=>allowed(id))?.[0]||"";
-  const content = !visibleModule?<div className="formError">Aucun module autorisé pour ce compte. Contactez un administrateur.</div>:visibleModule === "accueil" ? <Dashboard user={user} onNavigate={setModule} /> : visibleModule === "stats" ? <React.Suspense fallback={<div className="statsMaster" aria-busy="true"><div className="sm-skel" style={{height:180}}/><div className="sm-skel" style={{height:320}}/></div>}><StatsMaster theme={theme} onThemeChange={setTheme} language={language} /></React.Suspense> : visibleModule === "machines" ? <MachinePage user={user} /> : visibleModule === "saisie" ? <FailureEntry user={user} /> : visibleModule === "pm" ? <PreventiveMaintenance user={user} /> : visibleModule === "operating" ? <OperatingTime user={user} /> : visibleModule === "effectif" ? <Effectif user={user} api={api} /> :
-    visibleModule === "parametres" ? <AccessSettings user={user} /> : <DataPage key={visibleModule} module={visibleModule} user={user} />;
+  const content = !visibleModule?<div className="formError">Aucun module autorisé pour ce compte. Contactez un administrateur.</div>:visibleModule === "accueil" ? <HomeDashboard user={user} onNavigate={navigate} api={api} /> : visibleModule === "stats" ? <React.Suspense fallback={<div className="statsMaster" aria-busy="true"><div className="sm-skel" style={{height:180}}/><div className="sm-skel" style={{height:320}}/></div>}><StatsMaster theme={theme} onThemeChange={setTheme} language={language} /></React.Suspense> : visibleModule === "machines" ? <MachinePage key={"machines"+(preset?.ts||"")} user={user} preset={preset} /> : visibleModule === "saisie" ? <FailureEntry user={user} /> : visibleModule === "pm" ? <PreventiveMaintenance key={"pm"+(preset?.ts||"")} user={user} preset={preset} /> : visibleModule === "operating" ? <OperatingTime user={user} /> : visibleModule === "effectif" ? <Effectif user={user} api={api} /> :
+    visibleModule === "parametres" ? <AccessSettings user={user} /> : <DataPage key={visibleModule+(preset?.ts||"")} module={visibleModule} user={user} preset={preset} />;
   return <div className="appShell">
     <aside id="engineering-sidebar" className={menuOpen ? "sidebar open" : "sidebar"}>
       <div className="brand"><img src="/engineering-logo.svg" alt="" /><span><strong>Engineering</strong><small>GMAO · Maintenance</small></span></div>
-      <nav>{modules.filter(([id]) => allowed(id)).map(([id, label, Icon]) => <button key={id} className={`moduleNav module-${id} ${module === id ? "active" : ""}`} onClick={() => { setModule(id); setMenuOpen(false); }}><span className="moduleNavIcon"><Icon /></span><span>{label}</span></button>)}</nav>
+      <nav>{modules.filter(([id]) => allowed(id)).map(([id, label, Icon]) => <button key={id} className={`moduleNav module-${id} ${module === id ? "active" : ""}`} onClick={() => { navigate(id); setMenuOpen(false); }}><span className="moduleNavIcon"><Icon /></span><span>{label}</span></button>)}</nav>
       <div className="themePicker" role="group" aria-label="Thème de l’application"><span className="themePickerLabel">APPARENCE</span><div className="themePickerOptions"><button type="button" className={theme === "dark" ? "selected" : ""} aria-pressed={theme === "dark"} onClick={() => setTheme("dark")}><Moon /> Sombre</button><button type="button" className={theme === "light" ? "selected" : ""} aria-pressed={theme === "light"} onClick={() => setTheme("light")}><Sun /> Clair</button></div></div>
       <div className="userBlock"><div className="avatar">{user.nom?.[0]}{user.prenom?.[0]}</div><div><strong>{user.nom} {user.prenom || ""}</strong><small>{user.role}</small></div><button title="Déconnexion" onClick={logout}><LogOut /></button></div>
     </aside>

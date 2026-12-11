@@ -1375,6 +1375,10 @@ app.get("/api/dashboard",requireAuth,requireModule("accueil"),async(req,res)=>{
       pannesFermees:pannes.filter(row=>isClosedPanne(row.statut)&&String(row.date_panne||"").startsWith(month)).length,
       pmProgrammee:pm.filter(row=>!realized.includes(row.statut)&&(String(row.date_prevue||"").startsWith(month)||String(row.date_prevue||"")<month+"-01")).length,
       pmRealisees:pm.filter(row=>realized.includes(row.statut)&&String(row.date_prevue||"").startsWith(month)).length,
+      // Tendance des 14 derniers jours (pannes déclarées par jour) et PM en retard.
+      tendance:Array.from({length:14},(_,i)=>{const d=new Date(Date.parse(localTimestamp().slice(0,10)+"T12:00:00Z")-(13-i)*86400000).toISOString().slice(0,10);
+        return {date:d,count:pannes.filter(row=>String(row.date_panne||"").slice(0,10)===d).length};}),
+      pmRetard:pm.filter(row=>!realized.includes(row.statut)&&/^\d{4}-\d{2}-\d{2}/.test(String(row.date_prevue||""))&&String(row.date_prevue).slice(0,10)<localTimestamp().slice(0,10)).length,
       recentPannes:pannes.slice().sort((a,b)=>String(b.date_panne||"").localeCompare(String(a.date_panne||""))).slice(0,6),
       upcomingPM:pm.filter(row=>!realized.includes(row.statut)).slice().sort((a,b)=>String(a.date_prevue||"").localeCompare(String(b.date_prevue||""))).slice(0,5),
       scope:{department:isAdmin(req.user)?"Tous les départements":req.user.service||"Non affecté",
