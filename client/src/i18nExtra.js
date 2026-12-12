@@ -719,4 +719,12 @@ export const EXTRA_EN = {
   "Vous pouvez consulter cette rubrique, mais la création de pannes est désactivée pour votre compte.": "You can view this section, but breakdown creation is disabled for your account.",
   "Décrivez le symptôme, l'anomalie ou le défaut observé...": "Describe the symptom, anomaly or defect observed...",
   "Choisissez une pièce dans l’historique ou le référentiel de la machine, ou saisissez une nouvelle pièce : elle sera ajoutée automatiquement à l’historique et au référentiel après l’enregistrement de la panne.": "Choose a part from the machine history or reference list, or enter a new part: it will be added automatically to the history and the reference list once the breakdown is saved.",
+  "Recherche par tag ou par nom": "Search by tag or name",
+  "Tapez le tag ou le nom de la machine...": "Type the machine tag or name...",
+  "Aucune machine trouvée": "No machine found",
+  "Clôturé automatiquement avec la date de fin": "Closed automatically with the end date",
+  "Laisser ce work order ouvert ?": "Keep this work order open?",
+  "La date de fin d'intervention est renseignée : le work order est normalement clôturé. Voulez-vous vraiment le laisser ouvert ?": "The intervention end date is filled in, so the work order is normally closed. Do you really want to keep it open?",
+  "Non, le clôturer": "No, close it",
+  "Oui, le laisser ouvert": "Yes, keep it open",
 };

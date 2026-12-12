@@ -18,6 +18,7 @@ import MachineQrModal from "./qr/MachineQrModal.jsx";
 import {scannedTag,clearScanFromUrl} from "./qr/qrModel.js";
 import PartsPicker from "./parts/PartsPicker.jsx";
 import "./failure/panneForm.css";
+import MachineCombo from "./failure/MachineCombo.jsx";
 import MachinePartsPanel from "./parts/MachinePartsPanel.jsx";
 // Statistiques chargées à la demande (Recharts dans un fichier séparé).
 const StatsMaster = React.lazy(() => import("./StatsMaster.jsx"));
@@ -438,6 +439,7 @@ function FailureEntry({ user, preset }) {
   const [draft, setDraft] = useState(empty);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState("");
   useEffect(() => {
     api("/api/saisie/context").then(data => {
       setContext(data);
@@ -553,7 +555,7 @@ function FailureEntry({ user, preset }) {
           <label>N° WO <span className="pf-hint">Référence de l'ordre de travail</span><input required value={draft.wo||""} onChange={e=>setDraft({...draft,wo:e.target.value})} placeholder="Ex. WO-2026-001"/></label>
           <label>Date et heure de la panne<input type="datetime-local" required value={draft.date_panne||""} onChange={e=>setDraft({...draft,date_panne:e.target.value})}/></label>
           <label>Localisation<select required value={draft.unite} onChange={e=>setDraft({...draft,unite:e.target.value,machine:""})}><option value="">Sélectionner...</option><LocalisationOptions codes={context.units}/></select></label>
-          <label>Machine<select required value={draft.machine} onChange={e=>{const tag=e.target.value;const found=machines.find(item=>item.tag===tag);setDraft(current=>({...current,machine:tag,area:found?.zone||""}));}}><option value="">Sélectionner une machine...</option>{machines.map(machine=><option key={machine.tag} value={machine.tag}>{machine.tag} — {machine.designation||""}</option>)}</select></label>
+          <label>Machine <span className="pf-hint">Recherche par tag ou par nom</span><MachineCombo machines={context.machines||[]} unite={draft.unite} value={draft.machine} onSelect={found=>setDraft(current=>found?{...current,machine:found.tag,unite:found.unite||current.unite,area:found.zone||""}:{...current,machine:""})}/></label>
           <label className="pf-full">Zone<input required list="failure-zones" value={draft.area} onChange={e=>setDraft({...draft,area:e.target.value})} placeholder="Zone de la machine ou saisir une zone"/><datalist id="failure-zones">{context.zones.map(zone=><option key={zone} value={zone}/>)}</datalist></label>
         </div>
       </section>
@@ -565,9 +567,9 @@ function FailureEntry({ user, preset }) {
         <label>Service de maintenance<select required value={user.role==="admin"?draft.service:context.service} disabled={user.role!=="admin"} onChange={e=>setDraft({...draft,service:e.target.value})}><option value="">Sélectionner...</option>{context.services.map(service=><option key={service} value={service}>{service}</option>)}</select></label>
         <label>Technicien{user.role==="admin"?<select required value={draft.technicien} onChange={e=>selectTechnician(e.target.value)}><option value="">Sélectionner...</option>{context.technicians.map(item=><option key={item.name} value={item.name}>{item.name}</option>)}</select>:<input value={context.technician} disabled/>}</label>
         <label>Début de l'intervention<input required type="datetime-local" value={draft.date_debut||""} onChange={e=>setDraft({...draft,date_debut:e.target.value})}/></label>
-        <label>Fin de l'intervention<input required type="datetime-local" value={draft.date_fin||""} onChange={e=>setDraft({...draft,date_fin:e.target.value})}/></label>
+        <label>Fin de l'intervention<input required type="datetime-local" value={draft.date_fin||""} onChange={e=>{const value=e.target.value;setDraft(current=>({...current,date_fin:value,statut:value?"Close":(current.date_fin?"Open":current.statut)}));}}/></label>
         <label>Downtime <span className="pf-hint">Calcul automatique en minutes</span><input type="number" min="0" readOnly value={draft.downtime||downtime} placeholder="Calcul automatique"/></label>
-        <label>Statut<select value={canonicalPanneStatus(draft.statut)} onChange={e=>setDraft({...draft,statut:e.target.value})}>{[...new Set([...(context.statuses||["Open","Close"]),draft.statut].filter(Boolean).map(canonicalPanneStatus))].map(s=><option key={s} value={s}>{panneStatusLabel(s,languageForUI())}</option>)}</select></label>
+        <label>Statut {draft.date_fin&&<span className="pf-hint">Clôturé automatiquement avec la date de fin</span>}<select value={canonicalPanneStatus(draft.statut)} onChange={e=>{const value=e.target.value;if(draft.date_fin&&!isClosedPanne(value))setConfirmOpen(value);else setDraft({...draft,statut:value});}}>{[...new Set([...(context.statuses||["Open","Close"]),draft.statut].filter(Boolean).map(canonicalPanneStatus))].map(s=><option key={s} value={s}>{panneStatusLabel(s,languageForUI())}</option>)}</select></label>
       </div></section>
       <section className="pf-card" id="pf-step-04"><div className="pf-head"><span className="pf-num">04</span><div><h3>Pièces de rechange</h3><p>Sélectionnez les pièces consommées ou ajoutez une nouvelle référence.</p></div><span className="pf-icon pf-teal"><Wrench/></span></div>
         <p className="pf-note">Choisissez une pièce dans l’historique ou le référentiel de la machine, ou saisissez une nouvelle pièce : elle sera ajoutée automatiquement à l’historique et au référentiel après l’enregistrement de la panne.</p>
@@ -593,6 +595,7 @@ function FailureEntry({ user, preset }) {
         <button className="pf-submit" type="submit"><Save/> Enregistrer la panne</button>
       </div></aside>
     </form>
+    {confirmOpen&&<div className="modalBack" role="dialog" aria-modal="true"><div className="modal pf-confirm"><div className="pf-confirmIcon"><CircleAlert/></div><h3>Laisser ce work order ouvert ?</h3><p>La date de fin d'intervention est renseignée : le work order est normalement clôturé. Voulez-vous vraiment le laisser ouvert ?</p><div className="modalActions"><button type="button" onClick={()=>setConfirmOpen("")}>Non, le clôturer</button><button type="button" className="primary" onClick={()=>{const value=confirmOpen;setConfirmOpen("");setDraft(current=>({...current,statut:value}));}}>Oui, le laisser ouvert</button></div></div></div>}
     {pieceFormOpen&&<div className="modalBack"><form className="modal" onSubmit={createPiece}><div className="modalHead"><h3>Nouvelle pièce de rechange</h3><button className="iconButton" type="button" onClick={()=>setPieceFormOpen(false)}><X/></button></div><div className="formGrid"><label>Nom<input required value={newPiece.nom} onChange={e=>setNewPiece({...newPiece,nom:e.target.value})}/></label><label>Référence<input value={newPiece.reference} onChange={e=>setNewPiece({...newPiece,reference:e.target.value})}/></label><label>Description<input value={newPiece.description} onChange={e=>setNewPiece({...newPiece,description:e.target.value})}/></label></div><div className="modalActions"><button type="button" onClick={()=>setPieceFormOpen(false)}>Annuler</button><button className="primary" type="submit"><Save/> Ajouter la pièce</button></div></form></div>}
   </div>;
 }
