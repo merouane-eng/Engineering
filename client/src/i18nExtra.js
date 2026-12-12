@@ -753,4 +753,11 @@ export const EXTRA_EN = {
   "Responsable (valide la PM après réalisation)": "Owner (validates the PM after completion)",
   "Réalisée": "Completed",
   "· avant déc. 2026": "· before Dec 2026",
+  "PM supprimée(s).": "PM(s) deleted.",
+  "PM sélectionnée(s)": "PM(s) selected",
+  "Supprimer les PM sélectionnées ?": "Delete the selected PMs?",
+  "Supprimer cette PM ?": "Delete this PM?",
+  "PM seront supprimées définitivement, avec leur réalisation.": "PM(s) will be permanently deleted, with their completion record.",
+  "Les pièces de rechange saisies avec ces PM seront aussi supprimées de l'historique. Le référentiel des machines est conservé.": "Spare parts entered with these PMs will also be removed from the history. The machine reference lists are kept.",
+  "Afficher plus": "Show more",
 };

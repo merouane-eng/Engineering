@@ -805,6 +805,19 @@ function PreventiveMaintenance({ user, preset }) {
   const canValidate = r => awaitingValidation(r) && (isAdmin(user) || (personKey(r.responsable) && personKey(r.responsable) === meKey));
   const myValidations = rows.filter(canValidate);
   const [validating, setValidating] = useState(null);
+  const [pmSelected, setPmSelected] = useState(() => new Set());
+  const [pmDeleteAsk, setPmDeleteAsk] = useState(null);
+  const [pmDeleteBusy, setPmDeleteBusy] = useState(false);
+  const [pmMessage, setPmMessage] = useState(null);
+  const [cardLimit, setCardLimit] = useState(30);
+  const canDeletePM = isAdmin(user);
+  const togglePm = id => setPmSelected(current => { const next = new Set(current); next.has(id) ? next.delete(id) : next.add(id); return next; });
+  const confirmPmDelete = async () => {
+    const ids = pmDeleteAsk || []; setPmDeleteBusy(true);
+    try { const result = await api("/api/pm/supprimer", { method: "POST", body: JSON.stringify({ ids }) }); setPmSelected(new Set()); setPmDeleteAsk(null); setPmMessage({ ok: result?.supprimees ?? ids.length }); await load(); }
+    catch (err) { setPmDeleteAsk(null); setPmMessage({ err: err.message }); }
+    finally { setPmDeleteBusy(false); }
+  };
   const validatePM = async row => {
     setError(""); setValidating(row.id);
     try { await api(`/api/pm/${row.id}/valider`, { method: "POST", body: "{}" }); await load(); }
@@ -888,23 +901,47 @@ function PreventiveMaintenance({ user, preset }) {
     </section>
     <PresetBanner label={presetLabel} onClear={resetFilters}/>
     <div className="bl-count"><span><strong>{filtered.length}</strong> PM sur {rows.length}</span><span>Cartes et liste synchronisées avec les filtres</span></div>
+    {pmMessage&&<div className={"bl-message"+(pmMessage.err?" err":"")} role="status">{pmMessage.err?<><span>Suppression impossible :</span> {pmMessage.err}</>:<><strong>{pmMessage.ok}</strong> <span>PM supprimée(s).</span></>}<button type="button" onClick={()=>setPmMessage(null)} aria-label="Fermer"><X/></button></div>}
+    {canDeletePM&&pmSelected.size>0&&<div className="bl-selectionBar"><span><strong>{pmSelected.size}</strong> <span>PM sélectionnée(s)</span></span><button type="button" onClick={()=>setPmSelected(new Set())}>Désélectionner</button><button type="button" className="bl-deleteMany" onClick={()=>setPmDeleteAsk([...pmSelected])}><Trash2/> Supprimer la sélection</button></div>}
     <div className="operationsActions">{canPlan && <button className="primary" onClick={openForm}><Plus /> Ajouter une PM</button>}</div>
     </>}
     {pmView==="planning"&&<PMPlanning items={rows} user={user} canPlan={canPlan} onPlan={openForm} canRealize={permissionAllowed(user,"pm","edit")} onRealize={openRealization} canAssign={isAdmin(user)} onAssign={()=>setPmView("liste")} canValidate={canValidate} onValidate={validatePM}/>}
-    {pmView==="liste"&&<div className="tableWrap">
+    {pmView==="liste"&&<div className="tableWrap pm-tableDesktop">
       <table>
-        <thead><tr><th>Date prévue</th><th>Localisation</th><th>Machine</th><th>Fréquence</th><th>Responsable</th><th>Service intervenant</th><th>Statut</th><th /></tr></thead>
-        <tbody>{filtered.map(row => <tr key={row.id}>
+        <thead><tr>{canDeletePM&&<th className="bl-check"><input type="checkbox" aria-label="Tout sélectionner" checked={filtered.length>0&&filtered.every(row=>pmSelected.has(row.id))} onChange={e=>setPmSelected(e.target.checked?new Set(filtered.map(row=>row.id)):new Set())}/></th>}<th>Date prévue</th><th>Localisation</th><th>Machine</th><th>Fréquence</th><th>Responsable</th><th>Service intervenant</th><th>Statut</th><th /></tr></thead>
+        <tbody>{filtered.map(row => <tr key={row.id} className={pmSelected.has(row.id)?"bl-selected":""}>
+          {canDeletePM&&<td className="bl-check"><input type="checkbox" aria-label="Sélectionner" checked={pmSelected.has(row.id)} onChange={()=>togglePm(row.id)}/></td>}
           <td>{row.date_prevue}</td><td>{localisationName(row.unite,{withSite:true})}</td>
           <td>{row.machine_tag} — {row.machine_designation || ""}</td><td>{row.frequence}</td>
           <td>{row.responsable || "—"}</td>
           <td>{user.role==="admin" ? <div className="pm-serviceAssign"><select aria-label={"Service de la PM "+row.id} value={serviceDrafts[row.id] ?? row.service_intervenant ?? ""} onChange={e=>setServiceDrafts(old=>({...old,[row.id]:e.target.value}))}><option value="">Non attribuée</option>{[...new Set([...servicesPM,row.service_intervenant].filter(Boolean))].map(s=><option key={s} value={s}>{s}</option>)}</select><button type="button" onClick={()=>assignService(row)} title="Enregistrer le service intervenant">Valider</button></div> : (row.attribution_requise?<span title="Affectation par un administrateur requise">Non attribuée · consultation seule</span>:(row.service_intervenant||"—"))}</td><td><PmValidationStatus row={row}/></td>
           <td className="actions">{row.statut === "Planifiée" && !row.consultation_seule && permissionAllowed(user,"pm","edit") &&
-            <button className="primary" onClick={() => openRealization(row)}>Réaliser</button>}{row.attribution_requise&&<small title="Un administrateur doit renseigner le service intervenant">Affectation requise</small>}{canValidate(row)&&<button className="pm-validateBtn" disabled={validating===row.id} onClick={()=>validatePM(row)}><CheckCircle2/> Valider la PM</button>}</td>
+            <button className="primary" onClick={() => openRealization(row)}>Réaliser</button>}{row.attribution_requise&&<small title="Un administrateur doit renseigner le service intervenant">Affectation requise</small>}{canValidate(row)&&<button className="pm-validateBtn" disabled={validating===row.id} onClick={()=>validatePM(row)}><CheckCircle2/> Valider la PM</button>}{canDeletePM&&<button className="dangerText" onClick={()=>setPmDeleteAsk([row.id])}>Supprimer</button>}</td>
         </tr>)}</tbody>
       </table>
       {!filtered.length && <div className="empty">Aucune maintenance préventive</div>}
     </div>}
+    {pmView==="liste"&&<div className="pm-cards">
+      {canDeletePM&&filtered.length>0&&<label className="pm-cardsAll"><input type="checkbox" checked={filtered.every(row=>pmSelected.has(row.id))} onChange={e=>setPmSelected(e.target.checked?new Set(filtered.map(row=>row.id)):new Set())}/> <span>Tout sélectionner</span></label>}
+      {filtered.slice(0,cardLimit).map(row=><article key={row.id} className={"pm-card"+(pmSelected.has(row.id)?" selected":"")}>
+        <header>{canDeletePM&&<input type="checkbox" aria-label="Sélectionner" checked={pmSelected.has(row.id)} onChange={()=>togglePm(row.id)}/>}<div><strong>{row.machine_tag}</strong><small>{row.machine_designation||""}</small></div><PmValidationStatus row={row}/></header>
+        <dl>
+          <div><dt>Date prévue</dt><dd>{row.date_prevue||"—"}</dd></div>
+          <div><dt>Localisation</dt><dd>{localisationName(row.unite,{withSite:true})}</dd></div>
+          <div><dt>Fréquence</dt><dd>{row.frequence||"—"}</dd></div>
+          <div><dt>Responsable</dt><dd>{row.responsable||"—"}</dd></div>
+          <div className="pm-cardWide"><dt>Service intervenant</dt><dd>{user.role==="admin"?<div className="pm-serviceAssign"><select aria-label={"Service de la PM "+row.id} value={serviceDrafts[row.id] ?? row.service_intervenant ?? ""} onChange={e=>setServiceDrafts(old=>({...old,[row.id]:e.target.value}))}><option value="">Non attribuée</option>{[...new Set([...servicesPM,row.service_intervenant].filter(Boolean))].map(sv=><option key={sv} value={sv}>{sv}</option>)}</select><button type="button" onClick={()=>assignService(row)}>Valider</button></div>:(row.attribution_requise?"Non attribuée · consultation seule":(row.service_intervenant||"—"))}</dd></div>
+        </dl>
+        <footer>
+          {row.statut === "Planifiée" && !row.consultation_seule && permissionAllowed(user,"pm","edit") && <button className="primary" onClick={() => openRealization(row)}>Réaliser</button>}
+          {canValidate(row)&&<button className="pm-validateBtn" disabled={validating===row.id} onClick={()=>validatePM(row)}><CheckCircle2/> Valider la PM</button>}
+          {canDeletePM&&<button className="pm-cardDelete" onClick={()=>setPmDeleteAsk([row.id])}><Trash2/> Supprimer</button>}
+        </footer>
+      </article>)}
+      {filtered.length>cardLimit&&<button type="button" className="pm-cardsMore" onClick={()=>setCardLimit(n=>n+30)}>Afficher plus <span>({filtered.length-cardLimit})</span></button>}
+      {!filtered.length && <div className="empty">Aucune maintenance préventive</div>}
+    </div>}
+    {pmDeleteAsk&&<div className="modalBack" role="dialog" aria-modal="true"><div className="modal bl-confirm"><div className="bl-confirmIcon"><Trash2/></div><h3>{pmDeleteAsk.length>1?"Supprimer les PM sélectionnées ?":"Supprimer cette PM ?"}</h3><p><strong>{pmDeleteAsk.length}</strong> <span>PM seront supprimées définitivement, avec leur réalisation.</span></p><p>Les pièces de rechange saisies avec ces PM seront aussi supprimées de l'historique. Le référentiel des machines est conservé.</p><div className="modalActions"><button type="button" disabled={pmDeleteBusy} onClick={()=>setPmDeleteAsk(null)}>Annuler</button><button type="button" className="bl-deleteMany" disabled={pmDeleteBusy} onClick={confirmPmDelete}><Trash2/> {pmDeleteBusy?"Suppression...":"Supprimer définitivement"}</button></div></div></div>}
     {form && <div className="modalBack"><form className="modal" onSubmit={save}>
       <div className="modalHead"><h3>Programmer une PM</h3><button type="button" className="iconButton" onClick={() => setForm(null)}><X /></button></div>
       <div className="formGrid">

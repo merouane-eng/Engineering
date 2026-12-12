@@ -922,3 +922,30 @@ button{touch-action:manipulation}
 .pmcal-validation.wait{background:color-mix(in srgb,#f08a24 12%,transparent);color:#e07a12}
 .pmcal-validation.ok{background:color-mix(in srgb,#1f9d61 12%,transparent);color:#1f9d61}
 .pmcal-validation small{opacity:.8}
+
+/* PM : cartes sur téléphone */
+.operationsMaster .pm-cards{display:none}
+.pm-cardsAll{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--skin-muted,#637991)}
+.pm-cardsAll input,.pm-card header input{width:18px;height:18px;min-height:0;accent-color:var(--skin-blue,#256ac2)}
+.pm-card{background:var(--skin-surface,#fff);border:1px solid var(--skin-line,#dce5ef);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px;color:var(--skin-text,#203953)}
+.pm-card.selected{border-color:var(--skin-blue,#256ac2);box-shadow:0 0 0 2px color-mix(in srgb,var(--skin-blue,#256ac2) 25%,transparent)}
+.pm-card header{display:flex;align-items:flex-start;gap:10px}
+.pm-card header > div{flex:1;min-width:0;display:flex;flex-direction:column}
+.pm-card header strong{color:var(--skin-blue,#256ac2);font-size:15px}
+.pm-card header small{color:var(--skin-muted,#637991);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pm-card dl{margin:0;display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}
+.pm-card dl > div{min-width:0}
+.pm-card dl .pm-cardWide{grid-column:1/-1}
+.pm-card dt{font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--skin-muted,#637991)}
+.pm-card dd{margin:2px 0 0;font-size:13px;font-weight:600;overflow-wrap:anywhere}
+.pm-card .pm-serviceAssign{display:flex;gap:6px}
+.pm-card .pm-serviceAssign select{flex:1;min-width:0}
+.pm-card footer{display:flex;flex-wrap:wrap;gap:8px}
+.pm-card footer button{flex:1 1 auto;min-height:42px;display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:10px}
+.pm-card footer svg{width:15px;height:15px}
+.pm-cardDelete{border:1px solid color-mix(in srgb,#d64545 40%,transparent);background:transparent;color:#d64545;font-weight:700;cursor:pointer}
+.pm-cardsMore{min-height:44px;border-radius:12px;border:1px dashed var(--skin-line,#dce5ef);background:transparent;color:var(--skin-blue,#256ac2);font-weight:700;cursor:pointer}
+@media(max-width:760px){
+  .operationsMaster .pm-tableDesktop{display:none}
+  .operationsMaster .pm-cards{display:flex;flex-direction:column;gap:10px}
+}
