@@ -88,3 +88,52 @@
 .pm-viewSwitch button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:38px;border:0;border-radius:9px;padding:9px 15px;background:transparent;color:#607791;font:inherit;font-size:12px;font-weight:750;cursor:pointer;transition:background .15s,color .15s,box-shadow .15s}
 .pm-viewSwitch button.active{background:#fff;color:#205a9d;box-shadow:0 2px 8px #1e47801a}
 .pm-viewSwitch button:hover:not(.active){color:#245da6;background:#f7faff}
+
+/* Couleurs de tolérance : orange dans la tolérance, rouge 3 jours avant l'expiration et après */
+.pmcal-dot.tolerance{background:#f08a24}
+.pmcal-event.tolerance{background:#fff5e8;border-color:#f6d3a8;border-left-color:#f08a24;color:#9a5512}
+.pmcal-event.urgent,.pmcal-event.late{background:#ffeceb;border-color:#f3b9b4;border-left-color:#d64545;color:#9b2f2a}
+.pmcal-event.late{border-left-width:5px}
+.pmcal-status.tolerance{background:#fff3e3;color:#c46a12}
+.pmcal-status.urgent{background:#fff0ed;color:#ca3f39}
+:root[data-theme="dark"] .pmcal-event.tolerance{background:#3a2a14;border-color:#6b4a1e;color:#ffc37f}
+:root[data-theme="dark"] .pmcal-event.urgent,:root[data-theme="dark"] .pmcal-event.late{background:#3a1b1d;border-color:#6e2e31;color:#ff9f99}
+
+/* Vue téléphone : mini calendrier + liste du jour */
+.pmcal-mobile{display:none}
+.pmcal-mini{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;padding:12px;border-radius:14px;background:var(--skin-surface,#fff);border:1px solid var(--skin-line,#dce5ef)}
+.pmcal-mini > b{text-align:center;font-size:11px;color:var(--skin-muted,#637991);padding-bottom:4px}
+.pmcal-miniDay{position:relative;aspect-ratio:1/1;min-height:38px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;border-radius:10px;border:1px solid transparent;background:var(--skin-elevated,#f8fafd);color:var(--skin-text,#203953);font:inherit;font-size:13px;font-weight:700;cursor:pointer;padding:0}
+.pmcal-miniDay.outside{opacity:.25;cursor:default}
+.pmcal-miniDay small{font-size:9.5px;font-weight:800;line-height:1;padding:2px 5px;border-radius:99px;color:#fff;background:#3b7ac9}
+.pmcal-miniDay.has.done small{background:#24a96e}
+.pmcal-miniDay.has.tolerance small{background:#f08a24}
+.pmcal-miniDay.has.late small{background:#d64545}
+.pmcal-miniDay.has.postponed small{background:#9675c8}
+.pmcal-miniDay.current{border-color:var(--skin-blue,#256ac2)}
+.pmcal-miniDay.active{background:var(--skin-blue,#256ac2);color:#fff}
+.pmcal-agendaHead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:14px 2px 8px}
+.pmcal-agendaHead strong{font-size:15px;color:var(--skin-text,#203953);text-transform:capitalize}
+.pmcal-agendaHead button{min-height:34px;padding:0 12px;border-radius:9px;border:1px solid var(--skin-line,#dce5ef);background:var(--skin-surface,#fff);color:var(--skin-blue,#256ac2);font-weight:700;font-size:12px;cursor:pointer}
+.pmcal-agenda{display:flex;flex-direction:column;gap:8px}
+.pmcal-agendaItem{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:11px 12px;border-radius:12px;border:1px solid #cbdfff;border-left:4px solid #3b7ac9;background:#eaf3ff;color:#1c4a85;text-align:left;font:inherit;cursor:pointer}
+.pmcal-agendaItem.done{background:#e7f8ee;border-color:#b9e6cb;border-left-color:#24a96e;color:#166446}
+.pmcal-agendaItem.tolerance{background:#fff5e8;border-color:#f6d3a8;border-left-color:#f08a24;color:#9a5512}
+.pmcal-agendaItem.urgent,.pmcal-agendaItem.late{background:#ffeceb;border-color:#f3b9b4;border-left-color:#d64545;color:#9b2f2a}
+.pmcal-agendaItem.postponed,.pmcal-agendaItem.cancelled{background:#f1edfa;border-color:#ded4f5;border-left-color:#9675c8;color:#694e8c}
+.pmcal-agendaMain{display:flex;flex-direction:column;min-width:0}
+.pmcal-agendaMain strong{font-size:14px}
+.pmcal-agendaMain small{font-size:12px;opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pmcal-agendaMeta{display:flex;flex-direction:column;align-items:flex-end;flex:none;text-align:right}
+.pmcal-agendaMeta em{font-style:normal;font-weight:800;font-size:12px}
+.pmcal-agendaMeta small{font-size:11px;opacity:.85}
+.pmcal-agendaEmpty{padding:18px;text-align:center;border-radius:12px;border:1px dashed var(--skin-line,#dce5ef);color:var(--skin-muted,#637991);font-size:13px}
+:root[data-theme="dark"] .pmcal-agendaItem{background:#132a44;border-color:#26476b;color:#cfe5ff}
+:root[data-theme="dark"] .pmcal-agendaItem.done{background:#12301f;border-color:#1f5a3a;color:#9be3bd}
+:root[data-theme="dark"] .pmcal-agendaItem.tolerance{background:#3a2a14;border-color:#6b4a1e;color:#ffc37f}
+:root[data-theme="dark"] .pmcal-agendaItem.urgent,:root[data-theme="dark"] .pmcal-agendaItem.late{background:#3a1b1d;border-color:#6e2e31;color:#ff9f99}
+@media(max-width:700px){
+  .pmcal-mobile{display:block}
+  .pmcal-calendarScroll{display:none}
+  .pmcal-heroMain p{display:none}
+}

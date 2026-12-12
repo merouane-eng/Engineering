@@ -17,7 +17,13 @@ test("Planning PM : calendrier mensuel commençant le lundi et tenant compte des
 
 test("Planning PM : les statuts sont issus du réel, sans modifier les dates prévues",()=>{
   const today="2026-11-22";
-  assert.equal(pmStatus({date_prevue:"2026-11-21",statut:"Planifiée"},today),"late");
+  assert.equal(pmStatus({date_prevue:"2026-11-21",statut:"Planifiée"},today),"tolerance");
+  assert.equal(pmStatus({date_prevue:"2026-11-22",statut:"Planifiée"},today),"tolerance");
+  assert.equal(pmStatus({date_prevue:"2026-11-18",statut:"Planifiée"},today),"urgent");
+  assert.equal(pmStatus({date_prevue:"2026-11-15",statut:"Planifiée"},today),"urgent");
+  assert.equal(pmStatus({date_prevue:"2026-11-14",statut:"Planifiée"},today),"late");
+  assert.equal(pmStatus({date_prevue:"2026-11-10",statut:"Planifiée",tolerance_jours:14},today),"urgent");
+  assert.equal(pmStatus({date_prevue:"2026-11-21",statut:"Planifiée",tolerance_jours:0},today),"late");
   assert.equal(pmStatus({date_prevue:"2026-12-01",statut:"Planifiée"},today),"planned");
   assert.equal(pmStatus({date_prevue:"2025-01-01",statut:"Réalisée"},today),"done");
   assert.equal(pmStatus({date_prevue:"2025-01-01",statut:"Reportée"},today),"postponed");

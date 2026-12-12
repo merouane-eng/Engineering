@@ -38,8 +38,21 @@ export const pmStatus=(row,today)=>{
   if(["annulee","annule","cancelled","canceled"].includes(state))return "cancelled";
   if(["reportee","reporte","postponed"].includes(state))return "postponed";
   const day=validDay(row?.date_prevue);
-  return day&&day<today?"late":"planned";
+  if(!day||!today||today<day)return "planned";
+  // Fenêtre de tolérance : de la date prévue à date prévue + tolérance (7 jours par défaut).
+  // Orange dans la tolérance, rouge 3 jours avant l'expiration, rouge foncé une fois expirée.
+  const expiry=pmToleranceEnd(row);
+  if(today>expiry)return "late";
+  if(today>=addDays(expiry,-3))return "urgent";
+  return "tolerance";
 };
+export const addDays=(day,delta)=>{
+  const d=new Date(day+"T12:00:00");d.setDate(d.getDate()+delta);
+  return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");
+};
+export const pmTolerance=row=>{const n=Number(row?.tolerance_jours);return Number.isFinite(n)&&n>=0&&String(row?.tolerance_jours??"")!==""?Math.round(n):7;};
+export const pmToleranceEnd=row=>addDays(validDay(row?.date_prevue),pmTolerance(row));
+export const isPMAlert=state=>state==="urgent"||state==="late";
 export const initials=value=>{
   const words=String(value||"").trim().split(/\s+/).filter(Boolean);
   return words.slice(0,2).map(w=>w[0]?.toLocaleUpperCase("fr")||"").join("")||"✓";
