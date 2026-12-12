@@ -902,3 +902,23 @@ button{touch-action:manipulation}
 .breakdownListMaster option.bl-inactive{color:#d64545}
 .breakdownListMaster optgroup.bl-inactiveGroup{color:#d64545}
 .breakdownListMaster select.bl-inactiveSelected, :root[data-theme] .breakdownListMaster select.bl-inactiveSelected{color:#d64545!important;font-weight:700}
+
+/* PM : validation par le responsable */
+.pm-validateBanner{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 14px;padding:12px 16px;border-radius:12px;border:1px solid color-mix(in srgb,#f08a24 40%,transparent);background:color-mix(in srgb,#f08a24 10%,var(--skin-surface,#fff));color:var(--skin-text,#203953);font-size:13.5px}
+.pm-validateBanner svg{color:#f08a24;flex:none}
+.pm-validateBanner > span{flex:1}
+.pm-validateBanner button{min-height:36px;padding:0 14px;border:0;border-radius:9px;background:#f08a24;color:#fff;font-weight:700;cursor:pointer}
+.pm-vstatus{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap}
+.pm-vstatus svg{width:14px;height:14px}
+.pm-vstatus small{font-weight:500;opacity:.85}
+.pm-vstatus.planned{background:color-mix(in srgb,#256ac2 12%,transparent);color:var(--skin-blue,#256ac2)}
+.pm-vstatus.done{background:color-mix(in srgb,#1f9d61 12%,transparent);color:#1f9d61}
+.pm-vstatus.pending{background:color-mix(in srgb,#f08a24 15%,transparent);color:#e07a12}
+.pm-vstatus.validated{background:color-mix(in srgb,#1f9d61 15%,transparent);color:#1f9d61}
+.pm-validateBtn{display:inline-flex;align-items:center;gap:6px;border:0!important;border-radius:9px;background:#1f9d61!important;color:#fff!important;font-weight:700;cursor:pointer}
+.pm-validateBtn svg{width:15px;height:15px}
+.pm-validateBtn:disabled{opacity:.6}
+.pmcal-validation{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:12px;padding:10px 12px;border-radius:12px;font-size:13px}
+.pmcal-validation.wait{background:color-mix(in srgb,#f08a24 12%,transparent);color:#e07a12}
+.pmcal-validation.ok{background:color-mix(in srgb,#1f9d61 12%,transparent);color:#1f9d61}
+.pmcal-validation small{opacity:.8}

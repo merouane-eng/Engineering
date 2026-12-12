@@ -1,7 +1,7 @@
 import React,{useMemo,useState} from "react";
 import LocalisationOptions from "./LocalisationOptions.jsx";
 import {CalendarDays,ChevronLeft,ChevronRight,CheckCircle2,Clock3,AlertTriangle,MapPin,UserRound,Wrench,CalendarCheck,Layers,ArrowUpRight,Search,SlidersHorizontal,X,RotateCcw} from "lucide-react";
-import {gridDays,monthKey,moveMonth,monthFromKey,validDay,pmStatus,initials,isPMDone} from "./pmCalendarModel.js";
+import {gridDays,monthKey,moveMonth,monthFromKey,validDay,pmStatus,initials,isPMDone,pmNeedsValidation} from "./pmCalendarModel.js";
 import {localisationName} from "./locationModel.js";
 import "./pmPlanning.css";
 
@@ -14,7 +14,7 @@ const todayLocal=()=>{
  return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");
 };
 
-export default function PMPlanning({items=[],user,canRealize=false,onRealize,canPlan=false,onPlan,canAssign=false,onAssign}){
+export default function PMPlanning({items=[],user,canRealize=false,onRealize,canPlan=false,onPlan,canAssign=false,onAssign,canValidate=()=>false,onValidate}){
   const [month,setMonth]=useState(()=>monthKey(new Date()));
   const [selected,setSelected]=useState(null);
   const [search,setSearch]=useState("");
@@ -142,14 +142,16 @@ export default function PMPlanning({items=[],user,canRealize=false,onRealize,can
           <div><small>Fréquence</small><strong>{selected.frequence||"—"}</strong></div>
           <div><small>Localisation</small><strong>{localisationName(selected.unite,{withSite:true})||"—"}</strong></div>
           <div><small>Service intervenant</small><strong>{selected.service_intervenant||"Non attribué"}</strong></div>
-          <div><small>Responsable prévu</small><strong>{selected.responsable||"—"}</strong></div>
+          <div><small>Responsable (validation)</small><strong>{selected.responsable||"—"}</strong></div>
           <div><small>Statut</small><strong>{selected.statut||"—"}</strong></div>
         </div>
         {selectedStatus==="done"&&<div className="pmcal-completed"><span className="pmcal-completedAvatar">{initials(selected.realisation_technicien)}</span><div><strong>Maintenance réalisée</strong><span>{selected.realisation_technicien||"Technicien non renseigné dans l'historique"}</span>{selected.realisation_date&&<small>Terminé le {dateLabel(selected.realisation_date)}</small>}</div><CheckCircle2 size={24}/></div>}
+        {selectedStatus==="done"&&(selected.date_validation||pmNeedsValidation(selected))&&<div className={"pmcal-validation "+(selected.date_validation?"ok":"wait")}>{selected.date_validation?<><CheckCircle2 size={16}/> <span>Validée par</span> <strong>{selected.valide_par}</strong> <small>{String(selected.date_validation).slice(0,16)}</small></>:<><Clock3 size={16}/> <span>En attente de validation par</span> <strong>{selected.responsable||"—"}</strong></>}</div>}
         {selected.consultation_seule&&<div className="pmcal-readOnly"><AlertTriangle size={16}/> Consultation seule : attribution du service nécessaire pour intervenir.</div>}
         <div className="pmcal-dialogActions"><button type="button" onClick={()=>setSelected(null)}>Fermer</button>
           {canRealize&&["planned","late"].includes(selectedStatus)&&String(selected.statut||"").trim()==="Planifiée"&&!selected.consultation_seule&&
             <button className="pmcal-go" type="button" onClick={()=>{onRealize?.(selected);setSelected(null)}}><CheckCircle2 size={16}/> Marquer réalisée</button>}
+          {canValidate(selected)&&<button className="pmcal-go" type="button" onClick={()=>{onValidate?.(selected);setSelected(null)}}><CheckCircle2 size={16}/> Valider la PM</button>}
           {canAssign&&selected.attribution_requise&&<button className="pmcal-go" type="button" onClick={()=>{onAssign?.(selected);setSelected(null)}}>Voir dans la liste <ArrowUpRight size={15}/></button>}
         </div>
       </section>

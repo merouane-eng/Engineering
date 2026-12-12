@@ -61,3 +61,11 @@ export const mergeRealizations=(items,realizations)=>{
     return {...pm,realisation_technicien:realized?.name||"",realisation_date:realized?.date||""};
   });
 };
+
+// Validation des PM par leur responsable (exigence d'audit), appliquée à partir de décembre 2026.
+// Les PM réalisées avant cette date sont considérées comme validées par leur responsable.
+export const PM_VALIDATION_START="2026-12-01";
+export const pmRealizedDay=row=>String(row?.realisation_date||row?.date_prevue||"").slice(0,10);
+export const pmNeedsValidation=row=>isPMDone(row)&&!row?.date_validation&&
+  (Boolean(row?.validation_requise)||pmRealizedDay(row)>=PM_VALIDATION_START);
+export const pmValidatedBeforeRule=row=>isPMDone(row)&&!row?.date_validation&&!pmNeedsValidation(row);

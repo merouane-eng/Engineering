@@ -13,6 +13,7 @@ import {registerMachinePartsRoutes,HISTORY_TABLE} from "./machineParts.js";
 import { readAllSupabase } from "./paginatedSupabase.js";
 import {isClosedPanne,canonicalPanneStatus} from "../client/src/panneStatus.js";
 import { localisationSite, SITES, LOCALISATION_CODES } from "../client/src/locationModel.js";
+import {pmNeedsValidation} from "../client/src/pmCalendarModel.js";
 import {isAdmin,isLead,isInstrumentation,pmLocationsForUser,permittedModule,permissionAllowed,sameDepartment,machineInDepartment,panneInDepartment,pmInDepartment,employeeOwnsPanne,panneEditable,nameAccess} from "../client/src/accessPolicy.js";
 import {createAccessManager} from "./accessSettings.js";
 import {pmVisibility} from "../client/src/pmVisibility.js";
@@ -1032,6 +1033,18 @@ app.get("/api/saisie/context", requireAuth, requireModule("saisie"), async (req,
 
 
 
+// Responsables de PM : superviseurs, managers / shift leaders et admins actifs.
+// Le responsable choisi valide la PM après sa réalisation (exigence d'audit).
+function pmResponsables(employees){
+  const today=new Date().toISOString().slice(0,10);
+  return (employees||[]).filter(row=>row.actif!==false&&(!row.date_depart||String(row.date_depart).slice(0,10)>today)&&isLead({role:row.role,fonction:row.fonction}))
+    .map(row=>({name:[row.nom,row.prenom].filter(Boolean).join(" ").trim(),service:row.service||"",role:row.role||""}))
+    .filter(row=>row.name);
+}
+const userFullName=user=>[user?.nom,user?.prenom].filter(Boolean).join(" ").trim();
+const canValidatePM=(user,pm)=>Boolean(pm&&pmNeedsValidation(pm)&&
+  (isAdmin(user)||(normPerson(pm.responsable)&&normPerson(pm.responsable)===normPerson(userFullName(user)))));
+
 app.get("/api/pm/context", requireAuth, requireModule("pm"), async (req, res) => {
   try {
     const [units, allMachines, employees, programmes, references] = await Promise.all([
@@ -1039,7 +1052,7 @@ app.get("/api/pm/context", requireAuth, requireModule("pm"), async (req, res) =>
       isInstrumentation(req.user)
         ? supabaseReadAll("machines","?select=tag,unite,designation,actif,departement&order=tag.asc")
         : visibleMachineRows(req.user),
-      supabaseRequest("effectif", { query: "?select=id,nom,prenom,service,actif&actif=eq.true&order=nom.asc,prenom.asc" }),
+      supabaseRequest("effectif", { query: "?select=id,nom,prenom,service,actif,role,fonction,date_depart&actif=eq.true&order=nom.asc,prenom.asc" }),
       supabaseReadAll("pm_programmees","?select=id,frequence&order=id.asc"),
       desktopSettings.list()
     ]);
@@ -1050,6 +1063,7 @@ app.get("/api/pm/context", requireAuth, requireModule("pm"), async (req, res) =>
       technicians: req.user.role === "admin"
         ? employees.map(row => ({ id: row.id, name: [row.nom, row.prenom].filter(Boolean).join(" ").trim() }))
         : [{ id: req.user.id, name: technician }],
+      responsables: pmResponsables(employees),
       frequencies: [...new Set([...references.filter(r=>r.type_liste==="frequence_pm"&&r.actif).map(r=>r.valeur),...programmes.map(row => row.frequence)].filter(Boolean))].sort(),
       services: req.user.role==="admin" ? [...new Set([...references.filter(r=>r.type_liste==="service"&&r.actif).map(r=>r.valeur),...employees.map(row=>row.service)].filter(Boolean))].sort() : [req.user.service].filter(Boolean)
     });
@@ -1437,13 +1451,19 @@ app.post("/api/pm", requireAuth, requirePermission("pm","create"), async (req, r
     // le service est donc obligatoire dès la programmation.
     const service = req.user.role==="admin" ? String(req.body.service_intervenant || "").trim() : String(req.user.service || "").trim();
     if (!service) return res.status(400).json({ error: req.user.role==="admin" ? "Service intervenant obligatoire" : "Votre compte n'est rattaché à aucun département : contactez un administrateur." });
+    // Le responsable (valideur) doit être un superviseur / manager / admin actif.
+    const leads=pmResponsables(await supabaseRequest("effectif",{query:"?select=nom,prenom,service,actif,role,fonction,date_depart&actif=eq.true"}));
+    const askedResponsable=String(req.body.responsable||"").trim();
+    const chosen=leads.find(row=>normPerson(row.name)===normPerson(askedResponsable));
+    const responsable=chosen?.name||(isLead(req.user)&&!askedResponsable?userFullName(req.user):"");
+    if(!responsable)return res.status(400).json({error:"Responsable de validation obligatoire (superviseur ou admin actif)."});
     const months = ["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
     const payload = {
       uuid: crypto.randomUUID(), machine_tag: tag, machine_designation: machine.designation || "",
       unite: unit, frequence: String(req.body.frequence),
       tolerance_jours: Number(req.body.tolerance_jours || 7), date_prevue: date,
       mois: months[Number(match[2])-1] || "", annee: Number(match[1]),
-      statut: "Planifiée", responsable: [req.user.nom, req.user.prenom].filter(Boolean).join(" ").trim(),
+      statut: "Planifiée", responsable,
       service_intervenant: service,
       commentaire: req.body.commentaire || "", motif_report: req.body.motif_report || "",
       date_creation: localTimestamp(), source: "web"
@@ -1499,7 +1519,7 @@ app.post("/api/pm/:id/realiser", requireAuth, requirePermission("pm","edit"), as
       statut: "Réalisée", date_creation: now, source: "web"
     };
     const realized = await supabaseRequest("pm_realisees", { method: "POST", query: "?select=*", prefer: "return=representation", body: [payload] });
-    await supabaseRequest("pm_programmees", { method: "PATCH", query: `?id=eq.${encodeURIComponent(pm.id)}`, prefer: "return=minimal", body: { statut: "Réalisée", date_modification: now } });
+    await supabaseRequest("pm_programmees", { method: "PATCH", query: `?id=eq.${encodeURIComponent(pm.id)}`, prefer: "return=minimal", body: { statut: "Réalisée", date_modification: now, validation_requise: true } });
     const usedParts=(Array.isArray(req.body.pieces)?req.body.pieces:[]).filter(part=>String(part.nom_piece||"").trim()).slice(0,50);
     let piecesWarning="";
     if(usedParts.length){
@@ -1517,6 +1537,24 @@ app.post("/api/pm/:id/realiser", requireAuth, requirePermission("pm","edit"), as
 });
 
 
+
+// Validation d'une PM réalisée par son responsable (ou un admin).
+app.post("/api/pm/:id/valider", requireAuth, requireModule("pm"), async (req, res) => {
+  try {
+    const found = await supabaseRequest("pm_programmees", { query: `?select=*&id=eq.${encodeURIComponent(req.params.id)}&limit=1` });
+    const pm = found[0];
+    if (!pm) return res.status(404).json({ error: "PM introuvable" });
+    if (pm.date_validation) return res.status(409).json({ error: "Cette PM est déjà validée." });
+    const lastRealization = await supabaseRequest("pm_realisees", { query: `?select=date_fin&id_pm_prog=eq.${encodeURIComponent(pm.id)}&order=date_fin.desc&limit=1` });
+    pm.realisation_date = String(lastRealization?.[0]?.date_fin || "").slice(0,10);
+    if (!pmNeedsValidation(pm)) return res.status(400).json({ error: "Cette PM n'est pas en attente de validation (réalisée avant décembre 2026 : considérée comme validée)." });
+    if (!canValidatePM(req.user, pm)) return res.status(403).json({ error: "Seul le responsable de la PM ou un administrateur peut la valider." });
+    const updated = await supabaseRequest("pm_programmees", { method: "PATCH", query: `?id=eq.${encodeURIComponent(pm.id)}&date_validation=is.null&select=id,valide_par,date_validation`, prefer: "return=representation",
+      body: { valide_par: userFullName(req.user), date_validation: localTimestamp(), date_modification: localTimestamp() } });
+    if (!updated?.length) return res.status(409).json({ error: "Cette PM est déjà validée." });
+    return res.json(updated[0]);
+  } catch (error) { return res.status(502).json({ error: `Validation PM impossible : ${error.message}` }); }
+});
 
 // Activation explicite des comptes existants sans identifiants.
 // Les comptes déjà protégés ne sont jamais réinitialisés automatiquement.

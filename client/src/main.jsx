@@ -29,7 +29,7 @@ import DesktopSettings from "./DesktopSettings.jsx";
 import AccessPermissions from "./AccessPermissions.jsx";
 import AdminExcelBar from "./AdminExcelBar.jsx";
 import PMPlanning from "./PMPlanning.jsx";
-import {mergeRealizations} from "./pmCalendarModel.js";
+import {mergeRealizations,pmNeedsValidation,pmValidatedBeforeRule} from "./pmCalendarModel.js";
 import { useLanguage, LanguageSwitch } from "./i18n.jsx";
 
 const languageForUI=()=>localStorage.getItem("engineering_language")==="en"?"en-GB":"fr-FR";
@@ -750,6 +750,16 @@ function EffectifAncien({ user }) {
     </form></div>}
   </div>;
 }
+const personKey=value=>String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+const PM_DONE=new Set(["réalisée","realisee","réalisé","realise","done","completed"]);
+function PmValidationStatus({ row }) {
+  const isDone=PM_DONE.has(String(row.statut||"").trim().toLowerCase());
+  if(!isDone)return <span className="pm-vstatus planned">{row.statut||"—"}</span>;
+  if(row.date_validation)return <span className="pm-vstatus validated" title={String(row.date_validation).slice(0,16)}><CheckCircle2/> <span>Validée</span> <small>{row.valide_par}</small></span>;
+  if(pmNeedsValidation(row))return <span className="pm-vstatus pending"><Clock3/> <span>À valider</span></span>;
+  return <span className="pm-vstatus validated"><CheckCircle2/> <span>Validée</span> <small>{row.responsable||""}</small> <small>· avant déc. 2026</small></span>;
+}
+
 function PreventiveMaintenance({ user, preset }) {
   const [rows, setRows] = useState([]);
   const [presetLabel,setPresetLabel] = useState(preset?.label||"");
@@ -784,12 +794,23 @@ function PreventiveMaintenance({ user, preset }) {
   const filteredMachines = context.machines.filter(machine => !form?.unite || machine.unite === form.unite);
   const units = [...new Set([...(context.units || []), ...rows.map(r => r.unite)].filter(Boolean))].sort((a,b) => a.localeCompare(b,"fr"));
   const done = r => ["réalisée","realisee","réalisé","realise","done","completed"].includes(String(r.statut || "").trim().toLowerCase());
-  const filtered = rows.filter(r => JSON.stringify(r).toLowerCase().includes(query.toLowerCase()) && (!filterUnit || r.unite === filterUnit) && (!filterMonth || String(r.date_prevue || "").slice(0,7) === filterMonth) && (!dueBy || String(r.date_prevue || "").slice(0,10) <= dueBy) && (!filterStatus || (filterStatus === "done" ? done(r) : !done(r))));
+  const filtered = rows.filter(r => JSON.stringify(r).toLowerCase().includes(query.toLowerCase()) && (!filterUnit || r.unite === filterUnit) && (!filterMonth || String(r.date_prevue || "").slice(0,7) === filterMonth) && (!dueBy || String(r.date_prevue || "").slice(0,10) <= dueBy) && (!filterStatus || (filterStatus === "done" ? done(r) : filterStatus === "to_validate" ? pmNeedsValidation(r) : filterStatus === "validated" ? (Boolean(r.date_validation) || pmValidatedBeforeRule(r)) : !done(r))));
   const realizedCount = filtered.filter(done).length;
   const plannedCount = filtered.length - realizedCount;
   const completion = filtered.length ? Math.round(realizedCount / filtered.length * 100) : 0;
   const resetFilters = () => {setQuery("");setFilterUnit("");setFilterStatus("");setFilterMonth("");setDueBy("");setPresetLabel("");};
   const canPlan = canPlanPM(user);
+  const meKey = personKey([user.nom, user.prenom].filter(Boolean).join(" "));
+  const awaitingValidation = r => pmNeedsValidation(r);
+  const canValidate = r => awaitingValidation(r) && (isAdmin(user) || (personKey(r.responsable) && personKey(r.responsable) === meKey));
+  const myValidations = rows.filter(canValidate);
+  const [validating, setValidating] = useState(null);
+  const validatePM = async row => {
+    setError(""); setValidating(row.id);
+    try { await api(`/api/pm/${row.id}/valider`, { method: "POST", body: "{}" }); await load(); }
+    catch (err) { setError(err.message); } finally { setValidating(null); }
+  };
+  const responsablesFor = service => (context.responsables || []).filter(r => !service || r.role === "admin" || !r.service || personKey(r.service) === personKey(service));
   const servicesPM = [...new Set([...(context.services||[]), "Électricité"].filter(Boolean))].sort((a,b)=>a.localeCompare(b,"fr"));
   const assignService = async row => {
     setError("");
@@ -805,7 +826,7 @@ function PreventiveMaintenance({ user, preset }) {
     frequence: context.frequencies[0] || "",
     tolerance_jours: 7,
     date_prevue: "",
-    responsable: [user.nom, user.prenom].filter(Boolean).join(" ").trim(),
+    responsable: (context.responsables||[]).some(r=>personKey(r.name)===personKey([user.nom, user.prenom].filter(Boolean).join(" ")))?[user.nom, user.prenom].filter(Boolean).join(" ").trim():"",
     service_intervenant: user.role==="admin"?"":(user.service||""),
     commentaire: ""
   });
@@ -846,6 +867,7 @@ function PreventiveMaintenance({ user, preset }) {
     <PageTitle title="Maintenance préventive" subtitle={rows.length + " PM accessibles · planning et liste synchronisés"} />
     {!isAdmin(user)&&<div className="pm-electricScope"><Wrench size={16}/> Département : <strong>{user.service||"Non affecté"}</strong> — les PM attribuées sont limitées à votre département. Les anciennes PM sans service attribué sont consultables en lecture seule par les techniciens et responsables autorisés. Un administrateur doit attribuer leur service avant réalisation.</div>}
     {error && <div className="formError">{error}</div>}
+    {myValidations.length>0&&<div className="pm-validateBanner"><ShieldAlert size={18}/><span><strong>{myValidations.length}</strong> <span>PM réalisée(s) en attente de votre validation</span></span><button type="button" onClick={()=>{setPmView("liste");setFilterStatus("to_validate");}}>Voir les PM à valider</button></div>}
     <div className="pm-viewSwitch" role="tablist" aria-label="Mode affichage des maintenances préventives">
       <button type="button" role="tab" aria-selected={pmView==="planning"} className={pmView==="planning"?"active":""} onClick={()=>setPmView("planning")}><CalendarDays size={16}/> Planning mensuel</button>
       <button type="button" role="tab" aria-selected={pmView==="liste"} className={pmView==="liste"?"active":""} onClick={()=>setPmView("liste")}><ClipboardList size={16}/> Vue liste</button>
@@ -860,7 +882,7 @@ function PreventiveMaintenance({ user, preset }) {
     <section className="bl-filters">
       <div className="bl-search"><Search /><input aria-label="Rechercher une PM" placeholder="Rechercher machine, responsable..." value={query} onChange={e => setQuery(e.target.value)} /></div>
       <div className="bl-filter"><label>Localisation</label><select value={filterUnit} onChange={e => setFilterUnit(e.target.value)}><option value="">Toutes les localisations</option><LocalisationOptions codes={units}/></select></div>
-      <div className="bl-filter"><label>Statut</label><select value={filterStatus} onChange={e => setFilterStatus(e.target.value)}><option value="">Tous les statuts</option><option value="planned">Planifiées</option><option value="done">Réalisées</option></select></div>
+      <div className="bl-filter"><label>Statut</label><select value={filterStatus} onChange={e => setFilterStatus(e.target.value)}><option value="">Tous les statuts</option><option value="planned">Planifiées</option><option value="done">Réalisées</option><option value="to_validate">À valider</option><option value="validated">Validées</option></select></div>
       <div className="bl-filter"><label>Mois prévu</label><input aria-label="Filtrer par mois prévu" type="month" value={filterMonth} onChange={e => setFilterMonth(e.target.value)} /></div>
       <button className="bl-reset" onClick={resetFilters}><RotateCcw /> Réinitialiser</button>
     </section>
@@ -868,7 +890,7 @@ function PreventiveMaintenance({ user, preset }) {
     <div className="bl-count"><span><strong>{filtered.length}</strong> PM sur {rows.length}</span><span>Cartes et liste synchronisées avec les filtres</span></div>
     <div className="operationsActions">{canPlan && <button className="primary" onClick={openForm}><Plus /> Ajouter une PM</button>}</div>
     </>}
-    {pmView==="planning"&&<PMPlanning items={rows} user={user} canPlan={canPlan} onPlan={openForm} canRealize={permissionAllowed(user,"pm","edit")} onRealize={openRealization} canAssign={isAdmin(user)} onAssign={()=>setPmView("liste")}/>}
+    {pmView==="planning"&&<PMPlanning items={rows} user={user} canPlan={canPlan} onPlan={openForm} canRealize={permissionAllowed(user,"pm","edit")} onRealize={openRealization} canAssign={isAdmin(user)} onAssign={()=>setPmView("liste")} canValidate={canValidate} onValidate={validatePM}/>}
     {pmView==="liste"&&<div className="tableWrap">
       <table>
         <thead><tr><th>Date prévue</th><th>Localisation</th><th>Machine</th><th>Fréquence</th><th>Responsable</th><th>Service intervenant</th><th>Statut</th><th /></tr></thead>
@@ -876,9 +898,9 @@ function PreventiveMaintenance({ user, preset }) {
           <td>{row.date_prevue}</td><td>{localisationName(row.unite,{withSite:true})}</td>
           <td>{row.machine_tag} — {row.machine_designation || ""}</td><td>{row.frequence}</td>
           <td>{row.responsable || "—"}</td>
-          <td>{user.role==="admin" ? <div className="pm-serviceAssign"><select aria-label={"Service de la PM "+row.id} value={serviceDrafts[row.id] ?? row.service_intervenant ?? ""} onChange={e=>setServiceDrafts(old=>({...old,[row.id]:e.target.value}))}><option value="">Non attribuée</option>{[...new Set([...servicesPM,row.service_intervenant].filter(Boolean))].map(s=><option key={s} value={s}>{s}</option>)}</select><button type="button" onClick={()=>assignService(row)} title="Enregistrer le service intervenant">Valider</button></div> : (row.attribution_requise?<span title="Affectation par un administrateur requise">Non attribuée · consultation seule</span>:(row.service_intervenant||"—"))}</td><td>{row.statut}</td>
+          <td>{user.role==="admin" ? <div className="pm-serviceAssign"><select aria-label={"Service de la PM "+row.id} value={serviceDrafts[row.id] ?? row.service_intervenant ?? ""} onChange={e=>setServiceDrafts(old=>({...old,[row.id]:e.target.value}))}><option value="">Non attribuée</option>{[...new Set([...servicesPM,row.service_intervenant].filter(Boolean))].map(s=><option key={s} value={s}>{s}</option>)}</select><button type="button" onClick={()=>assignService(row)} title="Enregistrer le service intervenant">Valider</button></div> : (row.attribution_requise?<span title="Affectation par un administrateur requise">Non attribuée · consultation seule</span>:(row.service_intervenant||"—"))}</td><td><PmValidationStatus row={row}/></td>
           <td className="actions">{row.statut === "Planifiée" && !row.consultation_seule && permissionAllowed(user,"pm","edit") &&
-            <button className="primary" onClick={() => openRealization(row)}>Réaliser</button>}{row.attribution_requise&&<small title="Un administrateur doit renseigner le service intervenant">Affectation requise</small>}</td>
+            <button className="primary" onClick={() => openRealization(row)}>Réaliser</button>}{row.attribution_requise&&<small title="Un administrateur doit renseigner le service intervenant">Affectation requise</small>}{canValidate(row)&&<button className="pm-validateBtn" disabled={validating===row.id} onClick={()=>validatePM(row)}><CheckCircle2/> Valider la PM</button>}</td>
         </tr>)}</tbody>
       </table>
       {!filtered.length && <div className="empty">Aucune maintenance préventive</div>}
@@ -894,7 +916,7 @@ function PreventiveMaintenance({ user, preset }) {
         <label>Date prévue<input required type="date" value={form.date_prevue} onChange={e => setForm({ ...form, date_prevue: e.target.value })} /></label>
         <label>Fréquence<select required value={form.frequence} onChange={e => setForm({ ...form, frequence: e.target.value })}><option value="">Sélectionner...</option>{context.frequencies.map(frequency => <option key={frequency} value={frequency}>{frequency}</option>)}</select></label>
         <label>Tolérance (jours)<input required type="number" min="0" value={form.tolerance_jours} onChange={e => setForm({ ...form, tolerance_jours: Number(e.target.value) })} /></label>
-        <label>Responsable<input required value={form.responsable} disabled /></label>
+        <label>Responsable (valide la PM après réalisation)<select required value={form.responsable||""} onChange={e=>setForm({...form,responsable:e.target.value})}><option value="">Sélectionner...</option>{responsablesFor(form.service_intervenant||user.service).map(r=><option key={r.name} value={r.name}>{r.name}{r.service?" · "+r.service:""}</option>)}</select></label>
         {user.role==="admin"?<label>Service intervenant<select required value={form.service_intervenant||""} onChange={e=>setForm({...form,service_intervenant:e.target.value})}><option value="">Sélectionner...</option>{servicesPM.map(s=><option key={s} value={s}>{s}</option>)}</select></label>:<label>Service intervenant<input value={user.service||"Non affecté"} disabled /></label>}
         <label className="fullField">Commentaire<textarea value={form.commentaire} onChange={e => setForm({ ...form, commentaire: e.target.value })} /></label>
       </div>
