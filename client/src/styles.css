@@ -878,3 +878,27 @@ button{touch-action:manipulation}
 .criticalItem small{opacity:.65}
 .criticalFieldHint{display:block;margin-top:4px;color:#f97316;font-size:.8rem}
 @media (max-width:640px){.criticalItem{grid-template-columns:auto 1fr}.criticalItem span,.criticalItem small{grid-column:2}}
+
+/* Liste des pannes : sélection, suppression, techniciens inactifs */
+.breakdownListMaster .bl-check{width:38px;text-align:center}
+.breakdownListMaster .bl-check input{width:17px;height:17px;min-height:0;cursor:pointer;accent-color:var(--skin-blue,#256ac2)}
+.breakdownListMaster tr.bl-selected td{background:color-mix(in srgb,var(--skin-blue,#256ac2) 9%,transparent)}
+.breakdownListMaster .bl-selectionBar{position:sticky;top:8px;z-index:5;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;border-radius:12px;border:1px solid color-mix(in srgb,#d64545 35%,transparent);background:color-mix(in srgb,#d64545 8%,var(--skin-surface,#fff));color:var(--skin-text,#203953);font-size:13px}
+.breakdownListMaster .bl-selectionBar span{flex:1}
+.breakdownListMaster .bl-selectionBar button{min-height:36px;padding:0 12px;border-radius:9px;border:1px solid var(--skin-line,#dce5ef);background:var(--skin-surface,#fff);color:var(--skin-text,#203953);cursor:pointer;font-size:12.5px}
+.bl-deleteMany{display:inline-flex;align-items:center;gap:6px;border:0!important;background:#d64545!important;color:#fff!important;font-weight:700}
+.bl-deleteMany svg{width:15px;height:15px}
+.bl-deleteMany:disabled{opacity:.6}
+.breakdownListMaster .bl-message{display:flex;align-items:center;gap:6px;padding:10px 14px;border-radius:12px;font-size:13px;color:#1f9d61;background:color-mix(in srgb,#1f9d61 12%,var(--skin-surface,#fff));border:1px solid color-mix(in srgb,#1f9d61 30%,transparent)}
+.breakdownListMaster .bl-message.err{color:#d64545;background:color-mix(in srgb,#d64545 10%,var(--skin-surface,#fff));border-color:color-mix(in srgb,#d64545 30%,transparent)}
+.breakdownListMaster .bl-message button{margin-left:auto;background:none;border:0;color:inherit;cursor:pointer;display:grid;place-items:center}
+.breakdownListMaster .bl-message button svg{width:15px;height:15px}
+.bl-confirm{width:min(460px,100%);text-align:center;padding:26px}
+.bl-confirm h3{margin:0 0 8px}
+.bl-confirm p{margin:0 0 10px;color:var(--skin-muted,#637991);font-size:14px}
+.bl-confirm .modalActions{justify-content:center;margin-top:16px}
+.bl-confirmIcon{width:52px;height:52px;margin:0 auto 10px;border-radius:50%;display:grid;place-items:center;color:#d64545;background:color-mix(in srgb,#d64545 14%,transparent)}
+.bl-confirmIcon svg{width:24px;height:24px}
+.breakdownListMaster option.bl-inactive{color:#d64545}
+.breakdownListMaster optgroup.bl-inactiveGroup{color:#d64545}
+.breakdownListMaster select.bl-inactiveSelected, :root[data-theme] .breakdownListMaster select.bl-inactiveSelected{color:#d64545!important;font-weight:700}

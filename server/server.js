@@ -68,7 +68,7 @@ const remoteResources = new Map([
   ["effectif", "GET POST PATCH DELETE"],
   ["effectif_unites", "GET POST DELETE"],
   ["machines", "GET POST PATCH DELETE"],
-  ["pannes", "GET POST PATCH"],
+  ["pannes", "GET POST PATCH DELETE"],
   ["pm_programmees", "GET POST PATCH"],
   ["pm_realisees", "GET POST"],
   ["operating_time", "GET POST PATCH"],
@@ -2090,6 +2090,31 @@ app.put("/api/tables/:table/:id", requireAuth, async (req, res) => {
 });
 
 
+
+// Suppression de pannes (admins uniquement). Les pièces liées (panne_pieces et
+// pieces_historique) sont supprimées avec la panne ; le référentiel machine est conservé.
+app.post("/api/pannes/supprimer", requireAuth, async (req, res) => {
+  if(!isAdmin(req.user))return res.status(403).json({error:"Suppression réservée aux administrateurs."});
+  const ids=[...new Set((Array.isArray(req.body?.ids)?req.body.ids:[]).map(Number).filter(id=>Number.isInteger(id)&&id>0))];
+  if(!ids.length)return res.status(400).json({error:"Aucune panne sélectionnée."});
+  if(ids.length>500)return res.status(400).json({error:"500 pannes maximum par suppression."});
+  try{
+    const list="in.("+ids.join(",")+")";
+    await supabaseRequest(HISTORY_TABLE,{method:"DELETE",query:"?panne_id="+list});
+    await supabaseRequest("panne_pieces",{method:"DELETE",query:"?panne_id="+list});
+    const deleted=await supabaseRequest("pannes",{method:"DELETE",query:"?id="+list+"&select=id",prefer:"return=representation"});
+    return res.json({ok:true,supprimees:Array.isArray(deleted)?deleted.length:ids.length});
+  }catch(e){return res.status(502).json({error:"Suppression impossible : "+e.message});}
+});
+
+// Techniciens actifs (pour distinguer les inactifs dans le filtre de la liste des pannes).
+app.get("/api/pannes/techniciens-actifs", requireAuth, requireModule("liste"), async (_req, res) => {
+  try{
+    const today=new Date().toISOString().slice(0,10);
+    const rows=await supabaseRequest("effectif",{query:"?select=nom,prenom,actif,date_depart&actif=eq.true"});
+    res.json({actifs:rows.filter(r=>!r.date_depart||String(r.date_depart).slice(0,10)>today).map(r=>[r.nom,r.prenom].filter(Boolean).join(" ").trim()).filter(Boolean)});
+  }catch(e){res.status(502).json({error:e.message});}
+});
 
 app.delete("/api/tables/:table/:id", requireAuth, async (req, res) => {
   if(req.params.table==="sop")return res.status(403).json({error:"Module SOP désactivé."});
