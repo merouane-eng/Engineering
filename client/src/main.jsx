@@ -5,7 +5,7 @@ import {
   Activity, CalendarClock, Gauge, LayoutDashboard, LogOut, Menu,
   Settings, Siren, Users, Wrench, ClipboardPlus, ClipboardList, Search, Plus, Save, X,
   ArrowUpRight, CalendarDays, CheckCircle2, CircleAlert, Clock3, PlusCircle, ClipboardCheck,
-  Filter, TrendingUp, Trash2, BarChart3, PieChart, Layers, MapPin, Boxes, RotateCcw, Sun, Moon, ShieldAlert
+  Filter, TrendingUp, Trash2, ScanLine, BarChart3, PieChart, Layers, MapPin, Boxes, RotateCcw, Sun, Moon, ShieldAlert
 } from "lucide-react";
 import "./styles.css";
 import Effectif from "./EffectifRH.jsx";
@@ -18,6 +18,7 @@ import MachineQrModal from "./qr/MachineQrModal.jsx";
 import {scannedTag,clearScanFromUrl} from "./qr/qrModel.js";
 import PartsPicker from "./parts/PartsPicker.jsx";
 import "./failure/panneForm.css";
+const QrScanner = React.lazy(() => import("./qr/QrScanner.jsx"));
 import MachineCombo from "./failure/MachineCombo.jsx";
 import MachinePartsPanel from "./parts/MachinePartsPanel.jsx";
 // Statistiques chargées à la demande (Recharts dans un fichier séparé).
@@ -1160,6 +1161,7 @@ function App() {
   // QR code d'une machine : l'adresse /?m=TAG ouvre sa fiche (après connexion si nécessaire).
   const [scanTag, setScanTag] = useState(() => scannedTag());
   const closeScan = () => { clearScanFromUrl(); setScanTag(""); };
+  const [scannerOpen, setScannerOpen] = useState(false);
   useEffect(()=>{
     if(!user?.id)return;
     api("/api/me").then(fresh=>{
@@ -1187,7 +1189,7 @@ function App() {
       <div className="userBlock"><div className="avatar">{user.nom?.[0]}{user.prenom?.[0]}</div><div><strong>{user.nom} {user.prenom || ""}</strong><small>{user.role}</small></div><button title="Déconnexion" onClick={logout}><LogOut /></button></div>
     </aside>
     {menuOpen && <button className="backdrop" aria-label="Fermer" onClick={() => setMenuOpen(false)} />}
-    <main className="main"><header className="mobileTopbar"><button type="button" className="mobileMenu" aria-label="Ouvrir le menu" aria-expanded={menuOpen} aria-controls="engineering-sidebar" onClick={() => setMenuOpen(true)}><Menu /></button><div className="mobileTopbarBrand"><img src="/engineering-logo.svg" alt="" /><span><strong>Engineering</strong><small>{modules.find(item => item[0] === visibleModule)?.[1] || "GMAO"}</small></span></div><LanguageSwitch language={language} setLanguage={setLanguage} className="appLanguage" /></header><div className="mainContent">{user.role === "admin" && module !== "stats" && !scanTag && <AdminExcelBar module={module} onSuccess={()=>setExcelRefreshKey(x=>x+1)} />}<div key={excelRefreshKey}>{content}</div></div></main>
+    <main className="main"><header className="mobileTopbar"><button type="button" className="mobileMenu" aria-label="Ouvrir le menu" aria-expanded={menuOpen} aria-controls="engineering-sidebar" onClick={() => setMenuOpen(true)}><Menu /></button><div className="mobileTopbarBrand"><img src="/engineering-logo.svg" alt="" /><span><strong>Engineering</strong><small>{modules.find(item => item[0] === visibleModule)?.[1] || "GMAO"}</small></span></div><button type="button" className="topScan" title="Scanner un QR code machine" aria-label="Scanner un QR code machine" onClick={() => setScannerOpen(true)}><ScanLine /><span>Scanner</span></button><LanguageSwitch language={language} setLanguage={setLanguage} className="appLanguage" /></header>{scannerOpen && <React.Suspense fallback={null}><QrScanner onClose={() => setScannerOpen(false)} onResult={tag => { setScannerOpen(false); setMenuOpen(false); setScanTag(tag); }} /></React.Suspense>}<div className="mainContent">{user.role === "admin" && module !== "stats" && !scanTag && <AdminExcelBar module={module} onSuccess={()=>setExcelRefreshKey(x=>x+1)} />}<div key={excelRefreshKey}>{content}</div></div></main>
   </div>;
 }
 

@@ -8,3 +8,11 @@ test("QR : lien de la fiche machine à partir du TAG", () => {
   assert.equal(scannedTag("?m=DHR-0005"), "DHR-0005");
   assert.equal(scannedTag("?foo=1"), "");
 });
+
+test("Scanner intégré : lien QR Engineering ou TAG brut", async () => {
+  const { tagFromScan } = await import("../client/src/qr/qrModel.js");
+  assert.equal(tagFromScan("https://engineering-1rb3.vercel.app/?m=CFM-0003"), "CFM-0003");
+  assert.equal(tagFromScan("DHR-0005"), "DHR-0005");
+  assert.equal(tagFromScan("https://exemple.com/autre"), "");
+  assert.equal(tagFromScan("bonjour tout le monde"), "");
+});

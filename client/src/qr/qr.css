@@ -42,3 +42,32 @@
   .qr-loc{font-size:7pt;color:#444}
   .qr-large .qr-loc{font-size:8pt}
 }
+
+/* Bouton et fenêtre de scan intégrés */
+.topScan{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:38px;padding:0 12px;border-radius:11px;border:1px solid var(--skin-line,#dce5ef);background:var(--skin-surface,#fff);color:var(--skin-blue,#256ac2);font:inherit;font-size:12px;font-weight:800;cursor:pointer;flex-shrink:0;box-shadow:0 4px 14px #1e478014}
+.topScan svg{width:18px;height:18px}
+.mobileTopbar .topScan{margin-left:auto}
+.mobileTopbar .topScan + .appLanguage{margin-left:0!important}
+@media(max-width:600px){.topScan{padding:0 10px}.topScan span{display:none}}
+.qrScanBack{position:fixed;inset:0;z-index:80;background:rgba(3,10,20,.82);display:grid;place-items:center;padding:14px}
+.qrScan{width:min(460px,100%);max-height:96vh;overflow:auto;border-radius:18px;background:var(--skin-surface,#fff);color:var(--skin-text,#203953);border:1px solid var(--skin-line,#dce5ef);padding:14px;display:flex;flex-direction:column;gap:12px}
+.qrScan header{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.qrScan header span{display:flex;align-items:center;gap:8px;font-size:15px}
+.qrScan header svg{width:20px;height:20px;color:var(--skin-blue,#256ac2)}
+.qrScan header button{width:36px;height:36px;display:grid;place-items:center;border-radius:10px;border:1px solid var(--skin-line,#dce5ef);background:transparent;color:inherit;cursor:pointer}
+.qrScanView{position:relative;aspect-ratio:1/1;border-radius:14px;overflow:hidden;background:#000}
+.qrScanView video{width:100%;height:100%;object-fit:cover;display:block}
+.qrScanFrame{position:absolute;inset:16%;border:3px solid #fff;border-radius:18px;box-shadow:0 0 0 999px rgba(0,0,0,.35);animation:qrPulse 1.6s ease-in-out infinite}
+@keyframes qrPulse{50%{border-color:#7dcfff}}
+.qrScanView small{position:absolute;left:0;right:0;bottom:10px;text-align:center;color:#fff;font-size:12px;font-weight:700;text-shadow:0 1px 3px #000}
+.qrScanError{display:flex;flex-direction:column;align-items:center;gap:8px;padding:22px;text-align:center;border-radius:14px;background:var(--skin-elevated,#f8fafd);color:var(--skin-muted,#637991);font-size:13px}
+.qrScanError svg{width:30px;height:30px}
+.qrScanInvalid{padding:9px 12px;border-radius:10px;background:color-mix(in srgb,#d64545 12%,transparent);color:#d64545;font-size:13px;font-weight:600}
+.qrScanTools{display:flex;flex-direction:column;gap:8px}
+.qrScanPhoto{display:flex;align-items:center;justify-content:center;gap:8px;min-height:42px;border-radius:11px;border:1px dashed var(--skin-line,#dce5ef);color:var(--skin-blue,#256ac2);font-weight:700;font-size:13px;cursor:pointer}
+.qrScanPhoto svg{width:18px;height:18px}
+.qrScanPhoto input{display:none}
+.qrScanTools form{display:flex;gap:8px}
+.qrScanTools form input{flex:1;min-width:0;min-height:42px;padding:0 12px;border-radius:11px;border:1px solid var(--skin-line,#dce5ef);background:var(--skin-field,#f6f9fd);color:var(--skin-text,#203953);font:inherit}
+.qrScanTools form button{min-height:42px;padding:0 16px;border:0;border-radius:11px;background:var(--skin-blue,#256ac2);color:#fff;font-weight:700;cursor:pointer}
+:root[data-theme="dark"] .qrScanTools form button{color:#07111f}
