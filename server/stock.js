@@ -1,0 +1,803 @@
+// Module Stock intelligent : catalogue, magasins, mouvements, demandes WO, PM, transferts, inventaires, alertes.
+// Toute variation de quantité passe par la fonction SQL stk_appliquer (transaction, verrou, idempotence).
+// Achats, fournisseurs, prix et valorisation financière sont volontairement absents.
+import crypto from "node:crypto";
+import {makeXlsx} from "./excel.js";
+import {isClosedPanne} from "../client/src/panneStatus.js";
+
+export const STOCK_TABLES=["stk_categories","stk_unites_mesure","stk_pieces","stk_piece_machines","stk_magasins","stk_magasin_unites",
+  "stk_emplacements","stk_soldes","stk_demandes","stk_demande_lignes","stk_transferts","stk_transfert_lignes","stk_inventaires",
+  "stk_inventaire_lignes","stk_mouvements","stk_parametres","stk_audit"];
+
+export const MOVE_LABELS={INITIAL:"Stock initial",ENTREE:"Entrée autorisée",SORTIE:"Sortie",RETOUR:"Retour",AJUSTEMENT:"Ajustement",
+  TRANSFERT_SORTIE:"Transfert sortant",TRANSFERT_ENTREE:"Transfert entrant",CONSO_WO:"Consommation WO",CONSO_PM:"Consommation PM",
+  RESERVATION:"Réservation",LIBERATION:"Libération"};
+export const CONSUMPTION_TYPES=new Set(["CONSO_WO","CONSO_PM","SORTIE"]);
+const MANUAL_TYPES=new Set(["INITIAL","ENTREE","SORTIE","RETOUR","AJUSTEMENT"]);
+const CRITICITES=["Haute","Moyenne","Basse"];
+
+const num=v=>{const n=Number(v);return Number.isFinite(n)?n:0;};
+const txt=(v,max=300)=>String(v??"").trim().slice(0,max);
+const ids=list=>[...new Set((list||[]).map(Number).filter(n=>Number.isInteger(n)&&n>0))];
+const inList=list=>"in.("+list.join(",")+")";
+const enc=encodeURIComponent;
+const day=d=>String(d||"").slice(0,10);
+export const numero=prefix=>{
+  const d=new Date(),p=n=>String(n).padStart(2,"0");
+  return prefix+"-"+String(d.getFullYear()).slice(2)+p(d.getMonth()+1)+p(d.getDate())+"-"+crypto.randomBytes(2).toString("hex").toUpperCase();
+};
+
+// Alertes calculées à partir des soldes et de la consommation réelle (aucune prévision inventée).
+export function computeAlerts(pieces,totals,consumption,today=new Date()){
+  const out=[];
+  for(const p of pieces){
+    if(p.actif===false)continue;
+    const t=totals.get(p.id)||{physique:0,reservee:0,disponible:0};
+    const dispo=t.disponible, flags=[];
+    if(dispo<=0)flags.push(["rupture","Rupture de stock",3]);
+    else{
+      if(num(p.stock_securite)>0&&dispo<num(p.stock_securite))flags.push(["securite","Sous le stock de sécurité",2]);
+      if(num(p.stock_min)>0&&dispo<num(p.stock_min))flags.push(["minimum","Sous le stock minimum",2]);
+      if(num(p.point_commande)>0&&dispo<=num(p.point_commande))flags.push(["point_commande","Point de commande atteint",1]);
+    }
+    const c=consumption.get(p.id);
+    if(c&&c.last30>=2&&c.avgMonth>0&&c.last30>2*c.avgMonth)
+      flags.push(["consommation","Consommation inhabituelle ("+c.last30+" en 30 j, moyenne "+Math.round(c.avgMonth*10)/10+"/mois)",1]);
+    if(!flags.length)continue;
+    const critical=p.criticite==="Haute";
+    for(const [code,label,level] of flags)out.push({piece_id:p.id,reference:p.reference,designation:p.designation,criticite:p.criticite,
+      critique:critical,code,label,niveau:Math.min(3,level+(critical&&code!=="consommation"?1:0)),...t,
+      stock_min:num(p.stock_min),stock_securite:num(p.stock_securite),point_commande:num(p.point_commande)});
+  }
+  return out.sort((a,b)=>b.niveau-a.niveau||Number(b.critique)-Number(a.critique)||a.reference.localeCompare(b.reference));
+}
+
+// Consommation réelle par pièce : 30 derniers jours et moyenne mensuelle des 6 mois précédents.
+export function consumptionByPiece(moves,today=new Date()){
+  const now=today.getTime(),d30=now-30*864e5,d210=now-210*864e5,map=new Map();
+  for(const m of moves){
+    if(!CONSUMPTION_TYPES.has(m.type))continue;
+    const t=new Date(m.cree_le).getTime(),q=Math.abs(num(m.quantite));
+    const c=map.get(m.piece_id)||{last30:0,prev:0,avgMonth:0};
+    if(t>=d30)c.last30+=q;else if(t>=d210)c.prev+=q;
+    map.set(m.piece_id,c);
+  }
+  for(const c of map.values())c.avgMonth=c.prev/6;
+  return map;
+}
+
+export function totalsByPiece(soldes){
+  const map=new Map();
+  for(const s of soldes){
+    const t=map.get(s.piece_id)||{physique:0,reservee:0,disponible:0};
+    t.physique+=num(s.qte_physique);t.reservee+=num(s.qte_reservee);t.disponible=t.physique-t.reservee;
+    map.set(s.piece_id,t);
+  }
+  return map;
+}
+
+export function stockErrorMessage(message,pieces=new Map(),magasins=new Map()){
+  const m=String(message||"").match(/stock_insuffisant:(\d+):(\d+):(-?[\d.]+)/);
+  if(m){
+    const p=pieces.get(Number(m[1])),w=magasins.get(Number(m[2]));
+    return "Stock insuffisant pour "+(p?p.reference+" — "+p.designation:"la pièce")+(w?" dans "+w.code:"")+" (disponible : "+Math.max(0,Number(m[3]))+").";
+  }
+  if(/transition_refusee/.test(message))return "Cette opération a déjà été faite ou le statut a changé. Actualisez la page.";
+  return null;
+}
+
+export function registerStockRoutes(app,deps){
+  const {requireAuth,supabaseRequest,supabaseReadAll,permissionAllowed,isAdmin,allowedUnitsForUser,visibleMachineRows,localTimestamp}=deps;
+  const get=(table,query)=>supabaseRequest(table,{query});
+  const all=(table,query)=>supabaseReadAll(table,query);
+  const post=(table,body,select="*")=>supabaseRequest(table,{method:"POST",query:"?select="+select,prefer:"return=representation",body});
+  const patch=(table,query,body)=>supabaseRequest(table,{method:"PATCH",query,prefer:"return=representation",body});
+  const can=(user,module,action)=>permissionAllowed(user,module,action);
+  const need=(module,action)=>(req,res,next)=>can(req.user,module,action)?next():res.status(403).json({error:"Action non autorisée pour le module Stock."});
+  const who=user=>({id:String(user.supabase_id||user.id||""),nom:[user.nom,user.prenom].filter(Boolean).join(" ").trim()||String(user.username||"")});
+  const audit=(user,action,entite,entite_id,details)=>post("stk_audit",[{action,entite,entite_id:String(entite_id??""),utilisateur_id:who(user).id,utilisateur_nom:who(user).nom,details:details||null}],"id").catch(()=>{});
+  const fail=(res,error,fallback,status=502)=>{
+    const msg=stockErrorMessage(error?.message);
+    if(msg)return res.status(409).json({error:msg});
+    return res.status(status).json({error:fallback+" : "+String(error?.message||error).slice(0,300)});
+  };
+  async function apply(user,ops,transition=null){
+    try{
+      return await supabaseRequest("rpc/stk_appliquer",{method:"POST",body:{p_ops:ops,p_utilisateur:who(user),p_transition:transition}});
+    }catch(error){
+      if(/stock_insuffisant/.test(error.message)){
+        const pIds=ids(ops.map(o=>o.piece_id)),mIds=ids(ops.map(o=>o.magasin_id));
+        const [p,m]=await Promise.all([pIds.length?get("stk_pieces","?select=id,reference,designation&id="+inList(pIds)):[],mIds.length?get("stk_magasins","?select=id,code&id="+inList(mIds)):[]]).catch(()=>[[],[]]);
+        const e=new Error(stockErrorMessage(error.message,new Map(p.map(x=>[x.id,x])),new Map(m.map(x=>[x.id,x])))||error.message);e.stock=true;throw e;
+      }
+      throw error;
+    }
+  }
+  const sendError=(res,error,fallback)=>error?.stock?res.status(409).json({error:error.message}):fail(res,error,fallback);
+
+  async function magasinsWithUnits(){
+    const [mags,links,emps]=await Promise.all([get("stk_magasins","?select=*&order=code.asc"),get("stk_magasin_unites","?select=*"),get("stk_emplacements","?select=*&order=code.asc")]);
+    return mags.map(m=>({...m,unites:links.filter(l=>l.magasin_id===m.id).map(l=>l.unite).sort(),emplacements:emps.filter(e=>e.magasin_id===m.id)}));
+  }
+  // Magasins sur lesquels l'utilisateur peut agir : affectation à une de ses unités, ou responsable du magasin.
+  async function scope(user){
+    const mags=await magasinsWithUnits();
+    if(isAdmin(user))return {mags,ids:new Set(mags.map(m=>m.id))};
+    const units=new Set(await allowedUnitsForUser(user)),me=who(user).id;
+    return {mags,ids:new Set(mags.filter(m=>m.statut==="Actif"&&(m.responsable_id===me||m.unites.some(u=>units.has(u)))).map(m=>m.id))};
+  }
+  const inScope=async(user,...magIds)=>{const s=await scope(user);return magIds.every(id=>s.ids.has(Number(id)));};
+
+  async function snapshot(){
+    const [pieces,soldes,cats]=await Promise.all([all("stk_pieces","?select=*&order=id.asc"),get("stk_soldes","?select=*"),get("stk_categories","?select=*&order=nom.asc")]);
+    return {pieces,soldes,cats,totals:totalsByPiece(soldes)};
+  }
+  const since=days=>new Date(Date.now()-days*864e5).toISOString();
+
+  // ---------- Contexte ----------
+  app.get("/api/stock/context",requireAuth,need("stock","view"),async(req,res)=>{
+    try{
+      const [s,cats,unitsMesure,units,machines]=await Promise.all([scope(req.user),get("stk_categories","?select=*&order=nom.asc"),
+        get("stk_unites_mesure","?select=*&order=code.asc"),allowedUnitsForUser(req.user),visibleMachineRows(req.user)]);
+      const r={};for(const m of ["stock","stock_mouvements","stock_magasins","stock_transferts","stock_inventaire"])
+        r[m]=Object.fromEntries(["view","create","edit"].map(a=>[a,can(req.user,m,a)]));
+      res.json({categories:cats,unites_mesure:unitsMesure,magasins:s.mags,mes_magasins:[...s.ids],unites:units,
+        machines:machines.map(m=>({tag:m.tag,designation:m.designation,unite:m.unite})),droits:r,
+        moi:who(req.user),admin:isAdmin(req.user),types:MOVE_LABELS});
+    }catch(e){fail(res,e,"Chargement du stock impossible");}
+  });
+
+  // ---------- Catalogue ----------
+  app.get("/api/stock/pieces",requireAuth,need("stock","view"),async(req,res)=>{
+    try{
+      const [{pieces,soldes,cats,totals},links]=await Promise.all([snapshot(),all("stk_piece_machines","?select=piece_id,machine_tag,critique&order=id.asc")]);
+      const catName=new Map(cats.map(c=>[c.id,c.nom]));
+      res.json(pieces.map(p=>({...p,categorie:catName.get(p.categorie_id)||"",...(totals.get(p.id)||{physique:0,reservee:0,disponible:0}),
+        machines:links.filter(l=>l.piece_id===p.id).map(l=>l.machine_tag),
+        magasins:[...new Set(soldes.filter(s=>s.piece_id===p.id&&num(s.qte_physique)>0).map(s=>s.magasin_id))]})));
+    }catch(e){fail(res,e,"Chargement du catalogue impossible");}
+  });
+
+  async function pieceDetail(where){
+    const found=await get("stk_pieces","?select=*&"+where+"&limit=1");
+    const p=found[0];if(!p)return null;
+    const [soldes,links,moves,cats,mags]=await Promise.all([get("stk_soldes","?select=*&piece_id=eq."+p.id),
+      get("stk_piece_machines","?select=*&piece_id=eq."+p.id+"&order=machine_tag.asc"),
+      get("stk_mouvements","?select=*&piece_id=eq."+p.id+"&order=cree_le.desc&limit=200"),
+      get("stk_categories","?select=id,nom"),magasinsWithUnits()]);
+    const tags=links.map(l=>l.machine_tag);
+    const machines=tags.length?await get("machines","?select=tag,designation,unite,marque,modele&tag=in.("+tags.map(t=>enc('"'+t.replace(/"/g,"")+'"')).join(",")+")"):[];
+    const mName=new Map(machines.map(m=>[m.tag,m]));
+    const byMag=new Map();
+    for(const s of soldes){const t=byMag.get(s.magasin_id)||{physique:0,reservee:0};t.physique+=num(s.qte_physique);t.reservee+=num(s.qte_reservee);byMag.set(s.magasin_id,t);}
+    const conso=new Map();
+    for(const m of moves)if(CONSUMPTION_TYPES.has(m.type)&&m.machine_tag)conso.set(m.machine_tag,(conso.get(m.machine_tag)||0)+Math.abs(num(m.quantite)));
+    return {...p,categorie:cats.find(c=>c.id===p.categorie_id)?.nom||"",...(totalsByPiece(soldes).get(p.id)||{physique:0,reservee:0,disponible:0}),
+      stock:[...byMag].map(([id,t])=>{const m=mags.find(x=>x.id===id);return {magasin_id:id,code:m?.code,nom:m?.nom,...t,disponible:t.physique-t.reservee,
+        emplacements:soldes.filter(s=>s.magasin_id===id&&s.emplacement_id&&num(s.qte_physique)>0).map(s=>({code:m?.emplacements.find(e=>e.id===s.emplacement_id)?.code||"?",qte:num(s.qte_physique)}))};}),
+      machines:links.map(l=>({...l,designation:mName.get(l.machine_tag)?.designation||"",unite:mName.get(l.machine_tag)?.unite||"",consommation:conso.get(l.machine_tag)||0})),
+      mouvements:moves};
+  }
+  app.get("/api/stock/pieces/:id",requireAuth,need("stock","view"),async(req,res)=>{
+    try{const d=await pieceDetail("id=eq."+Number(req.params.id));d?res.json(d):res.status(404).json({error:"Pièce introuvable."});}
+    catch(e){fail(res,e,"Chargement de la pièce impossible");}
+  });
+  // QR d'une pièce : /?p=<référence interne>
+  app.get("/api/stock/scan/:ref",requireAuth,need("stock","view"),async(req,res)=>{
+    try{const d=await pieceDetail("reference=eq."+enc(txt(req.params.ref,80)));d?res.json(d):res.status(404).json({error:"Aucune pièce ne porte cette référence."});}
+    catch(e){fail(res,e,"Lecture du QR impossible");}
+  });
+
+  function pieceBody(b){
+    const body={designation:txt(b.designation,200),description:txt(b.description,2000)||null,categorie_id:Number(b.categorie_id)||null,
+      sous_categorie:txt(b.sous_categorie,120)||null,fabricant:txt(b.fabricant,120)||null,ref_fabricant:txt(b.ref_fabricant,120)||null,
+      modele:txt(b.modele,120)||null,unite:txt(b.unite,40)||"Pièce",numero_serie:txt(b.numero_serie,120)||null,image_url:txt(b.image_url,600)||null,
+      documents:(Array.isArray(b.documents)?b.documents:[]).map(d=>({nom:txt(d?.nom,120),url:txt(d?.url,600)})).filter(d=>/^https?:\/\//.test(d.url)).slice(0,20),
+      criticite:CRITICITES.includes(b.criticite)?b.criticite:"Moyenne",stock_min:Math.max(0,num(b.stock_min)),
+      stock_max:b.stock_max===""||b.stock_max==null?null:Math.max(0,num(b.stock_max)),stock_securite:Math.max(0,num(b.stock_securite)),
+      point_commande:Math.max(0,num(b.point_commande)),actif:b.actif!==false};
+    if(body.image_url&&!/^https?:\/\//.test(body.image_url))body.image_url=null;
+    if(!body.designation)throw Object.assign(new Error("Désignation obligatoire."),{status:400});
+    if(body.stock_max!=null&&body.stock_max<body.stock_min)throw Object.assign(new Error("Le stock maximum doit être supérieur au minimum."),{status:400});
+    return body;
+  }
+  app.post("/api/stock/pieces",requireAuth,need("stock","edit"),async(req,res)=>{
+    try{
+      const reference=txt(req.body.reference,60).toUpperCase();
+      if(!reference)return res.status(400).json({error:"Référence interne obligatoire."});
+      const exists=await get("stk_pieces","?select=id&reference=eq."+enc(reference));
+      if(exists.length)return res.status(409).json({error:"Cette référence interne existe déjà."});
+      const row=(await post("stk_pieces",[{...pieceBody(req.body),reference,cree_par:who(req.user).nom}]))[0];
+      const tags=[...new Set((req.body.machines||[]).map(t=>txt(t,80)).filter(Boolean))];
+      if(tags.length)await post("stk_piece_machines",tags.map(machine_tag=>({piece_id:row.id,machine_tag})),"id");
+      audit(req.user,"piece_creee","stk_pieces",row.id,{reference});
+      res.status(201).json(row);
+    }catch(e){e.status?res.status(e.status).json({error:e.message}):fail(res,e,"Création de la pièce impossible");}
+  });
+  app.put("/api/stock/pieces/:id",requireAuth,need("stock","edit"),async(req,res)=>{
+    try{
+      const body={...pieceBody(req.body),modifie_le:new Date().toISOString()};
+      const rows=await patch("stk_pieces","?id=eq."+Number(req.params.id)+"&select=*",body);
+      if(!rows.length)return res.status(404).json({error:"Pièce introuvable."});
+      audit(req.user,"piece_modifiee","stk_pieces",req.params.id,{champs:Object.keys(body)});
+      res.json(rows[0]);
+    }catch(e){e.status?res.status(e.status).json({error:e.message}):fail(res,e,"Modification de la pièce impossible");}
+  });
+  app.post("/api/stock/pieces/:id/machines",requireAuth,need("stock","edit"),async(req,res)=>{
+    try{
+      const tag=txt(req.body.machine_tag,80);
+      const m=await get("machines","?select=tag&tag=eq."+enc(tag)+"&limit=1");
+      if(!m.length)return res.status(400).json({error:"Machine inconnue : choisissez un équipement existant."});
+      const row={piece_id:Number(req.params.id),machine_tag:tag,quantite_par_machine:Math.max(1,num(req.body.quantite_par_machine)||1),critique:req.body.critique===true,notes:txt(req.body.notes,300)||null};
+      const out=await supabaseRequest("stk_piece_machines",{method:"POST",query:"?on_conflict=piece_id,machine_tag&select=*",prefer:"resolution=merge-duplicates,return=representation",body:[row]});
+      audit(req.user,"compatibilite_ajoutee","stk_piece_machines",out[0]?.id,{piece_id:row.piece_id,machine_tag:tag});
+      res.status(201).json(out[0]);
+    }catch(e){fail(res,e,"Association impossible");}
+  });
+  app.delete("/api/stock/piece-machines/:id",requireAuth,need("stock","edit"),async(req,res)=>{
+    try{
+      await supabaseRequest("stk_piece_machines",{method:"DELETE",query:"?id=eq."+Number(req.params.id),prefer:"return=minimal"});
+      audit(req.user,"compatibilite_retiree","stk_piece_machines",req.params.id);
+      res.json({ok:true});
+    }catch(e){fail(res,e,"Retrait impossible");}
+  });
+  // Pièces compatibles avec une machine, avec disponibilité (fiche machine, scan, PM, demandes WO).
+  app.get("/api/stock/machine/:tag",requireAuth,need("stock","view"),async(req,res)=>{
+    try{
+      const tag=txt(req.params.tag,80);
+      const links=await get("stk_piece_machines","?select=*&machine_tag=eq."+enc(tag));
+      const pIds=ids(links.map(l=>l.piece_id));
+      const [pieces,soldes,mags,moves]=await Promise.all([pIds.length?get("stk_pieces","?select=*&id="+inList(pIds)):[],pIds.length?get("stk_soldes","?select=*&piece_id="+inList(pIds)):[],
+        get("stk_magasins","?select=id,code,nom"),get("stk_mouvements","?select=piece_id,type,quantite,cree_le&machine_tag=eq."+enc(tag)+"&order=cree_le.desc&limit=500")]);
+      const totals=totalsByPiece(soldes);
+      res.json(links.map(l=>{const p=pieces.find(x=>x.id===l.piece_id)||{};const parMag=new Map();
+        for(const s of soldes.filter(s=>s.piece_id===l.piece_id)){const t=parMag.get(s.magasin_id)||0;parMag.set(s.magasin_id,t+num(s.qte_physique)-num(s.qte_reservee));}
+        return {...p,lien_id:l.id,critique:l.critique||p.criticite==="Haute",quantite_par_machine:l.quantite_par_machine,...(totals.get(l.piece_id)||{physique:0,reservee:0,disponible:0}),
+          magasins:[...parMag].filter(([,q])=>q>0).map(([id,q])=>({id,code:mags.find(m=>m.id===id)?.code,disponible:q})),
+          consommation:moves.filter(m=>m.piece_id===l.piece_id&&CONSUMPTION_TYPES.has(m.type)).reduce((a,m)=>a+Math.abs(num(m.quantite)),0)};}).filter(p=>p.actif!==false));
+    }catch(e){fail(res,e,"Chargement des pièces de la machine impossible");}
+  });
+
+  // ---------- Catégories et unités ----------
+  app.post("/api/stock/categories",requireAuth,need("stock","edit"),async(req,res)=>{
+    try{
+      const nom=txt(req.body.nom,80);if(!nom)return res.status(400).json({error:"Nom obligatoire."});
+      const row=(await post("stk_categories",[{nom,parent_id:Number(req.body.parent_id)||null}]))[0];
+      audit(req.user,"categorie_creee","stk_categories",row.id,{nom});res.status(201).json(row);
+    }catch(e){/duplicate|23505/.test(e.message)?res.status(409).json({error:"Cette catégorie existe déjà."}):fail(res,e,"Création impossible");}
+  });
+  app.put("/api/stock/categories/:id",requireAuth,need("stock","edit"),async(req,res)=>{
+    try{
+      const body={};if(req.body.nom!=null)body.nom=txt(req.body.nom,80);if(req.body.actif!=null)body.actif=req.body.actif!==false;
+      if(body.nom==="")return res.status(400).json({error:"Nom obligatoire."});
+      const rows=await patch("stk_categories","?id=eq."+Number(req.params.id)+"&select=*",body);
+      audit(req.user,"categorie_modifiee","stk_categories",req.params.id,body);res.json(rows[0]);
+    }catch(e){fail(res,e,"Modification impossible");}
+  });
+  app.post("/api/stock/unites-mesure",requireAuth,need("stock","edit"),async(req,res)=>{
+    try{
+      const code=txt(req.body.code,30);if(!code)return res.status(400).json({error:"Unité obligatoire."});
+      const row=(await post("stk_unites_mesure",[{code,libelle:txt(req.body.libelle,60)||code}]))[0];res.status(201).json(row);
+    }catch(e){/duplicate|23505/.test(e.message)?res.status(409).json({error:"Cette unité existe déjà."}):fail(res,e,"Création impossible");}
+  });
+
+  // ---------- Magasins (créés librement, jamais en dur) ----------
+  async function saveUnits(magId,units,user){
+    const allowed=new Set(await allowedUnitsForUser(user));
+    const wanted=[...new Set((units||[]).map(u=>txt(u,40)).filter(u=>allowed.has(u)))];
+    const current=(await get("stk_magasin_unites","?select=unite&magasin_id=eq."+magId)).map(r=>r.unite);
+    const add=wanted.filter(u=>!current.includes(u)),del=current.filter(u=>!wanted.includes(u));
+    if(add.length)await post("stk_magasin_unites",add.map(unite=>({magasin_id:magId,unite})),"magasin_id");
+    for(const u of del)await supabaseRequest("stk_magasin_unites",{method:"DELETE",query:"?magasin_id=eq."+magId+"&unite=eq."+enc(u),prefer:"return=minimal"});
+    return {ajoutees:add,retirees:del};
+  }
+  const magBody=b=>({nom:txt(b.nom,120),description:txt(b.description,500)||null,localisation:txt(b.localisation,200)||null,
+    responsable_id:txt(b.responsable_id,60)||null,responsable_nom:txt(b.responsable_nom,120)||null,statut:b.statut==="Inactif"?"Inactif":"Actif"});
+  app.post("/api/stock/magasins",requireAuth,need("stock_magasins","create"),async(req,res)=>{
+    try{
+      const code=txt(req.body.code,30).toUpperCase(),body=magBody(req.body);
+      if(!code||!body.nom)return res.status(400).json({error:"Code et nom du magasin obligatoires."});
+      const row=(await post("stk_magasins",[{...body,code,cree_par:who(req.user).nom}]))[0];
+      const units=await saveUnits(row.id,req.body.unites,req.user);
+      audit(req.user,"magasin_cree","stk_magasins",row.id,{code,...units});res.status(201).json(row);
+    }catch(e){/duplicate|23505/.test(e.message)?res.status(409).json({error:"Ce code magasin existe déjà."}):fail(res,e,"Création du magasin impossible");}
+  });
+  app.put("/api/stock/magasins/:id",requireAuth,need("stock_magasins","edit"),async(req,res)=>{
+    try{
+      const id=Number(req.params.id),body=magBody(req.body);
+      if(!body.nom)return res.status(400).json({error:"Nom obligatoire."});
+      const rows=await patch("stk_magasins","?id=eq."+id+"&select=*",{...body,modifie_le:new Date().toISOString()});
+      if(!rows.length)return res.status(404).json({error:"Magasin introuvable."});
+      const units=Array.isArray(req.body.unites)?await saveUnits(id,req.body.unites,req.user):{};
+      audit(req.user,"magasin_modifie","stk_magasins",id,{...body,...units});res.json(rows[0]);
+    }catch(e){fail(res,e,"Modification du magasin impossible");}
+  });
+  app.post("/api/stock/magasins/:id/emplacements",requireAuth,need("stock_magasins","create"),async(req,res)=>{
+    try{
+      const code=txt(req.body.code,40).toUpperCase();if(!code)return res.status(400).json({error:"Code d'emplacement obligatoire."});
+      const row=(await post("stk_emplacements",[{magasin_id:Number(req.params.id),code,nom:txt(req.body.nom,120)||null}]))[0];
+      audit(req.user,"emplacement_cree","stk_emplacements",row.id,{code});res.status(201).json(row);
+    }catch(e){/duplicate|23505/.test(e.message)?res.status(409).json({error:"Cet emplacement existe déjà dans ce magasin."}):fail(res,e,"Création impossible");}
+  });
+  app.put("/api/stock/emplacements/:id",requireAuth,need("stock_magasins","edit"),async(req,res)=>{
+    try{const rows=await patch("stk_emplacements","?id=eq."+Number(req.params.id)+"&select=*",{nom:txt(req.body.nom,120)||null,actif:req.body.actif!==false});res.json(rows[0]);}
+    catch(e){fail(res,e,"Modification impossible");}
+  });
+
+  // ---------- Soldes et mouvements ----------
+  app.get("/api/stock/soldes",requireAuth,need("stock","view"),async(req,res)=>{
+    try{
+      const mag=Number(req.query.magasin)||null;
+      const [soldes,pieces,cats]=await Promise.all([get("stk_soldes","?select=*"+(mag?"&magasin_id=eq."+mag:"")),all("stk_pieces","?select=id,reference,designation,categorie_id,unite,criticite,stock_min,stock_securite,point_commande,actif&order=id.asc"),get("stk_categories","?select=id,nom")]);
+      const rows=new Map();
+      for(const s of soldes){
+        const k=s.piece_id+":"+s.magasin_id,r=rows.get(k)||{piece_id:s.piece_id,magasin_id:s.magasin_id,physique:0,reservee:0,emplacements:[]};
+        r.physique+=num(s.qte_physique);r.reservee+=num(s.qte_reservee);
+        if(s.emplacement_id&&num(s.qte_physique)>0)r.emplacements.push({emplacement_id:s.emplacement_id,qte:num(s.qte_physique)});
+        rows.set(k,r);
+      }
+      const pm=new Map(pieces.map(p=>[p.id,p])),cm=new Map(cats.map(c=>[c.id,c.nom]));
+      res.json([...rows.values()].filter(r=>pm.has(r.piece_id)).map(r=>{const p=pm.get(r.piece_id);return {...r,disponible:r.physique-r.reservee,reference:p.reference,designation:p.designation,
+        unite:p.unite,criticite:p.criticite,categorie:cm.get(p.categorie_id)||"",stock_min:num(p.stock_min),actif:p.actif};}));
+    }catch(e){fail(res,e,"Chargement des soldes impossible");}
+  });
+  app.get("/api/stock/mouvements",requireAuth,need("stock_mouvements","view"),async(req,res)=>{
+    try{
+      const f=[];
+      if(Number(req.query.piece))f.push("piece_id=eq."+Number(req.query.piece));
+      if(Number(req.query.magasin))f.push("magasin_id=eq."+Number(req.query.magasin));
+      if(MOVE_LABELS[req.query.type])f.push("type=eq."+req.query.type);
+      if(req.query.machine)f.push("machine_tag=eq."+enc(txt(req.query.machine,80)));
+      if(/^\d{4}-\d{2}-\d{2}$/.test(req.query.du||""))f.push("cree_le=gte."+req.query.du);
+      if(/^\d{4}-\d{2}-\d{2}$/.test(req.query.au||""))f.push("cree_le=lt."+new Date(new Date(req.query.au).getTime()+864e5).toISOString().slice(0,10));
+      res.json(await get("stk_mouvements","?select=*&order=cree_le.desc&limit=1000"+(f.length?"&"+f.join("&"):"")));
+    }catch(e){fail(res,e,"Chargement des mouvements impossible");}
+  });
+  app.post("/api/stock/mouvements",requireAuth,need("stock_mouvements","create"),async(req,res)=>{
+    try{
+      const b=req.body||{},type=String(b.type||"");
+      if(!MANUAL_TYPES.has(type))return res.status(400).json({error:"Type de mouvement non autorisé ici."});
+      const piece_id=Number(b.piece_id),magasin_id=Number(b.magasin_id),quantite=num(b.quantite);
+      if(!piece_id||!magasin_id||!(quantite>0))return res.status(400).json({error:"Pièce, magasin et quantité positive obligatoires."});
+      if(!await inScope(req.user,magasin_id))return res.status(403).json({error:"Ce magasin n'est pas affecté à vos unités."});
+      if(type==="AJUSTEMENT"&&!can(req.user,"stock_inventaire","edit"))return res.status(403).json({error:"Les ajustements demandent le droit de valider les ajustements d'inventaire."});
+      const motif=txt(b.motif,300);
+      if(["AJUSTEMENT","SORTIE","RETOUR"].includes(type)&&!motif)return res.status(400).json({error:"Motif obligatoire pour ce mouvement."});
+      const piece=(await get("stk_pieces","?select=id,actif&id=eq."+piece_id))[0];
+      if(!piece||piece.actif===false)return res.status(400).json({error:"Pièce inconnue ou inactive."});
+      const op={type,piece_id,magasin_id,emplacement_id:Number(b.emplacement_id)||0,quantite,sens:b.sens==="-"?"-":"+",motif,
+        machine_tag:txt(b.machine_tag,80)||null,cle:b.cle?("manuel:"+txt(b.cle,80)):null};
+      const out=await apply(req.user,[op]);
+      if(type==="AJUSTEMENT")audit(req.user,"ajustement","stk_mouvements",piece_id,{magasin_id,quantite,sens:op.sens,motif});
+      res.status(201).json(out);
+    }catch(e){sendError(res,e,"Mouvement impossible");}
+  });
+
+  // ---------- Demandes WO : demande, validation + réservation, sortie réelle, libération à la clôture ----------
+  async function demandesWithLines(query){
+    const ds=await get("stk_demandes","?select=*&order=cree_le.desc&limit=500"+query);
+    const dIds=ids(ds.map(d=>d.id));
+    const lines=dIds.length?await get("stk_demande_lignes","?select=*&demande_id="+inList(dIds)+"&order=id.asc"):[];
+    return ds.map(d=>({...d,lignes:lines.filter(l=>l.demande_id===d.id)}));
+  }
+  app.get("/api/stock/demandes",requireAuth,need("stock","view"),async(req,res)=>{
+    try{
+      const f=[];if(Number(req.query.panne))f.push("panne_id=eq."+Number(req.query.panne));
+      if(req.query.statut)f.push("statut=eq."+enc(txt(req.query.statut,30)));
+      let rows=await demandesWithLines(f.length?"&"+f.join("&"):"");
+      // Un technicien sans droit de validation voit ses propres demandes.
+      if(!can(req.user,"stock_mouvements","edit")){const me=who(req.user).id;rows=rows.filter(d=>d.demandeur_id===me);}
+      res.json(rows);
+    }catch(e){fail(res,e,"Chargement des demandes impossible");}
+  });
+  app.post("/api/stock/demandes",requireAuth,need("stock","create"),async(req,res)=>{
+    try{
+      const b=req.body||{},panneId=Number(b.panne_id);
+      const lignes=(Array.isArray(b.lignes)?b.lignes:[]).map(l=>({piece_id:Number(l.piece_id),magasin_id:Number(l.magasin_id)||null,qte_demandee:num(l.quantite)}))
+        .filter(l=>l.piece_id&&l.qte_demandee>0).slice(0,40);
+      if(!panneId)return res.status(400).json({error:"Choisissez le work order concerné."});
+      if(!lignes.length)return res.status(400).json({error:"Ajoutez au moins une pièce avec une quantité."});
+      const panne=(await get("pannes","?select=id,wo,machine,unite,statut&id=eq."+panneId))[0];
+      if(!panne)return res.status(404).json({error:"Work order introuvable."});
+      const units=await allowedUnitsForUser(req.user);
+      if(!isAdmin(req.user)&&!units.includes(panne.unite))return res.status(403).json({error:"Work order hors de vos localisations."});
+      const me=who(req.user);
+      const d=(await post("stk_demandes",[{numero:numero("DEM"),statut:"En attente",panne_id:panne.id,wo:panne.wo||null,machine_tag:panne.machine||null,demandeur_id:me.id,demandeur_nom:me.nom,commentaire:txt(b.commentaire,500)||null}]))[0];
+      await post("stk_demande_lignes",lignes.map(l=>({...l,demande_id:d.id,qte_reservee:0,qte_sortie:0,qte_liberee:0})),"id");
+      audit(req.user,"demande_creee","stk_demandes",d.id,{panne_id:panne.id,lignes:lignes.length});
+      res.status(201).json(d);
+    }catch(e){fail(res,e,"Création de la demande impossible");}
+  });
+  // Validation : réserve automatiquement ce qui est disponible (disponibilité partielle gérée).
+  app.post("/api/stock/demandes/:id/valider",requireAuth,need("stock_mouvements","edit"),async(req,res)=>{
+    try{
+      const [d]=await demandesWithLines("&id=eq."+Number(req.params.id));
+      if(!d)return res.status(404).json({error:"Demande introuvable."});
+      if(d.statut!=="En attente")return res.status(409).json({error:"Cette demande a déjà été traitée."});
+      const s=await scope(req.user);
+      const choix=new Map((req.body?.lignes||[]).map(l=>[Number(l.id),Number(l.magasin_id)]));
+      const soldes=await get("stk_soldes","?select=*&piece_id="+inList(ids(d.lignes.map(l=>l.piece_id))));
+      const ops=[];
+      for(const l of d.lignes){
+        let mag=choix.get(l.id)||l.magasin_id;
+        if(!mag){ // magasin de ses unités avec le plus de disponible
+          const best=new Map();for(const x of soldes.filter(x=>x.piece_id===l.piece_id&&s.ids.has(x.magasin_id)))best.set(x.magasin_id,(best.get(x.magasin_id)||0)+num(x.qte_physique)-num(x.qte_reservee));
+          mag=[...best].sort((a,b)=>b[1]-a[1])[0]?.[0];
+        }
+        if(!mag)continue;
+        if(!s.ids.has(Number(mag)))return res.status(403).json({error:"Un magasin choisi n'est pas affecté à vos unités."});
+        ops.push({type:"RESERVATION",mode:"max",piece_id:l.piece_id,magasin_id:Number(mag),quantite:l.qte_demandee,demande_id:d.id,demande_ligne_id:l.id,
+          panne_id:d.panne_id,wo:d.wo,machine_tag:d.machine_tag,cle:"dem:"+d.id+":res:"+l.id});
+      }
+      const out=await apply(req.user,ops,{table:"stk_demandes",id:d.id,de:["En attente"],vers:"Validée"});
+      const me=who(req.user);
+      await patch("stk_demandes","?id=eq."+d.id,{valide_par:me.id,valide_par_nom:me.nom,date_validation:new Date().toISOString()});
+      audit(req.user,"demande_validee","stk_demandes",d.id,{reservations:out});
+      res.json({ok:true,reservations:out});
+    }catch(e){sendError(res,e,"Validation impossible");}
+  });
+  app.post("/api/stock/demandes/:id/rejeter",requireAuth,need("stock_mouvements","edit"),async(req,res)=>{
+    try{
+      const motif=txt(req.body?.motif,300);if(!motif)return res.status(400).json({error:"Motif de rejet obligatoire."});
+      const rows=await patch("stk_demandes","?id=eq."+Number(req.params.id)+"&statut=eq."+enc("En attente")+"&select=*",{statut:"Rejetée",motif_rejet:motif,valide_par:who(req.user).id,valide_par_nom:who(req.user).nom,date_validation:new Date().toISOString()});
+      if(!rows.length)return res.status(409).json({error:"Cette demande a déjà été traitée."});
+      audit(req.user,"demande_rejetee","stk_demandes",req.params.id,{motif});res.json(rows[0]);
+    }catch(e){fail(res,e,"Rejet impossible");}
+  });
+  // Sortie réelle des pièces (consomme d'abord la réservation).
+  app.post("/api/stock/demandes/:id/sortie",requireAuth,need("stock_mouvements","create"),async(req,res)=>{
+    try{
+      const [d]=await demandesWithLines("&id=eq."+Number(req.params.id));
+      if(!d)return res.status(404).json({error:"Demande introuvable."});
+      if(d.statut!=="Validée")return res.status(409).json({error:"Seule une demande validée peut être servie."});
+      const s=await scope(req.user),token=txt(req.body?.cle,60)||crypto.randomUUID();
+      const ops=[];
+      for(const x of req.body?.lignes||[]){
+        const l=d.lignes.find(l=>l.id===Number(x.id)),q=num(x.quantite),mag=Number(x.magasin_id)||l?.magasin_id;
+        if(!l||!(q>0))continue;
+        if(!mag)return res.status(400).json({error:"Choisissez le magasin de sortie."});
+        if(!s.ids.has(Number(mag)))return res.status(403).json({error:"Ce magasin n'est pas affecté à vos unités."});
+        if(l.magasin_id&&Number(mag)!==l.magasin_id&&l.qte_reservee>0)return res.status(400).json({error:"La pièce est réservée dans un autre magasin."});
+        ops.push({type:"CONSO_WO",piece_id:l.piece_id,magasin_id:Number(mag),quantite:q,demande_id:d.id,demande_ligne_id:l.id,panne_id:d.panne_id,wo:d.wo,machine_tag:d.machine_tag,
+          motif:txt(x.motif,200)||null,cle:"dem:"+d.id+":sortie:"+l.id+":"+token});
+      }
+      if(!ops.length)return res.status(400).json({error:"Indiquez au moins une quantité sortie."});
+      const out=await apply(req.user,ops);
+      res.json({ok:true,mouvements:out});
+    }catch(e){sendError(res,e,"Sortie impossible");}
+  });
+  async function closeDemande(user,d,reason){
+    const ops=d.lignes.filter(l=>num(l.qte_reservee)>0&&l.magasin_id).map(l=>({type:"LIBERATION",piece_id:l.piece_id,magasin_id:l.magasin_id,quantite:num(l.qte_reservee),
+      demande_id:d.id,demande_ligne_id:l.id,panne_id:d.panne_id,wo:d.wo,machine_tag:d.machine_tag,motif:reason,cle:"dem:"+d.id+":liberation:"+l.id}));
+    const out=await apply(user,ops,{table:"stk_demandes",id:d.id,de:["Validée","En attente"],vers:d.statut==="En attente"?"Annulée":"Clôturée"});
+    await patch("stk_demandes","?id=eq."+d.id,{cloture_le:new Date().toISOString()});
+    audit(user,"demande_cloturee","stk_demandes",d.id,{motif:reason,liberations:out});
+    return out;
+  }
+  app.post("/api/stock/demandes/:id/cloturer",requireAuth,need("stock_mouvements","edit"),async(req,res)=>{
+    try{
+      const [d]=await demandesWithLines("&id=eq."+Number(req.params.id));
+      if(!d)return res.status(404).json({error:"Demande introuvable."});
+      if(!["Validée","En attente"].includes(d.statut))return res.status(409).json({error:"Cette demande est déjà clôturée."});
+      res.json({ok:true,liberations:await closeDemande(req.user,d,txt(req.body?.motif,200)||"Clôture de la demande")});
+    }catch(e){sendError(res,e,"Clôture impossible");}
+  });
+  // Appelé quand un WO passe à Clôturé : libère les quantités réservées non consommées (le WO n'est jamais fermé par le stock).
+  async function releaseForPanne(user,panneId){
+    const list=await demandesWithLines("&panne_id=eq."+Number(panneId)+"&statut=in.("+enc('"Validée","En attente"')+")");
+    const out=[];for(const d of list)out.push(...await closeDemande(user,d,"WO clôturé : quantités non consommées libérées"));
+    return out;
+  }
+
+  // WO ouverts des localisations de l'utilisateur (pour rattacher une demande de pièces).
+  app.get("/api/stock/wo-ouverts",requireAuth,need("stock","create"),async(req,res)=>{
+    try{
+      const units=await allowedUnitsForUser(req.user);
+      if(!units.length)return res.json([]);
+      const rows=await get("pannes","?select=id,wo,machine,unite,probleme,date_panne,statut,technicien&unite=in.("+units.map(u=>enc('"'+u.replace(/"/g,"")+'"')).join(",")+")&order=id.desc&limit=600");
+      res.json(rows.filter(r=>!isClosedPanne(r.statut)||Number(req.query.panne)===r.id));
+    }catch(e){fail(res,e,"Chargement des WO impossible");}
+  });
+
+  // ---------- Transferts ----------
+  async function transfertsWithLines(query){
+    const ts=await get("stk_transferts","?select=*&order=cree_le.desc&limit=300"+query);
+    const tIds=ids(ts.map(t=>t.id));
+    const lines=tIds.length?await get("stk_transfert_lignes","?select=*&transfert_id="+inList(tIds)+"&order=id.asc"):[];
+    return ts.map(t=>({...t,lignes:lines.filter(l=>l.transfert_id===t.id)}));
+  }
+  const oneTransfert=async id=>(await transfertsWithLines("&id=eq."+Number(id)))[0];
+  app.get("/api/stock/transferts",requireAuth,need("stock_transferts","view"),async(_req,res)=>{
+    try{res.json(await transfertsWithLines(""));}catch(e){fail(res,e,"Chargement des transferts impossible");}
+  });
+  app.post("/api/stock/transferts",requireAuth,need("stock_transferts","create"),async(req,res)=>{
+    try{
+      const b=req.body||{},src=Number(b.source_magasin_id),dst=Number(b.dest_magasin_id);
+      if(!src||!dst||src===dst)return res.status(400).json({error:"Choisissez deux magasins différents."});
+      const s=await scope(req.user);
+      if(!s.ids.has(src)&&!s.ids.has(dst))return res.status(403).json({error:"Un des deux magasins doit être affecté à vos unités."});
+      const lignes=(b.lignes||[]).map(l=>({piece_id:Number(l.piece_id),qte_demandee:num(l.quantite)})).filter(l=>l.piece_id&&l.qte_demandee>0).slice(0,60);
+      if(!lignes.length)return res.status(400).json({error:"Ajoutez au moins une pièce."});
+      const me=who(req.user);
+      const t=(await post("stk_transferts",[{numero:numero("TRF"),source_magasin_id:src,dest_magasin_id:dst,statut:b.soumettre?"En attente de validation":"Brouillon",
+        demandeur_id:me.id,demandeur_nom:me.nom,notes:txt(b.notes,500)||null}]))[0];
+      await post("stk_transfert_lignes",lignes.map(l=>({...l,transfert_id:t.id,qte_expediee:0,qte_recue:0})),"id");
+      audit(req.user,"transfert_cree","stk_transferts",t.id,{src,dst,lignes:lignes.length});
+      res.status(201).json(t);
+    }catch(e){fail(res,e,"Création du transfert impossible");}
+  });
+  const simpleStep=(path,module,action,from,to,extra,check)=>app.post("/api/stock/transferts/:id/"+path,requireAuth,need(module,action),async(req,res)=>{
+    try{
+      const t=await oneTransfert(req.params.id);if(!t)return res.status(404).json({error:"Transfert introuvable."});
+      if(check){const msg=await check(req.user,t);if(msg)return res.status(403).json({error:msg});}
+      const rows=await patch("stk_transferts","?id=eq."+t.id+"&statut=in.("+from.map(x=>'"'+x+'"').map(enc).join(",")+")&select=*",{statut:to,...extra(req.user)});
+      if(!rows.length)return res.status(409).json({error:"Le statut du transfert a changé. Actualisez la page."});
+      audit(req.user,"transfert_"+path,"stk_transferts",t.id,{de:t.statut,vers:to});res.json(rows[0]);
+    }catch(e){fail(res,e,"Opération impossible");}
+  });
+  simpleStep("soumettre","stock_transferts","create",["Brouillon"],"En attente de validation",()=>({}));
+  simpleStep("approuver","stock_transferts","edit",["En attente de validation"],"Approuvé",u=>({valideur_id:who(u).id,valideur_nom:who(u).nom,date_validation:new Date().toISOString()}),
+    async(u,t)=>await inScope(u,t.source_magasin_id)?null:"Seul un responsable du magasin source peut approuver.");
+  simpleStep("annuler","stock_transferts","create",["Brouillon","En attente de validation","Approuvé"],"Annulé",()=>({}));
+  app.post("/api/stock/transferts/:id/expedier",requireAuth,need("stock_transferts","edit"),async(req,res)=>{
+    try{
+      const t=await oneTransfert(req.params.id);if(!t)return res.status(404).json({error:"Transfert introuvable."});
+      if(!await inScope(req.user,t.source_magasin_id))return res.status(403).json({error:"Le magasin source n'est pas affecté à vos unités."});
+      const q=new Map((req.body?.lignes||[]).map(l=>[Number(l.id),num(l.quantite)]));
+      const ops=t.lignes.map(l=>({type:"TRANSFERT_SORTIE",piece_id:l.piece_id,magasin_id:t.source_magasin_id,quantite:Math.min(q.has(l.id)?q.get(l.id):l.qte_demandee,l.qte_demandee),
+        transfert_id:t.id,transfert_ligne_id:l.id,motif:"Transfert "+t.numero,cle:"trf:"+t.id+":exp:"+l.id})).filter(o=>o.quantite>0);
+      if(!ops.length)return res.status(400).json({error:"Aucune quantité à expédier."});
+      const out=await apply(req.user,ops,{table:"stk_transferts",id:t.id,de:["Approuvé"],vers:"En transit"});
+      await patch("stk_transferts","?id=eq."+t.id,{expedie_par:who(req.user).nom,date_expedition:new Date().toISOString()});
+      audit(req.user,"transfert_expedie","stk_transferts",t.id,{mouvements:out.length});res.json({ok:true,mouvements:out});
+    }catch(e){sendError(res,e,"Expédition impossible");}
+  });
+  app.post("/api/stock/transferts/:id/recevoir",requireAuth,need("stock_transferts","edit"),async(req,res)=>{
+    try{
+      const t=await oneTransfert(req.params.id);if(!t)return res.status(404).json({error:"Transfert introuvable."});
+      if(!await inScope(req.user,t.dest_magasin_id))return res.status(403).json({error:"Le magasin destination n'est pas affecté à vos unités."});
+      if(!["En transit","Partiellement reçu"].includes(t.statut))return res.status(409).json({error:"Ce transfert n'est pas en transit."});
+      const token=txt(req.body?.cle,60)||crypto.randomUUID(),input=new Map((req.body?.lignes||[]).map(l=>[Number(l.id),l]));
+      const ops=[];
+      for(const l of t.lignes){
+        const x=input.get(l.id);if(!x)continue;
+        const reste=num(l.qte_expediee)-num(l.qte_recue),q=Math.min(num(x.quantite),reste);
+        if(q>0)ops.push({type:"TRANSFERT_ENTREE",piece_id:l.piece_id,magasin_id:t.dest_magasin_id,emplacement_id:Number(x.emplacement_id)||0,quantite:q,
+          transfert_id:t.id,transfert_ligne_id:l.id,motif:"Réception "+t.numero,cle:"trf:"+t.id+":rec:"+l.id+":"+token});
+        if(txt(x.ecart_motif))await patch("stk_transfert_lignes","?id=eq."+l.id,{ecart_motif:txt(x.ecart_motif,300)});
+      }
+      // Statut final : reçu si tout l'expédié est arrivé, sinon partiellement reçu (écarts tracés).
+      const after=t.lignes.map(l=>({...l,qte_recue:num(l.qte_recue)+(ops.find(o=>o.transfert_ligne_id===l.id)?.quantite||0)}));
+      const complete=after.every(l=>l.qte_recue>=num(l.qte_expediee))||req.body?.solder===true;
+      const out=await apply(req.user,ops,{table:"stk_transferts",id:t.id,de:["En transit","Partiellement reçu"],vers:complete?"Reçu":"Partiellement reçu"});
+      await patch("stk_transferts","?id=eq."+t.id,{recu_par:who(req.user).nom,date_reception:new Date().toISOString()});
+      audit(req.user,"transfert_recu","stk_transferts",t.id,{complet:complete,ecarts:after.filter(l=>l.qte_recue!==num(l.qte_expediee)).map(l=>({ligne:l.id,expedie:l.qte_expediee,recu:l.qte_recue}))});
+      res.json({ok:true,statut:complete?"Reçu":"Partiellement reçu",mouvements:out});
+    }catch(e){sendError(res,e,"Réception impossible");}
+  });
+
+  // ---------- Inventaire physique ----------
+  async function inventaire(id){
+    const inv=(await get("stk_inventaires","?select=*&id=eq."+Number(id)))[0];if(!inv)return null;
+    const lignes=await get("stk_inventaire_lignes","?select=*&inventaire_id=eq."+inv.id+"&order=id.asc");
+    const pIds=ids(lignes.map(l=>l.piece_id));
+    const pieces=pIds.length?await get("stk_pieces","?select=id,reference,designation,unite&id="+inList(pIds)):[];
+    return {...inv,lignes:lignes.map(l=>({...l,...(({reference,designation,unite})=>({reference,designation,unite}))(pieces.find(p=>p.id===l.piece_id)||{}),
+      ecart:l.qte_comptee==null?null:num(l.qte_comptee)-num(l.qte_theorique)}))};
+  }
+  app.get("/api/stock/inventaires",requireAuth,need("stock_inventaire","view"),async(_req,res)=>{
+    try{res.json(await get("stk_inventaires","?select=*&order=cree_le.desc&limit=200"));}catch(e){fail(res,e,"Chargement des inventaires impossible");}
+  });
+  app.get("/api/stock/inventaires/:id",requireAuth,need("stock_inventaire","view"),async(req,res)=>{
+    try{const inv=await inventaire(req.params.id);inv?res.json(inv):res.status(404).json({error:"Inventaire introuvable."});}catch(e){fail(res,e,"Chargement impossible");}
+  });
+  app.post("/api/stock/inventaires",requireAuth,need("stock_inventaire","create"),async(req,res)=>{
+    try{
+      const b=req.body||{},mag=Number(b.magasin_id);
+      if(!mag)return res.status(400).json({error:"Choisissez le magasin."});
+      if(!await inScope(req.user,mag))return res.status(403).json({error:"Ce magasin n'est pas affecté à vos unités."});
+      const emp=Number(b.emplacement_id)||null,cat=Number(b.categorie_id)||null,piece=Number(b.piece_id)||null;
+      const [soldes,pieces]=await Promise.all([get("stk_soldes","?select=*&magasin_id=eq."+mag),all("stk_pieces","?select=id,categorie_id,actif&order=id.asc")]);
+      const keep=p=>p.actif!==false&&(!cat||p.categorie_id===cat)&&(!piece||p.id===piece);
+      const pm=new Map(pieces.map(p=>[p.id,p]));
+      const lines=new Map();
+      for(const s of soldes){const p=pm.get(s.piece_id);if(!p||!keep(p))continue;if(emp&&s.emplacement_id!==emp)continue;
+        lines.set(s.piece_id+":"+s.emplacement_id,{piece_id:s.piece_id,emplacement_id:s.emplacement_id,qte_theorique:num(s.qte_physique)});}
+      // Pièces du périmètre jamais stockées ici : comptées à 0 pour détecter les oublis (catégorie ou pièce ciblée).
+      if(cat||piece)for(const p of pieces.filter(keep))if(![...lines.values()].some(l=>l.piece_id===p.id))lines.set(p.id+":"+(emp||0),{piece_id:p.id,emplacement_id:emp||0,qte_theorique:0});
+      if(!lines.size)return res.status(400).json({error:"Aucune pièce dans ce périmètre."});
+      const me=who(req.user);
+      const inv=(await post("stk_inventaires",[{numero:numero("INV"),magasin_id:mag,emplacement_id:emp,categorie_id:cat,piece_id:piece,statut:"En cours",
+        responsable_id:me.id,responsable_nom:me.nom,notes:txt(b.notes,500)||null}]))[0];
+      await post("stk_inventaire_lignes",[...lines.values()].map(l=>({...l,inventaire_id:inv.id})),"id");
+      audit(req.user,"inventaire_cree","stk_inventaires",inv.id,{magasin_id:mag,lignes:lines.size});
+      res.status(201).json(inv);
+    }catch(e){fail(res,e,"Création de l'inventaire impossible");}
+  });
+  app.post("/api/stock/inventaires/:id/comptage",requireAuth,need("stock_inventaire","create"),async(req,res)=>{
+    try{
+      const inv=await inventaire(req.params.id);if(!inv)return res.status(404).json({error:"Inventaire introuvable."});
+      if(!["En cours","Brouillon"].includes(inv.statut))return res.status(409).json({error:"Cet inventaire n'est plus modifiable."});
+      if(!await inScope(req.user,inv.magasin_id))return res.status(403).json({error:"Ce magasin n'est pas affecté à vos unités."});
+      for(const x of (req.body?.lignes||[]).slice(0,2000)){
+        const l=inv.lignes.find(l=>l.id===Number(x.id));if(!l)continue;
+        const v=x.qte_comptee===""||x.qte_comptee==null?null:Math.max(0,num(x.qte_comptee));
+        await patch("stk_inventaire_lignes","?id=eq."+l.id,{qte_comptee:v,motif:txt(x.motif,300)||null});
+      }
+      const statut=req.body?.soumettre?"En attente de validation":"En cours";
+      if(req.body?.soumettre){
+        const fresh=await inventaire(inv.id);
+        if(fresh.lignes.some(l=>l.qte_comptee==null))return res.status(400).json({error:"Toutes les lignes doivent être comptées avant l'envoi en validation."});
+        if(fresh.lignes.some(l=>l.ecart&&!l.motif))return res.status(400).json({error:"Indiquez un motif pour chaque écart."});
+      }
+      await patch("stk_inventaires","?id=eq."+inv.id,{statut});
+      res.json(await inventaire(inv.id));
+    }catch(e){fail(res,e,"Enregistrement du comptage impossible");}
+  });
+  // Validation : les écarts deviennent des ajustements (stock compté - stock actuel, au moment de la validation).
+  app.post("/api/stock/inventaires/:id/valider",requireAuth,need("stock_inventaire","edit"),async(req,res)=>{
+    try{
+      const inv=await inventaire(req.params.id);if(!inv)return res.status(404).json({error:"Inventaire introuvable."});
+      if(inv.statut!=="En attente de validation")return res.status(409).json({error:"Cet inventaire n'est pas en attente de validation."});
+      if(!await inScope(req.user,inv.magasin_id))return res.status(403).json({error:"Ce magasin n'est pas affecté à vos unités."});
+      const soldes=await get("stk_soldes","?select=*&magasin_id=eq."+inv.magasin_id);
+      const ops=[];
+      for(const l of inv.lignes){
+        const cur=num(soldes.find(s=>s.piece_id===l.piece_id&&s.emplacement_id===l.emplacement_id)?.qte_physique);
+        const diff=num(l.qte_comptee)-cur;if(!diff)continue;
+        ops.push({type:"AJUSTEMENT",sens:diff>0?"+":"-",piece_id:l.piece_id,magasin_id:inv.magasin_id,emplacement_id:l.emplacement_id,quantite:Math.abs(diff),
+          inventaire_id:inv.id,motif:"Inventaire "+inv.numero+(l.motif?" : "+l.motif:""),cle:"inv:"+inv.id+":"+l.id});
+      }
+      const out=await apply(req.user,ops,{table:"stk_inventaires",id:inv.id,de:["En attente de validation"],vers:"Validé"});
+      const me=who(req.user);
+      await patch("stk_inventaires","?id=eq."+inv.id,{valide_par:me.id,valide_par_nom:me.nom,date_validation:new Date().toISOString()});
+      audit(req.user,"inventaire_valide","stk_inventaires",inv.id,{ajustements:ops.length});
+      res.json({ok:true,ajustements:out});
+    }catch(e){sendError(res,e,"Validation impossible");}
+  });
+  for(const [path,from,to,module,action] of [["cloturer",["Validé"],"Clôturé","stock_inventaire","edit"],["annuler",["Brouillon","En cours","En attente de validation"],"Annulé","stock_inventaire","create"],
+    ["rouvrir",["En attente de validation"],"En cours","stock_inventaire","edit"]])
+    app.post("/api/stock/inventaires/:id/"+path,requireAuth,need(module,action),async(req,res)=>{
+      try{
+        const rows=await patch("stk_inventaires","?id=eq."+Number(req.params.id)+"&statut=in.("+from.map(x=>enc('"'+x+'"')).join(",")+")&select=*",{statut:to,...(to==="Clôturé"?{cloture_le:new Date().toISOString()}:{})});
+        if(!rows.length)return res.status(409).json({error:"Le statut de l'inventaire a changé. Actualisez la page."});
+        audit(req.user,"inventaire_"+path,"stk_inventaires",req.params.id);res.json(rows[0]);
+      }catch(e){fail(res,e,"Opération impossible");}
+    });
+
+  // ---------- Alertes, vue d'ensemble (Accueil), rapports ----------
+  async function overview(){
+    const [{pieces,soldes,cats,totals},mags,moves,links]=await Promise.all([snapshot(),get("stk_magasins","?select=id,code,nom,statut"),
+      all("stk_mouvements","?select=id,reference,type,piece_id,magasin_id,quantite,variation_reservee,machine_tag,cree_le,utilisateur_nom&cree_le=gte."+since(210)+"&order=id.asc"),
+      all("stk_piece_machines","?select=piece_id,machine_tag,critique&order=id.asc")]);
+    return {pieces,soldes,cats,totals,mags,moves,links};
+  }
+  function buildOverview({pieces,soldes,cats,totals,mags,moves}){
+    const active=pieces.filter(p=>p.actif!==false),pm=new Map(pieces.map(p=>[p.id,p]));
+    const alerts=computeAlerts(active,totals,consumptionByPiece(moves));
+    let physique=0,reservee=0;for(const p of active){const t=totals.get(p.id);if(t){physique+=t.physique;reservee+=t.reservee;}}
+    const cat=new Map(cats.map(c=>[c.id,c.nom])),byCat=new Map(),byMag=new Map();
+    for(const s of soldes){const p=pm.get(s.piece_id);if(!p||p.actif===false)continue;
+      const c=cat.get(p.categorie_id)||"Sans catégorie";byCat.set(c,(byCat.get(c)||0)+num(s.qte_physique));
+      byMag.set(s.magasin_id,(byMag.get(s.magasin_id)||0)+num(s.qte_physique));}
+    const months=[];const now=new Date();for(let i=5;i>=0;i--){const d=new Date(now.getFullYear(),now.getMonth()-i,1);months.push(d.toISOString().slice(0,7));}
+    const conso=new Map(months.map(m=>[m,{mois:m,WO:0,PM:0,Autre:0}])),byMachine=new Map(),daily=new Map();
+    for(let i=29;i>=0;i--){const d=new Date(Date.now()-i*864e5).toISOString().slice(0,10);daily.set(d,{jour:d,entrees:0,sorties:0});}
+    for(const m of moves){
+      const q=Math.abs(num(m.quantite)),k=String(m.cree_le).slice(0,7),d=day(m.cree_le);
+      if(CONSUMPTION_TYPES.has(m.type)){const c=conso.get(k);if(c)c[m.type==="CONSO_WO"?"WO":m.type==="CONSO_PM"?"PM":"Autre"]+=q;
+        if(m.machine_tag)byMachine.set(m.machine_tag,(byMachine.get(m.machine_tag)||0)+q);}
+      const dd=daily.get(d);if(dd&&num(m.quantite)){num(m.quantite)>0?dd.entrees+=q:dd.sorties+=q;}
+    }
+    const crit=["Haute","Moyenne","Basse"].map(c=>{const list=active.filter(p=>p.criticite===c);const out=list.filter(p=>(totals.get(p.id)?.disponible||0)<=0).length;
+      const low=new Set(alerts.filter(a=>a.criticite===c&&a.code!=="rupture"&&a.code!=="consommation").map(a=>a.piece_id)).size;
+      return {criticite:c,total:list.length,rupture:out,bas:low,ok:Math.max(0,list.length-out-low)};});
+    return {
+      kpis:{pieces:active.length,magasins:mags.filter(m=>m.statut==="Actif").length,quantite:physique,disponible:physique-reservee,reservee,
+        critiques:active.filter(p=>p.criticite==="Haute").length,
+        stock_bas:new Set(alerts.filter(a=>["securite","minimum","point_commande"].includes(a.code)).map(a=>a.piece_id)).size,
+        ruptures:alerts.filter(a=>a.code==="rupture").length,alertes:alerts.length},
+      par_categorie:[...byCat].map(([categorie,quantite])=>({categorie,quantite})).sort((a,b)=>b.quantite-a.quantite),
+      par_magasin:[...byMag].map(([id,quantite])=>({magasin:mags.find(m=>m.id===id)?.code||"?",quantite})).sort((a,b)=>b.quantite-a.quantite),
+      consommation:[...conso.values()],
+      par_machine:[...byMachine].map(([machine,quantite])=>({machine,quantite})).sort((a,b)=>b.quantite-a.quantite).slice(0,10),
+      historique:[...daily.values()],
+      criticite:crit,
+      alertes:alerts.slice(0,8),
+      recents:moves.slice(-8).reverse().map(m=>({...m,reference_piece:pm.get(m.piece_id)?.reference,designation:pm.get(m.piece_id)?.designation,
+        magasin:mags.find(x=>x.id===m.magasin_id)?.code,libelle:MOVE_LABELS[m.type]}))
+    };
+  }
+  app.get("/api/stock/overview",requireAuth,need("stock","view"),async(_req,res)=>{
+    try{res.json(buildOverview(await overview()));}catch(e){fail(res,e,"Vue d'ensemble du stock indisponible");}
+  });
+  app.get("/api/stock/alertes",requireAuth,need("stock","view"),async(_req,res)=>{
+    try{const o=await overview();res.json(computeAlerts(o.pieces,o.totals,consumptionByPiece(o.moves)));}catch(e){fail(res,e,"Calcul des alertes impossible");}
+  });
+
+  async function report(type,query){
+    const o=await overview(),pm=new Map(o.pieces.map(p=>[p.id,p])),cat=new Map(o.cats.map(c=>[c.id,c.nom])),mag=new Map(o.mags.map(m=>[m.id,m]));
+    const fromD=/^\d{4}-\d{2}-\d{2}$/.test(query.du||"")?query.du:since(90).slice(0,10),toD=/^\d{4}-\d{2}-\d{2}$/.test(query.au||"")?query.au:new Date().toISOString().slice(0,10);
+    const inRange=m=>day(m.cree_le)>=fromD&&day(m.cree_le)<=toD;
+    const P=id=>pm.get(id)||{};
+    if(type==="magasin"){
+      const rows=[];for(const s of o.soldes){const p=P(s.piece_id);if(!p.id)continue;rows.push([mag.get(s.magasin_id)?.code,p.reference,p.designation,cat.get(p.categorie_id)||"",num(s.qte_physique),num(s.qte_reservee),num(s.qte_physique)-num(s.qte_reservee),p.unite]);}
+      return {titre:"Stock par magasin",colonnes:["Magasin","Référence","Désignation","Catégorie","Physique","Réservé","Disponible","Unité"],lignes:rows.sort((a,b)=>String(a[0]).localeCompare(b[0])||String(a[1]).localeCompare(b[1]))};
+    }
+    if(type==="categorie"){
+      const rows=o.pieces.filter(p=>p.actif!==false).map(p=>{const t=o.totals.get(p.id)||{physique:0,reservee:0,disponible:0};return [cat.get(p.categorie_id)||"Sans catégorie",p.reference,p.designation,t.physique,t.reservee,t.disponible,p.stock_min,p.criticite];});
+      return {titre:"Stock par catégorie",colonnes:["Catégorie","Référence","Désignation","Physique","Réservé","Disponible","Stock min","Criticité"],lignes:rows.sort((a,b)=>a[0].localeCompare(b[0]))};
+    }
+    if(type==="equipement"){
+      const rows=o.links.map(l=>{const p=P(l.piece_id),t=o.totals.get(l.piece_id)||{disponible:0};return [l.machine_tag,p.reference,p.designation,l.critique||p.criticite==="Haute"?"Oui":"Non",t.disponible,
+        o.moves.filter(m=>m.piece_id===l.piece_id&&m.machine_tag===l.machine_tag&&CONSUMPTION_TYPES.has(m.type)&&inRange(m)).reduce((a,m)=>a+Math.abs(num(m.quantite)),0)];});
+      return {titre:"Stock par équipement",colonnes:["Machine","Référence","Désignation","Critique","Disponible","Consommé sur la période"],lignes:rows.sort((a,b)=>String(a[0]).localeCompare(b[0]))};
+    }
+    if(type==="unite"){
+      const links=await get("stk_magasin_unites","?select=*");const rows=[];
+      for(const l of links)for(const s of o.soldes.filter(s=>s.magasin_id===l.magasin_id&&num(s.qte_physique)>0)){const p=P(s.piece_id);rows.push([l.unite,mag.get(s.magasin_id)?.code,p.reference,p.designation,num(s.qte_physique),num(s.qte_physique)-num(s.qte_reservee)]);}
+      return {titre:"Stock par unité (via les magasins affectés)",colonnes:["Unité","Magasin","Référence","Désignation","Physique","Disponible"],lignes:rows.sort((a,b)=>a[0].localeCompare(b[0]))};
+    }
+    if(["consommation","wo","pm","mouvements"].includes(type)){
+      const moves=await all("stk_mouvements","?select=*&cree_le=gte."+fromD+"&cree_le=lt."+new Date(new Date(toD).getTime()+864e5).toISOString().slice(0,10)+"&order=id.asc");
+      const keep=type==="wo"?m=>m.type==="CONSO_WO":type==="pm"?m=>m.type==="CONSO_PM":type==="consommation"?m=>CONSUMPTION_TYPES.has(m.type):()=>true;
+      return {titre:{consommation:"Consommation de pièces",wo:"Consommation WO",pm:"Consommation PM",mouvements:"Mouvements de stock"}[type]+" du "+fromD+" au "+toD,
+        colonnes:["Date","Type","Référence mvt","Pièce","Désignation","Magasin","Quantité","Machine","WO","PM","Utilisateur","Motif"],
+        lignes:moves.filter(keep).map(m=>[String(m.cree_le).slice(0,16).replace("T"," "),MOVE_LABELS[m.type],m.reference,P(m.piece_id).reference,P(m.piece_id).designation,mag.get(m.magasin_id)?.code,
+          m.type==="RESERVATION"||m.type==="LIBERATION"?num(m.variation_reservee):num(m.quantite),m.machine_tag||"",m.wo||"",m.pm_programmee_id||"",m.utilisateur_nom||"",m.motif||""])};
+    }
+    if(type==="critiques"||type==="stock_bas"){
+      const alerts=computeAlerts(o.pieces,o.totals,consumptionByPiece(o.moves)).filter(a=>type==="critiques"?a.critique:a.code!=="consommation");
+      return {titre:type==="critiques"?"Pièces critiques en alerte":"Stock bas et ruptures",colonnes:["Référence","Désignation","Criticité","Alerte","Disponible","Réservé","Stock min","Sécurité","Point de commande"],
+        lignes:alerts.map(a=>[a.reference,a.designation,a.criticite,a.label,a.disponible,a.reservee,a.stock_min,a.stock_securite,a.point_commande])};
+    }
+    if(type==="ecarts"){
+      const invs=await get("stk_inventaires","?select=*&statut=in.("+enc('"Validé","Clôturé"')+")&order=date_validation.desc&limit=100");
+      const lines=invs.length?await get("stk_inventaire_lignes","?select=*&inventaire_id="+inList(invs.map(i=>i.id))):[];
+      return {titre:"Écarts d'inventaire",colonnes:["Inventaire","Date validation","Magasin","Référence","Désignation","Théorique","Compté","Écart","Motif"],
+        lignes:lines.filter(l=>num(l.qte_comptee)!==num(l.qte_theorique)).map(l=>{const i=invs.find(x=>x.id===l.inventaire_id),p=P(l.piece_id);
+          return [i.numero,day(i.date_validation),mag.get(i.magasin_id)?.code,p.reference,p.designation,num(l.qte_theorique),num(l.qte_comptee),num(l.qte_comptee)-num(l.qte_theorique),l.motif||""];})};
+    }
+    return null;
+  }
+  app.get("/api/stock/rapports/:type",requireAuth,need("stock","view"),async(req,res)=>{
+    try{
+      const r=await report(req.params.type,req.query);if(!r)return res.status(404).json({error:"Rapport inconnu."});
+      if(req.query.format==="xlsx"){
+        const bytes=makeXlsx(r.colonnes,r.lignes,{name:r.titre.slice(0,31).replace(/[\\/?*[\]:]/g," ")});
+        res.setHeader("Content-Type","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        res.setHeader("Content-Disposition",`attachment; filename="Stock_${req.params.type}_${new Date().toISOString().slice(0,10)}.xlsx"`);
+        return res.send(Buffer.from(bytes));
+      }
+      res.json(r);
+    }catch(e){fail(res,e,"Rapport impossible");}
+  });
+  app.get("/api/stock/audit",requireAuth,need("stock_magasins","edit"),async(_req,res)=>{
+    try{res.json(await get("stk_audit","?select=*&order=cree_le.desc&limit=300"));}catch(e){fail(res,e,"Journal indisponible");}
+  });
+
+  // Consommation réelle d'une PM (aucune réservation, planning et validation PM inchangés).
+  async function consumeForPM(user,pm,realisee,items,token){
+    const s=await scope(user);
+    const ops=(Array.isArray(items)?items:[]).slice(0,30).map((x,i)=>({type:"CONSO_PM",piece_id:Number(x.piece_id),magasin_id:Number(x.magasin_id),quantite:num(x.quantite),
+      pm_programmee_id:pm.id,pm_realisee_id:realisee?.id||null,machine_tag:pm.machine_tag,motif:"PM "+(pm.code_pm||pm.id),cle:"pm:"+pm.id+":"+(token||realisee?.id||"x")+":"+i}))
+      .filter(o=>o.piece_id&&o.magasin_id&&o.quantite>0);
+    if(!ops.length)return [];
+    if(ops.some(o=>!s.ids.has(o.magasin_id)))throw Object.assign(new Error("Un magasin choisi n'est pas affecté à vos unités."),{stock:true});
+    return apply(user,ops);
+  }
+  // Vérification préalable (avant d'enregistrer la PM) : disponibilité et périmètre.
+  async function checkPMConsumption(user,items){
+    const list=(Array.isArray(items)?items:[]).filter(x=>Number(x.piece_id)&&Number(x.magasin_id)&&num(x.quantite)>0);
+    if(!list.length)return null;
+    if(!can(user,"stock_mouvements","create"))return "Vous n'avez pas le droit d'enregistrer une consommation de stock.";
+    const s=await scope(user);if(list.some(x=>!s.ids.has(Number(x.magasin_id))))return "Un magasin choisi n'est pas affecté à vos unités.";
+    const soldes=await get("stk_soldes","?select=*&piece_id="+inList(ids(list.map(x=>x.piece_id))));
+    const need=new Map();for(const x of list){const k=x.piece_id+":"+x.magasin_id;need.set(k,(need.get(k)||0)+num(x.quantite));}
+    for(const [k,q] of need){const [p,m]=k.split(":").map(Number);
+      const d=soldes.filter(s=>s.piece_id===p&&s.magasin_id===m).reduce((a,s)=>a+num(s.qte_physique)-num(s.qte_reservee),0);
+      if(q>d)return "Stock insuffisant pour une pièce consommée (disponible : "+d+").";}
+    return null;
+  }
+  return {releaseForPanne,consumeForPM,checkPMConsumption,overview:async()=>buildOverview(await overview())};
+}

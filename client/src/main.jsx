@@ -15,13 +15,17 @@ import LocalisationOptions from "./LocalisationOptions.jsx";
 import MachineScan from "./qr/MachineScan.jsx";
 import QrPrintPanel from "./qr/QrPrintPanel.jsx";
 import MachineQrModal from "./qr/MachineQrModal.jsx";
-import {scannedTag,clearScanFromUrl} from "./qr/qrModel.js";
+import {scannedTag,clearScanFromUrl,scannedPart,clearPartFromUrl} from "./qr/qrModel.js";
 import PartsPicker from "./parts/PartsPicker.jsx";
 import "./failure/panneForm.css";
 import NotificationBell from "./notifications/NotificationBell.jsx";
 const QrScanner = React.lazy(() => import("./qr/QrScanner.jsx"));
 import MachineCombo from "./failure/MachineCombo.jsx";
 import MachinePartsPanel from "./parts/MachinePartsPanel.jsx";
+import PmStockConsumption from "./stock/PmStockConsumption.jsx";
+// Module Stock chargé à la demande.
+const StockModule = React.lazy(() => import("./stock/StockModule.jsx"));
+const PartScan = React.lazy(() => import("./stock/StockParts.jsx").then(m => ({ default: m.PartScan })));
 // Statistiques chargées à la demande (Recharts dans un fichier séparé).
 const StatsMaster = React.lazy(() => import("./StatsMaster.jsx"));
 import MachineForm from "./MachineForm.jsx";
@@ -46,6 +50,7 @@ const modules = [
   ["operating", "Operating Time", Gauge],
   // SOP masqué pour tous les comptes, y compris les administrateurs.
   ["stats", "Statistiques", Activity],
+  ["stock", "Stock", Boxes],
   ["parametres", "Paramètres", Settings]
 ];
 
@@ -390,7 +395,7 @@ function MachinePage({ user, preset }) {
 
 const techKey=value=>String(value??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\s+/g," ").trim();
 
-function DataPage({ module, user, preset }) {
+function DataPage({ module, user, preset, onNavigate }) {
   const defs = fieldsByModule[module];
   const [statusFilter,setStatusFilter]=useState(module==="liste"?(preset?.status||""):"");
   const [presetLabel,setPresetLabel]=useState(module==="liste"?(preset?.label||""):"");
@@ -434,7 +439,7 @@ function DataPage({ module, user, preset }) {
       {canDeletePannes&&selected.size>0&&<div className="bl-selectionBar"><span><strong>{selected.size}</strong> panne(s) sélectionnée(s)</span><button type="button" onClick={()=>setSelected(new Set())}>Désélectionner</button><button type="button" className="bl-deleteMany" onClick={()=>setDeleteAsk([...selected])}><Trash2/> Supprimer la sélection</button></div>}
     </>}
     {module!=="liste"&&<section className="toolbar"><div className="search"><Search/><input placeholder="Rechercher..." value={query} onChange={e=>setQuery(e.target.value)}/></div>{permissionAllowed(user,module,"create")&&<button className="primary" onClick={()=>setEditing({})}><Plus/> Ajouter</button>}</section>}
-    <div className="tableWrap"><table><thead><tr>{canDeletePannes&&<th className="bl-check"><input type="checkbox" aria-label="Tout sélectionner" checked={filtered.length>0&&filtered.every(row=>selected.has(row.id))} onChange={e=>setSelected(e.target.checked?new Set(filtered.map(row=>row.id)):new Set())}/></th>}{defs.map(([key,label])=><th key={key}>{label}</th>)}<th/></tr></thead><tbody>{filtered.map(row=><tr key={row.id} className={selected.has(row.id)?"bl-selected":""}>{canDeletePannes&&<td className="bl-check"><input type="checkbox" aria-label="Sélectionner" checked={selected.has(row.id)} onChange={()=>toggleSelected(row.id)}/></td>}{defs.map(([key])=><td key={key} className={key==="technicien"?"bl-technician-cell":""}>{key==="actif"?(row[key]?"Oui":"Non"):key==="unite"?localisationName(row.unite,{withSite:true}):key==="technicien"?<span className="bl-tech"><i>{String(row[key]||"—").slice(0,1).toUpperCase()}</i>{row[key]||"—"}</span>:key==="wo"?<span className="bl-wo">{row[key]??"—"}</span>:key==="statut"&&module==="liste"?panneStatusLabel(row.statut,languageForUI()):row[key]??"—"}</td>)}<td className="actions">{permissionAllowed(user,module,"edit")&&(module!=="liste"||row.peut_modifier===true)&&<button onClick={()=>setEditing(row)}>Modifier</button>}{module!=="liste"&&isAdmin(user)&&<button className="dangerText" onClick={()=>remove(row.id)}>Supprimer</button>}{canDeletePannes&&<button className="dangerText" onClick={()=>setDeleteAsk([row.id])}>Supprimer</button>}</td></tr>)}</tbody></table>{!filtered.length&&<div className="empty">Aucun résultat</div>}</div>
+    <div className="tableWrap"><table><thead><tr>{canDeletePannes&&<th className="bl-check"><input type="checkbox" aria-label="Tout sélectionner" checked={filtered.length>0&&filtered.every(row=>selected.has(row.id))} onChange={e=>setSelected(e.target.checked?new Set(filtered.map(row=>row.id)):new Set())}/></th>}{defs.map(([key,label])=><th key={key}>{label}</th>)}<th/></tr></thead><tbody>{filtered.map(row=><tr key={row.id} className={selected.has(row.id)?"bl-selected":""}>{canDeletePannes&&<td className="bl-check"><input type="checkbox" aria-label="Sélectionner" checked={selected.has(row.id)} onChange={()=>toggleSelected(row.id)}/></td>}{defs.map(([key])=><td key={key} className={key==="technicien"?"bl-technician-cell":""}>{key==="actif"?(row[key]?"Oui":"Non"):key==="unite"?localisationName(row.unite,{withSite:true}):key==="technicien"?<span className="bl-tech"><i>{String(row[key]||"—").slice(0,1).toUpperCase()}</i>{row[key]||"—"}</span>:key==="wo"?<span className="bl-wo">{row[key]??"—"}</span>:key==="statut"&&module==="liste"?panneStatusLabel(row.statut,languageForUI()):row[key]??"—"}</td>)}<td className="actions">{permissionAllowed(user,module,"edit")&&(module!=="liste"||row.peut_modifier===true)&&<button onClick={()=>setEditing(row)}>Modifier</button>}{module==="liste"&&onNavigate&&permissionAllowed(user,"stock","create")&&!isClosedPanne(row.statut)&&<button title="Demander des pièces du stock pour ce WO" onClick={()=>onNavigate("stock",{tab:"demandes",panne:row.id})}>Pièces</button>}{module!=="liste"&&isAdmin(user)&&<button className="dangerText" onClick={()=>remove(row.id)}>Supprimer</button>}{canDeletePannes&&<button className="dangerText" onClick={()=>setDeleteAsk([row.id])}>Supprimer</button>}</td></tr>)}</tbody></table>{!filtered.length&&<div className="empty">Aucun résultat</div>}</div>
     {deleteAsk&&<div className="modalBack" role="dialog" aria-modal="true"><div className="modal bl-confirm"><div className="bl-confirmIcon"><Trash2/></div><h3>{deleteAsk.length>1?"Supprimer les pannes sélectionnées ?":"Supprimer cette panne ?"}</h3><p><strong>{deleteAsk.length}</strong> panne(s) seront supprimées définitivement.</p><p>Les pièces de rechange saisies dans ces pannes seront aussi supprimées de l'historique. Le référentiel des machines est conservé.</p><div className="modalActions"><button type="button" disabled={deleteBusy} onClick={()=>setDeleteAsk(null)}>Annuler</button><button type="button" className="bl-deleteMany" disabled={deleteBusy} onClick={confirmDelete}><Trash2/> {deleteBusy?"Suppression...":"Supprimer définitivement"}</button></div></div></div>}
     {editing&&<Editor fields={module==="liste"&&!isLead(user)?defs.filter(([key])=>["probleme","area","statut","commentaire","pieces_consommees"].includes(key)):defs} values={editing} options={{unite:units}} onClose={()=>setEditing(null)} onSave={save}/>}
   </div>;
@@ -868,9 +873,12 @@ function PreventiveMaintenance({ user, preset }) {
     event.preventDefault();
     setError("");
     try {
+      // Clé d'idempotence : un double envoi ne déduit jamais deux fois le stock.
+      const stock_cle = realizationDraft.stock_cle || (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()));
+      if (!realizationDraft.stock_cle) setRealizationDraft(current => ({ ...current, stock_cle }));
       const done = await api(`/api/pm/${realization.id}/realiser`, {
         method: "POST",
-        body: JSON.stringify(realizationDraft)
+        body: JSON.stringify({ ...realizationDraft, stock_cle })
       });
       if (done?.avertissement) setError(done.avertissement);
       setRealization(null);
@@ -974,6 +982,7 @@ function PreventiveMaintenance({ user, preset }) {
         <label className="fullField">Commentaire<textarea value={realizationDraft.commentaire} onChange={e => setRealizationDraft({ ...realizationDraft, commentaire: e.target.value })} /></label>
         <div className="fullField pmPartsField"><span className="pmPartsTitle">Pièces de rechange utilisées</span>
           <PartsPicker api={api} machine={realization.machine_tag} compact value={realizationDraft.pieces || []} onChange={pieces => setRealizationDraft(current => ({ ...current, pieces }))} /></div>
+        {permissionAllowed(user,"stock_mouvements","create")&&<div className="fullField"><PmStockConsumption api={api} machine={realization.machine_tag} value={realizationDraft.stock_conso || []} onChange={stock_conso => setRealizationDraft(current => ({ ...current, stock_conso }))} /></div>}
       </div>
       <div className="modalActions"><button type="button" onClick={() => setRealization(null)}>Annuler</button><button className="primary" type="submit"><Save /> Valider la réalisation</button></div>
     </form></div>}
@@ -1163,6 +1172,9 @@ function App() {
   const [scanTag, setScanTag] = useState(() => scannedTag());
   const closeScan = () => { clearScanFromUrl(); setScanTag(""); };
   const [scannerOpen, setScannerOpen] = useState(false);
+  // QR d'une pièce de rechange : /?p=REF ouvre sa fiche stock.
+  const [scanPart, setScanPart] = useState(() => scannedPart());
+  const closePart = () => { clearPartFromUrl(); setScanPart(""); };
   useEffect(()=>{
     if(!user?.id)return;
     api("/api/me").then(fresh=>{
@@ -1180,17 +1192,17 @@ function App() {
   if(user.must_change_password)return <FirstPasswordChange onComplete={login} onLogout={logout}/>;
   const allowed = item => permittedModule(user,item);
   const visibleModule=allowed(module)?module:modules.find(([id])=>allowed(id))?.[0]||"";
-  const content = scanTag ? <MachineScan key={scanTag} tag={scanTag} user={user} api={api} onClose={closeScan} onNavigate={(id, next) => { closeScan(); navigate(id, next); }} /> : !visibleModule?<div className="formError">Aucun module autorisé pour ce compte. Contactez un administrateur.</div>:visibleModule === "accueil" ? <HomeDashboard user={user} onNavigate={navigate} api={api} /> : visibleModule === "stats" ? <React.Suspense fallback={<div className="statsMaster" aria-busy="true"><div className="sm-skel" style={{height:180}}/><div className="sm-skel" style={{height:320}}/></div>}><StatsMaster theme={theme} onThemeChange={setTheme} language={language} /></React.Suspense> : visibleModule === "machines" ? <MachinePage key={"machines"+(preset?.ts||"")} user={user} preset={preset} /> : visibleModule === "saisie" ? <FailureEntry key={"saisie"+(preset?.ts||"")} user={user} preset={preset} /> : visibleModule === "pm" ? <PreventiveMaintenance key={"pm"+(preset?.ts||"")} user={user} preset={preset} /> : visibleModule === "operating" ? <OperatingTime user={user} /> : visibleModule === "effectif" ? <Effectif user={user} api={api} /> :
-    visibleModule === "parametres" ? <AccessSettings user={user} /> : <DataPage key={visibleModule+(preset?.ts||"")} module={visibleModule} user={user} preset={preset} />;
+  const content = scanPart ? <React.Suspense fallback={null}><PartScan key={scanPart} api={api} reference={scanPart} onClose={closePart} onNavigate={(id, next) => { closePart(); navigate(id, next); }} /></React.Suspense> : scanTag ? <MachineScan key={scanTag} tag={scanTag} user={user} api={api} onClose={closeScan} onNavigate={(id, next) => { closeScan(); navigate(id, next); }} /> : !visibleModule?<div className="formError">Aucun module autorisé pour ce compte. Contactez un administrateur.</div>:visibleModule === "accueil" ? <HomeDashboard user={user} onNavigate={navigate} api={api} /> : visibleModule === "stats" ? <React.Suspense fallback={<div className="statsMaster" aria-busy="true"><div className="sm-skel" style={{height:180}}/><div className="sm-skel" style={{height:320}}/></div>}><StatsMaster theme={theme} onThemeChange={setTheme} language={language} /></React.Suspense> : visibleModule === "machines" ? <MachinePage key={"machines"+(preset?.ts||"")} user={user} preset={preset} /> : visibleModule === "saisie" ? <FailureEntry key={"saisie"+(preset?.ts||"")} user={user} preset={preset} /> : visibleModule === "pm" ? <PreventiveMaintenance key={"pm"+(preset?.ts||"")} user={user} preset={preset} /> : visibleModule === "operating" ? <OperatingTime user={user} /> : visibleModule === "effectif" ? <Effectif user={user} api={api} /> :
+    visibleModule === "parametres" ? <AccessSettings user={user} /> : visibleModule === "stock" ? <React.Suspense fallback={<div className="stk"><div className="stk-skel"/></div>}><StockModule key={"stock"+(preset?.ts||"")} api={api} user={user} preset={preset} onNavigate={navigate}/></React.Suspense> : <DataPage key={visibleModule+(preset?.ts||"")} module={visibleModule} user={user} preset={preset} onNavigate={navigate} />;
   return <div className="appShell">
     <aside id="engineering-sidebar" className={menuOpen ? "sidebar open" : "sidebar"}>
       <div className="brand"><img src="/engineering-logo.svg" alt="" /><span><strong>Engineering</strong><small>GMAO · Maintenance</small></span></div>
-      <nav>{modules.filter(([id]) => allowed(id)).map(([id, label, Icon]) => <button key={id} className={`moduleNav module-${id} ${module === id ? "active" : ""}`} onClick={() => { if (scanTag) closeScan(); navigate(id); setMenuOpen(false); }}><span className="moduleNavIcon"><Icon /></span><span>{label}</span></button>)}</nav>
+      <nav>{modules.filter(([id]) => allowed(id)).map(([id, label, Icon]) => <button key={id} className={`moduleNav module-${id} ${module === id ? "active" : ""}`} onClick={() => { if (scanTag) closeScan(); if (scanPart) closePart(); navigate(id); setMenuOpen(false); }}><span className="moduleNavIcon"><Icon /></span><span>{label}</span></button>)}</nav>
       <div className="themePicker" role="group" aria-label="Thème de l’application"><span className="themePickerLabel">APPARENCE</span><div className="themePickerOptions"><button type="button" className={theme === "dark" ? "selected" : ""} aria-pressed={theme === "dark"} onClick={() => setTheme("dark")}><Moon /> Sombre</button><button type="button" className={theme === "light" ? "selected" : ""} aria-pressed={theme === "light"} onClick={() => setTheme("light")}><Sun /> Clair</button></div></div>
       <div className="userBlock"><div className="avatar">{user.nom?.[0]}{user.prenom?.[0]}</div><div><strong>{user.nom} {user.prenom || ""}</strong><small>{user.role}</small></div><button title="Déconnexion" onClick={logout}><LogOut /></button></div>
     </aside>
     {menuOpen && <button className="backdrop" aria-label="Fermer" onClick={() => setMenuOpen(false)} />}
-    <main className="main"><header className="mobileTopbar"><button type="button" className="mobileMenu" aria-label="Ouvrir le menu" aria-expanded={menuOpen} aria-controls="engineering-sidebar" onClick={() => setMenuOpen(true)}><Menu /></button><div className="mobileTopbarBrand"><img src="/engineering-logo.svg" alt="" /><span><strong>Engineering</strong><small>{modules.find(item => item[0] === visibleModule)?.[1] || "GMAO"}</small></span></div><NotificationBell api={api} onNavigate={(id, next) => { if (!id) return; if (scanTag) closeScan(); setMenuOpen(false); navigate(id, next); }} /><button type="button" className="topScan" title="Scanner un QR code machine" aria-label="Scanner un QR code machine" onClick={() => setScannerOpen(true)}><ScanLine /><span>Scanner</span></button><LanguageSwitch language={language} setLanguage={setLanguage} className="appLanguage" /></header>{scannerOpen && <React.Suspense fallback={null}><QrScanner onClose={() => setScannerOpen(false)} onResult={tag => { setScannerOpen(false); setMenuOpen(false); setScanTag(tag); }} /></React.Suspense>}<div className="mainContent">{user.role === "admin" && module !== "stats" && !scanTag && <AdminExcelBar module={module} onSuccess={()=>setExcelRefreshKey(x=>x+1)} />}<div key={excelRefreshKey}>{content}</div></div></main>
+    <main className="main"><header className="mobileTopbar"><button type="button" className="mobileMenu" aria-label="Ouvrir le menu" aria-expanded={menuOpen} aria-controls="engineering-sidebar" onClick={() => setMenuOpen(true)}><Menu /></button><div className="mobileTopbarBrand"><img src="/engineering-logo.svg" alt="" /><span><strong>Engineering</strong><small>{modules.find(item => item[0] === visibleModule)?.[1] || "GMAO"}</small></span></div><NotificationBell api={api} onNavigate={(id, next) => { if (!id) return; if (scanTag) closeScan(); setMenuOpen(false); navigate(id, next); }} /><button type="button" className="topScan" title="Scanner un QR code (machine ou pièce)" aria-label="Scanner un QR code (machine ou pièce)" onClick={() => setScannerOpen(true)}><ScanLine /><span>Scanner</span></button><LanguageSwitch language={language} setLanguage={setLanguage} className="appLanguage" /></header>{scannerOpen && <React.Suspense fallback={null}><QrScanner onClose={() => setScannerOpen(false)} onResult={tag => { setScannerOpen(false); setMenuOpen(false); if (String(tag).startsWith("p:")) { closeScan(); setScanPart(String(tag).slice(2)); } else { closePart(); setScanTag(tag); } }} /></React.Suspense>}<div className="mainContent">{user.role === "admin" && !["stats","stock"].includes(module) && !scanTag && !scanPart && <AdminExcelBar module={module} onSuccess={()=>setExcelRefreshKey(x=>x+1)} />}<div key={excelRefreshKey}>{content}</div></div></main>
   </div>;
 }
 

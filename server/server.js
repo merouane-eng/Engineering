@@ -11,6 +11,7 @@ import {availableUsername} from "./accountCredentials.js";
 import {referenceConsumedPiece} from "./partsReference.js";
 import {registerMachinePartsRoutes,HISTORY_TABLE} from "./machineParts.js";
 import {registerNotificationRoutes,STATE_TABLE,SUB_TABLE} from "./notifications.js";
+import {registerStockRoutes,STOCK_TABLES} from "./stock.js";
 import { readAllSupabase } from "./paginatedSupabase.js";
 import {isClosedPanne,canonicalPanneStatus} from "../client/src/panneStatus.js";
 import { localisationSite, SITES, LOCALISATION_CODES } from "../client/src/locationModel.js";
@@ -87,7 +88,10 @@ const remoteResources = new Map([
   ["pieces_machines", "GET"],
   ["pieces_utilisees", "GET"],
   ["rpc/engineering_permissions_rpc", "POST"],
-  ["rpc/engineering_references_rpc", "POST"]
+  ["rpc/engineering_references_rpc", "POST"],
+  // Module Stock : aucune suppression de données sauf les liens de compatibilité et d'affectation.
+  ...STOCK_TABLES.map(table=>[table,["stk_piece_machines","stk_magasin_unites"].includes(table)?"GET POST PATCH DELETE":"GET POST PATCH"]),
+  ["rpc/stk_appliquer", "POST"]
 ]);
 
 function localTimestamp() {
@@ -185,6 +189,7 @@ const modules = {
   pm: ["admin", "superviseur", "technicien"],
   operating: ["admin", "superviseur", "technicien"],
   stats: ["admin", "superviseur", "technicien"],
+  stock: ["admin", "superviseur", "technicien"],
   sop: [], // SOP désactivé pour tous les comptes.
   parametres: ["admin"]
 };
@@ -1513,6 +1518,8 @@ app.post("/api/pm/:id/realiser", requireAuth, requirePermission("pm","edit"), as
     }
     const technician = req.user.role === "admin" ? String(req.body.technicien || "").trim() : [req.user.nom, req.user.prenom].filter(Boolean).join(" ").trim();
     if (!technician) return res.status(400).json({ error: "Technicien obligatoire" });
+    const stockProblem=await stock.checkPMConsumption(req.user,req.body.stock_conso);
+    if(stockProblem)return res.status(409).json({error:stockProblem});
     const now = localTimestamp();
     const payload = {
       uuid: crypto.randomUUID(), id_pm_prog: pm.id, machine_tag: pm.machine_tag,
@@ -1535,6 +1542,8 @@ app.post("/api/pm/:id/realiser", requireAuth, requirePermission("pm","edit"), as
         })));
       }catch(error){piecesWarning="PM enregistrée, mais les pièces n'ont pas pu être historisées : "+error.message;}
     }
+    try{await stock.consumeForPM(req.user,pm,realized?.[0],req.body.stock_conso,String(req.body.stock_cle||"").slice(0,60));}
+    catch(error){piecesWarning=(piecesWarning?piecesWarning+" ":"")+"PM enregistrée, mais la consommation de stock a échoué : "+error.message;}
     await notifications.sweep({force:true}).catch(()=>{});
     return res.status(201).json({...(realized?.[0] || payload),...(piecesWarning?{avertissement:piecesWarning}:{})});
   } catch (error) { return res.status(502).json({ error: `Réalisation PM Supabase impossible: ${error.message}` }); }
@@ -2009,7 +2018,11 @@ app.put("/api/tables/pannes/:id",requireAuth,requirePermission("liste","edit"),a
     if(Object.prototype.hasOwnProperty.call(payload,"statut"))payload.statut=canonicalPanneStatus(payload.statut);
     payload.date_modification=localTimestamp();
     const rows=await supabaseRequest("pannes",{method:"PATCH",query:"?id=eq."+encodeURIComponent(req.params.id)+"&select=*",prefer:"return=representation",body:payload});
-    return res.json({...rows[0],peut_modifier:true});
+    // WO clôturé : les pièces réservées et non consommées retournent au stock disponible.
+    let stockWarning="";
+    if(rows[0]&&isClosedPanne(rows[0].statut)&&!isClosedPanne(panne.statut))
+      await stock.releaseForPanne(req.user,panne.id).catch(error=>{stockWarning="Réservations de stock non libérées : "+error.message;});
+    return res.json({...rows[0],peut_modifier:true,...(stockWarning?{avertissement:stockWarning}:{})});
   }catch(e){return res.status(502).json({error:"Modification panne impossible : "+e.message});}
 });
 
@@ -2158,6 +2171,8 @@ app.post("/api/pannes/supprimer", requireAuth, async (req, res) => {
   if(ids.length>500)return res.status(400).json({error:"500 pannes maximum par suppression."});
   try{
     const list="in.("+ids.join(",")+")";
+    // Les réservations de stock des WO supprimés sont libérées (les mouvements de stock restent tracés).
+    for(const id of ids)await stock.releaseForPanne(req.user,id);
     await supabaseRequest(HISTORY_TABLE,{method:"DELETE",query:"?panne_id="+list});
     await supabaseRequest("panne_pieces",{method:"DELETE",query:"?panne_id="+list});
     const deleted=await supabaseRequest("pannes",{method:"DELETE",query:"?id="+list+"&select=id",prefer:"return=representation"});
@@ -2206,6 +2221,7 @@ registerExcelRoutes(app,{requireAuth,supabaseRequest,remoteEffectifWithUnits,loc
 const machineParts=registerMachinePartsRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll,visibleMachineRows,remoteModuleRows,isAdmin,isLead,permittedModule,permissionAllowed,localTimestamp});
 const notifications=registerNotificationRoutes(app,{requireAuth,supabaseRequest,remoteModuleRows,canValidatePM,permittedModule,accessManager,localTimestamp,
   todayLocal:()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Algiers",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())});
+const stock=registerStockRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll,permissionAllowed,isAdmin,allowedUnitsForUser,visibleMachineRows,localTimestamp});
 accessManager.register(app,requireAuth);
 const desktopSettings=createSettingsHandlers({supabaseRequest,remoteEffectifWithUnits});
 desktopSettings.register(app,requireAuth);

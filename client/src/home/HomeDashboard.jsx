@@ -2,8 +2,10 @@
 import React,{useEffect,useState} from "react";
 import {
  Activity,ArrowRight,ArrowUpRight,CalendarClock,CalendarDays,CheckCircle2,CircleAlert,ClipboardCheck,
- ClipboardList,Clock3,Gauge,PlusCircle,RefreshCw,Users,Wrench,AlarmClock,BarChart3,Sparkles
+ ClipboardList,Clock3,Gauge,PlusCircle,RefreshCw,Users,Wrench,AlarmClock,BarChart3,Sparkles,Boxes
 } from "lucide-react";
+// Indicateurs Stock intégrés à l'Accueil (chargés à la demande avec Recharts).
+const StockHomeSection=React.lazy(()=>import("../stock/StockHome.jsx"));
 import "./home.css";
 import {isClosedPanne} from "../panneStatus.js";
 import {localisationName} from "../locationModel.js";
@@ -73,7 +75,8 @@ export default function HomeDashboard({user,onNavigate,api}){
   ["machines","Consulter les machines","Voir le parc et ses équipements",Wrench,"blue"],
   ["pm","Planifier une PM","Organiser la maintenance préventive",CalendarClock,"green"],
   ["operating","Saisir l’Operating Time","Heures de marche des machines critiques",Gauge,"teal"],
-  ["stats","Voir les statistiques","Analyser les indicateurs maintenance",BarChart3,"violet"]
+  ["stats","Voir les statistiques","Analyser les indicateurs maintenance",BarChart3,"violet"],
+  ["stock","Gérer le stock","Pièces, magasins, demandes WO et inventaires",Boxes,"blue"]
  ].filter(([m])=>can(m));
  return <div className="dashboard hm-home">
   <section className="hm-hero">
@@ -115,6 +118,8 @@ export default function HomeDashboard({user,onNavigate,api}){
      :<div className="dashboardEmpty"><CalendarClock/><strong>Aucune PM à venir</strong><span>Le planning préventif est à jour.</span></div>}
    </article>
   </section>
+
+  {can("stock")&&<React.Suspense fallback={<div className="hm-panel" style={{minHeight:220}}/>}><StockHomeSection api={api} onNavigate={onNavigate} refreshKey={data}/></React.Suspense>}
 
   {quick.length>0&&<section className="hm-quick"><div className="hm-panelHead"><div><span className="hm-eyebrow2">ACCÈS RAPIDE</span><h3>Que souhaitez-vous faire ?</h3></div></div>
    <div className="hm-quickGrid">{quick.map(([m,t,d,Icon,tone])=><button type="button" key={m} className={"hm-quickBtn hm-"+tone} onClick={()=>onNavigate(m)}>

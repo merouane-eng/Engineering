@@ -23,10 +23,34 @@ export const ACCESS_MODULES=[
   ["operating","Operating Time",["view","create","edit"]],
   ["sop","SOP",["view","create","edit"]],
   ["stats","Statistiques",["view"]],
+  // Module Stock : Voir / Ajouter / Modifier prennent un sens propre à chaque ligne (voir STOCK_RIGHTS).
+  ["stock","Stock — pièces et demandes",["view","create","edit"]],
+  ["stock_mouvements","Stock — entrées et sorties",["view","create","edit"]],
+  ["stock_magasins","Stock — magasins et paramètres",["view","create","edit"]],
+  ["stock_transferts","Stock — transferts",["view","create","edit"]],
+  ["stock_inventaire","Stock — inventaire physique",["view","create","edit"]],
   ["parametres","Paramètres",["view"]]
 ];
 export const ACCESS_ACTIONS=["view","create","edit"];
 const CATALOG=new Map(ACCESS_MODULES.map(([id,,actions])=>[id,new Set(actions)]));
+
+// Droits Stock par défaut (hors administrateur) : techniciens = consulter et demander des pièces,
+// superviseurs/managers/shift leaders = mouvements, validations, transferts et comptages.
+// Créer un magasin et valider les ajustements d'inventaire restent réservés à l'administrateur (délégables).
+export const STOCK_RIGHTS={
+  stock:{view:"Voir les pièces et le stock",create:"Demander des pièces (WO)",edit:"Gérer le catalogue, les catégories et la compatibilité"},
+  stock_mouvements:{view:"Voir les mouvements",create:"Enregistrer entrées, sorties, retours, consommations PM",edit:"Valider les demandes WO et les sorties"},
+  stock_magasins:{view:"Voir les magasins",create:"Créer des magasins et emplacements",edit:"Modifier les magasins, les affectations aux unités et les paramètres"},
+  stock_transferts:{view:"Voir les transferts",create:"Demander un transfert",edit:"Approuver, expédier, réceptionner"},
+  stock_inventaire:{view:"Voir les inventaires",create:"Réaliser les comptages",edit:"Valider les ajustements"}
+};
+function stockDefault(module,action,lead){
+  if(module==="stock")return action==="edit"?lead:true;
+  if(module==="stock_magasins")return action==="view";
+  if(module==="stock_inventaire"&&action==="edit")return false;
+  if(module==="stock_mouvements"&&action==="view")return true;
+  return lead;
+}
 
 export function defaultPermission(user,module,action="view"){
   if(!CATALOG.get(module)?.has(action))return false;
@@ -37,6 +61,7 @@ export function defaultPermission(user,module,action="view"){
   if(module==="operating"&&isInstrumentation(user))return false;
   if(isAdmin(user))return true;
   const lead=isLead(user);
+  if(module.startsWith("stock"))return stockDefault(module,action,lead);
   if(action==="view")return ["effectif","stats"].includes(module)?lead:true;
   if(module==="machines"||module==="sop")return lead;
   if(module==="effectif")return false;

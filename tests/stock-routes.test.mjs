@@ -1,0 +1,169 @@
+// Parcours API du module Stock avec une base PostgREST simulée en mémoire
+// (la fonction SQL stk_appliquer est testée directement dans Supabase).
+import test from "node:test";
+import assert from "node:assert/strict";
+import {registerStockRoutes} from "../server/stock.js";
+import {permissionAllowed,isAdmin} from "../client/src/accessPolicy.js";
+
+function fakeDb(seed){
+  const db=JSON.parse(JSON.stringify(seed)),seq={},rpcCalls=[];
+  const parse=v=>{v=decodeURIComponent(v);const m=v.match(/^(eq|gte|lt|in)\.(.*)$/);if(!m)throw new Error("filtre invalide "+v);
+    if(m[1]==="in"){if(!/^\(.*\)$/.test(m[2]))throw new Error("in invalide "+v);return {op:"in",val:m[2].slice(1,-1).split(",").map(x=>x.replace(/^"|"$/g,""))};}
+    return {op:m[1],val:m[2]};};
+  const match=(row,filters)=>filters.every(([k,f])=>{const x=row[k];
+    if(f.op==="eq")return String(x)===f.val;if(f.op==="in")return f.val.includes(String(x));
+    if(f.op==="gte")return String(x)>=f.val;if(f.op==="lt")return String(x)<f.val;return false;});
+  async function request(table,{method="GET",query="",body}={}){
+    if(table==="rpc/stk_appliquer"){rpcCalls.push(body);return applyOps(body);}
+    if(!query.startsWith("?")&&query)throw new Error("query");
+    const params=new URLSearchParams(query.slice(1)),filters=[];
+    for(const [k,v] of params){if(["select","order","limit","offset","on_conflict"].includes(k))continue;filters.push([k,parse(v)]);}
+    const rows=db[table]||(db[table]=[]);
+    if(method==="GET"){let out=rows.filter(r=>match(r,filters));const lim=Number(params.get("limit"));const off=Number(params.get("offset")||0);
+      out=out.slice(off,lim?off+lim:undefined);return out.map(r=>({...r}));}
+    if(method==="POST"){const list=(Array.isArray(body)?body:[body]).map(b=>{const r={...(table.startsWith("stk_")&&!("id" in b)&&table!=="stk_magasin_unites"?{id:(seq[table]=(seq[table]||100)+1)}:{}),cree_le:new Date().toISOString(),...b};rows.push(r);return r;});return list;}
+    if(method==="PATCH"){const hit=rows.filter(r=>match(r,filters));hit.forEach(r=>Object.assign(r,body));return hit.map(r=>({...r}));}
+    if(method==="DELETE"){db[table]=rows.filter(r=>!match(r,filters));return null;}
+  }
+  // Moteur simplifié : suffisant pour vérifier l'orchestration des routes.
+  function applyOps({p_ops,p_transition}){
+    if(p_transition){const r=db[p_transition.table].find(x=>x.id===p_transition.id&&p_transition.de.includes(x.statut));if(!r)throw new Error("transition_refusee");r.statut=p_transition.vers;}
+    return p_ops.map(op=>{
+      let s=db.stk_soldes.find(x=>x.piece_id===op.piece_id&&x.magasin_id===op.magasin_id);
+      if(!s){s={piece_id:op.piece_id,magasin_id:op.magasin_id,emplacement_id:0,qte_physique:0,qte_reservee:0};db.stk_soldes.push(s);}
+      const dispo=s.qte_physique-s.qte_reservee;let q=op.quantite;
+      const line=op.demande_ligne_id&&db.stk_demande_lignes.find(l=>l.id===op.demande_ligne_id);
+      if(op.type==="RESERVATION"){q=Math.min(q,Math.max(dispo,0));s.qte_reservee+=q;if(line){line.qte_reservee+=q;line.magasin_id=op.magasin_id;}}
+      else if(op.type==="LIBERATION"){s.qte_reservee-=q;if(line){line.qte_reservee-=q;line.qte_liberee+=q;}}
+      else if(op.type==="CONSO_WO"){const r=Math.min(q,line?.qte_reservee||0);if(q-r>dispo)throw new Error("stock_insuffisant:"+op.piece_id+":"+op.magasin_id+":"+dispo);s.qte_physique-=q;s.qte_reservee-=r;if(line){line.qte_reservee-=r;line.qte_sortie+=q;}}
+      else if(["SORTIE","CONSO_PM","TRANSFERT_SORTIE"].includes(op.type)){if(q>dispo)throw new Error("stock_insuffisant:"+op.piece_id+":"+op.magasin_id+":"+dispo);s.qte_physique-=q;}
+      else s.qte_physique+=q;
+      db.stk_mouvements.push({id:db.stk_mouvements.length+1,...op,cree_le:new Date().toISOString()});
+      return {statut:"ok",type:op.type,quantite:q};
+    });
+  }
+  return {db,request,rpcCalls};
+}
+
+function harness(seed){
+  const routes={get:{},post:{},put:{},delete:{}};
+  const app=Object.fromEntries(Object.keys(routes).map(m=>[m,(path,...h)=>{routes[m][path]=h;}]));
+  const f=fakeDb(seed);
+  const units={tech:["U1"],sup:["U1"],admin:["U1","U2"]};
+  const stock=registerStockRoutes(app,{requireAuth:(r,s,n)=>n(),supabaseRequest:f.request,supabaseReadAll:(t,q)=>f.request(t,{query:q}),
+    permissionAllowed,isAdmin,allowedUnitsForUser:async u=>units[u.id]||[],visibleMachineRows:async()=>[{tag:"M1",designation:"Machine 1",unite:"U1"}],localTimestamp:()=>"2026-12-13 10:00:00"});
+  async function call(method,path,user,{params={},body={},query={}}={}){
+    const handlers=routes[method][path];assert.ok(handlers,"route "+method+" "+path);
+    let status=200,payload;
+    const res={status(c){status=c;return res;},json(p){payload=p;return res;},send(p){payload=p;return res;},setHeader(){}};
+    const req={user,params,body,query};
+    let i=0;const next=async()=>{const h=handlers[i++];if(h)await h(req,res,next);};
+    await next();return {status,body:payload};
+  }
+  return {call,f,stock};
+}
+
+const seed={
+  stk_categories:[],stk_unites_mesure:[],stk_piece_machines:[],stk_audit:[],stk_parametres:[],
+  stk_pieces:[{id:1,reference:"BRG-1",designation:"Roulement",criticite:"Haute",stock_min:2,stock_securite:1,point_commande:3,actif:true,unite:"Pièce",categorie_id:null}],
+  stk_magasins:[{id:1,code:"MAG-A",nom:"A",statut:"Actif"},{id:2,code:"MAG-B",nom:"B",statut:"Actif"}],
+  stk_magasin_unites:[{magasin_id:1,unite:"U1"},{magasin_id:2,unite:"U2"}],
+  stk_emplacements:[],stk_soldes:[{piece_id:1,magasin_id:1,emplacement_id:0,qte_physique:5,qte_reservee:0}],
+  stk_mouvements:[],stk_demandes:[],stk_demande_lignes:[],stk_transferts:[],stk_transfert_lignes:[],stk_inventaires:[],stk_inventaire_lignes:[],
+  pannes:[{id:50,wo:"WO-50",machine:"M1",unite:"U1",statut:"Open"}],machines:[{tag:"M1",designation:"Machine 1",unite:"U1"}]
+};
+const tech={id:"tech",role:"technicien",fonction:"Technicien",nom:"Tech"},sup={id:"sup",role:"superviseur",fonction:"Superviseur",nom:"Sup"},admin={id:"admin",role:"admin",nom:"Admin"};
+
+test("WO : demande, validation avec réservation partielle, sortie, libération à la clôture", async()=>{
+  const {call,f,stock}=harness(seed);
+  const created=await call("post","/api/stock/demandes",tech,{body:{panne_id:50,lignes:[{piece_id:1,quantite:8}]}});
+  assert.equal(created.status,201,JSON.stringify(created.body));
+  const id=created.body.id;
+  assert.equal((await call("post","/api/stock/demandes/:id/valider",tech,{params:{id}})).status,403,"un technicien ne valide pas");
+  const v=await call("post","/api/stock/demandes/:id/valider",sup,{params:{id},body:{}});
+  assert.equal(v.status,200,JSON.stringify(v.body));
+  const line=f.db.stk_demande_lignes[0];
+  assert.equal(line.qte_reservee,5,"seul le disponible est réservé");
+  assert.equal(f.db.stk_soldes[0].qte_reservee,5);
+  assert.equal((await call("post","/api/stock/demandes/:id/valider",sup,{params:{id}})).status,409,"pas de double validation");
+  const out=await call("post","/api/stock/demandes/:id/sortie",sup,{params:{id},body:{cle:"x",lignes:[{id:line.id,quantite:3}]}});
+  assert.equal(out.status,200,JSON.stringify(out.body));
+  assert.equal(f.db.stk_soldes[0].qte_physique,2);
+  assert.equal(line.qte_reservee,2);
+  await stock.releaseForPanne(sup,50);
+  assert.equal(f.db.stk_soldes[0].qte_reservee,0,"le reste réservé est libéré à la clôture du WO");
+  assert.equal(f.db.stk_demandes[0].statut,"Clôturée");
+  assert.equal(f.db.pannes[0].statut,"Open","le WO n'est jamais fermé par le stock");
+});
+
+test("Magasins : création libre, unités hors périmètre ignorées, droits", async()=>{
+  const {call,f}=harness(seed);
+  assert.equal((await call("post","/api/stock/magasins",sup,{body:{code:"x",nom:"X"}})).status,403);
+  const r=await call("post","/api/stock/magasins",admin,{body:{code:"mag-c",nom:"C",unites:["U1","U2","ZZ"]}});
+  assert.equal(r.status,201,JSON.stringify(r.body));
+  assert.equal(r.body.code,"MAG-C");
+  assert.deepEqual(f.db.stk_magasin_unites.filter(x=>x.magasin_id===r.body.id).map(x=>x.unite).sort(),["U1","U2"]);
+});
+
+test("Mouvements : magasin hors des unités refusé, motif obligatoire pour une sortie", async()=>{
+  const {call}=harness(seed);
+  assert.equal((await call("post","/api/stock/mouvements",sup,{body:{type:"ENTREE",piece_id:1,magasin_id:2,quantite:1}})).status,403);
+  assert.equal((await call("post","/api/stock/mouvements",sup,{body:{type:"SORTIE",piece_id:1,magasin_id:1,quantite:1}})).status,400);
+  assert.equal((await call("post","/api/stock/mouvements",sup,{body:{type:"CONSO_WO",piece_id:1,magasin_id:1,quantite:1}})).status,400,"types internes interdits");
+  assert.equal((await call("post","/api/stock/mouvements",sup,{body:{type:"AJUSTEMENT",piece_id:1,magasin_id:1,quantite:1,motif:"x"}})).status,403,"ajustement réservé");
+  const ok=await call("post","/api/stock/mouvements",sup,{body:{type:"ENTREE",piece_id:1,magasin_id:1,quantite:4}});
+  assert.equal(ok.status,201,JSON.stringify(ok.body));
+});
+
+test("Transfert : approbation par le magasin source, expédition puis réception partielle", async()=>{
+  const {call,f}=harness(seed);
+  const t=await call("post","/api/stock/transferts",admin,{body:{source_magasin_id:1,dest_magasin_id:2,soumettre:true,lignes:[{piece_id:1,quantite:4}]}});
+  assert.equal(t.status,201,JSON.stringify(t.body));
+  const id=t.body.id;
+  assert.equal((await call("post","/api/stock/transferts/:id/approuver",admin,{params:{id}})).status,200);
+  const e=await call("post","/api/stock/transferts/:id/expedier",admin,{params:{id},body:{}});
+  assert.equal(e.status,200,JSON.stringify(e.body));
+  assert.equal(f.db.stk_transferts[0].statut,"En transit");
+  const line=f.db.stk_transfert_lignes[0];line.qte_expediee=4; // mis à jour par la fonction SQL réelle
+  const r=await call("post","/api/stock/transferts/:id/recevoir",admin,{params:{id},body:{cle:"r1",lignes:[{id:line.id,quantite:3,ecart_motif:"1 cassé"}]}});
+  assert.equal(r.status,200,JSON.stringify(r.body));
+  assert.equal(r.body.statut,"Partiellement reçu");
+  assert.equal(f.db.stk_soldes.find(s=>s.magasin_id===2).qte_physique,3);
+});
+
+test("Inventaire : comptage, motif obligatoire pour un écart, validation = ajustement", async()=>{
+  const {call,f}=harness(seed);
+  const inv=await call("post","/api/stock/inventaires",admin,{body:{magasin_id:1}});
+  assert.equal(inv.status,201,JSON.stringify(inv.body));
+  const id=inv.body.id,line=f.db.stk_inventaire_lignes[0];
+  assert.equal(line.qte_theorique,5);
+  const bad=await call("post","/api/stock/inventaires/:id/comptage",admin,{params:{id},body:{soumettre:true,lignes:[{id:line.id,qte_comptee:4}]}});
+  assert.equal(bad.status,400);
+  const ok=await call("post","/api/stock/inventaires/:id/comptage",admin,{params:{id},body:{soumettre:true,lignes:[{id:line.id,qte_comptee:4,motif:"casse"}]}});
+  assert.equal(ok.status,200,JSON.stringify(ok.body));
+  const v=await call("post","/api/stock/inventaires/:id/valider",admin,{params:{id}});
+  assert.equal(v.status,200,JSON.stringify(v.body));
+  const mv=f.db.stk_mouvements.at(-1);
+  assert.equal(mv.type,"AJUSTEMENT");assert.equal(mv.sens,"-");assert.equal(mv.quantite,1);
+});
+
+test("PM : vérification de la consommation réelle avant enregistrement", async()=>{
+  const {stock}=harness(seed);
+  assert.match(await stock.checkPMConsumption(tech,[{piece_id:1,magasin_id:1,quantite:1}]),/droit/);
+  assert.match(await stock.checkPMConsumption(sup,[{piece_id:1,magasin_id:1,quantite:9}]),/insuffisant/);
+  assert.equal(await stock.checkPMConsumption(sup,[{piece_id:1,magasin_id:1,quantite:2}]),null);
+  const out=await stock.consumeForPM(sup,{id:7,machine_tag:"M1"},{id:70},[{piece_id:1,magasin_id:1,quantite:2}],"k");
+  assert.equal(out[0].type,"CONSO_PM");
+});
+
+test("Vue d'ensemble de l'Accueil et rapports à partir des données réelles", async()=>{
+  const {call}=harness(seed);
+  const o=await call("get","/api/stock/overview",tech);
+  assert.equal(o.status,200,JSON.stringify(o.body));
+  assert.equal(o.body.kpis.pieces,1);assert.equal(o.body.kpis.quantite,5);assert.equal(o.body.kpis.magasins,2);
+  for(const type of ["magasin","categorie","equipement","unite","consommation","wo","pm","mouvements","critiques","stock_bas","ecarts"]){
+    const r=await call("get","/api/stock/rapports/:type",tech,{params:{type},query:{}});
+    assert.equal(r.status,200,type+" "+JSON.stringify(r.body));
+    assert.ok(Array.isArray(r.body.lignes),type);
+  }
+});

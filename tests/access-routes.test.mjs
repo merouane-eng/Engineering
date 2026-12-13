@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {createContext,runInContext} from "node:vm";
 import {isLead,isAdmin,panneInDepartment,panneEditable,machineInDepartment,permissionAllowed} from "../client/src/accessPolicy.js";
+import {isClosedPanne} from "../client/src/panneStatus.js";
 
 const src=readFileSync(new URL("../server/server.js",import.meta.url),"utf8");
 const extract=(a,b)=>{const x=src.indexOf(a),y=src.indexOf(b,x+a.length);assert.ok(x>=0&&y>x,a);return src.slice(x,y);};
@@ -61,6 +62,7 @@ const ctx=createContext({app,requireAuth:()=>{},isLead,isAdmin,panneInDepartment
  allowedUnitsForUser:async user=>user.id==="admin"?["U1","U2"]:["U1"],
  panneCanBeEdited:async(user,row)=>panneEditable(user,row),
  supabaseRequest,localTimestamp:()=>"2026-11-19 11:00:00",
+ isClosedPanne,stock:{releaseForPanne:async()=>[],checkPMConsumption:async()=>null,consumeForPM:async()=>[]},
  crypto:{randomUUID:()=> "e1a37d3a-6b47-4191-a9a2-a13330e3fa71"},
  console
 });

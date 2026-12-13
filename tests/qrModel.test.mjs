@@ -16,3 +16,9 @@ test("Scanner intégré : lien QR Engineering ou TAG brut", async () => {
   assert.equal(tagFromScan("https://exemple.com/autre"), "");
   assert.equal(tagFromScan("bonjour tout le monde"), "");
 });
+
+test("tagFromScan reconnaît le QR d'une pièce de rechange", async () => {
+  const { tagFromScan } = await import("../client/src/qr/qrModel.js");
+  assert.equal(tagFromScan("https://engineering-1rb3.vercel.app/?p=BRG-6205"), "p:BRG-6205");
+  assert.equal(tagFromScan("https://engineering-1rb3.vercel.app/?m=WSC-0007"), "WSC-0007");
+});

@@ -5,7 +5,7 @@ let databaseReady;
 // Ces routes lisent et écrivent directement dans Supabase.
 // Ne pas bloquer leur réponse avec le chargement complet de l'ancien cache SQLite
 // (historique PM, machines, pannes...) à chaque démarrage de fonction Vercel.
-const remoteOnly = /^\/api\/(?:excel(?:\/|$)|effectif(?:\/|$)|modules\/effectif(?:\/|$)|auth(?:\/|$)|me(?:\/|$)|notifications(?:\/|$))/;
+const remoteOnly = /^\/api\/(?:excel(?:\/|$)|effectif(?:\/|$)|modules\/effectif(?:\/|$)|auth(?:\/|$)|me(?:\/|$)|notifications(?:\/|$)|stock(?:\/|$))/;
 
 export default async function handler(req, res) {
   const pathname = String(req.url || "").split("?")[0];
