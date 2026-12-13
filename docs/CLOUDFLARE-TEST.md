@@ -17,11 +17,10 @@ seules les routes `/api/*` passent par le Worker.
 
 - Dépôt : merouane-eng/Engineering, branche `test`.
 - Commande de build : `npm run build` — commande de déploiement : `npx wrangler deploy`.
-- Secrets à recopier depuis Vercel (Preview / branche test) : `SESSION_SECRET` (celui du test, ≥ 32 caractères,
-  différent de la prod), `ENGINEERING_DB_SERVER_KEY` (ou `ENGINEERING_DB_SERVICE_ROLE_KEY`), `SUPABASE_ANON_KEY`,
-  `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, et `ENGINEERING_REFERENCES_SECRET` s'il existe.
-- Le forfait Workers Paid (5 $/mois) est nécessaire : la connexion (bcrypt) et le chargement du cache
-  dépassent la limite de 10 ms de CPU du forfait gratuit.
+- Variables publiques (URL et clé anon Supabase, clé publique VAPID) : déjà dans `wrangler.jsonc`.
+- Secrets à saisir dans Cloudflare : `ENGINEERING_DB_SERVER_KEY` (clé secrète Supabase), `SESSION_SECRET`
+  (≥ 32 caractères, propre à Cloudflare), `ENGINEERING_REFERENCES_SECRET` et `VAPID_PRIVATE_KEY` (copiés depuis Vercel).
+- Forfait gratuit choisi par Merouane : limite de 10 ms de CPU par requête, la connexion (bcrypt) peut la dépasser.
 
 ## Test local
 

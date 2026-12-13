@@ -20,11 +20,14 @@
   "vars": {
     // Le serveur se comporte comme sur Vercel (base temporaire dans /tmp, pas de app.listen).
     "VERCEL": "1",
-    "SUPABASE_URL": "https://ceetfduiikmnbahpmxbp.supabase.co"
+    "SUPABASE_URL": "https://ceetfduiikmnbahpmxbp.supabase.co",
+    // Valeurs publiques (non secrètes), identiques au test Vercel.
+    "SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNlZXRmZHVpaWttbmJhaHBteGJwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI1MDAzODQsImV4cCI6MjEwODA3NjM4NH0.2gcZZXOEE4paFdljEP-Wy8OL1yDxifeuTN_tKpfYV9s",
+    "VAPID_PUBLIC_KEY": "BOsgqReD7siijv6CwnW3DEr0wCKtqGiVl1jQ_6fkabnoX1ZA-lcU2IU_KaHNuRR7rbo9ISQ3z31fgsFZ-257w3A",
+    "VAPID_SUBJECT": "https://engineering-1rb3-test.vercel.app"
   },
   "observability": { "enabled": true }
-  // Secrets à ajouter (dashboard Cloudflare > Worker > Settings > Variables and Secrets) :
-  // SESSION_SECRET (celui du test, différent de la prod), ENGINEERING_DB_SERVER_KEY ou
-  // ENGINEERING_DB_SERVICE_ROLE_KEY, SUPABASE_ANON_KEY, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY,
-  // VAPID_SUBJECT, ENGINEERING_REFERENCES_SECRET (si utilisé).
+  // Secrets à ajouter dans Cloudflare (Worker > Settings > Variables and Secrets, type Secret) :
+  // ENGINEERING_DB_SERVER_KEY, SESSION_SECRET (≥ 32 caractères, propre à Cloudflare),
+  // ENGINEERING_REFERENCES_SECRET, VAPID_PRIVATE_KEY.
 }
