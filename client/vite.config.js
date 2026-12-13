@@ -15,7 +15,8 @@ export default defineConfig({
       workbox: {
         globPatterns: ["**/*.{html,js,css,svg,ico,png,woff2,json}"],
         navigateFallback: "/index.html",
-        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024
+        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+        importScripts: ["/push-sw.js"]
       },
       includeAssets: [
         "/manifest.json",

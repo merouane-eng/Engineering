@@ -10,6 +10,7 @@ import { samePmFrequency } from "./pmFrequency.js";
 import {availableUsername} from "./accountCredentials.js";
 import {referenceConsumedPiece} from "./partsReference.js";
 import {registerMachinePartsRoutes,HISTORY_TABLE} from "./machineParts.js";
+import {registerNotificationRoutes,STATE_TABLE,SUB_TABLE} from "./notifications.js";
 import { readAllSupabase } from "./paginatedSupabase.js";
 import {isClosedPanne,canonicalPanneStatus} from "../client/src/panneStatus.js";
 import { localisationSite, SITES, LOCALISATION_CODES } from "../client/src/locationModel.js";
@@ -78,6 +79,8 @@ const remoteResources = new Map([
   ["machine_pieces", "GET POST DELETE"],
   ["panne_pieces", "GET POST DELETE"],
   ["pieces_historique", "GET POST DELETE"],
+  [STATE_TABLE, "GET POST"],
+  [SUB_TABLE, "GET POST DELETE"],
   ["sop", "GET POST PATCH DELETE"],
   ["ref_listes", "GET"],
   ["pieces_rechange", "GET"],
@@ -1532,6 +1535,7 @@ app.post("/api/pm/:id/realiser", requireAuth, requirePermission("pm","edit"), as
         })));
       }catch(error){piecesWarning="PM enregistrée, mais les pièces n'ont pas pu être historisées : "+error.message;}
     }
+    await notifications.sweep({force:true}).catch(()=>{});
     return res.status(201).json({...(realized?.[0] || payload),...(piecesWarning?{avertissement:piecesWarning}:{})});
   } catch (error) { return res.status(502).json({ error: `Réalisation PM Supabase impossible: ${error.message}` }); }
 });
@@ -1956,6 +1960,7 @@ app.post("/api/pannes", requireAuth, requirePermission("saisie","create"), async
             wo:row.wo,reference:row.reference,nom:row.nom,quantite:row.quantite,date_utilisation:row.date_utilisation,technicien:row.technicien,commentaire:null,cree_par:row.technicien}))});
       }catch(error){console.warn("Copie historique pièces impossible :",error.message);}
     }
+    await notifications.sweep({force:true}).catch(()=>{});
     return res.status(201).json(created);
   } catch (error) {
     return res.status(502).json({ error: `Enregistrement panne Supabase impossible: ${error.message}` });
@@ -2199,6 +2204,8 @@ app.delete("/api/tables/:table/:id", requireAuth, async (req, res) => {
 
 registerExcelRoutes(app,{requireAuth,supabaseRequest,remoteEffectifWithUnits,localTimestamp});
 const machineParts=registerMachinePartsRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll,visibleMachineRows,remoteModuleRows,isAdmin,isLead,permittedModule,permissionAllowed,localTimestamp});
+const notifications=registerNotificationRoutes(app,{requireAuth,supabaseRequest,remoteModuleRows,canValidatePM,permittedModule,accessManager,localTimestamp,
+  todayLocal:()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Algiers",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())});
 accessManager.register(app,requireAuth);
 const desktopSettings=createSettingsHandlers({supabaseRequest,remoteEffectifWithUnits});
 desktopSettings.register(app,requireAuth);

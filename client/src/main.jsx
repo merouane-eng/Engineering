@@ -18,6 +18,7 @@ import MachineQrModal from "./qr/MachineQrModal.jsx";
 import {scannedTag,clearScanFromUrl} from "./qr/qrModel.js";
 import PartsPicker from "./parts/PartsPicker.jsx";
 import "./failure/panneForm.css";
+import NotificationBell from "./notifications/NotificationBell.jsx";
 const QrScanner = React.lazy(() => import("./qr/QrScanner.jsx"));
 import MachineCombo from "./failure/MachineCombo.jsx";
 import MachinePartsPanel from "./parts/MachinePartsPanel.jsx";
@@ -1189,7 +1190,7 @@ function App() {
       <div className="userBlock"><div className="avatar">{user.nom?.[0]}{user.prenom?.[0]}</div><div><strong>{user.nom} {user.prenom || ""}</strong><small>{user.role}</small></div><button title="Déconnexion" onClick={logout}><LogOut /></button></div>
     </aside>
     {menuOpen && <button className="backdrop" aria-label="Fermer" onClick={() => setMenuOpen(false)} />}
-    <main className="main"><header className="mobileTopbar"><button type="button" className="mobileMenu" aria-label="Ouvrir le menu" aria-expanded={menuOpen} aria-controls="engineering-sidebar" onClick={() => setMenuOpen(true)}><Menu /></button><div className="mobileTopbarBrand"><img src="/engineering-logo.svg" alt="" /><span><strong>Engineering</strong><small>{modules.find(item => item[0] === visibleModule)?.[1] || "GMAO"}</small></span></div><button type="button" className="topScan" title="Scanner un QR code machine" aria-label="Scanner un QR code machine" onClick={() => setScannerOpen(true)}><ScanLine /><span>Scanner</span></button><LanguageSwitch language={language} setLanguage={setLanguage} className="appLanguage" /></header>{scannerOpen && <React.Suspense fallback={null}><QrScanner onClose={() => setScannerOpen(false)} onResult={tag => { setScannerOpen(false); setMenuOpen(false); setScanTag(tag); }} /></React.Suspense>}<div className="mainContent">{user.role === "admin" && module !== "stats" && !scanTag && <AdminExcelBar module={module} onSuccess={()=>setExcelRefreshKey(x=>x+1)} />}<div key={excelRefreshKey}>{content}</div></div></main>
+    <main className="main"><header className="mobileTopbar"><button type="button" className="mobileMenu" aria-label="Ouvrir le menu" aria-expanded={menuOpen} aria-controls="engineering-sidebar" onClick={() => setMenuOpen(true)}><Menu /></button><div className="mobileTopbarBrand"><img src="/engineering-logo.svg" alt="" /><span><strong>Engineering</strong><small>{modules.find(item => item[0] === visibleModule)?.[1] || "GMAO"}</small></span></div><NotificationBell api={api} onNavigate={(id, next) => { if (!id) return; if (scanTag) closeScan(); setMenuOpen(false); navigate(id, next); }} /><button type="button" className="topScan" title="Scanner un QR code machine" aria-label="Scanner un QR code machine" onClick={() => setScannerOpen(true)}><ScanLine /><span>Scanner</span></button><LanguageSwitch language={language} setLanguage={setLanguage} className="appLanguage" /></header>{scannerOpen && <React.Suspense fallback={null}><QrScanner onClose={() => setScannerOpen(false)} onResult={tag => { setScannerOpen(false); setMenuOpen(false); setScanTag(tag); }} /></React.Suspense>}<div className="mainContent">{user.role === "admin" && module !== "stats" && !scanTag && <AdminExcelBar module={module} onSuccess={()=>setExcelRefreshKey(x=>x+1)} />}<div key={excelRefreshKey}>{content}</div></div></main>
   </div>;
 }
 

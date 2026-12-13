@@ -1,0 +1,19 @@
+// Sons de notification générés (aucun fichier audio) : doux pour une info, marqué pour une alerte.
+let ctx = null;
+const audio = () => { try { ctx ||= new (window.AudioContext || window.webkitAudioContext)(); return ctx; } catch { return null; } };
+export const unlockAudio = () => { const c = audio(); if (c && c.state === "suspended") c.resume().catch(() => {}); };
+const tone = (c, freq, start, dur, type = "sine", gain = 0.18) => {
+  const o = c.createOscillator(), g = c.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, c.currentTime + start);
+  g.gain.setValueAtTime(0.0001, c.currentTime + start);
+  g.gain.exponentialRampToValueAtTime(gain, c.currentTime + start + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + start + dur);
+  o.connect(g).connect(c.destination); o.start(c.currentTime + start); o.stop(c.currentTime + start + dur + 0.05);
+};
+export function playNotificationSound(level = "info") {
+  const c = audio(); if (!c) return;
+  if (c.state === "suspended") c.resume().catch(() => {});
+  if (level === "alert") { tone(c, 880, 0, 0.16, "square", 0.12); tone(c, 660, 0.2, 0.16, "square", 0.12); tone(c, 880, 0.4, 0.28, "square", 0.12); }
+  else if (level === "action") { tone(c, 587, 0, 0.18, "triangle"); tone(c, 784, 0.18, 0.18, "triangle"); tone(c, 988, 0.36, 0.3, "triangle"); }
+  else { tone(c, 784, 0, 0.18); tone(c, 1046, 0.16, 0.32); }
+}
