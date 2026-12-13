@@ -15,7 +15,7 @@ seules les routes `/api/*` passent par le Worker.
 
 ## Déploiement (Workers Builds, relié à GitHub)
 
-- Dépôt : merouane-eng/Engineering, branche `test`.
+- Worker Cloudflare `engineering-test`, dépôt merouane-eng/Engineering, branche de production `test` (builds de preview désactivés).
 - Commande de build : `npm run build` — commande de déploiement : `npx wrangler deploy`.
 - Variables publiques (URL et clé anon Supabase, clé publique VAPID) : déjà dans `wrangler.jsonc`.
 - Secrets à saisir dans Cloudflare : `ENGINEERING_DB_SERVER_KEY` (clé secrète Supabase), `SESSION_SECRET`
