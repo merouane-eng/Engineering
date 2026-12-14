@@ -1475,6 +1475,41 @@ app.post("/api/pm/:id/realiser", requireAuth, requirePermission("pm","edit"), as
 
 
 
+// Repasser une PM réalisée en planifiée : l'historique de réalisation associé est retiré.
+app.put("/api/pm/:id/statut", requireAuth, requirePermission("pm","edit"), async (req,res) => {
+  try {
+    if (String(req.body.statut||"") !== "Planifiée")
+      return res.status(400).json({error:"Seul le retour au statut Planifiée est disponible ici. Pour réaliser une PM, utilisez le formulaire Réaliser."});
+    const found=await supabaseRequest("pm_programmees",{query:"?select=*&id=eq."+encodeURIComponent(req.params.id)+"&limit=1"});
+    const pm=found[0];
+    if(!pm)return res.status(404).json({error:"PM introuvable."});
+    if(pm.statut!=="Réalisée")return res.status(400).json({error:"Cette PM n'est pas au statut Réalisée."});
+    const allowed=pmLocationsForUser(req.user,await allowedUnitsForUser(req.user));
+    if(!allowed.includes(pm.unite))return res.status(403).json({error:"Localisation non autorisée."});
+    if(!pmInDepartment(req.user,pm))return res.status(403).json({error:"PM réservée à un autre département."});
+    const machineRows=await supabaseRequest("machines",{query:"?select=tag,unite,departement&tag=eq."+encodeURIComponent(pm.machine_tag)+"&limit=1"});
+    if(!machineRows[0]||machineRows[0].unite!==pm.unite||!machineInDepartment(req.user,machineRows[0]))
+      return res.status(403).json({error:"Machine PM hors de votre département."});
+    const updated=await supabaseRequest("pm_programmees",{
+      method:"PATCH",query:"?id=eq."+encodeURIComponent(pm.id)+"&select=id,statut",
+      prefer:"return=representation",body:{statut:"Planifiée",date_modification:localTimestamp()}
+    });
+    if(!updated?.length)throw new Error("Mise à jour du statut non confirmée.");
+    try {
+      await supabaseRequest("pm_realisees",{
+        method:"DELETE",query:"?id_pm_prog=eq."+encodeURIComponent(pm.id),prefer:"return=minimal"
+      });
+    } catch(cleanupError) {
+      await supabaseRequest("pm_programmees",{
+        method:"PATCH",query:"?id=eq."+encodeURIComponent(pm.id),prefer:"return=minimal",
+        body:{statut:"Réalisée",date_modification:localTimestamp()}
+      }).catch(()=>{});
+      throw new Error("Impossible de retirer la réalisation liée ; le statut a été restauré si possible. "+cleanupError.message);
+    }
+    return res.json({ok:true,id:pm.id,statut:"Planifiée"});
+  } catch(error){return res.status(502).json({error:"Modification du statut PM impossible : "+error.message});}
+});
+
 // Activation explicite des comptes existants sans identifiants.
 // Les comptes déjà protégés ne sont jamais réinitialisés automatiquement.
 app.post("/api/users/:id/activate-login",requireAuth,requireModule("parametres"),async(req,res)=>{
