@@ -49,6 +49,7 @@ const seed={
     {id:"b",matricule:"M2",nom:"BETA",prenom:"Bilal",fonction:"Technicien",service:"Maintenance",actif:true},
     {id:"c",matricule:"M3",nom:"GONE",prenom:"Parti",fonction:"Technicien",service:"Maintenance",actif:true,date_depart:"2026-01-01"},
     {id:"e",matricule:"M5",nom:"APP",prenom:"Ren",fonction:"Apprenti",service:"Maintenance",actif:true},
+    {id:"f",matricule:"M6",nom:"INSTR",prenom:"Ivan",fonction:"Instrumentation Technician 2",service:"Instrumentation",actif:true},
     {id:"d",matricule:"M4",nom:"ELEC",prenom:"Eddy",fonction:"Électricien",service:"Electricite",actif:true}],
   effectif_unites:[{effectif_id:"a",unite:"U1"},{effectif_id:"b",unite:"U4"},{effectif_id:"b",unite:"U1"},{effectif_id:"c",unite:"U1"},{effectif_id:"d",unite:"U1"},{effectif_id:"e",unite:"U1"}],
   skm_elements:[],skm_evaluations:[],skm_historique:[]
@@ -91,6 +92,9 @@ test("configuration par l'admin puis évaluation par le superviseur, historique 
   assert.ok(!r.body.people.some(p=>p.id==="d"),"Stérile = Maintenance seulement, même pour l'admin");
   r=await call("get","/api/skills/matrix",admin,{query:{groupe:"electricite"}});
   assert.deepEqual(r.body.people.map(p=>p.id),["d"],"Électricité = électriciens affectés aux unités de production");
+  r=await call("get","/api/skills/matrix",admin,{query:{groupe:"instrumentation"}});
+  assert.deepEqual(r.body.people.map(p=>p.id),["f"],"instrumentiste sans unité rattaché à tout le groupe");
+  assert.deepEqual(r.body.people[0].units,r.body.units);
   r=await call("post","/api/skills/elements",admin,{body:{groupe:"sterile",items:[{type:"competence",code:"C-X",libelle:"X"}]}});
   await call("put","/api/skills/evaluation",admin,{body:{groupe:"sterile",effectif_id:"a",element_id:r.body[0].id,niveau:2}});
   r=await call("delete","/api/skills/elements/:id",admin,{params:{id:r.body[0].id}});

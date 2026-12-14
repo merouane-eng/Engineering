@@ -124,11 +124,15 @@ export function registerSkillRoutes(app,{requireAuth,supabaseRequest,supabaseRea
       if(!unitsBy.has(k))unitsBy.set(k,[]);
       if(!unitsBy.get(k).includes(u))unitsBy.get(k).push(u);
     }
+    const linkedIds=new Set(links.map(l=>String(l.effectif_id)));
     const now=today();
     const people=employees.filter(p=>{
       if(!isTrue(p.actif)||p.masquer_effectif===true)return false;
       const dep=String(p.date_depart||"").slice(0,10);
       if(/^\d{4}-\d{2}-\d{2}$/.test(dep)&&dep<=now)return false;
+      // Électricité / Instrumentation interviennent partout : une personne du métier sans unité est rattachée à tout le groupe.
+      if(!unitsBy.has(String(p.id))&&["electricite","instrumentation"].includes(groupe)&&serviceMatchesGroup(groupe,p.service)
+        &&!linkedIds.has(String(p.id)))unitsBy.set(String(p.id),[...units]);
       if(!unitsBy.has(String(p.id)))return false;
       // Seul le métier du groupe est concerné (ex. Stérile = Maintenance, sans électriciens ni instrumentistes).
       if(!serviceMatchesGroup(groupe,p.service))return false;
