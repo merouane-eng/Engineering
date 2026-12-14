@@ -5,7 +5,7 @@ import {
   Activity, CalendarClock, Gauge, LayoutDashboard, LogOut, Menu,
   Settings, Siren, Users, Wrench, ClipboardPlus, ClipboardList, Search, Plus, Save, X,
   ArrowUpRight, CalendarDays, CheckCircle2, CircleAlert, Clock3, PlusCircle, ClipboardCheck,
-  Filter, TrendingUp, BarChart3, PieChart, Layers, MapPin, Boxes, RotateCcw, Sun, Moon, ShieldAlert
+  Filter, TrendingUp, BarChart3, PieChart, Layers, MapPin, Boxes, RotateCcw, Sun, Moon, ShieldAlert, Bell, Volume2, VolumeX, CheckCheck, X
 } from "lucide-react";
 import "./styles.css";
 import Effectif from "./EffectifRH.jsx";
@@ -1086,6 +1086,124 @@ function OperatingTime({ user }) {
   </div>;
 }
 
+function NotificationBell({user,onNavigate}){
+  const [items,setItems]=useState([]);
+  const [open,setOpen]=useState(false);
+  const [filter,setFilter]=useState("all");
+  const [sound,setSound]=useState(()=>localStorage.getItem("engineering_notification_sound")!=="false");
+  const soundRef=useRef(sound);
+  const knownKeys=useRef(null);
+  const panelRef=useRef(null);
+  useEffect(()=>{soundRef.current=sound;},[sound]);
+  const playSound=()=>{
+    try{
+      const AudioContextClass=window.AudioContext||window.webkitAudioContext;
+      if(!AudioContextClass)return;
+      const context=new AudioContextClass();
+      const now=context.currentTime;
+      [[880,0],[660,.16]].forEach(([frequency,delay])=>{
+        const oscillator=context.createOscillator(),gain=context.createGain();
+        oscillator.type="sine";oscillator.frequency.value=frequency;
+        gain.gain.setValueAtTime(.0001,now+delay);
+        gain.gain.exponentialRampToValueAtTime(.12,now+delay+.025);
+        gain.gain.exponentialRampToValueAtTime(.0001,now+delay+.22);
+        oscillator.connect(gain);gain.connect(context.destination);
+        oscillator.start(now+delay);oscillator.stop(now+delay+.24);
+      });
+      window.setTimeout(()=>context.close().catch(()=>{}),700);
+    }catch{}
+  };
+  useEffect(()=>{
+    if(!user?.id)return;
+    let active=true;
+    const refresh=async()=>{
+      try{
+        const data=await api("/api/notifications");
+        if(!active)return;
+        const next=Array.isArray(data.items)?data.items:[];
+        const previous=knownKeys.current;
+        if(previous){
+          const arrivals=next.filter(item=>!previous.has(item.key)&&!item.readAt);
+          if(arrivals.length){
+            if(soundRef.current)playSound();
+            if(document.hidden&&"Notification" in window&&Notification.permission==="granted"){
+              new Notification("Engineering · "+(arrivals.length>1?arrivals.length+" nouvelles alertes":"Nouvelle alerte"),{
+                body:arrivals[0].title+" — "+arrivals[0].message,
+                tag:"engineering-maintenance-alert"
+              });
+            }
+          }
+        }
+        knownKeys.current=new Set(next.map(item=>item.key));
+        setItems(next);
+      }catch{}
+    };
+    refresh();
+    const timer=window.setInterval(refresh,60000);
+    return()=>{active=false;window.clearInterval(timer);};
+  },[user?.id]);
+  useEffect(()=>{
+    if(!open)return;
+    const close=e=>{if(!panelRef.current?.contains(e.target))setOpen(false);};
+    const key=e=>{if(e.key==="Escape")setOpen(false);};
+    document.addEventListener("pointerdown",close);
+    document.addEventListener("keydown",key);
+    return()=>{document.removeEventListener("pointerdown",close);document.removeEventListener("keydown",key);};
+  },[open]);
+  const unread=items.filter(item=>!item.readAt);
+  const visible=items.filter(item=>filter==="all"||(filter==="pm"?item.type==="pm":item.type==="wo"));
+  const markRead=async keys=>{
+    if(!keys.length)return;
+    try{
+      const result=await api("/api/notifications/read",{method:"POST",body:JSON.stringify({keys})});
+      const timestamp=result.lu_at||new Date().toISOString();
+      setItems(current=>current.map(item=>keys.includes(item.key)?{...item,readAt:timestamp}:item));
+    }catch{}
+  };
+  const toggleSound=async()=>{
+    const next=!sound;
+    setSound(next);localStorage.setItem("engineering_notification_sound",String(next));
+    if(next){
+      playSound();
+      if("Notification" in window&&Notification.permission==="default"){
+        try{await Notification.requestPermission();}catch{}
+      }
+    }
+  };
+  const openItem=item=>{
+    if(!item.readAt)markRead([item.key]);
+    setOpen(false);onNavigate(item.targetModule);
+  };
+  return <div className="notificationBellWrap" ref={panelRef}>
+    <button type="button" className={"notificationBellButton"+(open?" isOpen":"")} aria-label={"Notifications, "+unread.length+" non lues"} aria-expanded={open} onClick={()=>setOpen(value=>!value)}>
+      {unread.length? <Bell className="notificationBellIcon"/>:<Bell className="notificationBellIcon"/>}
+      {unread.length>0&&<span className="notificationBadge">{unread.length>99?"99+":unread.length}</span>}
+    </button>
+    {open&&<section className="notificationPanel" aria-label="Centre de notifications">
+      <div className="notificationPanelHead"><div><span className="notificationEyebrow">ENGINEERING ALERTS</span><h3>Notifications <small>{unread.length} non lue{unread.length>1?"s":""}</small></h3></div><button type="button" className="notificationClose" aria-label="Fermer" onClick={()=>setOpen(false)}><X size={17}/></button></div>
+      <div className="notificationToolbar">
+        <div className="notificationFilters">
+          <button type="button" className={filter==="all"?"active":""} onClick={()=>setFilter("all")}>Toutes</button>
+          <button type="button" className={filter==="pm"?"active":""} onClick={()=>setFilter("pm")}>PM</button>
+          <button type="button" className={filter==="wo"?"active":""} onClick={()=>setFilter("wo")}>WO Open</button>
+        </div>
+        <div className="notificationActions">
+          <button type="button" title={sound?"Désactiver le son":"Activer le son"} onClick={toggleSound}>{sound?<Volume2 size={16}/>:<VolumeX size={16}/>}</button>
+          <button type="button" title="Tout marquer comme lu" disabled={!unread.length} onClick={()=>markRead(unread.map(item=>item.key))}><CheckCheck size={16}/></button>
+        </div>
+      </div>
+      <div className="notificationList">
+        {visible.length===0?<div className="notificationEmpty"><Bell size={22}/><strong>Aucune notification</strong><span>Tout est calme pour le moment.</span></div>:visible.map(item=><button type="button" key={item.key} className={"notificationItem "+item.severity+(item.readAt?" isRead":"")} onClick={()=>openItem(item)}>
+          <span className="notificationItemIcon">{item.type==="pm"?<CalendarClock size={17}/>:<ClipboardList size={17}/>}</span>
+          <span className="notificationItemBody"><strong>{item.title}</strong><span>{item.message}</span><small>{item.date||"À vérifier"} · {item.type==="pm"?"Maintenance préventive":"Ordre de travail"}</small></span>
+          {!item.readAt&&<span className="notificationUnreadDot"/>}
+        </button>)}
+      </div>
+      <div className="notificationPanelFoot"><span>Mise à jour automatique · 60 s</span><button type="button" onClick={()=>{setOpen(false);onNavigate(filter==="wo"?"liste":"pm");}}>Ouvrir le module <ArrowUpRight size={13}/></button></div>
+    </section>}
+  </div>;
+}
+
 function App() {
   const { language, setLanguage } = useLanguage();
   const [theme, setTheme] = useState(() => localStorage.getItem("engineering_theme") === "light" ? "light" : "dark");
@@ -1123,7 +1241,7 @@ function App() {
       <div className="userBlock"><div className="avatar">{user.nom?.[0]}{user.prenom?.[0]}</div><div><strong>{user.nom} {user.prenom || ""}</strong><small>{user.role}</small></div><button title="Déconnexion" onClick={logout}><LogOut /></button></div>
     </aside>
     {menuOpen && <button className="backdrop" aria-label="Fermer" onClick={() => setMenuOpen(false)} />}
-    <main className="main"><header className="mobileTopbar"><button type="button" className="mobileMenu" aria-label="Ouvrir le menu" aria-expanded={menuOpen} aria-controls="engineering-sidebar" onClick={() => setMenuOpen(true)}><Menu /></button><div className="mobileTopbarBrand"><img src="/engineering-logo.svg" alt="" /><span><strong>Engineering</strong><small>{modules.find(item => item[0] === visibleModule)?.[1] || "GMAO"}</small></span></div><LanguageSwitch language={language} setLanguage={setLanguage} className="appLanguage" /></header><div className="mainContent">{user.role === "admin" && <AdminExcelBar module={module} onSuccess={()=>setExcelRefreshKey(x=>x+1)} />}<div key={excelRefreshKey}>{content}</div></div></main>
+    <main className="main"><header className="mobileTopbar"><button type="button" className="mobileMenu" aria-label="Ouvrir le menu" aria-expanded={menuOpen} aria-controls="engineering-sidebar" onClick={() => setMenuOpen(true)}><Menu /></button><div className="mobileTopbarBrand"><img src="/engineering-logo.svg" alt="" /><span><strong>Engineering</strong><small>{modules.find(item => item[0] === visibleModule)?.[1] || "GMAO"}</small></span></div><div className="mobileTopbarTools"><NotificationBell user={user} onNavigate={setModule}/><LanguageSwitch language={language} setLanguage={setLanguage} className="appLanguage" /></div></header><div className="mainContent">{user.role === "admin" && <AdminExcelBar module={module} onSuccess={()=>setExcelRefreshKey(x=>x+1)} />}<div key={excelRefreshKey}>{content}</div></div></main>
   </div>;
 }
 
