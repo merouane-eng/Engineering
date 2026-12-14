@@ -734,6 +734,7 @@ function PreventiveMaintenance({ user }) {
   const [serviceDrafts, setServiceDrafts] = useState({});
   const [form, setForm] = useState(null);
   const [realization, setRealization] = useState(null);
+  const [editingRealization, setEditingRealization] = useState(false);
   const [error, setError] = useState("");
   const [realizationDraft, setRealizationDraft] = useState({ date_debut: "", date_fin: "", commentaire: "", technicien: "" });
 
@@ -798,6 +799,19 @@ function PreventiveMaintenance({ user }) {
     setRealizationDraft({ date_debut: "", date_fin: "", commentaire: "", technicien: context.technician });
   };
 
+  const openEditRealization = row => {
+    const record=row.realisation_record;
+    if(!record){setError("Détails de réalisation introuvables.");return;}
+    setRealization(row);
+    setEditingRealization(true);
+    setRealizationDraft({
+      date_debut:String(record.date_debut||"").replace(" ","T").slice(0,16),
+      date_fin:String(record.date_fin||"").replace(" ","T").slice(0,16),
+      commentaire:record.commentaire||"",
+      technicien:record.technicien||context.technician
+    });
+  };
+
   const replanifier = async row => {
     if(!window.confirm("Repasser cette PM à l’état Planifiée ? La réalisation enregistrée sera supprimée de l’historique."))return;
     setError("");
@@ -812,11 +826,12 @@ function PreventiveMaintenance({ user }) {
     event.preventDefault();
     setError("");
     try {
-      await api(`/api/pm/${realization.id}/realiser`, {
-        method: "POST",
+      await api(`/api/pm/${realization.id}/${editingRealization ? "realisation" : "realiser"}`, {
+        method: editingRealization ? "PUT" : "POST",
         body: JSON.stringify(realizationDraft)
       });
       setRealization(null);
+      setEditingRealization(false);
       load();
     } catch (err) { setError(err.message); }
   };
@@ -855,7 +870,7 @@ function PreventiveMaintenance({ user }) {
           <td>{row.machine_tag} — {row.machine_designation || ""}</td><td>{row.frequence}</td>
           <td>{row.responsable || "—"}</td>
           <td>{user.role==="admin" ? <div className="pm-serviceAssign"><select aria-label={"Service de la PM "+row.id} value={serviceDrafts[row.id] ?? row.service_intervenant ?? ""} onChange={e=>setServiceDrafts(old=>({...old,[row.id]:e.target.value}))}><option value="">Non attribuée</option>{[...new Set([...servicesPM,row.service_intervenant].filter(Boolean))].map(s=><option key={s} value={s}>{s}</option>)}</select><button type="button" onClick={()=>assignService(row)} title="Enregistrer le service intervenant">Valider</button></div> : (row.attribution_requise?<span title="Affectation par un administrateur requise">Non attribuée · consultation seule</span>:(row.service_intervenant||"—"))}</td><td>{row.statut}</td>
-          <td className="actions">{!row.consultation_seule && permissionAllowed(user,"pm","edit") && (done(row) ? <button type="button" onClick={() => replanifier(row)}>Replanifier</button> : row.statut === "Planifiée" ? <button className="primary" onClick={() => openRealization(row)}>Réaliser</button> : null)}{row.attribution_requise&&<small title="Un administrateur doit renseigner le service intervenant">Affectation requise</small>}</td>
+          <td className="actions">{!row.consultation_seule && permissionAllowed(user,"pm","edit") && (done(row) ? <><button type="button" onClick={() => openEditRealization(row)}>Modifier</button><button type="button" onClick={() => replanifier(row)}>Replanifier</button></> : row.statut === "Planifiée" ? <button className="primary" onClick={() => openRealization(row)}>Réaliser</button> : null)}{row.attribution_requise&&<small title="Un administrateur doit renseigner le service intervenant">Affectation requise</small>}</td>
         </tr>)}</tbody>
       </table>
       {!filtered.length && <div className="empty">Aucune maintenance préventive</div>}
@@ -878,7 +893,7 @@ function PreventiveMaintenance({ user }) {
       <div className="modalActions"><button type="button" onClick={() => setForm(null)}>Annuler</button><button className="primary" type="submit"><Save /> Enregistrer</button></div>
     </form></div>}
     {realization && <div className="modalBack"><form className="modal" onSubmit={realize}>
-      <div className="modalHead"><h3>Réaliser la PM — {realization.machine_tag}</h3><button type="button" className="iconButton" onClick={() => setRealization(null)}><X /></button></div>
+      <div className="modalHead"><h3>{editingRealization ? "Modifier la réalisation" : "Réaliser la PM"} — {realization.machine_tag}</h3><button type="button" className="iconButton" onClick={() => setRealization(null)}><X /></button></div>
       <div className="formGrid">
         <label>Localisation<input value={localisationName(realization.unite,{withSite:true})} disabled /></label>
         <label>Machine<input value={`${realization.machine_tag} — ${realization.machine_designation || ""}`} disabled /></label>
@@ -889,7 +904,7 @@ function PreventiveMaintenance({ user }) {
         <label>Date fin<input required type="datetime-local" value={realizationDraft.date_fin} onChange={e => setRealizationDraft({ ...realizationDraft, date_fin: e.target.value })} /></label>
         <label className="fullField">Commentaire<textarea value={realizationDraft.commentaire} onChange={e => setRealizationDraft({ ...realizationDraft, commentaire: e.target.value })} /></label>
       </div>
-      <div className="modalActions"><button type="button" onClick={() => setRealization(null)}>Annuler</button><button className="primary" type="submit"><Save /> Valider la réalisation</button></div>
+      <div className="modalActions"><button type="button" onClick={() => setRealization(null)}>Annuler</button><button className="primary" type="submit"><Save /> {editingRealization ? "Enregistrer les modifications" : "Valider la réalisation"}</button></div>
     </form></div>}
   </div>;
 }
