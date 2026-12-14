@@ -69,7 +69,7 @@ const remoteResources = new Map([
   ["machines", "GET POST PATCH DELETE"],
   ["pannes", "GET POST PATCH"],
   ["pm_programmees", "GET POST PATCH"],
-  ["pm_realisees", "GET POST"],
+  ["pm_realisees", "GET POST PATCH"],
   ["operating_time", "GET POST PATCH"],
   ["operating_machines_critiques", "GET POST DELETE"],
   ["pieces", "GET POST"],
@@ -1508,6 +1508,40 @@ app.put("/api/pm/:id/statut", requireAuth, requirePermission("pm","edit"), async
     }
     return res.json({ok:true,id:pm.id,statut:"Planifiée"});
   } catch(error){return res.status(502).json({error:"Modification du statut PM impossible : "+error.message});}
+});
+
+// Modification des informations d'une PM déjà réalisée.
+app.put("/api/pm/:id/realisation", requireAuth, requirePermission("pm","edit"), async (req,res) => {
+  try {
+    const found=await supabaseRequest("pm_programmees",{query:"?select=*&id=eq."+encodeURIComponent(req.params.id)+"&limit=1"});
+    const pm=found[0];
+    if(!pm)return res.status(404).json({error:"PM introuvable."});
+    if(pm.statut!=="Réalisée")return res.status(400).json({error:"Cette PM n'est pas réalisée."});
+    const allowed=pmLocationsForUser(req.user,await allowedUnitsForUser(req.user));
+    if(!allowed.includes(pm.unite))return res.status(403).json({error:"Localisation non autorisée."});
+    if(!pmInDepartment(req.user,pm))return res.status(403).json({error:"PM réservée à un autre département."});
+    const machineRows=await supabaseRequest("machines",{query:"?select=tag,unite,departement&tag=eq."+encodeURIComponent(pm.machine_tag)+"&limit=1"});
+    if(!machineRows[0]||machineRows[0].unite!==pm.unite||!machineInDepartment(req.user,machineRows[0]))
+      return res.status(403).json({error:"Machine PM hors de votre département."});
+    const existing=await supabaseRequest("pm_realisees",{query:"?select=id,technicien,date_debut,date_fin,commentaire&id_pm_prog=eq."+encodeURIComponent(pm.id)+"&order=id.desc&limit=1"});
+    if(!existing.length)return res.status(404).json({error:"Enregistrement de réalisation introuvable."});
+    const startText=String(req.body.date_debut||"").replace("T"," ").slice(0,16);
+    const endText=String(req.body.date_fin||"").replace("T"," ").slice(0,16);
+    const start=new Date(startText.replace(" ","T")),end=new Date(endText.replace(" ","T"));
+    if(!startText||!endText||!Number.isFinite(start.getTime())||!Number.isFinite(end.getTime())||end<start)
+      return res.status(400).json({error:"Les dates de début et de fin sont invalides."});
+    const technician=req.user.role==="admin"?String(req.body.technicien||"").trim():[req.user.nom,req.user.prenom].filter(Boolean).join(" ").trim();
+    if(!technician)return res.status(400).json({error:"Technicien obligatoire."});
+    const updated=await supabaseRequest("pm_realisees",{
+      method:"PATCH",query:"?id=eq."+encodeURIComponent(existing[0].id)+"&select=*",
+      prefer:"return=representation",body:{
+        date_debut:startText,date_fin:endText,downtime:Math.max(0,Math.round((end-start)/60000)),
+        technicien:technician,commentaire:String(req.body.commentaire||"")
+      }
+    });
+    if(!updated?.length)return res.status(404).json({error:"Modification non confirmée."});
+    return res.json(updated[0]);
+  }catch(error){return res.status(502).json({error:"Modification de la réalisation impossible : "+error.message});}
 });
 
 // Activation explicite des comptes existants sans identifiants.
