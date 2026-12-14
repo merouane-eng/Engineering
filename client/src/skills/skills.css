@@ -225,3 +225,6 @@
   .skm-cards{grid-template-columns:1fr}
 }
 .skm-icon.del{color:var(--k-bad)}
+.skm-danger{display:grid;gap:8px;padding:12px;border:1px dashed #dc262655;border-radius:14px}
+.skm-danger p{margin:0;font-size:12.5px}.skm-dangerActions{display:flex;gap:8px;justify-content:flex-end}
+.skm .skm-btn.del.solid{background:#dc2626;color:#fff;border-color:#dc2626}

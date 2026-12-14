@@ -64,5 +64,5 @@ test("droits par défaut : responsables évaluent, admin configure",()=>{
   assert.equal(defaultPermission(manager,"skills","view"),true);
   assert.equal(permissionAllowed({role:"technicien",fonction:"Technicien",permissions:{skills:{view:true}}},"skills","view"),false);
   const allow=(u,m,a)=>defaultPermission(u,m,a);
-  assert.deepEqual(skillRights(sup,allow),{view:true,evaluate:true,configure:false});
+  assert.deepEqual(skillRights(sup,allow),{view:true,evaluate:true,configure:false,supprimer:false});
 });

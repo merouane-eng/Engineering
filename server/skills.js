@@ -22,7 +22,8 @@ export function skillErrorMessage(error){
 
 export function skillRights(user,permissionAllowed){
   const view=permissionAllowed(user,"skills","view");
-  return {view,evaluate:view&&permissionAllowed(user,"skills","create"),configure:view&&permissionAllowed(user,"skills","edit")};
+  // Retirer un élément de la matrice : administrateurs uniquement (demande de Merouane).
+  return {view,evaluate:view&&permissionAllowed(user,"skills","create"),configure:view&&permissionAllowed(user,"skills","edit"),supprimer:view&&user?.role==="admin"};
 }
 
 // Construction du classeur Excel (feuille Matrice en premier : c'est elle qui est relue à l'import).
@@ -266,7 +267,7 @@ export function registerSkillRoutes(app,{requireAuth,supabaseRequest,supabaseRea
     }catch(e){fail(res,e);}
   });
 
-  app.delete("/api/skills/elements/:id",requireAuth,need("configure"),async(req,res)=>{
+  app.delete("/api/skills/elements/:id",requireAuth,need("supprimer"),async(req,res)=>{
     try{
       const id=Number(req.params.id);
       const [current]=await supabaseRequest("skm_elements",{query:"?select=*&id=eq."+id+"&limit=1"});

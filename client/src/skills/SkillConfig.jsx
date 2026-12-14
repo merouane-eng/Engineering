@@ -6,7 +6,7 @@ import {localisationName} from "../locationModel.js";
 
 const unitLabel=u=>u?localisationName(u,{withSite:/__S0/.test(u)}):"Tout le groupe";
 
-export default function SkillConfig({api,groupe,group,data,reload,onToast}){
+export default function SkillConfig({api,groupe,group,data,reload,onToast,canDelete}){
   const [mode,setMode]=useState(null),[editing,setEditing]=useState(null),[removing,setRemoving]=useState(null),[unit,setUnit]=useState(""),[type,setType]=useState(""),[q,setQ]=useState("");
   const [busy,setBusy]=useState(false),[err,setErr]=useState("");
   const elements=data.elements;
@@ -50,7 +50,7 @@ export default function SkillConfig({api,groupe,group,data,reload,onToast}){
         <td>{e.actif===false?<span className="skm-pill">Masqué</span>:<span className="skm-pill ok">Actif</span>}</td>
         <td className="nowrap"><button type="button" className="skm-icon" onClick={()=>setEditing(e)} aria-label="Modifier"><Pencil/></button>
           <button type="button" className="skm-icon" disabled={busy} onClick={()=>toggle(e)} aria-label={e.actif===false?"Réactiver":"Masquer"} title={e.actif===false?"Réactiver":"Masquer de la matrice (rien n'est supprimé)"}>{e.actif===false?<Eye/>:<EyeOff/>}</button>
-          <button type="button" className="skm-icon del" disabled={busy} onClick={()=>setRemoving(e)} aria-label="Supprimer" title="Supprimer définitivement"><Trash2/></button></td>
+          {canDelete&&<button type="button" className="skm-icon del" disabled={busy} onClick={()=>setRemoving(e)} aria-label="Supprimer" title="Retirer de la matrice"><Trash2/></button>}</td>
       </tr>)}</tbody></table></div>}
     {removing&&<Dialog title={"Supprimer « "+removing.code+" » ?"} onClose={()=>setRemoving(null)} footer={<><span className="skm-spacer"/>
       <button type="button" className="skm-btn" onClick={()=>setRemoving(null)}>Annuler</button>

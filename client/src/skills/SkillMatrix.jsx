@@ -1,6 +1,6 @@
 // Module Skill matrix : machines et compétences par groupe et par unité, niveaux 0 à 4, export / import Excel.
 import React,{useEffect,useMemo,useRef,useState} from "react";
-import {GraduationCap,Grid3x3,UserRound,Settings2,Search,Download,Upload,Cog,Sparkles,TriangleAlert,X,History,Check,FileSpreadsheet,Users,Target,Award} from "lucide-react";
+import {GraduationCap,Grid3x3,UserRound,Settings2,Search,Download,Upload,Cog,Sparkles,TriangleAlert,X,History,Check,Trash2,FileSpreadsheet,Users,Target,Award} from "lucide-react";
 import "./skills.css";
 import {LEVELS,ELEMENT_TYPES,DEFAULT_REQUIRED,cellStatus,applies,evaluationIndex,matrixStats,levelLabel,normKey} from "./skillModel.js";
 import {localisationName} from "../locationModel.js";
@@ -115,7 +115,7 @@ export default function SkillMatrix({api,user}){
 
     {error&&<div className="skm-alert">{error}<button type="button" onClick={()=>setError("")} aria-label="Fermer"><X/></button></div>}
     {loading&&!data?<div className="skm-skel tall"/>:!data?null:tab==="config"?
-      <SkillConfig api={api} groupe={groupe} group={group} data={data} reload={load} onToast={setToast}/>:
+      <SkillConfig api={api} groupe={groupe} group={group} data={data} reload={load} onToast={setToast} canDelete={droits.supprimer}/>:
       <>
         <div className="skm-kpis">
           <Kpi icon={Users} label="Personnes" value={scoped.people.length}/>
@@ -148,6 +148,7 @@ export default function SkillMatrix({api,user}){
     {person&&<PersonPanel person={person} elements={scoped.elements} index={index} stats={stats.byPerson.get(person.id)} canEdit={droits.evaluate}
       onClose={()=>setPerson(null)} onCell={e=>setCell({p:person,e})}/>}
     {element&&<ElementPanel element={element} people={scoped.people} index={index} stats={stats.byElement.get(element.id)} onClose={()=>setElement(null)}
+      canDelete={droits.supprimer} onDelete={async()=>{await api("/api/skills/elements/"+element.id,{method:"DELETE"});setToast(element.code+" retiré de la matrice.");setElement(null);load();}}
       canEdit={droits.evaluate} onCell={p=>setCell({p,e:element})}/>}
     {importing&&<ImportDialog api={api} groupe={groupe} group={group} onClose={()=>setImporting(false)} onDone={msg=>{setImporting(false);setToast(msg);load();}}/>}
     {toast&&<div className="skm-toast" role="status"><Check/> {toast}</div>}
@@ -229,7 +230,8 @@ function PersonPanel({person,elements,index,stats,canEdit,onClose,onCell}){
   </Drawer>;
 }
 
-function ElementPanel({element,people,index,stats,onClose,canEdit,onCell}){
+function ElementPanel({element,people,index,stats,onClose,canEdit,onCell,canDelete,onDelete}){
+  const [confirm,setConfirm]=useState(false),[busy,setBusy]=useState(false),[err,setErr]=useState("");
   const rows=people.filter(p=>applies(element,p)).map(p=>({p,ev:index.get(p.id+":"+element.id)})).sort((a,b)=>(b.ev?.niveau??-1)-(a.ev?.niveau??-1)||fullName(a.p).localeCompare(fullName(b.p)));
   const dist=LEVELS.map(l=>rows.filter(r=>r.ev?.niveau===l.value).length),max=Math.max(1,...dist);
   return <Drawer title={element.libelle} subtitle={element.code+" · "+ELEMENT_TYPES[element.type]+(element.categorie?" · "+element.categorie:"")+(element.unite?" · "+unitName(element.unite):" · tout le groupe")}
@@ -242,6 +244,13 @@ function ElementPanel({element,people,index,stats,onClose,canEdit,onCell}){
       {rows.map(({p,ev})=>{const st=cellStatus(element,p,ev?.niveau);return <button type="button" key={p.id} className="skm-row" onClick={()=>onCell(p)} disabled={!canEdit&&!ev}>
         <Ball level={ev?.niveau} status={st}/><span><strong>{fullName(p)}</strong><small>{p.fonction||p.matricule}</small></span><span className="skm-rowLvl">{ev?levelLabel(ev.niveau):"Non évalué"}{ev&&<small>{when(ev.date_evaluation)}</small>}</span></button>;})}
     </section>
+    {canDelete&&<section className="skm-danger">
+      {!confirm?<button type="button" className="skm-btn del" onClick={()=>setConfirm(true)}><Trash2/> Retirer de la matrice</button>:<>
+        <p>Retirer « {element.libelle} » ? La colonne et ses {stats?.evaluated||0} niveau(x) seront supprimés. L'historique garde une trace.</p>
+        {err&&<div className="skm-alert">{err}</div>}
+        <div className="skm-dangerActions"><button type="button" className="skm-btn" onClick={()=>setConfirm(false)} disabled={busy}>Annuler</button>
+          <button type="button" className="skm-btn del solid" disabled={busy} onClick={async()=>{setBusy(true);setErr("");try{await onDelete();}catch(e){setErr(e.message);setBusy(false);}}}><Trash2/> {busy?"Suppression…":"Confirmer"}</button></div></>}
+    </section>}
   </Drawer>;
 }
 
