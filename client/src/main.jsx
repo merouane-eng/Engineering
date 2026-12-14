@@ -1090,8 +1090,9 @@ function NotificationBell({user,onNavigate}){
   const [items,setItems]=useState([]);
   const [open,setOpen]=useState(false);
   const [filter,setFilter]=useState("all");
-  const [sound,setSound]=useState(()=>localStorage.getItem("engineering_notification_sound")!=="false");
+  const [sound,setSound]=useState(()=>localStorage.getItem("engineering_notification_sound")==="true");
   const soundRef=useRef(sound);
+  const audioContextRef=useRef(null);
   const knownKeys=useRef(null);
   const panelRef=useRef(null);
   useEffect(()=>{soundRef.current=sound;},[sound]);
@@ -1099,7 +1100,8 @@ function NotificationBell({user,onNavigate}){
     try{
       const AudioContextClass=window.AudioContext||window.webkitAudioContext;
       if(!AudioContextClass)return;
-      const context=new AudioContextClass();
+      const context=audioContextRef.current||(audioContextRef.current=new AudioContextClass());
+      if(context.state==="suspended")context.resume().catch(()=>{});
       const now=context.currentTime;
       [[880,0],[660,.16]].forEach(([frequency,delay])=>{
         const oscillator=context.createOscillator(),gain=context.createGain();
@@ -1110,7 +1112,6 @@ function NotificationBell({user,onNavigate}){
         oscillator.connect(gain);gain.connect(context.destination);
         oscillator.start(now+delay);oscillator.stop(now+delay+.24);
       });
-      window.setTimeout(()=>context.close().catch(()=>{}),700);
     }catch{}
   };
   useEffect(()=>{
