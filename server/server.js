@@ -69,7 +69,7 @@ const remoteResources = new Map([
   ["machines", "GET POST PATCH DELETE"],
   ["pannes", "GET POST PATCH"],
   ["pm_programmees", "GET POST PATCH"],
-  ["pm_realisees", "GET POST PATCH"],
+  ["pm_realisees", "GET POST PATCH DELETE"],
   ["operating_time", "GET POST PATCH"],
   ["operating_machines_critiques", "GET POST DELETE"],
   ["pieces", "GET POST"],
