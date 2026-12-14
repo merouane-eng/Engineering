@@ -798,6 +798,15 @@ function PreventiveMaintenance({ user }) {
     setRealizationDraft({ date_debut: "", date_fin: "", commentaire: "", technicien: context.technician });
   };
 
+  const replanifier = async row => {
+    if(!window.confirm("Repasser cette PM à l’état Planifiée ? La réalisation enregistrée sera supprimée de l’historique."))return;
+    setError("");
+    try {
+      await api(`/api/pm/${row.id}/statut`,{method:"PUT",body:JSON.stringify({statut:"Planifiée"})});
+      await load();
+    } catch(err){setError(err.message);}
+  };
+
   const realize = async event => {
     event.preventEvent?.();
     event.preventDefault();
@@ -846,8 +855,7 @@ function PreventiveMaintenance({ user }) {
           <td>{row.machine_tag} — {row.machine_designation || ""}</td><td>{row.frequence}</td>
           <td>{row.responsable || "—"}</td>
           <td>{user.role==="admin" ? <div className="pm-serviceAssign"><select aria-label={"Service de la PM "+row.id} value={serviceDrafts[row.id] ?? row.service_intervenant ?? ""} onChange={e=>setServiceDrafts(old=>({...old,[row.id]:e.target.value}))}><option value="">Non attribuée</option>{[...new Set([...servicesPM,row.service_intervenant].filter(Boolean))].map(s=><option key={s} value={s}>{s}</option>)}</select><button type="button" onClick={()=>assignService(row)} title="Enregistrer le service intervenant">Valider</button></div> : (row.attribution_requise?<span title="Affectation par un administrateur requise">Non attribuée · consultation seule</span>:(row.service_intervenant||"—"))}</td><td>{row.statut}</td>
-          <td className="actions">{row.statut === "Planifiée" && !row.consultation_seule && permissionAllowed(user,"pm","edit") &&
-            <button className="primary" onClick={() => openRealization(row)}>Réaliser</button>}{row.attribution_requise&&<small title="Un administrateur doit renseigner le service intervenant">Affectation requise</small>}</td>
+          <td className="actions">{!row.consultation_seule && permissionAllowed(user,"pm","edit") && (done(row) ? <button type="button" onClick={() => replanifier(row)}>Replanifier</button> : row.statut === "Planifiée" ? <button className="primary" onClick={() => openRealization(row)}>Réaliser</button> : null)}{row.attribution_requise&&<small title="Un administrateur doit renseigner le service intervenant">Affectation requise</small>}</td>
         </tr>)}</tbody>
       </table>
       {!filtered.length && <div className="empty">Aucune maintenance préventive</div>}
