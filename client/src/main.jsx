@@ -908,9 +908,7 @@ function PreventiveMaintenance({ user }) {
       <div className="formGrid">
         <label>Localisation<input value={localisationName(realization.unite,{withSite:true})} disabled /></label>
         <label>Machine<input value={`${realization.machine_tag} — ${realization.machine_designation || ""}`} disabled /></label>
-        <label>Technicien{user.role === "admin"
-          ? <select required value={realizationDraft.technicien} onChange={e => setRealizationDraft({ ...realizationDraft, technicien: e.target.value })}><option value="">Sélectionner...</option>{context.technicians.map(technician => <option key={technician.id} value={technician.name}>{technician.name}</option>)}</select>
-          : <input value={context.technician} disabled />}</label>
+        <label>Technicien<select required value={realizationDraft.technicien} onChange={e => setRealizationDraft({ ...realizationDraft, technicien: e.target.value })}><option value="">Sélectionner un membre de l'équipe...</option>{context.technicians.filter(technician => user.role === "admin" || (technician.units || []).includes(realization.unite)).map(technician => <option key={technician.id || technician.name} value={technician.name}>{technician.name}</option>)}{editingRealization && realizationDraft.technicien && !context.technicians.some(technician => technician.name === realizationDraft.technicien) && <option value={realizationDraft.technicien}>{realizationDraft.technicien} (historique)</option>}</select></label>
         <label>Date début<input required type="datetime-local" value={realizationDraft.date_debut} onChange={e => setRealizationDraft({ ...realizationDraft, date_debut: e.target.value })} /></label>
         <label>Date fin<input required type="datetime-local" value={realizationDraft.date_fin} onChange={e => setRealizationDraft({ ...realizationDraft, date_fin: e.target.value })} /></label>
         <label className="fullField">Commentaire<textarea value={realizationDraft.commentaire} onChange={e => setRealizationDraft({ ...realizationDraft, commentaire: e.target.value })} /></label>
