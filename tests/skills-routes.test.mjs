@@ -100,6 +100,15 @@ test("configuration par l'admin puis évaluation par le superviseur, historique 
   r=await call("delete","/api/skills/elements/:id",admin,{params:{id:r.body[0].id}});
   assert.equal(r.body.evaluations_supprimees,1);
   assert.ok(!f.db.skm_elements.some(e=>e.code==="C-X"));
+  r=await call("post","/api/skills/exclusions",sup,{body:{groupe:"sterile",effectif_id:"b"}});
+  assert.equal(r.status,403,"seul l'admin retire une personne");
+  r=await call("post","/api/skills/exclusions",admin,{body:{groupe:"sterile",effectif_id:"b"}});
+  assert.equal(r.status,200);
+  r=await call("get","/api/skills/matrix",admin,{query:{groupe:"sterile"}});
+  assert.deepEqual(r.body.people.map(p=>p.id),["a"]);assert.deepEqual(r.body.exclus.map(p=>p.id),["b"]);
+  await call("delete","/api/skills/exclusions",admin,{query:{groupe:"sterile",effectif_id:"b"}});
+  r=await call("get","/api/skills/matrix",admin,{query:{groupe:"sterile"}});
+  assert.deepEqual(r.body.people.map(p=>p.id),["a","b"]);
   r=await call("get","/api/skills/matrix",tech,{query:{groupe:"sterile"}});
   assert.equal(r.status,403);
 });

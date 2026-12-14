@@ -127,7 +127,7 @@ export function registerSkillRoutes(app,{requireAuth,supabaseRequest,supabaseRea
     }
     const linkedIds=new Set(links.map(l=>String(l.effectif_id)));
     const now=today();
-    const people=employees.filter(p=>{
+    const candidates=employees.filter(p=>{
       if(!isTrue(p.actif)||p.masquer_effectif===true)return false;
       const dep=String(p.date_depart||"").slice(0,10);
       if(/^\d{4}-\d{2}-\d{2}$/.test(dep)&&dep<=now)return false;
@@ -142,11 +142,17 @@ export function registerSkillRoutes(app,{requireAuth,supabaseRequest,supabaseRea
       return isAdmin(user)||sameDepartment(user,p.service);
     }).map(p=>({id:p.id,matricule:p.matricule||"",nom:p.nom||"",prenom:p.prenom||"",fonction:p.fonction||"",service:p.service||"",
       units:sortLocalisations(unitsBy.get(String(p.id)))}));
+    // Personnes retirées de la matrice par un admin (table skm_exclusions ; absente = aucune exclusion).
+    let exclusions=[];
+    try{exclusions=await supabaseRequest("skm_exclusions",{query:"?select=*&groupe=eq."+enc(groupe)});}catch{exclusions=[];}
+    const excluded=new Map(exclusions.map(x=>[String(x.effectif_id),x]));
+    const people=candidates.filter(p=>!excluded.has(String(p.id)));
+    const exclus=candidates.filter(p=>excluded.has(String(p.id))).map(p=>({...p,exclu_par:excluded.get(String(p.id)).exclu_par,exclu_le:excluded.get(String(p.id)).created_at}));
     const ids=elements.map(e=>e.id),personIds=new Set(people.map(p=>String(p.id)));
     const evaluations=[];
     for(const part of chunks(ids))
       evaluations.push(...await supabaseRequest("skm_evaluations",{query:"?select=*&element_id=in.("+part.join(",")+")"}));
-    return {groupe,units,elements,people,evaluations:evaluations.filter(ev=>personIds.has(String(ev.effectif_id)))};
+    return {groupe,units,elements,people,exclus,evaluations:evaluations.filter(ev=>personIds.has(String(ev.effectif_id)))};
   }
 
   const filterUnit=(data,unite)=>{
@@ -280,6 +286,27 @@ export function registerSkillRoutes(app,{requireAuth,supabaseRequest,supabaseRea
       await supabaseRequest("skm_evaluations",{method:"DELETE",query:"?element_id=eq."+id});
       await supabaseRequest("skm_elements",{method:"DELETE",query:"?id=eq."+id});
       res.json({ok:true,evaluations_supprimees:evals.length});
+    }catch(e){fail(res,e);}
+  });
+
+  // Retirer / réintégrer une personne : administrateurs uniquement. Les niveaux sont conservés pour une réintégration.
+  app.post("/api/skills/exclusions",requireAuth,need("supprimer"),async(req,res)=>{
+    try{
+      const groupe=String(req.body?.groupe||"");
+      const data=await loadGroup(req.user,groupe);
+      const person=data.people.find(p=>String(p.id)===String(req.body?.effectif_id));
+      if(!person)return res.status(404).json({error:"Personne hors de ce groupe."});
+      await supabaseRequest("skm_exclusions",{method:"POST",query:"?on_conflict=groupe,effectif_id",prefer:"resolution=merge-duplicates,return=minimal",
+        body:[{groupe,effectif_id:person.id,exclu_par:author(req.user)}]});
+      res.json({ok:true});
+    }catch(e){fail(res,e,e.status||400);}
+  });
+  app.delete("/api/skills/exclusions",requireAuth,need("supprimer"),async(req,res)=>{
+    try{
+      const groupe=String(req.query?.groupe||"");
+      if(!SKILL_GROUP_IDS.includes(groupe))throw new Error("Groupe inconnu.");
+      await supabaseRequest("skm_exclusions",{method:"DELETE",query:"?groupe=eq."+enc(groupe)+"&effectif_id=eq."+enc(String(req.query?.effectif_id||""))});
+      res.json({ok:true});
     }catch(e){fail(res,e);}
   });
 

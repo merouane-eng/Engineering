@@ -96,7 +96,8 @@ const remoteResources = new Map([
   // Skill matrix : l'admin peut supprimer un élément (ses évaluations partent avec, l'historique reste).
   ["skm_elements", "GET POST PATCH DELETE"],
   ["skm_evaluations", "GET POST PATCH DELETE"],
-  ["skm_historique", "GET POST"]
+  ["skm_historique", "GET POST"],
+  ["skm_exclusions", "GET POST DELETE"]
 ]);
 
 function localTimestamp() {

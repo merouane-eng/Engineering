@@ -55,7 +55,7 @@ export default function SkillMatrix({api,user}){
   const [query,setQuery]=useState(""),[type,setType]=useState(""),[onlyGaps,setOnlyGaps]=useState(false);
   const [view,setView]=useState(()=>window.matchMedia?.("(max-width: 720px)").matches?"cartes":"matrice");
   const [cell,setCell]=useState(null),[person,setPerson]=useState(null),[element,setElement]=useState(null),[importing,setImporting]=useState(false);
-  const [toast,setToast]=useState("");
+  const [toast,setToast]=useState(""),[showExclus,setShowExclus]=useState(false);
 
   useEffect(()=>{api("/api/skills/context").then(c=>{setCtx(c);
     setGroupe(g=>c.groups.some(x=>x.id===g)?g:(c.groups.find(x=>x.units.length)||c.groups[0])?.id||"");}).catch(e=>setError(e.message));},[]);
@@ -129,6 +129,7 @@ export default function SkillMatrix({api,user}){
           <label className="skm-search"><Search/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Nom, matricule, fonction…"/></label>
           <select value={type} onChange={e=>setType(e.target.value)} aria-label="Type"><option value="">Machines et compétences</option><option value="machine">Machines</option><option value="competence">Compétences</option></select>
           <label className="skm-check"><input type="checkbox" checked={onlyGaps} onChange={e=>setOnlyGaps(e.target.checked)}/> Écarts seulement</label>
+          {droits.supprimer&&data.exclus?.length>0&&<button type="button" className="skm-btn" onClick={()=>setShowExclus(true)}><UserRound/> Personnes retirées ({data.exclus.length})</button>}
           <div className="skm-seg" role="group" aria-label="Affichage">
             <button type="button" className={view==="matrice"?"active":""} onClick={()=>setView("matrice")}><Grid3x3/> Matrice</button>
             <button type="button" className={view==="cartes"?"active":""} onClick={()=>setView("cartes")}><UserRound/> Personnes</button>
@@ -146,11 +147,17 @@ export default function SkillMatrix({api,user}){
     {cell&&<CellEditor api={api} groupe={groupe} person={cell.p} element={cell.e} evaluation={index.get(cell.p.id+":"+cell.e.id)} canEdit={droits.evaluate}
       onClose={()=>setCell(null)} onSave={async(n,c)=>{await saveLevel(cell.p,cell.e,n,c);setCell(null);}}/>}
     {person&&<PersonPanel person={person} elements={scoped.elements} index={index} stats={stats.byPerson.get(person.id)} canEdit={droits.evaluate}
-      onClose={()=>setPerson(null)} onCell={e=>setCell({p:person,e})}/>}
+      onClose={()=>setPerson(null)} onCell={e=>setCell({p:person,e})}
+      canDelete={droits.supprimer} onDelete={async()=>{await api("/api/skills/exclusions",{method:"POST",body:JSON.stringify({groupe,effectif_id:person.id})});setToast(fullName(person)+" retiré(e) de la matrice.");setPerson(null);load();}}/>}
     {element&&<ElementPanel element={element} people={scoped.people} index={index} stats={stats.byElement.get(element.id)} onClose={()=>setElement(null)}
       canDelete={droits.supprimer} onDelete={async()=>{await api("/api/skills/elements/"+element.id,{method:"DELETE"});setToast(element.code+" retiré de la matrice.");setElement(null);load();}}
       canEdit={droits.evaluate} onCell={p=>setCell({p,e:element})}/>}
     {importing&&<ImportDialog api={api} groupe={groupe} group={group} onClose={()=>setImporting(false)} onDone={msg=>{setImporting(false);setToast(msg);load();}}/>}
+    {showExclus&&<Drawer title="Personnes retirées" subtitle={"Groupe "+(group?.label||"")+" · niveaux conservés"} onClose={()=>setShowExclus(false)}>
+      {!(data?.exclus||[]).length?<div className="skm-empty">Aucune personne retirée.</div>:data.exclus.map(p=><div key={p.id} className="skm-row">
+        <span className="skm-avatar">{initials(p)}</span><span><strong>{fullName(p)}</strong><small>{p.fonction} · retiré(e) par {p.exclu_par||"—"} le {when(p.exclu_le)}</small></span>
+        <button type="button" className="skm-btn" onClick={()=>api("/api/skills/exclusions?groupe="+groupe+"&effectif_id="+encodeURIComponent(p.id),{method:"DELETE"}).then(()=>{setToast(fullName(p)+" réintégré(e).");if(data.exclus.length<=1)setShowExclus(false);load();}).catch(e=>setError(e.message))}>Réintégrer</button></div>)}
+    </Drawer>}
     {toast&&<div className="skm-toast" role="status"><Check/> {toast}</div>}
   </div>;
 }
@@ -215,7 +222,8 @@ function Drawer({title,subtitle,onClose,children,head}){
     </aside></div>;
 }
 
-function PersonPanel({person,elements,index,stats,canEdit,onClose,onCell}){
+function PersonPanel({person,elements,index,stats,canEdit,onClose,onCell,canDelete,onDelete}){
+  const [confirm,setConfirm]=useState(false),[busy,setBusy]=useState(false),[err,setErr]=useState("");
   const list=elements.filter(e=>applies(e,person)).map(e=>{const ev=index.get(person.id+":"+e.id);return {e,ev,st:cellStatus(e,person,ev?.niveau)};});
   const groups=[["bad","Écarts importants (plan de formation prioritaire)"],["warn","À consolider (1 niveau sous le requis)"],["none","Non évalués"],["ok","Niveau requis atteint"]];
   return <Drawer title={fullName(person)} subtitle={[person.matricule,person.fonction,person.units.map(u=>unitName(u)).join(", ")].filter(Boolean).join(" · ")}
@@ -227,6 +235,13 @@ function PersonPanel({person,elements,index,stats,canEdit,onClose,onCell}){
       {rows.map(({e,ev})=><button type="button" key={e.id} className="skm-row" onClick={()=>onCell(e)} disabled={!canEdit&&!ev}>
         <Ball level={ev?.niveau} status={st}/><span><strong>{e.libelle}</strong><small>{e.code} · {ELEMENT_TYPES[e.type]}{e.unite?" · "+unitName(e.unite):""}</small></span>
         <span className="skm-rowLvl">{ev?levelLabel(ev.niveau):"—"}<small>requis {e.niveau_requis}</small></span></button>)}</section>;})}
+    {canDelete&&<section className="skm-danger">
+      {!confirm?<button type="button" className="skm-btn del" onClick={()=>setConfirm(true)}><Trash2/> Retirer de la matrice</button>:<>
+        <p>Retirer {fullName(person)} de ce groupe ? Sa fiche Effectif ne change pas et ses niveaux sont conservés : vous pourrez le/la réintégrer depuis « Personnes retirées ».</p>
+        {err&&<div className="skm-alert">{err}</div>}
+        <div className="skm-dangerActions"><button type="button" className="skm-btn" onClick={()=>setConfirm(false)} disabled={busy}>Annuler</button>
+          <button type="button" className="skm-btn del solid" disabled={busy} onClick={async()=>{setBusy(true);setErr("");try{await onDelete();}catch(e){setErr(e.message);setBusy(false);}}}><Trash2/> {busy?"Retrait…":"Confirmer"}</button></div></>}
+    </section>}
   </Drawer>;
 }
 
