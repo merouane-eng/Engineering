@@ -878,3 +878,64 @@ button{touch-action:manipulation}
 .criticalItem small{opacity:.65}
 .criticalFieldHint{display:block;margin-top:4px;color:#f97316;font-size:.8rem}
 @media (max-width:640px){.criticalItem{grid-template-columns:auto 1fr}.criticalItem span,.criticalItem small{grid-column:2}}
+
+/* Engineering notification center */
+.mobileTopbar{display:flex;position:sticky;top:0;z-index:30;align-items:center;gap:14px;min-height:64px;height:auto;margin:0 0 18px;padding:10px 18px;border:1px solid var(--skin-line,rgba(120,150,180,.2));border-radius:14px;background:var(--skin-bg,#0b1726);box-shadow:0 8px 24px rgba(0,0,0,.12)}
+.mobileTopbar .mobileMenu{display:none}
+.mobileTopbar .appLanguage{position:static!important;inset:auto!important;margin:0;z-index:auto;flex-shrink:0}
+.mobileTopbarTools{display:flex;align-items:center;gap:10px;margin-left:auto;flex-shrink:0}
+.notificationBellWrap{position:relative;display:flex;align-items:center}
+.notificationBellButton{position:relative;display:grid;place-items:center;width:40px;height:40px;border:1px solid var(--skin-line,rgba(120,150,180,.25));border-radius:12px;background:rgba(110,150,190,.08);color:var(--skin-text,#e8f2fb);transition:background .2s,border-color .2s,transform .2s}
+.notificationBellButton:hover,.notificationBellButton.isOpen{background:rgba(61,156,222,.16);border-color:rgba(61,156,222,.55);transform:translateY(-1px)}
+.notificationBellIcon{width:19px;height:19px}
+.notificationBadge{position:absolute;top:-6px;right:-6px;min-width:19px;height:19px;padding:0 5px;display:grid;place-items:center;border:2px solid var(--skin-bg,#0b1726);border-radius:999px;background:#ef4444;color:#fff;font-size:10px;font-weight:850;line-height:1}
+.notificationPanel{position:absolute;top:calc(100% + 11px);right:0;z-index:80;width:min(430px,calc(100vw - 26px));overflow:hidden;border:1px solid var(--skin-line,rgba(120,150,180,.28));border-radius:17px;background:var(--skin-card,#101f30);color:var(--skin-text,#e7f1fb);box-shadow:0 22px 65px rgba(0,0,0,.38);animation:notificationPanelIn .18s ease-out;transform-origin:top right}
+@keyframes notificationPanelIn{from{opacity:0;transform:translateY(-7px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+.notificationPanelHead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:17px 18px 13px}
+.notificationEyebrow{font-size:9px;font-weight:850;letter-spacing:.15em;color:#55aee8}
+.notificationPanelHead h3{display:flex;align-items:center;gap:9px;margin:5px 0 0;font-size:17px}
+.notificationPanelHead h3 small{font-size:10px;font-weight:650;color:var(--skin-muted,#92a8bc)}
+.notificationClose{display:grid;place-items:center;width:29px;height:29px;border:0;border-radius:8px;background:rgba(130,155,180,.1);color:inherit}
+.notificationToolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 15px 12px;border-bottom:1px solid var(--skin-line,rgba(120,150,180,.16))}
+.notificationFilters,.notificationActions{display:flex;align-items:center;gap:5px}
+.notificationFilters button,.notificationActions button{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:30px;padding:5px 9px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--skin-muted,#9bb0c4);font-size:10px;font-weight:750}
+.notificationFilters button.active{border-color:rgba(65,160,225,.3);background:rgba(47,145,215,.14);color:#69bdf4}
+.notificationActions button{width:31px;padding:0;border-color:var(--skin-line,rgba(120,150,180,.2));font-size:12px}
+.notificationActions button:disabled{opacity:.35;cursor:not-allowed}
+.notificationList{max-height:min(470px,58vh);overflow:auto;padding:7px}
+.notificationItem{position:relative;display:flex;width:100%;align-items:flex-start;gap:11px;padding:12px 11px;border:1px solid transparent;border-radius:11px;background:transparent;color:inherit;text-align:left;transition:background .16s,border-color .16s}
+.notificationItem:hover{background:rgba(105,155,200,.1);border-color:var(--skin-line,rgba(120,150,180,.2))}
+.notificationItem.isRead{opacity:.62}
+.notificationItem.critical{background:rgba(239,68,68,.075)}
+.notificationItem.warning{background:rgba(245,158,11,.06)}
+.notificationItemIcon{display:grid;place-items:center;flex:0 0 33px;width:33px;height:33px;border-radius:10px;background:rgba(65,155,220,.13);color:#65b9f1}
+.notificationItem.critical .notificationItemIcon{background:rgba(239,68,68,.13);color:#fb7777}
+.notificationItem.warning .notificationItemIcon{background:rgba(245,158,11,.13);color:#f5b84e}
+.notificationItemBody{display:flex;flex:1;min-width:0;flex-direction:column;gap:4px}
+.notificationItemBody strong{font-size:12px;font-weight:800}
+.notificationItemBody>span{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2;color:var(--skin-muted,#9bb0c4);font-size:10px;line-height:1.45;overflow-wrap:anywhere}
+.notificationItemBody small{color:var(--skin-muted,#7f96ad);font-size:9px}
+.notificationUnreadDot{flex:0 0 7px;width:7px;height:7px;margin:5px 2px 0 0;border-radius:50%;background:#38a8f2;box-shadow:0 0 0 3px rgba(56,168,242,.13)}
+.notificationEmpty{display:flex;min-height:160px;align-items:center;justify-content:center;flex-direction:column;gap:7px;color:var(--skin-muted,#91a8be);font-size:11px}
+.notificationEmpty svg{opacity:.55;margin-bottom:3px}
+.notificationEmpty strong{color:var(--skin-text,#e7f1fb);font-size:12px}
+.notificationPanelFoot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:11px 15px;border-top:1px solid var(--skin-line,rgba(120,150,180,.16));color:var(--skin-muted,#829ab1);font-size:9px}
+.notificationPanelFoot button{display:inline-flex;align-items:center;gap:4px;border:0;background:none;color:#62b8f2;font-size:10px;font-weight:750}
+@media(max-width:760px){
+ .mobileTopbar{margin:0 -12px 14px;padding:9px 12px;min-height:62px;border-radius:0 0 13px 13px}
+ .mobileTopbar .mobileMenu{display:grid!important;position:static!important;inset:auto!important;flex:0 0 39px;width:39px;height:39px;place-items:center;border-radius:10px;z-index:auto!important}
+ .mobileTopbarBrand{flex:1;min-width:0}
+ .mobileTopbarTools{gap:7px}
+ .notificationBellButton{width:37px;height:37px}
+ .notificationPanel{right:-2px;width:min(410px,calc(100vw - 20px))}
+ .mobileTopbar .appLanguage{margin:0}
+}
+@media(max-width:420px){
+ .mobileTopbar{gap:7px;padding-inline:8px}
+ .mobileTopbarBrand small{max-width:65px}
+ .mobileTopbarTools{gap:5px}
+ .notificationBellButton{width:35px;height:35px}
+ .mobileTopbar .appLanguage button{padding:5px 6px;font-size:10px}
+ .notificationPanelHead{padding:14px}
+ .notificationFilters button{padding-inline:7px}
+}
