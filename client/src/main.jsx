@@ -862,7 +862,7 @@ function PreventiveMaintenance({ user }) {
     <div className="bl-count"><span><strong>{filtered.length}</strong> PM sur {rows.length}</span><span>Cartes et liste synchronisées avec les filtres</span></div>
     <div className="operationsActions">{canPlan && <button className="primary" onClick={openForm}><Plus /> Ajouter une PM</button>}</div>
     </>}
-    {pmView==="planning"&&<PMPlanning items={rows} user={user} canPlan={canPlan} onPlan={openForm} canRealize={permissionAllowed(user,"pm","edit")} onRealize={openRealization} canAssign={isAdmin(user)} onAssign={()=>setPmView("liste")}/>}
+    {pmView==="planning"&&<PMPlanning items={rows} user={user} canPlan={canPlan} onPlan={openForm} canRealize={permissionAllowed(user,"pm","edit")} onRealize={openRealization} canEdit={permissionAllowed(user,"pm","edit")} onEdit={openEditRealization} canAssign={isAdmin(user)} onAssign={()=>setPmView("liste")}/>}
     {pmView==="liste"&&<div className="tableWrap">
       <table>
         <thead><tr><th>Date prévue</th><th>Localisation</th><th>Machine</th><th>Fréquence</th><th>Responsable</th><th>Service intervenant</th><th>Statut</th><th /></tr></thead>
