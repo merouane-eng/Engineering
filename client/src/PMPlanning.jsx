@@ -13,7 +13,7 @@ const todayLocal=()=>{
  return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");
 };
 
-export default function PMPlanning({items=[],user,canRealize=false,onRealize,canPlan=false,onPlan,canAssign=false,onAssign,canEdit=false,onEdit}){
+export default function PMPlanning({items=[],user,canRealize=false,onRealize,canPlan=false,onPlan,canAssign=false,onAssign,canEdit=false,onEdit,canDelete=false,onDelete}){
   const [month,setMonth]=useState(()=>monthKey(new Date()));
   const [selected,setSelected]=useState(null);
   const [search,setSearch]=useState("");
@@ -151,6 +151,7 @@ export default function PMPlanning({items=[],user,canRealize=false,onRealize,can
             <button className="pmcal-go" type="button" onClick={()=>{onRealize?.(selected);setSelected(null)}}><CheckCircle2 size={16}/> Marquer réalisée</button>}
           {canEdit&&selectedStatus==="done"&&!selected.consultation_seule&&
             <button className="pmcal-go" type="button" onClick={()=>{onEdit?.(selected);setSelected(null)}}><Wrench size={16}/> Modifier la réalisation</button>}
+          {canDelete&&!selected.consultation_seule&&<button type="button" className="pmcal-delete" onClick={()=>{onDelete?.(selected);setSelected(null)}}>Supprimer la PM</button>}
           {canAssign&&selected.attribution_requise&&<button className="pmcal-go" type="button" onClick={()=>{onAssign?.(selected);setSelected(null)}}>Voir dans la liste <ArrowUpRight size={15}/></button>}
         </div>
       </section>
