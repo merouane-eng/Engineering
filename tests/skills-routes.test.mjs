@@ -48,8 +48,9 @@ const seed={
     {id:"a",matricule:"M1",nom:"ALPHA",prenom:"Ali",fonction:"Technicien",service:"Maintenance",actif:true},
     {id:"b",matricule:"M2",nom:"BETA",prenom:"Bilal",fonction:"Technicien",service:"Maintenance",actif:true},
     {id:"c",matricule:"M3",nom:"GONE",prenom:"Parti",fonction:"Technicien",service:"Maintenance",actif:true,date_depart:"2026-01-01"},
+    {id:"e",matricule:"M5",nom:"APP",prenom:"Ren",fonction:"Apprenti",service:"Maintenance",actif:true},
     {id:"d",matricule:"M4",nom:"ELEC",prenom:"Eddy",fonction:"Électricien",service:"Electricite",actif:true}],
-  effectif_unites:[{effectif_id:"a",unite:"U1"},{effectif_id:"b",unite:"U4"},{effectif_id:"b",unite:"U1"},{effectif_id:"c",unite:"U1"},{effectif_id:"d",unite:"U1"}],
+  effectif_unites:[{effectif_id:"a",unite:"U1"},{effectif_id:"b",unite:"U4"},{effectif_id:"b",unite:"U1"},{effectif_id:"c",unite:"U1"},{effectif_id:"d",unite:"U1"},{effectif_id:"e",unite:"U1"}],
   skm_elements:[],skm_evaluations:[],skm_historique:[]
 };
 const admin={id:"admin",role:"admin",nom:"ADMIN",prenom:"A"},sup={id:"sup",role:"superviseur",nom:"SUP",prenom:"S",service:"Maintenance"},tech={id:"tech",role:"technicien",nom:"T"};

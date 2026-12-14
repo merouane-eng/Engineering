@@ -132,6 +132,8 @@ export function registerSkillRoutes(app,{requireAuth,supabaseRequest,supabaseRea
       if(!unitsBy.has(String(p.id)))return false;
       // Seul le métier du groupe est concerné (ex. Stérile = Maintenance, sans électriciens ni instrumentistes).
       if(!serviceMatchesGroup(groupe,p.service))return false;
+      // Les apprentis ne sont pas évalués dans la Skill matrix (demande de Merouane, 14 déc).
+      if(/apprenti/i.test(String(p.fonction||"").normalize("NFD")))return false;
       return isAdmin(user)||sameDepartment(user,p.service);
     }).map(p=>({id:p.id,matricule:p.matricule||"",nom:p.nom||"",prenom:p.prenom||"",fonction:p.fonction||"",service:p.service||"",
       units:sortLocalisations(unitsBy.get(String(p.id)))}));
