@@ -794,6 +794,7 @@ function PreventiveMaintenance({ user }) {
   };
 
   const openRealization = row => {
+    setEditingRealization(false);
     if(row.consultation_seule){setError("Service non attribué : contactez un administrateur.");return;}
     setRealization(row);
     setRealizationDraft({ date_debut: "", date_fin: "", commentaire: "", technicien: context.technician });
