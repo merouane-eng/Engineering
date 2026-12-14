@@ -10,6 +10,9 @@ export const INSTRUMENTATION_PM_LOCATIONS=Object.freeze([
 ]);
 export const pmLocationsForUser=(user,locations)=>isInstrumentation(user)
  ? [...INSTRUMENTATION_PM_LOCATIONS] : [...(locations||[])];
+// Skill matrix : réservée aux superviseurs, managers et administrateurs (pas aux shift leaders ni techniciens).
+export const isSkillsManager=user=>isAdmin(user)||/(?:^|\b)(?:superviseur|supervisor|manager)(?:\b|$)/.test(normAccess(user?.fonction))||
+ (user?.role==="superviseur"&&!/shift[\s-]*leader/.test(normAccess(user?.fonction)));
 export const isLead=user=>isAdmin(user)||user?.role==="superviseur"||
  /(?:^|\b)(?:superviseur|supervisor|manager)(?:\b|$)|shift[\s-]*leader/.test(normAccess(user?.fonction));
 
@@ -64,7 +67,7 @@ export function defaultPermission(user,module,action="view"){
   if(isAdmin(user))return true;
   const lead=isLead(user);
   if(module.startsWith("stock"))return stockDefault(module,action,lead);
-  if(module==="skills")return action==="edit"?false:lead;
+  if(module==="skills")return action==="edit"?false:isSkillsManager(user);
   if(action==="view")return ["effectif","stats"].includes(module)?lead:true;
   if(module==="machines"||module==="sop")return lead;
   if(module==="effectif")return false;
@@ -104,6 +107,7 @@ export function resolvePermissions(user,rules=[]){
 
 export function permissionAllowed(user,module,action="view"){
   if(!CATALOG.get(module)?.has(action))return false;
+  if(module==="skills"&&!isSkillsManager(user))return false; // Jamais pour techniciens et shift leaders.
   if(module==="sop")return false; // SOP désactivé pour tous, administrateurs compris.
   if(module==="parametres")return isAdmin(user);
   if(module==="effectif")return isAdmin(user)||(action==="view"&&isLead(user));

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {buildSkillWorkbook,skillRights} from "../server/skills.js";
 import {readXlsx} from "../server/excel.js";
 import {matrixStats,cellStatus,parseMatrixSheet,validLevel,skillGroupOf} from "../client/src/skills/skillModel.js";
-import {defaultPermission} from "../client/src/accessPolicy.js";
+import {defaultPermission,permissionAllowed} from "../client/src/accessPolicy.js";
 
 const elements=[
   {id:1,code:"REMP-01",libelle:"Remplisseuse",type:"machine",machine_tag:"REMP-01",unite:"U1",niveau_requis:3,actif:true},
@@ -59,6 +59,10 @@ test("droits par défaut : responsables évaluent, admin configure",()=>{
   assert.equal(defaultPermission(sup,"skills","create"),true);
   assert.equal(defaultPermission(sup,"skills","edit"),false);
   assert.equal(defaultPermission(admin,"skills","edit"),true);
+  const shift={role:"superviseur",fonction:"Shift Leader"},manager={role:"technicien",fonction:"Maintenance Manager"};
+  assert.equal(defaultPermission(shift,"skills","view"),false);
+  assert.equal(defaultPermission(manager,"skills","view"),true);
+  assert.equal(permissionAllowed({role:"technicien",fonction:"Technicien",permissions:{skills:{view:true}}},"skills","view"),false);
   const allow=(u,m,a)=>defaultPermission(u,m,a);
   assert.deepEqual(skillRights(sup,allow),{view:true,evaluate:true,configure:false});
 });
