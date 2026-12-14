@@ -224,3 +224,4 @@
   .skm-legend .sep{display:none}
   .skm-cards{grid-template-columns:1fr}
 }
+.skm-icon.del{color:var(--k-bad)}

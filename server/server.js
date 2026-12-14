@@ -93,8 +93,8 @@ const remoteResources = new Map([
   // Module Stock : aucune suppression de données sauf les liens de compatibilité et d'affectation.
   ...STOCK_TABLES.map(table=>[table,["stk_piece_machines","stk_magasin_unites"].includes(table)?"GET POST PATCH DELETE":"GET POST PATCH"]),
   ["rpc/stk_appliquer", "POST"],
-  // Skill matrix : les éléments ne sont jamais supprimés (désactivation), seules les évaluations peuvent l'être.
-  ["skm_elements", "GET POST PATCH"],
+  // Skill matrix : l'admin peut supprimer un élément (ses évaluations partent avec, l'historique reste).
+  ["skm_elements", "GET POST PATCH DELETE"],
   ["skm_evaluations", "GET POST PATCH DELETE"],
   ["skm_historique", "GET POST"]
 ]);

@@ -86,6 +86,15 @@ test("configuration par l'admin puis évaluation par le superviseur, historique 
   assert.equal(r.status,400);
   r=await call("put","/api/skills/evaluation",sup,{body:{groupe:"sterile",effectif_id:"a",element_id:fil.id,niveau:null}});
   assert.equal(f.db.skm_evaluations.length,0);
+  r=await call("get","/api/skills/matrix",admin,{query:{groupe:"sterile"}});
+  assert.ok(!r.body.people.some(p=>p.id==="d"),"Stérile = Maintenance seulement, même pour l'admin");
+  r=await call("get","/api/skills/matrix",admin,{query:{groupe:"electricite"}});
+  assert.deepEqual(r.body.people.map(p=>p.id),["d"],"Électricité = électriciens affectés aux unités de production");
+  r=await call("post","/api/skills/elements",admin,{body:{groupe:"sterile",items:[{type:"competence",code:"C-X",libelle:"X"}]}});
+  await call("put","/api/skills/evaluation",admin,{body:{groupe:"sterile",effectif_id:"a",element_id:r.body[0].id,niveau:2}});
+  r=await call("delete","/api/skills/elements/:id",admin,{params:{id:r.body[0].id}});
+  assert.equal(r.body.evaluations_supprimees,1);
+  assert.ok(!f.db.skm_elements.some(e=>e.code==="C-X"));
   r=await call("get","/api/skills/matrix",tech,{query:{groupe:"sterile"}});
   assert.equal(r.status,403);
 });

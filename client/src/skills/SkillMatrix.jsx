@@ -98,7 +98,7 @@ export default function SkillMatrix({api,user}){
 
     <div className="skm-groups" role="tablist" aria-label="Groupe">{ctx.groups.map(g=>
       <button key={g.id} type="button" role="tab" aria-selected={g.id===groupe} className={g.id===groupe?"active":""} onClick={()=>setGroupe(g.id)}>
-        <strong>{g.label}</strong><small>{g.units.length?g.units.map(unitName).join(" · "):"Aucune unité"}</small></button>)}</div>
+        <strong>{g.label}</strong><small>{g.service}{" · "}{g.units.length>4?g.units.length+" unités":g.units.length?g.units.map(unitName).join(" · "):"aucune unité"}</small></button>)}</div>
 
     {group&&group.units.length>1&&<div className="skm-units" role="group" aria-label="Unité">
       <button type="button" className={!unite?"active":""} onClick={()=>setUnite("")}>Tout {group.label}</button>
@@ -137,7 +137,7 @@ export default function SkillMatrix({api,user}){
         <Legend/>
         {!scoped.elements.length?<div className="skm-empty"><Settings2/>{activeElements.length?"Aucun élément pour ces filtres.":droits.configure?"Aucune machine ni compétence dans ce groupe. Ajoutez-les dans l'onglet « Machines et compétences ».":"L'administrateur n'a pas encore défini les machines et compétences de ce groupe."}
           {droits.configure&&!activeElements.length&&<button type="button" className="skm-btn go" onClick={()=>setTab("config")}><Settings2/> Configurer le groupe</button>}</div>:
-        !people.length?<div className="skm-empty"><Users/>{scoped.people.length?"Aucune personne pour ces filtres.":"Personne n'est affecté à ces unités dans l'Effectif."}</div>:
+        !people.length?<div className="skm-empty"><Users/>{scoped.people.length?"Aucune personne pour ces filtres.":"Personne du service "+(group?.service||"")+" n'est affecté à ces unités dans l'Effectif."}</div>:
         view==="matrice"?<Matrix elements={scoped.elements} people={people} index={index} stats={stats} canEdit={droits.evaluate}
           onCell={(p,e)=>setCell({p,e})} onPerson={setPerson} onElement={setElement}/>:
         <Cards elements={scoped.elements} people={people} index={index} stats={stats} onPerson={setPerson}/>}

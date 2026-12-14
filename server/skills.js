@@ -1,7 +1,7 @@
 // Skill matrix : machines et compétences par groupe (Stérile, OSD, Électricité, Instrumentation) et par unité.
 // Tables additives skm_elements, skm_evaluations, skm_historique. Les éléments ne sont jamais supprimés (désactivation).
 import {readXlsx,makeStyledXlsx,cellRef,STYLED_DXF} from "./excel.js";
-import {SKILL_GROUPS,SKILL_GROUP_IDS,skillGroupOf,LEVELS,ELEMENT_TYPES,DEFAULT_REQUIRED,validLevel,applies,cellStatus,
+import {SKILL_GROUPS,SKILL_GROUP_IDS,unitsForGroup,serviceMatchesGroup,LEVELS,ELEMENT_TYPES,DEFAULT_REQUIRED,validLevel,applies,cellStatus,
   evaluationIndex,matrixStats,parseMatrixSheet,levelLabel} from "../client/src/skills/skillModel.js";
 import {canonicalLocalisationCode,sortLocalisations,localisationName} from "../client/src/locationModel.js";
 
@@ -102,9 +102,7 @@ export function registerSkillRoutes(app,{requireAuth,supabaseRequest,supabaseRea
 
   async function groupUnits(user){
     const units=sortLocalisations((await allowedUnitsForUser(user)).map(canonicalLocalisationCode));
-    const map=new Map(SKILL_GROUP_IDS.map(id=>[id,[]]));
-    for(const u of units){const g=skillGroupOf(u);if(g)map.get(g).push(u);}
-    return map;
+    return new Map(SKILL_GROUP_IDS.map(id=>[id,unitsForGroup(id,units)]));
   }
 
   async function loadGroup(user,groupe,{withInactive=false}={}){
@@ -132,6 +130,8 @@ export function registerSkillRoutes(app,{requireAuth,supabaseRequest,supabaseRea
       const dep=String(p.date_depart||"").slice(0,10);
       if(/^\d{4}-\d{2}-\d{2}$/.test(dep)&&dep<=now)return false;
       if(!unitsBy.has(String(p.id)))return false;
+      // Seul le métier du groupe est concerné (ex. Stérile = Maintenance, sans électriciens ni instrumentistes).
+      if(!serviceMatchesGroup(groupe,p.service))return false;
       return isAdmin(user)||sameDepartment(user,p.service);
     }).map(p=>({id:p.id,matricule:p.matricule||"",nom:p.nom||"",prenom:p.prenom||"",fonction:p.fonction||"",service:p.service||"",
       units:sortLocalisations(unitsBy.get(String(p.id)))}));
@@ -257,6 +257,22 @@ export function registerSkillRoutes(app,{requireAuth,supabaseRequest,supabaseRea
       const [row]=await supabaseRequest("skm_elements",{method:"PATCH",query:"?id=eq."+id,prefer:"return=representation",
         body:{...patch,updated_at:new Date().toISOString()}});
       res.json(row);
+    }catch(e){fail(res,e);}
+  });
+
+  app.delete("/api/skills/elements/:id",requireAuth,need("configure"),async(req,res)=>{
+    try{
+      const id=Number(req.params.id);
+      const [current]=await supabaseRequest("skm_elements",{query:"?select=*&id=eq."+id+"&limit=1"});
+      if(!current)return res.status(404).json({error:"Élément introuvable."});
+      const ctx=await configContext(req.user,current.groupe);
+      if(current.unite&&!ctx.units.includes(current.unite))return res.status(403).json({error:"Élément hors de vos unités."});
+      const evals=await supabaseRequest("skm_evaluations",{query:"?select=effectif_id,niveau&element_id=eq."+id});
+      if(evals.length)await supabaseRequest("skm_historique",{method:"POST",prefer:"return=minimal",body:evals.map(e=>({effectif_id:e.effectif_id,
+        element_id:id,ancien_niveau:e.niveau,nouveau_niveau:null,source:"suppression",auteur:author(req.user),commentaire:"Élément "+current.code+" supprimé"}))});
+      await supabaseRequest("skm_evaluations",{method:"DELETE",query:"?element_id=eq."+id});
+      await supabaseRequest("skm_elements",{method:"DELETE",query:"?id=eq."+id});
+      res.json({ok:true,evaluations_supprimees:evals.length});
     }catch(e){fail(res,e);}
   });
 

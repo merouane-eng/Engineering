@@ -1,10 +1,29 @@
 // Modèle partagé (client + serveur) de la Skill matrix : groupes, niveaux, couverture.
 import {LOCALISATION_GROUPS,localisationGroup,canonicalLocalisationCode} from "../locationModel.js";
 
-// Groupes proposés : chaque groupe a ses propres machines et compétences.
+// Groupes proposés : chaque groupe a ses propres machines et compétences, et un seul métier (service de l'Effectif).
+// Stérile et OSD = Maintenance seulement ; Électricité et Instrumentation interviennent sur toutes les unités de production.
 export const SKILL_GROUP_IDS=["sterile","osd","electricite","instrumentation"];
+const GROUP_RULES={
+  sterile:{service:"maintenance",unitGroups:["sterile"]},
+  osd:{service:"maintenance",unitGroups:["osd"]},
+  electricite:{service:"electricite",unitGroups:["sterile","osd","electricite"]},
+  instrumentation:{service:"instrumentation",unitGroups:["sterile","osd","instrumentation"]}
+};
+const SERVICE_LABEL={maintenance:"Maintenance",electricite:"Électricité",instrumentation:"Instrumentation"};
 export const SKILL_GROUPS=SKILL_GROUP_IDS.map(id=>LOCALISATION_GROUPS.find(g=>g.id===id)).filter(Boolean)
-  .map(g=>({id:g.id,label:g.label}));
+  .map(g=>({id:g.id,label:g.label,service:SERVICE_LABEL[GROUP_RULES[g.id].service]}));
+export const normService=v=>String(v??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z]/g,"");
+/** Le salarié fait-il partie du métier du groupe ? (Électricien et Électricité sont équivalents.) */
+export const serviceMatchesGroup=(groupe,service)=>{
+  const want=GROUP_RULES[groupe]?.service,got=normService(service);
+  if(!want||!got)return false;
+  if(want==="electricite")return got.startsWith("electric");
+  if(want==="instrumentation")return got.startsWith("instrument");
+  return got===want;
+};
+/** Unités d'un groupe parmi une liste de codes. */
+export const unitsForGroup=(groupe,units)=>(units||[]).filter(u=>GROUP_RULES[groupe]?.unitGroups.includes(localisationGroup(canonicalLocalisationCode(u)).id));
 export const skillGroupOf=unit=>{const g=localisationGroup(canonicalLocalisationCode(unit));return SKILL_GROUP_IDS.includes(g.id)?g.id:null;};
 
 export const LEVELS=[

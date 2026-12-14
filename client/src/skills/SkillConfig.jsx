@@ -1,13 +1,13 @@
 // Configuration d'un groupe : l'administrateur décide quoi suivre (machines du référentiel ou compétences libres).
 import React,{useMemo,useState} from "react";
-import {Cog,Sparkles,Plus,ArrowUp,ArrowDown,Pencil,Eye,EyeOff,Search,X,Check} from "lucide-react";
+import {Cog,Sparkles,Plus,ArrowUp,ArrowDown,Pencil,Eye,EyeOff,Search,X,Check,Trash2} from "lucide-react";
 import {ELEMENT_TYPES,COMPETENCE_CATEGORIES,DEFAULT_REQUIRED,LEVELS,normKey} from "./skillModel.js";
 import {localisationName} from "../locationModel.js";
 
 const unitLabel=u=>u?localisationName(u,{withSite:/__S0/.test(u)}):"Tout le groupe";
 
 export default function SkillConfig({api,groupe,group,data,reload,onToast}){
-  const [mode,setMode]=useState(null),[editing,setEditing]=useState(null),[unit,setUnit]=useState(""),[type,setType]=useState(""),[q,setQ]=useState("");
+  const [mode,setMode]=useState(null),[editing,setEditing]=useState(null),[removing,setRemoving]=useState(null),[unit,setUnit]=useState(""),[type,setType]=useState(""),[q,setQ]=useState("");
   const [busy,setBusy]=useState(false),[err,setErr]=useState("");
   const elements=data.elements;
   const list=elements.filter(e=>(!unit||e.unite===unit||(unit==="__all"&&!e.unite))&&(!type||e.type===type)&&(!q||normKey(e.code+" "+e.libelle+" "+(e.categorie||"")).includes(normKey(q))));
@@ -49,8 +49,14 @@ export default function SkillConfig({api,groupe,group,data,reload,onToast}){
         <td><span className="skm-reqBadge">≥ {e.niveau_requis}</span></td>
         <td>{e.actif===false?<span className="skm-pill">Masqué</span>:<span className="skm-pill ok">Actif</span>}</td>
         <td className="nowrap"><button type="button" className="skm-icon" onClick={()=>setEditing(e)} aria-label="Modifier"><Pencil/></button>
-          <button type="button" className="skm-icon" disabled={busy} onClick={()=>toggle(e)} aria-label={e.actif===false?"Réactiver":"Masquer"} title={e.actif===false?"Réactiver":"Masquer de la matrice (rien n'est supprimé)"}>{e.actif===false?<Eye/>:<EyeOff/>}</button></td>
+          <button type="button" className="skm-icon" disabled={busy} onClick={()=>toggle(e)} aria-label={e.actif===false?"Réactiver":"Masquer"} title={e.actif===false?"Réactiver":"Masquer de la matrice (rien n'est supprimé)"}>{e.actif===false?<Eye/>:<EyeOff/>}</button>
+          <button type="button" className="skm-icon del" disabled={busy} onClick={()=>setRemoving(e)} aria-label="Supprimer" title="Supprimer définitivement"><Trash2/></button></td>
       </tr>)}</tbody></table></div>}
+    {removing&&<Dialog title={"Supprimer « "+removing.code+" » ?"} onClose={()=>setRemoving(null)} footer={<><span className="skm-spacer"/>
+      <button type="button" className="skm-btn" onClick={()=>setRemoving(null)}>Annuler</button>
+      <button type="button" className="skm-btn del" disabled={busy} onClick={()=>run(()=>api("/api/skills/elements/"+removing.id,{method:"DELETE"}),removing.code+" supprimé.").then(()=>setRemoving(null))}><Trash2/> Supprimer</button></>}>
+      <p className="skm-meta">« {removing.libelle} » sera retiré de la matrice avec tous ses niveaux. L'historique garde une trace. Pour seulement le cacher, utilisez plutôt le bouton « Masquer ».</p>
+    </Dialog>}
     {mode==="machine"&&<MachinePicker data={data} busy={busy} onClose={()=>setMode(null)}
       onSubmit={items=>run(()=>api("/api/skills/elements",{method:"POST",body:JSON.stringify({groupe,items})}),items.length+" machine(s) ajoutée(s).").then(ok=>ok&&setMode(null))}/>}
     {(mode==="competence"||editing)&&<ElementForm data={data} element={editing} busy={busy} onClose={()=>{setMode(null);setEditing(null);}}
@@ -95,7 +101,7 @@ function MachinePicker({data,busy,onClose,onSubmit}){
 
 function ElementForm({data,element,busy,onClose,onSubmit}){
   const isMachine=element?.type==="machine";
-  const nextCode=()=>{const n=data.elements.filter(e=>e.type==="competence").length+1;return "C-"+String(n).padStart(2,"0");};
+  const nextCode=()=>{const n=Math.max(0,...data.elements.map(e=>Number(String(e.code).match(/^C-(\d+)$/i)?.[1]||0)))+1;return "C-"+String(n).padStart(2,"0");};
   const [form,setForm]=useState({code:element?.code||nextCode(),libelle:element?.libelle||"",categorie:element?.categorie||"",unite:element?.unite||"",niveau_requis:element?.niveau_requis??DEFAULT_REQUIRED});
   const set=(k,v)=>setForm(f=>({...f,[k]:v}));
   const body={...form,unite:form.unite||null};
