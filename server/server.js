@@ -1023,22 +1023,31 @@ app.get("/api/saisie/context", requireAuth, requireModule("saisie"), async (req,
 
 app.get("/api/pm/context", requireAuth, requireModule("pm"), async (req, res) => {
   try {
-    const [units, allMachines, employees, programmes, references] = await Promise.all([
+    const [units, allMachines, employees, programmes, references, teamRows, unitAssociations] = await Promise.all([
       userUnits(req.user).then(units=>pmLocationsForUser(req.user,units)),
       isInstrumentation(req.user)
         ? supabaseReadAll("machines","?select=tag,unite,designation,actif,departement&order=tag.asc")
         : visibleMachineRows(req.user),
       supabaseRequest("effectif", { query: "?select=id,nom,prenom,service,actif&actif=eq.true&order=nom.asc,prenom.asc" }),
       supabaseReadAll("pm_programmees","?select=id,frequence&order=id.asc"),
-      desktopSettings.list()
+      desktopSettings.list(),
+      isAdmin(req.user) ? Promise.resolve(null) : remoteEffectifWithUnits(req.user),
+      supabaseRequest("effectif_unites", { query: "?select=effectif_id,unite&order=unite.asc" })
     ]);
     const machines = allMachines.filter(row => Number(row.actif)===1 && units.includes(row.unite));
     const technician = [req.user.nom, req.user.prenom].filter(Boolean).join(" ").trim();
+    const associationsById = new Map();
+    for (const association of unitAssociations) {
+      const key=String(association.effectif_id);
+      if(!associationsById.has(key))associationsById.set(key,[]);
+      associationsById.get(key).push(association.unite);
+    }
+    const technicians = isAdmin(req.user)
+      ? employees.map(row => ({ id: row.id, name: [row.nom, row.prenom].filter(Boolean).join(" ").trim(), units: associationsById.get(String(row.id)) || [] }))
+      : (teamRows || []).map(row => ({ id: [row.nom,row.prenom].join("-"), name: [row.nom,row.prenom].filter(Boolean).join(" ").trim(), units: row.units || [] }));
     res.json({
       units, machines, technician,
-      technicians: req.user.role === "admin"
-        ? employees.map(row => ({ id: row.id, name: [row.nom, row.prenom].filter(Boolean).join(" ").trim() }))
-        : [{ id: req.user.id, name: technician }],
+      technicians,
       frequencies: [...new Set([...references.filter(r=>r.type_liste==="frequence_pm"&&r.actif).map(r=>r.valeur),...programmes.map(row => row.frequence)].filter(Boolean))].sort(),
       services: req.user.role==="admin" ? [...new Set([...references.filter(r=>r.type_liste==="service"&&r.actif).map(r=>r.valeur),...employees.map(row=>row.service)].filter(Boolean))].sort() : [req.user.service].filter(Boolean)
     });
@@ -1512,8 +1521,17 @@ app.post("/api/pm/:id/realiser", requireAuth, requirePermission("pm","edit"), as
     if (!startText || !endText || !Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end < start) {
       return res.status(400).json({ error: "Les dates de début et de fin sont invalides" });
     }
-    const technician = req.user.role === "admin" ? String(req.body.technicien || "").trim() : [req.user.nom, req.user.prenom].filter(Boolean).join(" ").trim();
+    const technician = String(req.body.technicien || "").trim();
     if (!technician) return res.status(400).json({ error: "Technicien obligatoire" });
+    if (isAdmin(req.user)) {
+      const staff = await supabaseRequest("effectif",{query:"?select=nom,prenom,actif&actif=eq.true"});
+      if (!staff.some(row => [row.nom,row.prenom].filter(Boolean).join(" ").trim() === technician))
+        return res.status(400).json({error:"Technicien sélectionné introuvable ou inactif."});
+    } else {
+      const staff = await remoteEffectifWithUnits(req.user);
+      const matches = staff.filter(row => [row.nom,row.prenom].filter(Boolean).join(" ").trim() === technician && (row.units || []).includes(pm.unite));
+      if (matches.length !== 1) return res.status(403).json({error:"Le technicien doit appartenir à votre équipe dans cette localisation."});
+    }
     const now = localTimestamp();
     const payload = {
       uuid: crypto.randomUUID(), id_pm_prog: pm.id, machine_tag: pm.machine_tag,
@@ -1606,8 +1624,17 @@ app.put("/api/pm/:id/realisation", requireAuth, requirePermission("pm","edit"), 
     const start=new Date(startText.replace(" ","T")),end=new Date(endText.replace(" ","T"));
     if(!startText||!endText||!Number.isFinite(start.getTime())||!Number.isFinite(end.getTime())||end<start)
       return res.status(400).json({error:"Les dates de début et de fin sont invalides."});
-    const technician=req.user.role==="admin"?String(req.body.technicien||"").trim():[req.user.nom,req.user.prenom].filter(Boolean).join(" ").trim();
+    const technician=String(req.body.technicien||"").trim();
     if(!technician)return res.status(400).json({error:"Technicien obligatoire."});
+    if(isAdmin(req.user)){
+      const staff=await supabaseRequest("effectif",{query:"?select=nom,prenom,actif&actif=eq.true"});
+      if(!staff.some(row=>[row.nom,row.prenom].filter(Boolean).join(" ").trim()===technician))
+        return res.status(400).json({error:"Technicien sélectionné introuvable ou inactif."});
+    }else{
+      const staff=await remoteEffectifWithUnits(req.user);
+      const matches=staff.filter(row=>[row.nom,row.prenom].filter(Boolean).join(" ").trim()===technician&&(row.units||[]).includes(pm.unite));
+      if(matches.length!==1)return res.status(403).json({error:"Le technicien doit appartenir à votre équipe dans cette localisation."});
+    }
     const updated=await supabaseRequest("pm_realisees",{
       method:"PATCH",query:"?id=eq."+encodeURIComponent(existing[0].id)+"&select=*",
       prefer:"return=representation",body:{
