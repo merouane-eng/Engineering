@@ -68,7 +68,7 @@ const remoteResources = new Map([
   ["effectif_unites", "GET POST DELETE"],
   ["machines", "GET POST PATCH DELETE"],
   ["pannes", "GET POST PATCH"],
-  ["pm_programmees", "GET POST PATCH"],
+  ["pm_programmees", "GET POST PATCH DELETE"],
   ["pm_realisees", "GET POST PATCH DELETE"],
   ["operating_time", "GET POST PATCH"],
   ["operating_machines_critiques", "GET POST DELETE"],
@@ -1508,6 +1508,27 @@ app.put("/api/pm/:id/statut", requireAuth, requirePermission("pm","edit"), async
     }
     return res.json({ok:true,id:pm.id,statut:"Planifiée"});
   } catch(error){return res.status(502).json({error:"Modification du statut PM impossible : "+error.message});}
+});
+
+// Suppression sécurisée d'une PM planifiée ou réalisée. Les FK Supabase suppriment ses réalisations liées en cascade.
+app.delete("/api/pm/:id", requireAuth, requirePermission("pm","edit"), async (req,res) => {
+  try {
+    const found=await supabaseRequest("pm_programmees",{query:"?select=*&id=eq."+encodeURIComponent(req.params.id)+"&limit=1"});
+    const pm=found[0];
+    if(!pm)return res.status(404).json({error:"PM introuvable."});
+    const allowed=pmLocationsForUser(req.user,await allowedUnitsForUser(req.user));
+    if(!allowed.includes(pm.unite))return res.status(403).json({error:"Localisation non autorisée."});
+    if(!pmInDepartment(req.user,pm))return res.status(403).json({error:"PM réservée à un autre département."});
+    const machineRows=await supabaseRequest("machines",{query:"?select=tag,unite,departement&tag=eq."+encodeURIComponent(pm.machine_tag)+"&limit=1"});
+    if(!machineRows[0]||machineRows[0].unite!==pm.unite||!machineInDepartment(req.user,machineRows[0]))
+      return res.status(403).json({error:"Machine PM hors de votre département."});
+    const deleted=await supabaseRequest("pm_programmees",{
+      method:"DELETE",query:"?id=eq."+encodeURIComponent(pm.id)+"&select=id",
+      prefer:"return=representation"
+    });
+    if(!deleted?.length)return res.status(404).json({error:"Suppression non confirmée."});
+    return res.json({ok:true,id:pm.id});
+  }catch(error){return res.status(502).json({error:"Suppression de la PM impossible : "+error.message});}
 });
 
 // Modification des informations d'une PM déjà réalisée.
