@@ -50,7 +50,7 @@ export const realizationIndex=items=>{
     const id=String(r?.id_pm_prog??"");if(!id)continue;
     const last=map.get(id);
     const stamp=String(r.date_fin||r.date_debut||r.date_creation||"");
-    if(!last||stamp>last.stamp)map.set(id,{name:String(r.technicien||"").trim(),date:validDay(r.date_fin)||validDay(r.date_debut)||validDay(r.date_creation),stamp});
+    if(!last||stamp>last.stamp)map.set(id,{name:String(r.technicien||"").trim(),date:validDay(r.date_fin)||validDay(r.date_debut)||validDay(r.date_creation),stamp,record:r});
   }
   return map;
 };
@@ -58,6 +58,6 @@ export const mergeRealizations=(items,realizations)=>{
   const index=realizationIndex(realizations);
   return (items||[]).map(pm=>{
     const realized=index.get(String(pm.id));
-    return {...pm,realisation_technicien:realized?.name||"",realisation_date:realized?.date||""};
+    return {...pm,realisation_technicien:realized?.name||"",realisation_date:realized?.date||"",realisation_record:realized?.record||null};
   });
 };
