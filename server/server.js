@@ -65,6 +65,7 @@ if (sessionSecret.length < 32 || sessionSecret === serverKey || sessionSecret ==
 // The server credential is used only for the original Engineering Data API resources.
 const remoteResources = new Map([
   ["effectif", "GET POST PATCH DELETE"],
+  ["notifications_etat", "GET POST"],
   ["effectif_unites", "GET POST DELETE"],
   ["machines", "GET POST PATCH DELETE"],
   ["pannes", "GET POST PATCH"],
@@ -1361,6 +1362,60 @@ app.get("/api/dashboard",requireAuth,requireModule("accueil"),async(req,res)=>{
   }catch(error){return res.status(502).json({error:"Chargement du tableau de bord impossible : "+error.message});}
 });
 
+
+function buildEngineeringNotifications(pmRows,woRows,states){
+  const today=new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Algiers"});
+  const plusDays=(date,days)=>{const d=new Date(date+"T12:00:00");d.setDate(d.getDate()+days);return d.toLocaleDateString("en-CA",{timeZone:"Africa/Algiers"});};
+  const soon=plusDays(today,3);
+  const readMap=new Map((states||[]).map(row=>[row.cle,row.lu_at]));
+  const items=[];
+  for(const row of pmRows||[]){
+    const status=String(row.statut||"").trim().toLowerCase();
+    if(["réalisée","realisee","réalisé","realise","done","completed","annulée","annulee","cancelled"].includes(status))continue;
+    const date=String(row.date_prevue||"").slice(0,10);
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>soon)continue;
+    const overdue=date<today;
+    const cle="pm:"+row.id+":"+date;
+    items.push({key:cle,type:"pm",severity:overdue?"critical":"warning",
+      title:overdue?"PM en retard":"PM à échéance proche",
+      message:(row.machine_tag||row.machine_designation||"Machine")+" · "+(row.unite||"")+(overdue?" · prévue le "+date:" · prévue le "+date),
+      date,targetModule:"pm",targetId:row.id,readAt:readMap.get(cle)||null});
+  }
+  for(const row of woRows||[]){
+    if(isClosedPanne(row.statut))continue;
+    const cle="wo:"+row.id+":"+String(row.statut||"Open");
+    items.push({key:cle,type:"wo",severity:"info",title:"WO ouvert",
+      message:(row.wo||"WO")+" · "+(row.machine||"Machine")+" · "+(row.unite||"")+(row.probleme?" · "+row.probleme:""),
+      date:row.date_panne||"",targetModule:"liste",targetId:row.id,readAt:readMap.get(cle)||null});
+  }
+  const rank={critical:0,warning:1,info:2};
+  return items.sort((a,b)=>(rank[a.severity]-rank[b.severity])||String(b.date).localeCompare(String(a.date))).slice(0,100);
+}
+
+app.get("/api/notifications",requireAuth,async(req,res)=>{
+  try{
+    const [pmRows,woRows,states]=await Promise.all([
+      permissionAllowed(req.user,"pm","view")?remoteModuleRows("pm",req.user):Promise.resolve([]),
+      permissionAllowed(req.user,"liste","view")?remoteModuleRows("liste",req.user):Promise.resolve([]),
+      supabaseRequest("notifications_etat",{query:"?select=cle,lu_at&effectif_id=eq."+encodeURIComponent(req.user.supabase_id||req.user.id)})
+    ]);
+    return res.json({items:buildEngineeringNotifications(pmRows,woRows,states)});
+  }catch(error){return res.status(502).json({error:"Chargement des notifications impossible : "+error.message});}
+});
+
+app.post("/api/notifications/read",requireAuth,async(req,res)=>{
+  try{
+    const keys=[...new Set((Array.isArray(req.body?.keys)?req.body.keys:[]).map(v=>String(v)).filter(v=>/^(pm|wo):/.test(v)))].slice(0,100);
+    if(!keys.length)return res.json({ok:true});
+    const now=new Date().toISOString();
+    const rows=keys.map(cle=>({effectif_id:String(req.user.supabase_id||req.user.id),cle,lu_at:now}));
+    await supabaseRequest("notifications_etat",{
+      method:"POST",query:"?on_conflict="+encodeURIComponent("effectif_id,cle"),
+      prefer:"resolution=merge-duplicates,return=minimal",body:rows
+    });
+    return res.json({ok:true,lu_at:now});
+  }catch(error){return res.status(502).json({error:"Mise à jour des notifications impossible : "+error.message});}
+});
 
 app.get("/api/modules/:module", requireAuth, (req, res, next) => requireModule(req.params.module)(req, res, next), async (req, res) => {
   const module = req.params.module;
