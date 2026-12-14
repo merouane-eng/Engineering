@@ -822,6 +822,16 @@ function PreventiveMaintenance({ user }) {
     } catch(err){setError(err.message);}
   };
 
+  const supprimerPM = async row => {
+    const label=row.machine_tag||row.machine_designation||("PM #"+row.id);
+    if(!window.confirm("Supprimer définitivement la PM "+label+" ?"+(done(row)?" Sa réalisation et son historique associé seront également supprimés.":"")+" Cette action est irréversible."))return;
+    setError("");
+    try {
+      await api("/api/pm/"+row.id,{method:"DELETE"});
+      load();
+    } catch(err){setError(err.message);}
+  };
+
   const realize = async event => {
     event.preventEvent?.();
     event.preventDefault();
@@ -862,7 +872,7 @@ function PreventiveMaintenance({ user }) {
     <div className="bl-count"><span><strong>{filtered.length}</strong> PM sur {rows.length}</span><span>Cartes et liste synchronisées avec les filtres</span></div>
     <div className="operationsActions">{canPlan && <button className="primary" onClick={openForm}><Plus /> Ajouter une PM</button>}</div>
     </>}
-    {pmView==="planning"&&<PMPlanning items={rows} user={user} canPlan={canPlan} onPlan={openForm} canRealize={permissionAllowed(user,"pm","edit")} onRealize={openRealization} canEdit={permissionAllowed(user,"pm","edit")} onEdit={openEditRealization} canAssign={isAdmin(user)} onAssign={()=>setPmView("liste")}/>}
+    {pmView==="planning"&&<PMPlanning items={rows} user={user} canPlan={canPlan} onPlan={openForm} canRealize={permissionAllowed(user,"pm","edit")} onRealize={openRealization} canEdit={permissionAllowed(user,"pm","edit")} onEdit={openEditRealization} canDelete={permissionAllowed(user,"pm","edit")} onDelete={supprimerPM} canAssign={isAdmin(user)} onAssign={()=>setPmView("liste")}/>}
     {pmView==="liste"&&<div className="tableWrap">
       <table>
         <thead><tr><th>Date prévue</th><th>Localisation</th><th>Machine</th><th>Fréquence</th><th>Responsable</th><th>Service intervenant</th><th>Statut</th><th /></tr></thead>
@@ -871,7 +881,7 @@ function PreventiveMaintenance({ user }) {
           <td>{row.machine_tag} — {row.machine_designation || ""}</td><td>{row.frequence}</td>
           <td>{row.responsable || "—"}</td>
           <td>{user.role==="admin" ? <div className="pm-serviceAssign"><select aria-label={"Service de la PM "+row.id} value={serviceDrafts[row.id] ?? row.service_intervenant ?? ""} onChange={e=>setServiceDrafts(old=>({...old,[row.id]:e.target.value}))}><option value="">Non attribuée</option>{[...new Set([...servicesPM,row.service_intervenant].filter(Boolean))].map(s=><option key={s} value={s}>{s}</option>)}</select><button type="button" onClick={()=>assignService(row)} title="Enregistrer le service intervenant">Valider</button></div> : (row.attribution_requise?<span title="Affectation par un administrateur requise">Non attribuée · consultation seule</span>:(row.service_intervenant||"—"))}</td><td>{row.statut}</td>
-          <td className="actions">{!row.consultation_seule && permissionAllowed(user,"pm","edit") && (done(row) ? <><button type="button" onClick={() => openEditRealization(row)}>Modifier</button><button type="button" onClick={() => replanifier(row)}>Replanifier</button></> : row.statut === "Planifiée" ? <button className="primary" onClick={() => openRealization(row)}>Réaliser</button> : null)}{row.attribution_requise&&<small title="Un administrateur doit renseigner le service intervenant">Affectation requise</small>}</td>
+          <td className="actions">{!row.consultation_seule && permissionAllowed(user,"pm","edit") && <>{done(row) ? <><button type="button" onClick={() => openEditRealization(row)}>Modifier</button><button type="button" onClick={() => replanifier(row)}>Replanifier</button></> : row.statut === "Planifiée" ? <button className="primary" onClick={() => openRealization(row)}>Réaliser</button> : null}<button type="button" className="danger" onClick={() => supprimerPM(row)}>Supprimer</button></>}{row.attribution_requise&&<small title="Un administrateur doit renseigner le service intervenant">Affectation requise</small>}</td>
         </tr>)}</tbody>
       </table>
       {!filtered.length && <div className="empty">Aucune maintenance préventive</div>}
