@@ -5,7 +5,7 @@ import {
   Activity, CalendarClock, Gauge, LayoutDashboard, LogOut, Menu,
   Settings, Siren, Users, Wrench, ClipboardPlus, ClipboardList, Search, Plus, Save, X,
   ArrowUpRight, CalendarDays, CheckCircle2, CircleAlert, Clock3, PlusCircle, ClipboardCheck,
-  Filter, TrendingUp, BarChart3, PieChart, Layers, MapPin, Boxes, RotateCcw, Sun, Moon, ShieldAlert, Bell, Volume2, VolumeX, CheckCheck, X
+  Filter, TrendingUp, BarChart3, PieChart, Layers, MapPin, Boxes, RotateCcw, Sun, Moon, ShieldAlert, Bell, Volume2, VolumeX, CheckCheck
 } from "lucide-react";
 import "./styles.css";
 import Effectif from "./EffectifRH.jsx";
