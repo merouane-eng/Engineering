@@ -29,6 +29,8 @@ export const ACCESS_MODULES=[
   ["stock_magasins","Stock — magasins et paramètres",["view","create","edit"]],
   ["stock_transferts","Stock — transferts",["view","create","edit"]],
   ["stock_inventaire","Stock — inventaire physique",["view","create","edit"]],
+  // Skill matrix : Voir = consulter, Ajouter = évaluer les niveaux, Modifier = configurer machines/compétences.
+  ["skills","Skill matrix",["view","create","edit"]],
   ["parametres","Paramètres",["view"]]
 ];
 export const ACCESS_ACTIONS=["view","create","edit"];
@@ -62,6 +64,7 @@ export function defaultPermission(user,module,action="view"){
   if(isAdmin(user))return true;
   const lead=isLead(user);
   if(module.startsWith("stock"))return stockDefault(module,action,lead);
+  if(module==="skills")return action==="edit"?false:lead;
   if(action==="view")return ["effectif","stats"].includes(module)?lead:true;
   if(module==="machines"||module==="sop")return lead;
   if(module==="effectif")return false;

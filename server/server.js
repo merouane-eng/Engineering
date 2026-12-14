@@ -12,6 +12,7 @@ import {referenceConsumedPiece} from "./partsReference.js";
 import {registerMachinePartsRoutes,HISTORY_TABLE} from "./machineParts.js";
 import {registerNotificationRoutes,STATE_TABLE,SUB_TABLE} from "./notifications.js";
 import {registerStockRoutes,STOCK_TABLES} from "./stock.js";
+import {registerSkillRoutes} from "./skills.js";
 import { readAllSupabase } from "./paginatedSupabase.js";
 import {isClosedPanne,canonicalPanneStatus} from "../client/src/panneStatus.js";
 import { localisationSite, SITES, LOCALISATION_CODES } from "../client/src/locationModel.js";
@@ -91,7 +92,11 @@ const remoteResources = new Map([
   ["rpc/engineering_references_rpc", "POST"],
   // Module Stock : aucune suppression de données sauf les liens de compatibilité et d'affectation.
   ...STOCK_TABLES.map(table=>[table,["stk_piece_machines","stk_magasin_unites"].includes(table)?"GET POST PATCH DELETE":"GET POST PATCH"]),
-  ["rpc/stk_appliquer", "POST"]
+  ["rpc/stk_appliquer", "POST"],
+  // Skill matrix : les éléments ne sont jamais supprimés (désactivation), seules les évaluations peuvent l'être.
+  ["skm_elements", "GET POST PATCH"],
+  ["skm_evaluations", "GET POST PATCH DELETE"],
+  ["skm_historique", "GET POST"]
 ]);
 
 function localTimestamp() {
@@ -190,6 +195,7 @@ const modules = {
   operating: ["admin", "superviseur", "technicien"],
   stats: ["admin", "superviseur", "technicien"],
   stock: ["admin", "superviseur", "technicien"],
+  skills: ["admin", "superviseur", "technicien"],
   sop: [], // SOP désactivé pour tous les comptes.
   parametres: ["admin"]
 };
@@ -2222,6 +2228,7 @@ const machineParts=registerMachinePartsRoutes(app,{requireAuth,supabaseRequest,s
 const notifications=registerNotificationRoutes(app,{requireAuth,supabaseRequest,remoteModuleRows,canValidatePM,permittedModule,accessManager,localTimestamp,
   todayLocal:()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Algiers",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())});
 const stock=registerStockRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll,permissionAllowed,isAdmin,allowedUnitsForUser,visibleMachineRows,localTimestamp});
+registerSkillRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll,permissionAllowed,isAdmin,sameDepartment,allowedUnitsForUser});
 accessManager.register(app,requireAuth);
 const desktopSettings=createSettingsHandlers({supabaseRequest,remoteEffectifWithUnits});
 desktopSettings.register(app,requireAuth);

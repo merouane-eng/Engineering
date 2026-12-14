@@ -3,7 +3,7 @@ import React,{useEffect,useState} from "react";
 import {
  Activity,ArrowRight,ArrowUpRight,CalendarClock,CalendarDays,CheckCircle2,CircleAlert,ClipboardCheck,
  ClipboardList,Clock3,Gauge,PlusCircle,RefreshCw,Users,Wrench,AlarmClock,BarChart3,Sparkles,Boxes
-} from "lucide-react";
+,GraduationCap} from "lucide-react";
 // Indicateurs Stock intégrés à l'Accueil (chargés à la demande avec Recharts).
 const StockHomeSection=React.lazy(()=>import("../stock/StockHome.jsx"));
 import "./home.css";
@@ -76,7 +76,8 @@ export default function HomeDashboard({user,onNavigate,api}){
   ["pm","Planifier une PM","Organiser la maintenance préventive",CalendarClock,"green"],
   ["operating","Saisir l’Operating Time","Heures de marche des machines critiques",Gauge,"teal"],
   ["stats","Voir les statistiques","Analyser les indicateurs maintenance",BarChart3,"violet"],
-  ["stock","Gérer le stock","Pièces, magasins, demandes WO et inventaires",Boxes,"blue"]
+  ["stock","Gérer le stock","Pièces, magasins, demandes WO et inventaires",Boxes,"blue"],
+  ["skills","Skill matrix","Niveaux de l’équipe par machine et compétence",GraduationCap,"violet"]
  ].filter(([m])=>can(m));
  return <div className="dashboard hm-home">
   <section className="hm-hero">

@@ -13,3 +13,9 @@
 - Droits : lignes `stock`, `stock_mouvements`, `stock_magasins`, `stock_transferts`, `stock_inventaire` (Voir / Ajouter / Modifier, sens détaillé dans `STOCK_RIGHTS`). Les opérations sur un magasin exigent qu'il soit affecté à une unité de l'utilisateur (ou qu'il en soit responsable) ; l'admin a tous les magasins.
 - Exclus volontairement : achats, fournisseurs, prix, valorisation.
 - Tests : `tests/stock.test.mjs`, `tests/stock-routes.test.mjs`.
+
+## Skill matrix (14 déc 2026, branche test)
+- Tables additives `skm_elements` (groupe, unite nullable, type machine|competence, code unique par groupe, niveau_requis 0–4, ordre, actif), `skm_evaluations` (PK effectif_id+element_id, niveau 0–4), `skm_historique`. RLS sans policy. Migration `supabase/migrations/20261214113000_skill_matrix.sql`.
+- Groupes : Stérile, OSD, Électricité, Instrumentation (`client/src/skills/skillModel.js`, basé sur LOCALISATION_GROUPS). Personnes = effectif actif affecté (effectif_unites) aux unités du groupe ; non-admin : ses unités et son service.
+- API `server/skills.js` (/api/skills/*). Droits `skills` : voir/évaluer = responsables, configurer = admin. Éléments jamais supprimés (masqués).
+- Excel : `makeStyledXlsx` (server/excel.js). Feuille « Matrice » en premier (relue à l'import, clé = matricule × code), puis Éléments, Synthèse, Instructions. Import en 2 temps (aperçu puis apply).
