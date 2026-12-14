@@ -1044,7 +1044,9 @@ app.get("/api/pm/context", requireAuth, requireModule("pm"), async (req, res) =>
     }
     const technicians = isAdmin(req.user)
       ? employees.map(row => ({ id: row.id, name: [row.nom, row.prenom].filter(Boolean).join(" ").trim(), units: associationsById.get(String(row.id)) || [] }))
-      : (teamRows || []).map(row => ({ id: [row.nom,row.prenom].join("-"), name: [row.nom,row.prenom].filter(Boolean).join(" ").trim(), units: row.units || [] }));
+      : isLead(req.user)
+        ? (teamRows || []).map(row => ({ id: [row.nom,row.prenom].join("-"), name: [row.nom,row.prenom].filter(Boolean).join(" ").trim(), units: row.units || [] }))
+        : [{ id: req.user.id, name: technician, units }];
     res.json({
       units, machines, technician,
       technicians,
@@ -1527,10 +1529,12 @@ app.post("/api/pm/:id/realiser", requireAuth, requirePermission("pm","edit"), as
       const staff = await supabaseRequest("effectif",{query:"?select=nom,prenom,actif&actif=eq.true"});
       if (!staff.some(row => [row.nom,row.prenom].filter(Boolean).join(" ").trim() === technician))
         return res.status(400).json({error:"Technicien sélectionné introuvable ou inactif."});
-    } else {
+    } else if (isLead(req.user)) {
       const staff = await remoteEffectifWithUnits(req.user);
       const matches = staff.filter(row => [row.nom,row.prenom].filter(Boolean).join(" ").trim() === technician && (row.units || []).includes(pm.unite));
       if (matches.length !== 1) return res.status(403).json({error:"Le technicien doit appartenir à votre équipe dans cette localisation."});
+    } else if (technician !== [req.user.nom,req.user.prenom].filter(Boolean).join(" ").trim()) {
+      return res.status(403).json({error:"Vous pouvez uniquement sélectionner votre propre compte."});
     }
     const now = localTimestamp();
     const payload = {
@@ -1630,10 +1634,12 @@ app.put("/api/pm/:id/realisation", requireAuth, requirePermission("pm","edit"), 
       const staff=await supabaseRequest("effectif",{query:"?select=nom,prenom,actif&actif=eq.true"});
       if(!staff.some(row=>[row.nom,row.prenom].filter(Boolean).join(" ").trim()===technician))
         return res.status(400).json({error:"Technicien sélectionné introuvable ou inactif."});
-    }else{
+    }else if(isLead(req.user)){
       const staff=await remoteEffectifWithUnits(req.user);
       const matches=staff.filter(row=>[row.nom,row.prenom].filter(Boolean).join(" ").trim()===technician&&(row.units||[]).includes(pm.unite));
       if(matches.length!==1)return res.status(403).json({error:"Le technicien doit appartenir à votre équipe dans cette localisation."});
+    }else if(technician!==[req.user.nom,req.user.prenom].filter(Boolean).join(" ").trim()){
+      return res.status(403).json({error:"Vous pouvez uniquement sélectionner votre propre compte."});
     }
     const updated=await supabaseRequest("pm_realisees",{
       method:"PATCH",query:"?id=eq."+encodeURIComponent(existing[0].id)+"&select=*",
