@@ -19,6 +19,7 @@ import DesktopSettings from "./DesktopSettings.jsx";
 import AccessPermissions from "./AccessPermissions.jsx";
 import AdminExcelBar from "./AdminExcelBar.jsx";
 import PMPlanning from "./PMPlanning.jsx";
+import StockManagement, { StockRequestPicker } from "./StockManagement.jsx";
 import {mergeRealizations} from "./pmCalendarModel.js";
 import { useLanguage, LanguageSwitch } from "./i18n.jsx";
 
@@ -31,6 +32,7 @@ const modules = [
   ["saisie", "Saisie panne", ClipboardPlus],
   ["liste", "Liste des pannes", ClipboardList],
   ["pm", "Maintenance préventive", CalendarClock],
+  ["stock", "Pièces de rechange", Boxes],
   ["operating", "Operating Time", Gauge],
   // SOP masqué pour tous les comptes, y compris les administrateurs.
   ["stats", "Statistiques", Activity],
@@ -1243,7 +1245,8 @@ function App() {
   // Afficher immédiatement l'écran de connexion ou l'application.
   const saved = localStorage.getItem("engineering_user");
   const [user, setUser] = useState(saved ? JSON.parse(saved) : null);
-  const [module, setModule] = useState("accueil");
+  const stockPieceFromQr = new URLSearchParams(window.location.search).get("piece");
+  const [module, setModule] = useState(stockPieceFromQr ? "stock" : "accueil");
   const [menuOpen, setMenuOpen] = useState(false);
   const [excelRefreshKey,setExcelRefreshKey] = useState(0);
   useEffect(()=>{
@@ -1269,7 +1272,7 @@ function App() {
   if(user.must_change_password)return <FirstPasswordChange onComplete={login} onLogout={logout}/>;
   const allowed = item => item==="control-center" ? isAdmin(user) : permittedModule(user,item);
   const visibleModule=allowed(module)?module:modules.find(([id])=>allowed(id))?.[0]||"";
-  const content = !visibleModule?<div className="formError">Aucun module autorisé pour ce compte. Contactez un administrateur.</div>:visibleModule === "accueil" ? <Dashboard user={user} onNavigate={setModule} /> : visibleModule === "stats" ? <StatsMaster theme={theme} onThemeChange={setTheme} language={language} /> : visibleModule === "machines" ? <MachinePage user={user} /> : visibleModule === "saisie" ? <FailureEntry user={user} /> : visibleModule === "pm" ? <PreventiveMaintenance user={user} /> : visibleModule === "operating" ? <OperatingTime user={user} /> : visibleModule === "control-center" && isAdmin(user) ? <ControlCenter user={user} /> : visibleModule === "effectif" ? <Effectif user={user} api={api} /> :
+  const content = !visibleModule?<div className="formError">Aucun module autorisé pour ce compte. Contactez un administrateur.</div>:visibleModule === "accueil" ? <Dashboard user={user} onNavigate={setModule} /> : visibleModule === "stats" ? <StatsMaster theme={theme} onThemeChange={setTheme} language={language} /> : visibleModule === "machines" ? <MachinePage user={user} /> : visibleModule === "saisie" ? <FailureEntry user={user} /> : visibleModule === "pm" ? <PreventiveMaintenance user={user} /> : visibleModule === "stock" ? <StockManagement user={user} api={api} /> : visibleModule === "operating" ? <OperatingTime user={user} /> : visibleModule === "control-center" && isAdmin(user) ? <ControlCenter user={user} /> : visibleModule === "effectif" ? <Effectif user={user} api={api} /> :
     visibleModule === "parametres" ? <AccessSettings user={user} /> : <DataPage key={visibleModule} module={visibleModule} user={user} />;
   return <div className="appShell">
     <aside id="engineering-sidebar" className={menuOpen ? "sidebar open" : "sidebar"}>
