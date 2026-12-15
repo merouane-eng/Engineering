@@ -174,6 +174,7 @@ export default function StockManagement({ user, api, onNavigate }) {
       <div className="sp-kpi"><span>Entrepôts accessibles</span><strong>{data?.warehouses?.length ?? "—"}</strong></div>
       <div className="sp-kpi"><span>Demandes en attente</span><strong>{(data?.demands || []).filter(d => d.statut === "En attente").length}</strong></div>
       <div className="sp-kpi"><span>Bons de sortie</span><strong>{data?.vouchers?.length ?? "—"}</strong></div>
+      <div className="sp-kpi"><span>Coût des sorties</span><strong>{money((data?.vouchers || []).reduce((sum, voucher) => sum + Number(voucher.cout_total || 0), 0))}</strong></div>
     </section>
     <nav className="sp-tabs">{tabs.map(([id, label, Icon]) => <button key={id} className={tab === id ? "active" : ""} onClick={() => { setTab(id); setQuery(""); }}><Icon/>{label}</button>)}</nav>
     {tab === "pieces" && <>
@@ -212,7 +213,8 @@ export default function StockManagement({ user, api, onNavigate }) {
         const status = d.statut === "En attente" ? "wait" : d.statut === "Rejetée" ? "no" : "ok";
         const voucher = (data?.vouchers || []).find(v => String(v.demande_id) === String(d.id));
         return <article className="sp-request" key={d.id}><div className="sp-requestHead"><h3>{d.numero} · {d.wo ? "WO " + d.wo : d.pm_programmee_id ? "PM #" + d.pm_programmee_id : "Demande libre"}</h3><span className={"sp-status " + status}>{d.statut}</span></div><p>{d.demandeur_nom} · {d.unite || "—"} · {new Date(d.cree_le).toLocaleString("fr-DZ")}</p><div className="sp-tableWrap"><table><thead><tr><th>Pièce</th><th>Entrepôt</th><th>Demandée</th><th>Sortie</th></tr></thead><tbody>{lines.map(l => <tr key={l.id}><td>{data.pieces.find(p => String(p.id) === String(l.piece_id))?.reference || l.piece_id} — {data.pieces.find(p => String(p.id) === String(l.piece_id))?.designation || ""}</td><td>{data.warehouses.find(w => String(w.id) === String(l.magasin_id))?.nom || "—"}</td><td>{qty(l.qte_demandee)}</td><td>{qty(l.qte_sortie)}</td></tr>)}</tbody></table></div>
-          <div className="sp-requestActions">
+          {voucher && <p><strong>Bon {voucher.numero}</strong> · Coût des pièces : <strong>{money(voucher.cout_total)}</strong></p>}
+        <div className="sp-requestActions">
             {d.statut === "En attente" && permissions.canApprove && <><button onClick={() => action("/api/stock/requests/" + d.id + "/approve")}>Approuver</button><button onClick={() => { const reason = window.prompt("Motif du rejet"); if (reason) action("/api/stock/requests/" + d.id + "/reject", { motif: reason }); }}>Refuser</button></>}
             {d.statut === "Validée" && permissions.canIssue && <button className="sp-primary" disabled={busy} onClick={() => action("/api/stock/requests/" + d.id + "/issue")}>Confirmer la sortie magasin</button>}
             {voucher && <button onClick={() => printVoucher(voucher)}>Bon {voucher.numero} · Imprimer</button>}
