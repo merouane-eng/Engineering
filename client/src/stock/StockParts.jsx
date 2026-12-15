@@ -5,6 +5,7 @@ import {localisationName} from "../locationModel.js";
 import {UnitPicker} from "./UnitPicker.jsx";
 import {fmt,dateTime,matches,Modal,Badge,Notice,Field} from "./stockShared.jsx";
 import {partQrDataUrl,partUrl} from "../qr/qrModel.js";
+import "../qr/qr.css";
 
 const status=p=>Number(p.disponible)<=0?["Rupture","bad"]:Number(p.stock_min)>0&&p.disponible<p.stock_min?["Sous le minimum","warn"]:["Disponible","ok"];
 const unitName=u=>u?(localisationName(u)||u):"";
@@ -15,15 +16,55 @@ export function placeLabel(p,ctx){
   return [m?.code,e?.code].filter(Boolean).join(" · ");
 }
 
+// Cache des QR des pièces (calculés une fois par référence).
+const qrCache=new Map();
+function usePartQrs(refs){
+  const [,tick]=useState(0);
+  useEffect(()=>{let alive=true;const todo=refs.filter(r=>!qrCache.has(r)).slice(0,300);
+    if(!todo.length)return;
+    Promise.all(todo.map(r=>partQrDataUrl(r).then(u=>qrCache.set(r,u)).catch(()=>{}))).then(()=>alive&&tick(x=>x+1));
+    return ()=>{alive=false;};},[refs.join("|")]);
+  return r=>qrCache.get(r);
+}
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+export const PART_LABEL_SIZES={small:"Petite · 24 par page",medium:"Moyenne · 12 par page",large:"Grande · 6 par page"};
+// Planche A4 d'étiquettes QR (même mécanisme d'impression que les QR machines).
+export async function printPartLabels(list,ctx,size="small"){
+  const codes=await Promise.all(list.map(p=>qrCache.get(p.reference)||partQrDataUrl(p.reference)));
+  document.getElementById("qr-print-root")?.remove();
+  const root=document.createElement("div");root.id="qr-print-root";root.className="qr-sheet qr-"+size;
+  root.innerHTML=list.map((p,i)=>`<div class="qr-label"><img src="${codes[i]}" alt=""/><div class="qr-tag">${esc(p.reference)}</div><div class="qr-name">${esc(p.designation)}</div><div class="qr-loc">${esc([p.categorie,placeLabel(p,ctx)].filter(Boolean).join(" · "))}</div></div>`).join("");
+  document.body.appendChild(root);document.body.classList.add("qr-printing");
+  await Promise.all([...root.querySelectorAll("img")].map(img=>img.decode().catch(()=>{})));
+  const cleanup=()=>{document.body.classList.remove("qr-printing");root.remove();window.removeEventListener("afterprint",cleanup);};
+  window.addEventListener("afterprint",cleanup);window.print();
+  setTimeout(()=>{if(!window.matchMedia("print").matches)cleanup();},1500);
+}
+const TONE={Rupture:"bad","Sous le minimum":"warn",Disponible:"ok"};
+
 export function PartsCatalogue({api,ctx,pieces,reloadPieces,openPiece}){
   const [q,setQ]=useState(""),[cat,setCat]=useState(""),[crit,setCrit]=useState(""),[etat,setEtat]=useState(""),[actifs,setActifs]=useState("1"),[unit,setUnit]=useState(""),[mag,setMag]=useState(""),[edit,setEdit]=useState(null),[msg,setMsg]=useState(null);
+  const [sel,setSel]=useState(()=>new Set()),[size,setSize]=useState("small"),[busy,setBusy]=useState(false),[grouped,setGrouped]=useState(()=>localStorage.getItem("stk_cat_group")!=="0");
   const units=[...new Set(pieces.flatMap(unitsOf))].sort();
+  const topOf=p=>{const c=ctx.categories.find(x=>x.id===p.categorie_id);return c?.parent_id?ctx.categories.find(x=>x.id===c.parent_id):c;};
   const list=pieces.filter(p=>matches(q,p.reference,p.designation,p.fabricant,p.ref_fabricant,p.modele,p.sous_categorie,p.machines.join(" "))&&(!cat||String(p.categorie_id)===cat||String(ctx.categories.find(c=>c.id===p.categorie_id)?.parent_id)===cat)&&(!crit||p.criticite===crit)
     &&(!etat||status(p)[0]===etat)&&(actifs!=="1"||p.actif!==false)&&(!unit||(unit==="-"?!unitsOf(p).length:unitsOf(p).includes(unit)))&&(!mag||String(p.magasin_id)===mag)).sort((a,b)=>a.reference.localeCompare(b.reference));
+  const qr=usePartQrs(list.map(p=>p.reference));
+  const groups=useMemo(()=>{if(!grouped)return [["",null,list]];const m=new Map();
+    for(const p of list){const c=topOf(p),k=c?.nom||"Sans catégorie";if(!m.has(k))m.set(k,[]);m.get(k).push(p);}
+    return [...m].sort((a,b)=>a[0]==="Sans catégorie"?1:b[0]==="Sans catégorie"?-1:a[0].localeCompare(b[0])).map(([k,v])=>[k,k,v]);},[list,grouped]);
+  const toggle=id=>setSel(s=>{const n=new Set(s);n.has(id)?n.delete(id):n.add(id);return n;});
+  const setMany=(items,on)=>setSel(s=>{const n=new Set(s);for(const p of items)on?n.add(p.id):n.delete(p.id);return n;});
+  const chosen=pieces.filter(p=>sel.has(p.id)).sort((a,b)=>a.reference.localeCompare(b.reference));
+  const print=async()=>{setBusy(true);try{await printPartLabels(chosen,ctx,size);}finally{setBusy(false);}};
+  const pickCategory=id=>{if(!id)return;const items=pieces.filter(p=>(p.actif!==false)&&(String(p.categorie_id)===id||String(ctx.categories.find(c=>c.id===p.categorie_id)?.parent_id)===id));setMany(items,true);
+    setMsg({ok:items.length+" pièce(s) de « "+(ctx.categories.find(c=>String(c.id)===id)?.nom||"")+" » ajoutée(s) à la sélection."});};
+  const allOn=list.length>0&&list.every(p=>sel.has(p.id));
   return <section className="stk-panel">
     <div className="stk-toolbar wrap">
       <div className="stk-search"><Search/><input placeholder="Référence, désignation, fabricant, machine…" value={q} onChange={e=>setQ(e.target.value)}/></div>
-      <select value={cat} onChange={e=>setCat(e.target.value)}><option value="">Toutes catégories</option>{ctx.categories.map(c=><option key={c.id} value={c.id}>{c.nom}</option>)}</select>
+      <select value={cat} onChange={e=>setCat(e.target.value)}><option value="">Toutes catégories</option>{ctx.categories.filter(c=>!c.parent_id).map(c=><React.Fragment key={c.id}><option value={c.id}>{c.nom}</option>
+        {ctx.categories.filter(x=>Number(x.parent_id)===c.id).map(x=><option key={x.id} value={x.id}>   └ {x.nom}</option>)}</React.Fragment>)}</select>
       <select value={crit} onChange={e=>setCrit(e.target.value)}><option value="">Toute criticité</option><option>Haute</option><option>Moyenne</option><option>Basse</option></select>
       <select value={etat} onChange={e=>setEtat(e.target.value)}><option value="">Tous les états</option><option>Disponible</option><option>Sous le minimum</option><option>Rupture</option></select>
       <select value={unit} onChange={e=>setUnit(e.target.value)} aria-label="Unité"><option value="">Toutes unités</option><option value="-">Pièces communes</option>{units.map(u=><option key={u} value={u}>{unitName(u)}</option>)}</select>
@@ -31,17 +72,59 @@ export function PartsCatalogue({api,ctx,pieces,reloadPieces,openPiece}){
       <select value={actifs} onChange={e=>setActifs(e.target.value)}><option value="1">Actives</option><option value="">Toutes</option></select>
       {ctx.droits.stock.edit&&<button className="primary" type="button" onClick={()=>setEdit({criticite:"Moyenne",unite:"Pièce",actif:true,machines:[],stock_min:0,qte_initiale:"",unites_affectees:!ctx.admin&&ctx.unites.length===1?[ctx.unites[0]]:[],magasin_id:ctx.mes_magasins.length===1?ctx.mes_magasins[0]:""})}><Plus/> Nouvelle pièce</button>}
     </div>
+    <div className={"stk-qrBar"+(sel.size?" active":"")}>
+      <label className="stk-qrAll"><input type="checkbox" checked={allOn} onChange={e=>setMany(list,e.target.checked)}/> Tout le filtre ({list.length})</label>
+      <select value="" onChange={e=>pickCategory(e.target.value)} aria-label="Sélectionner une catégorie"><option value="">+ Sélectionner une catégorie…</option>
+        {ctx.categories.filter(c=>!c.parent_id&&c.actif!==false).map(c=><React.Fragment key={c.id}><option value={c.id}>{c.nom}</option>
+          {ctx.categories.filter(x=>Number(x.parent_id)===c.id&&x.actif!==false).map(x=><option key={x.id} value={x.id}>   └ {x.nom}</option>)}</React.Fragment>)}</select>
+      <span className="stk-qrCount"><QrCode/><b>{sel.size}</b> pièce(s) sélectionnée(s)</span>
+      {sel.size>0&&<button type="button" className="stk-mini" onClick={()=>setSel(new Set())}>Vider</button>}
+      <label className="stk-qrGroup"><input type="checkbox" checked={grouped} onChange={e=>{setGrouped(e.target.checked);localStorage.setItem("stk_cat_group",e.target.checked?"1":"0");}}/> Regrouper par catégorie</label>
+      <select value={size} onChange={e=>setSize(e.target.value)} aria-label="Taille des étiquettes">{Object.entries(PART_LABEL_SIZES).map(([k,l])=><option key={k} value={k}>{l}</option>)}</select>
+      <button type="button" className="primary" disabled={!sel.size||busy} onClick={print}><Printer/> {busy?"Préparation…":"Imprimer les QR"}</button>
+    </div>
     <Notice message={msg} onClose={()=>setMsg(null)}/>
-    <p className="stk-count">{list.length} pièce(s)</p>
     {!list.length?<div className="stk-empty"><Package/>{pieces.length?"Aucune pièce pour ces filtres.":"Le catalogue est vide. Ajoutez la première pièce."}</div>:
-    <div className="stk-partGrid">{list.map(p=>{const [s,tone]=status(p);return <button type="button" key={p.id} className={"stk-part"+(p.actif===false?" off":"")} onClick={()=>openPiece(p.id)}>
-      <div className="stk-partTop">{p.image_url?<img src={p.image_url} alt="" loading="lazy"/>:<span className="stk-partIcon"><Package/></span>}
-        <div><span className="stk-code">{p.reference}</span><strong>{p.designation}</strong><small>{[p.categorie,p.sous_categorie,p.fabricant,p.ref_fabricant].filter(Boolean).join(" · ")||"—"}</small></div></div>
-      <div className="stk-partNums"><div><span>Disponible</span><strong>{fmt(p.disponible)}</strong></div><div><span>Réservé</span><strong>{fmt(p.reservee)}</strong></div><div><span>Min</span><strong>{fmt(p.stock_min)}</strong></div></div>
-      <div className="stk-partFoot"><span className={"stk-badge "+tone}>{s}</span><Badge value={p.criticite}/>{unitsOf(p).length>0&&<span className="stk-chip" title={"Unités : "+unitsOf(p).join(", ")}><Users/>{unitsOf(p).length>2?unitsOf(p).slice(0,2).join(", ")+" +"+(unitsOf(p).length-2):unitsOf(p).join(", ")}</span>}{placeLabel(p,ctx)&&<span className="stk-chip" title="Magasin dédié"><MapPin/>{placeLabel(p,ctx)}</span>}{p.machines.length>0&&<span className="stk-chip"><Wrench/>{p.machines.length} machine(s)</span>}{p.actif===false&&<span className="stk-badge muted">Inactive</span>}</div>
-    </button>;})}</div>}
+    groups.map(([key,label,items])=>{const gOn=items.every(p=>sel.has(p.id));return <div key={key||"all"} className="stk-partSection">
+      {label!=null&&<div className="stk-partSectionHead"><h3>{label}</h3><span>{items.length} pièce(s)</span>
+        <button type="button" className="stk-mini" onClick={()=>setMany(items,!gOn)}><QrCode/> {gOn?"Désélectionner":"Sélectionner"} la catégorie</button></div>}
+      {label==null&&<p className="stk-count">{list.length} pièce(s)</p>}
+      <div className="stk-partGrid">{items.map(p=><PartCard key={p.id} p={p} ctx={ctx} qr={qr(p.reference)} selected={sel.has(p.id)} onToggle={()=>toggle(p.id)} onOpen={()=>openPiece(p.id)}/>)}</div>
+    </div>;})}
     {edit&&<PartForm api={api} ctx={ctx} initial={edit} onClose={()=>setEdit(null)} onDone={t=>{setEdit(null);setMsg(t);reloadPieces();}}/>}
   </section>;
+}
+
+function PartCard({p,ctx,qr,selected,onToggle,onOpen}){
+  const [s]=status(p),tone=TONE[s]||"ok",u=unitsOf(p),place=placeLabel(p,ctx);
+  const min=Number(p.stock_min)||0,dispo=Number(p.disponible)||0,scale=Math.max(min*2,dispo,1),pct=Math.min(100,Math.round(dispo/scale*100));
+  return <article className={"stk-pcard "+tone+(selected?" sel":"")+(p.actif===false?" off":"")}>
+    <header className="stk-pcardHead">
+      <label className="stk-pcardCheck" title="Sélectionner pour imprimer le QR"><input type="checkbox" checked={selected} onChange={onToggle} aria-label={"Sélectionner "+p.reference}/></label>
+      <span className="stk-code">{p.reference}</span>
+      <span className={"stk-badge "+tone}>{s}</span>
+    </header>
+    <button type="button" className="stk-pcardBody" onClick={onOpen}>
+      <div className="stk-pcardInfo">
+        <strong>{p.designation}</strong>
+        <small>{[p.categorie,p.sous_categorie].filter(Boolean).join(" › ")||"Sans catégorie"}</small>
+        {(p.fabricant||p.ref_fabricant)&&<small className="muted">{[p.fabricant,p.ref_fabricant].filter(Boolean).join(" · ")}</small>}
+      </div>
+      <span className="stk-pcardQr">{qr?<img src={qr} alt={"QR "+p.reference}/>:<QrCode/>}</span>
+    </button>
+    <div className="stk-pcardStock">
+      <div className="stk-pcardDispo"><strong>{fmt(dispo)}</strong><span>{p.unite||"Pièce"} disponible(s)</span></div>
+      <div className="stk-pcardMeta"><span>Min <b>{fmt(min)}</b></span><span>Réservé <b>{fmt(p.reservee)}</b></span></div>
+      <div className="stk-pcardBar" aria-hidden="true"><i style={{width:pct+"%"}}/>{min>0&&<em style={{left:Math.min(100,min/scale*100)+"%"}}/>}</div>
+    </div>
+    <footer className="stk-pcardFoot">
+      <span className={"stk-crit c-"+(p.criticite||"Moyenne")}>{p.criticite||"Moyenne"}</span>
+      {u.length>0&&<span className="stk-chip" title={"Unités : "+u.join(", ")}><Users/>{u.length>2?u.slice(0,2).join(", ")+" +"+(u.length-2):u.join(", ")}</span>}
+      {place&&<span className="stk-chip" title="Magasin dédié"><MapPin/>{place}</span>}
+      {p.machines.length>0&&<span className="stk-chip"><Wrench/>{p.machines.length}</span>}
+      {p.actif===false&&<span className="stk-badge muted">Inactive</span>}
+    </footer>
+  </article>;
 }
 
 export function PartForm({api,ctx,initial,onClose,onDone}){

@@ -32,6 +32,11 @@
   body.qr-printing #qr-print-root{display:grid!important;background:#fff;color:#000}
   .qr-sheet.qr-medium{grid-template-columns:repeat(3,1fr);grid-auto-rows:69mm}
   .qr-sheet.qr-large{grid-template-columns:repeat(2,1fr);grid-auto-rows:93mm}
+  .qr-sheet.qr-small{grid-template-columns:repeat(4,1fr);grid-auto-rows:46mm}
+  .qr-small .qr-label img{width:30mm;height:30mm}
+  .qr-small .qr-tag{font-size:9pt}
+  .qr-small .qr-name{font-size:6.5pt}
+  .qr-small .qr-loc{font-size:6pt}
   .qr-label{display:flex;flex-direction:column;align-items:center;justify-content:center;border:.3mm dashed #999;padding:2mm;break-inside:avoid;page-break-inside:avoid;font-family:Arial,sans-serif;text-align:center;overflow:hidden}
   .qr-medium .qr-label img{width:49mm;height:49mm}
   .qr-large .qr-label img{width:70mm;height:70mm}
