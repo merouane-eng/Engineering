@@ -16,7 +16,7 @@ const tabs = [
 ];
 
 const emptyForms = {
-  piece: { reference: "", designation: "", categorie_id: "", fabricant: "", ref_fabricant: "", modele: "", unite: "Pièce", stock_min: 0, prix_vente: 0, criticite: "Moyenne", machine_tags: [] },
+  piece: { reference: "", designation: "", categorie_id: "", fabricant: "", ref_fabricant: "", modele: "", unite: "Pièce", stock_min: 0, prix_vente: 0, criticite: "Moyenne", units: [], machine_tags: [] },
   warehouse: { code: "", nom: "", description: "", units: [], responsable_nom: "" },
   location: { magasin_id: "", code: "", nom: "" },
   category: { nom: "", parent_id: "" },
@@ -55,7 +55,7 @@ export function StockRequestPicker({ unit, machine, api, onChange, label = "Dema
       .reduce((sum, row) => sum + Number(row.qte_physique || 0) - Number(row.qte_reservee || 0), 0);
     const compatible = !machine || (data.compatibility || []).some(row => String(row.piece_id) === String(piece.id) && String(row.machine_tag) === String(machine));
     return { ...piece, available: balance, compatible };
-  }).filter(piece => piece.available > 0).sort((a,b) => Number(b.compatible) - Number(a.compatible) || String(a.reference).localeCompare(String(b.reference)));
+  }).filter(piece => piece.available > 0 && (piece.units || []).includes(unit)).sort((a,b) => Number(b.compatible) - Number(a.compatible) || String(a.reference).localeCompare(String(b.reference)));
   const selected = availablePieces.find(piece => String(piece.id) === String(pieceId));
   const isCompatible = !machine || (data.compatibility || []).some(row =>
     String(row.piece_id) === String(pieceId) && String(row.machine_tag) === String(machine));
@@ -181,7 +181,7 @@ export default function StockManagement({ user, api, onNavigate }) {
     {tab === "pieces" && <>
       <div className="sp-toolbar"><div className="sp-search"><Search size={15}/><input placeholder="Rechercher code, désignation, fabricant..." value={query} onChange={e => setQuery(e.target.value)}/></div>{permissions.manageCatalog && <button className="sp-primary" onClick={() => openForm("piece")}><Plus size={15}/> Nouvelle pièce</button>}</div>
       <div className="sp-tableWrap"><table><thead><tr><th>Code / QR</th><th>Désignation</th><th>Catégorie</th><th>Entrepôts & stock</th><th>Prix de vente</th><th>Compatibilité</th><th></th></tr></thead><tbody>
-        {visiblePieces.map(piece => <tr key={piece.id}><td><div className="sp-pieceCell"><QRCodeSVG className="sp-qrMini" value={window.location.origin + "/?piece=" + piece.id} size={38}/><span><strong>{piece.code_qr || piece.reference}</strong><small>{piece.reference}</small></span></div></td><td><strong>{piece.designation}</strong><small>{piece.fabricant || "Fabricant non renseigné"} · {piece.ref_fabricant || "—"}</small></td><td>{piece.categorie_nom || "Sans catégorie"}</td><td>{(data?.warehouses || []).map(w => { const n = balanceFor(piece.id, w.id); return n > 0 ? <small key={w.id}>{w.nom}: <b>{qty(n)}</b></small> : null; })}</td><td>{money(piece.prix_vente)}</td><td>{(data?.compatibility || []).filter(c => String(c.piece_id) === String(piece.id)).length} équipement(s)</td><td>{permissions.manageCatalog && <button className="sp-btn" onClick={() => openForm("piece", { ...piece, machine_tags: (data?.compatibility || []).filter(c => String(c.piece_id) === String(piece.id)).map(c => c.machine_tag) })}>Modifier</button>}</td></tr>)}
+        {visiblePieces.map(piece => <tr key={piece.id}><td><div className="sp-pieceCell"><QRCodeSVG className="sp-qrMini" value={window.location.origin + "/?piece=" + piece.id} size={38}/><span><strong>{piece.code_qr || piece.reference}</strong><small>{piece.reference}</small></span></div></td><td><strong>{piece.designation}</strong><small>{piece.fabricant || "Fabricant non renseigné"} · {piece.ref_fabricant || "—"}</small></td><td>{piece.categorie_nom || "Sans catégorie"}<small>{(piece.units || []).join(" · ")}</small></td><td>{(data?.warehouses || []).map(w => { const rows = (data?.balances || []).filter(row => String(row.piece_id) === String(piece.id) && String(row.magasin_id) === String(w.id)); const n = rows.reduce((sum,row)=>sum+Number(row.qte_physique||0),0); const spots = rows.map(row => data.locations.find(loc=>String(loc.id)===String(row.emplacement_id))?.code).filter(Boolean); return n > 0 ? <small key={w.id}>{w.nom}: <b>{qty(n)}</b>{spots.length ? " · "+spots.join(", ") : ""}</small> : null; })}</td><td>{money(piece.prix_vente)}</td><td>{(data?.compatibility || []).filter(c => String(c.piece_id) === String(piece.id)).length} équipement(s)</td><td>{permissions.manageCatalog && <button className="sp-btn" onClick={() => openForm("piece", { ...piece, machine_tags: (data?.compatibility || []).filter(c => String(c.piece_id) === String(piece.id)).map(c => c.machine_tag) })}>Modifier</button>}</td></tr>)}
         {!visiblePieces.length && <tr><td colSpan="7" className="sp-empty">Aucune pièce disponible dans votre périmètre.</td></tr>}
       </tbody></table></div>
       {permissions.manageCatalog && <div className="sp-toolbar"><button className="sp-btn" onClick={() => openForm("entry")}><ArrowDownToLine size={15}/> Entrée de stock</button></div>}
@@ -243,6 +243,7 @@ export default function StockManagement({ user, api, onNavigate }) {
         <label>Stock minimum<input type="number" min="0" step="0.001" value={form.stock_min} onChange={e => setForm({...form,stock_min:Number(e.target.value)})}/></label>
         <label>Prix de vente unitaire (DA)<input type="number" min="0" step="0.01" value={form.prix_vente} onChange={e => setForm({...form,prix_vente:Number(e.target.value)})}/></label>
         <label>Criticité<select value={form.criticite} onChange={e => setForm({...form,criticite:e.target.value})}>{["Haute","Moyenne","Basse"].map(v => <option key={v}>{v}</option>)}</select></label>
+        <div className="full"><strong>Unités concernées *</strong><div className="sp-unitChoices">{units.map(u => <label key={u}><input type="checkbox" checked={form.units.includes(u)} onChange={e => setForm({...form,units:e.target.checked?[...form.units,u]:form.units.filter(x=>x!==u)})}/>{u}</label>)}</div></div>
         <div className="full"><strong>Équipements compatibles</strong><div className="sp-unitChoices">{(data?.machines || []).map(m => <label key={m.tag}><input type="checkbox" checked={form.machine_tags.includes(m.tag)} onChange={e => setForm({...form,machine_tags:e.target.checked?[...form.machine_tags,m.tag]:form.machine_tags.filter(t=>t!==m.tag)})}/>{m.tag}</label>)}</div><small>La compatibilité non déclarée affichera un avertissement, sans bloquer la demande.</small></div>
       </div>}
       {formType === "warehouse" && <div className="sp-formGrid">
