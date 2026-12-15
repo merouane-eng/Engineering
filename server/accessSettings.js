@@ -40,11 +40,17 @@ export function createAccessManager({supabaseRequest}){
   }
   async function resolve(user){
     if(!process.env.ENGINEERING_REFERENCES_SECRET)return resolvePermissions(user);
-    const result=await rpc("resolve",{
-      p_role:normAccess(user?.role),
-      p_fonction:normAccess(user?.fonction),
-      p_personne:String(user?.supabase_id||user?.id||"")
-    });
+    let result=[];
+    try{
+      result=await rpc("resolve",{
+        p_role:normAccess(user?.role),
+        p_fonction:normAccess(user?.fonction),
+        p_personne:String(user?.supabase_id||user?.id||"")
+      });
+    }catch(error){
+      // Une panne passagère des droits personnalisés ne doit pas bloquer la connexion : droits par défaut.
+      console.error("[droits] résolution impossible, droits par défaut :",error?.message||error);
+    }
     return resolvePermissions(user,Array.isArray(result)?result:[]);
   }
   async function admin(req,res,next){

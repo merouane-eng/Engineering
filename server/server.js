@@ -876,7 +876,10 @@ async function requireAuth(req,res,next){
     if(tokenUser.must_change_password&&!["/api/auth/change-password","/api/me","/api/auth/logout"].includes(req.path))
       return res.status(403).json({error:"Modification du mot de passe initial obligatoire.",mustChangePassword:true});
     next();
-  }catch(error){return res.status(503).json({error:"Vérification du compte indisponible."});}
+  }catch(error){
+    console.error("[auth] vérification du compte impossible :",req.method,req.path,error?.message||error);
+    return res.status(503).json({error:"Vérification du compte indisponible."});
+  }
 }
 
 function requireModule(module) {
