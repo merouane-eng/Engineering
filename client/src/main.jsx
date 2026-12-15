@@ -751,23 +751,9 @@ function PreventiveMaintenance({ user }) {
     event.preventDefault();
     setError("");
     try {
-      const createdPM = await api("/api/pm", { method: "POST", body: JSON.stringify(form) });
-      let stockMessage = "";
-      if (stockRequest.items.length) {
-        try {
-          await api("/api/stock/requests", { method: "POST", body: JSON.stringify({
-            unite: form.unite, machine_tag: form.machine_tag, pm_programmee_id: createdPM.id,
-            magasin_id: Number(stockRequest.magasin_id),
-            items: stockRequest.items.map(item => ({ piece_id: item.piece_id, quantite: item.quantite }))
-          })});
-          stockMessage = " Demande de pièces envoyée au superviseur.";
-        } catch (stockError) {
-          stockMessage = " La PM est enregistrée, mais la demande de pièces a échoué : " + stockError.message;
-        }
-      }
+      await api("/api/pm", { method: "POST", body: JSON.stringify(form) });
       setForm(null);
       setStockRequest({ magasin_id: "", items: [] });
-      if (stockMessage) setError(stockMessage);
       load();
     } catch (err) { setError(err.message); }
   };
