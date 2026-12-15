@@ -1,7 +1,7 @@
 // Catégories et sous-catégories des pièces : création, renommage, rangement, activation.
 import React,{useState} from "react";
 import {Plus,Pencil,Check,X,FolderTree,FolderPlus,Power,Search} from "lucide-react";
-import {fmt,Notice,matches} from "./stockShared.jsx";
+import {fmt,Notice,matches,ExcelTools} from "./stockShared.jsx";
 
 export function StockCategories({api,ctx,pieces,reloadCtx,reloadPieces}){
   const [msg,setMsg]=useState(null),[nom,setNom]=useState(""),[parent,setParent]=useState(""),[editing,setEditing]=useState(null),[q,setQ]=useState(""),[showOff,setShowOff]=useState(false);
@@ -38,7 +38,8 @@ export function StockCategories({api,ctx,pieces,reloadCtx,reloadPieces}){
       <button type="submit" className="primary" disabled={!nom.trim()}><Plus/> Créer</button></form>}
     <Notice message={msg} onClose={()=>setMsg(null)}/>
     <div className="stk-toolbar"><div className="stk-search"><Search/><input placeholder="Chercher une catégorie…" value={q} onChange={e=>setQ(e.target.value)}/></div>
-      <label className="stk-check"><input type="checkbox" checked={showOff} onChange={e=>setShowOff(e.target.checked)}/> Afficher les inactives</label></div>
+      <label className="stk-check"><input type="checkbox" checked={showOff} onChange={e=>setShowOff(e.target.checked)}/> Afficher les inactives</label>
+      <ExcelTools api={api} sheet="categories" canImport={ctx.droits.stock.edit} onImported={()=>{reloadCtx?.();reloadPieces?.();}}/></div>
     {!tops.length?<div className="stk-empty"><FolderTree/>Aucune catégorie.</div>:
     <div className="stk-catGrid">{tops.filter(visible).map(c=><article key={c.id} className="stk-catCard">
       <ul>{row(c,false)}{children(c.id).filter(s=>showOff||s.actif!==false).map(s=>row(s,true,c.id))}</ul>

@@ -1,7 +1,7 @@
 // Demandes de pièces WO (validation + réservation, sortie réelle, libération), transferts et inventaires physiques.
 import React,{useEffect,useMemo,useState} from "react";
 import {Plus,Search,Check,X,PackageMinus,Lock,Send,Truck,PackageCheck,Ban,ClipboardCheck,Trash2,Wrench,RotateCcw} from "lucide-react";
-import {fmt,dateTime,matches,Modal,Badge,Notice,Field,PieceSelect,MagasinSelect} from "./stockShared.jsx";
+import {fmt,dateTime,matches,Modal,Badge,Notice,Field,PieceSelect,MagasinSelect,ExcelTools} from "./stockShared.jsx";
 
 const lineLabel=(pm,id)=>{const p=pm.get(id);return p?p.reference+" — "+p.designation:"Pièce "+id;};
 
@@ -113,6 +113,7 @@ export function Transfers({api,ctx,pieces}){
   const list=rows.filter(t=>!statut||t.statut===statut);
   return <section className="stk-panel">
     <div className="stk-toolbar"><select value={statut} onChange={e=>setStatut(e.target.value)}><option value="">Tous les statuts</option>{["Brouillon","En attente de validation","Approuvé","En transit","Partiellement reçu","Reçu","Annulé"].map(s=><option key={s}>{s}</option>)}</select>
+      <ExcelTools api={api} sheet="transferts" exportOnly/>
       {ctx.droits.stock_transferts.create&&<button className="primary" type="button" onClick={()=>setCreating(true)}><Plus/> Nouveau transfert</button>}</div>
     <Notice message={msg} onClose={()=>setMsg(null)}/>
     {loading?<div className="stk-empty">Chargement…</div>:!list.length?<div className="stk-empty"><Truck/>Aucun transfert.</div>:
@@ -172,7 +173,7 @@ export function Inventories({api,ctx,pieces}){
   useEffect(load,[]);
   const code=id=>ctx.magasins.find(m=>m.id===id)?.code||"?";
   return <section className="stk-panel">
-    <div className="stk-toolbar">{ctx.droits.stock_inventaire.create&&<button className="primary" type="button" onClick={()=>setCreating(true)}><Plus/> Nouvel inventaire</button>}</div>
+    <div className="stk-toolbar"><ExcelTools api={api} sheet="inventaires" exportOnly/>{ctx.droits.stock_inventaire.create&&<button className="primary" type="button" onClick={()=>setCreating(true)}><Plus/> Nouvel inventaire</button>}</div>
     <div className="stk-flow"><span>1. Création : quantités théoriques figées</span><span>2. Comptage et motifs d'écart</span><span>3. Validation autorisée : ajustements appliqués</span><span>4. Clôture</span></div>
     <Notice message={msg} onClose={()=>setMsg(null)}/>
     {loading?<div className="stk-empty">Chargement…</div>:!rows.length?<div className="stk-empty"><ClipboardCheck/>Aucun inventaire.</div>:

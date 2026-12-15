@@ -1,7 +1,7 @@
 // Besoins PM : PM planifiées à venir avec leur kit de pièces, couverture par le stock, réservation anticipée ; gestion des kits par machine.
 import React,{useEffect,useMemo,useState} from "react";
 import {CalendarClock,Lock,Unlock,Plus,Trash2,Search,Wrench,Package} from "lucide-react";
-import {fmt,dateOnly,matches,Notice,Field,PieceSelect} from "./stockShared.jsx";
+import {fmt,dateOnly,matches,Notice,Field,PieceSelect,ExcelTools} from "./stockShared.jsx";
 import {pmTone} from "./StockDashboard.jsx";
 
 export function PmNeeds({api,ctx,pieces,openPiece}){
@@ -63,6 +63,7 @@ function Kits({api,ctx,pieces}){
   const info=ctx.machines.find(m=>m.tag===machine);
   const sorted=[...pieces].sort((a,b)=>Number(compat.some(c=>c.id===b.id))-Number(compat.some(c=>c.id===a.id))||a.reference.localeCompare(b.reference));
   return <>
+    <div className="stk-toolbar end"><ExcelTools api={api} sheet="kits" canImport={canEdit} onImported={loadAll}/></div>
     <Notice message={msg} onClose={()=>setMsg(null)}/>
     <div className="stk-kitLayout">
       <aside className="stk-kitSide"><Field label="Machine"><input list="stk-kit-machines" value={machine} onChange={e=>setMachine(e.target.value.trim())} placeholder="TAG machine"/>

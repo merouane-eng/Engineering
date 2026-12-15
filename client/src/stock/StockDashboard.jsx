@@ -12,8 +12,8 @@ export default function StockDashboard({api,ctx,go,openPiece}){
   if(!a||!x)return <div className="stk-dash"><div className="stk-skel"/><div className="stk-skel tall"/></div>;
   const s=x.synthese;
   const actions=[
-    [a.demandes_a_valider,"Demandes à valider","Réservez le stock pour les WO",ClipboardList,"demandes","warn"],
-    [a.demandes_a_servir,"Sorties à faire","Demandes validées pas encore servies",PackageMinus,"demandes","info"],
+    [a.bons_a_approuver,"Demandes à approuver","Demandes de pièces de vos unités",ClipboardList,"bons","warn"],
+    [a.bons_a_servir,"Bons à servir","Demandes approuvées à sortir du magasin",PackageMinus,"bons","info"],
     [a.pm_a_reserver,"Kits PM à réserver","PM des "+x.parametres.reservation_pm_jours+" prochains jours",CalendarClock,"pm","warn"],
     [a.transferts_a_approuver+a.transferts_a_expedier,"Transferts à traiter","À approuver ou à expédier",Truck,"transferts","info"],
     [a.transferts_a_recevoir,"Réceptions","Transferts en transit vers vos magasins",PackageCheck,"transferts","info"],

@@ -3,7 +3,7 @@
 import React,{useEffect,useMemo,useState} from "react";
 import {PanelLeftClose,PanelLeftOpen,ChevronDown,Boxes,Package,Warehouse,ArrowLeftRight,ClipboardList,ClipboardCheck,BellRing,FileBarChart,Settings2,History,Plus,Search,RotateCcw,MapPin,Pencil,LayoutDashboard,BrainCircuit,CalendarClock,PackagePlus,Map as MapIcon,FolderTree} from "lucide-react";
 import "./stock.css";
-import {fmt,dateTime,matches,Modal,Badge,Notice,Field,PieceSelect,MagasinSelect} from "./stockShared.jsx";
+import {fmt,dateTime,matches,Modal,Badge,Notice,Field,PieceSelect,MagasinSelect,ExcelTools} from "./stockShared.jsx";
 import {PartsCatalogue,PartDetail} from "./StockParts.jsx";
 import {Requests,Transfers,Inventories} from "./StockOps.jsx";
 import {Alerts,Reports,StockSettings} from "./StockInsights.jsx";
@@ -13,12 +13,13 @@ import {PmNeeds} from "./StockPm.jsx";
 import {StockPlan} from "./StockPlan.jsx";
 import {StockCategories} from "./StockCategories.jsx";
 import {UnitPicker} from "./UnitPicker.jsx";
+import {StockBons} from "./StockBons.jsx";
 import {localisationName} from "../locationModel.js";
 
 const GROUPS=[
   ["Pilotage",[["tableau","Tableau de bord",LayoutDashboard,d=>d.stock.view],["analyse","Analyse & réappro",BrainCircuit,d=>d.stock.view],["alertes","Alertes",BellRing,d=>d.stock.view]]],
   ["Stock",[["stock","Stock par magasin",Boxes,d=>d.stock.view],["pieces","Catalogue",Package,d=>d.stock.view],["emplacements","Emplacements & plan",MapIcon,d=>d.stock.view],["mouvements","Mouvements",History,d=>d.stock_mouvements.view]]],
-  ["Opérations",[["demandes","Demandes WO / PM",ClipboardList,d=>d.stock.view],["pm","Besoins PM & kits",CalendarClock,d=>d.stock.view],
+  ["Opérations",[["bons","Demandes de pièces",ClipboardList,d=>d.stock_bons?.view],["pm","Besoins PM & kits",CalendarClock,d=>d.stock.view],
     ["transferts","Transferts",ArrowLeftRight,d=>d.stock_transferts.view],["inventaires","Inventaire",ClipboardCheck,d=>d.stock_inventaire.view]]],
   ["Configuration",[["magasins","Magasins",Warehouse,d=>d.stock_magasins.view],["categories","Catégories",FolderTree,d=>d.stock.view],["rapports","Rapports",FileBarChart,d=>d.stock.view],["parametres","Paramètres",Settings2,d=>d.stock.edit||d.stock_magasins.edit]]]
 ];
@@ -27,7 +28,7 @@ export default function StockModule({api,user,preset,onNavigate}){
   const [ctx,setCtx]=useState(null),[error,setError]=useState("");
   const [tab,setTab]=useState(preset?.tab||"tableau");
   const [pieces,setPieces]=useState([]),[detail,setDetail]=useState(preset?.piece||null),[find,setFind]=useState(""),[moving,setMoving]=useState(null),[msg,setMsg]=useState(null);
-  const [planFocus,setPlanFocus]=useState(null),[reqKey,setReqKey]=useState(0),[counts,setCounts]=useState({}),[collapsed,setCollapsed]=useState(()=>localStorage.getItem("stk_nav_collapsed")==="1"),[drawer,setDrawer]=useState(false);
+  const [planFocus,setPlanFocus]=useState(null),[reqPreset,setReqPreset]=useState(preset?.tab==="bons"?preset:null),[reqKey,setReqKey]=useState(0),[counts,setCounts]=useState({}),[collapsed,setCollapsed]=useState(()=>localStorage.getItem("stk_nav_collapsed")==="1"),[drawer,setDrawer]=useState(false);
   const loadCtx=()=>api("/api/stock/context").then(setCtx).catch(e=>setError(e.message));
   const loadCounts=()=>api("/api/stock/actions").then(setCounts).catch(()=>{});
   useEffect(()=>{loadCounts();},[tab]);
@@ -49,7 +50,7 @@ export default function StockModule({api,user,preset,onNavigate}){
   const shared={api,ctx,user,pieces,reloadPieces:loadPieces,reloadCtx:loadCtx,openPiece:id=>setDetail(id),onNavigate,go:pick};
   const active=pieces.filter(p=>p.actif!==false);
   // Pastilles : ce qui attend l'utilisateur dans chaque section (données du centre d'actions).
-  const badge={tableau:0,demandes:(counts.demandes_a_valider||0)+(counts.demandes_a_servir||0),pm:counts.pm_a_reserver||0,
+  const badge={tableau:0,bons:(counts.bons_a_approuver||0)+(counts.bons_a_servir||0),pm:counts.pm_a_reserver||0,
     transferts:(counts.transferts_a_approuver||0)+(counts.transferts_a_expedier||0)+(counts.transferts_a_recevoir||0),
     inventaires:(counts.inventaires_a_valider||0),alertes:counts.ruptures||0,analyse:counts.a_reapprovisionner||0};
   const tone={alertes:"bad",analyse:"warn"};
@@ -62,7 +63,7 @@ export default function StockModule({api,user,preset,onNavigate}){
           <span><strong>{p.reference}</strong> {p.designation}<small>{p.categorie}{p.machines?.length?" · "+p.machines.slice(0,3).join(", "):""}</small></span><b className={p.disponible>0?"pos":"neg"}>{fmt(p.disponible)}</b></button>)}</div>}</div>
       <div className="stk-topStats"><span><b>{fmt(active.length)}</b> pièces</span><span><b>{fmt(ctx.magasins.filter(m=>m.statut==="Actif").length)}</b> magasins</span><span><b>{fmt(active.reduce((a,p)=>a+Number(p.disponible||0),0))}</b> disponible</span></div>
       <div className="stk-topActions">
-        {ctx.droits.stock.create&&<button type="button" className="stk-ghost" onClick={()=>{setReqKey(k=>k+1);pick("demandes");}}><ClipboardList/> Demande WO</button>}
+        {ctx.droits.stock_bons?.create&&<button type="button" className="stk-ghost" onClick={()=>{setReqPreset({nouvelle:true});setReqKey(k=>k+1);pick("bons");}}><ClipboardList/> Demander des pièces</button>}
         {ctx.droits.stock_mouvements.create&&<button type="button" className="primary" onClick={()=>setMoving({type:"ENTREE"})}><PackagePlus/> Mouvement</button>}
       </div>
     </header>
@@ -83,7 +84,7 @@ export default function StockModule({api,user,preset,onNavigate}){
         {current==="pieces"&&<PartsCatalogue {...shared}/>}
         {current==="emplacements"&&<StockPlan key={planFocus?.k||0} {...shared} focus={planFocus}/>}
         {current==="categories"&&<StockCategories {...shared}/>}
-        {current==="demandes"&&<Requests key={reqKey} {...shared} preset={reqKey?{nouvelle:true}:preset} onChange={loadCounts}/>}
+        {current==="bons"&&<StockBons key={reqKey} {...shared} preset={reqPreset} onChange={loadCounts}/>}
         {current==="pm"&&<PmNeeds {...shared}/>}
         {current==="mouvements"&&<Movements {...shared}/>}
         {current==="transferts"&&<Transfers {...shared}/>}
@@ -94,7 +95,7 @@ export default function StockModule({api,user,preset,onNavigate}){
         {current==="parametres"&&<StockSettings {...shared}/>}
       </main>
     </div>
-    {detail&&<PartDetail {...shared} id={detail} onClose={()=>setDetail(null)} onLocate={locate}/>}
+    {detail&&<PartDetail {...shared} id={detail} onClose={()=>setDetail(null)} onLocate={locate} onRequest={p=>{setReqPreset({nouvelle:true,piece_id:p.id});setReqKey(k=>k+1);pick("bons");}}/>}
     {moving&&<MovementForm api={api} ctx={ctx} pieces={pieces} initial={moving} onClose={()=>setMoving(null)} onDone={m=>{setMoving(null);setMsg({ok:m});loadPieces();}}/>}
   </div>;
 }
@@ -114,6 +115,7 @@ function Balances({api,ctx,openPiece,pieces}){
       <div className="stk-search"><Search/><input placeholder="Référence, désignation, catégorie…" value={q} onChange={e=>setQ(e.target.value)}/></div>
       <MagasinSelect magasins={ctx.magasins} value={mag} onChange={setMag} placeholder="Tous les magasins"/>
       <select value={only} onChange={e=>setOnly(e.target.value)}><option value="">Toutes les lignes</option><option value="dispo">Disponible</option><option value="reserve">Avec réservation</option><option value="vide">Sans disponible</option></select>
+      <ExcelTools api={api} sheet="stock" canImport={ctx.droits.stock_mouvements.create} onImported={load}/>
       {ctx.droits.stock_mouvements.create&&<button className="primary" type="button" onClick={()=>setMoving({type:"ENTREE"})}><Plus/> Mouvement</button>}
     </div>
     <Notice message={msg} onClose={()=>setMsg(null)}/>
@@ -171,6 +173,7 @@ function Movements({api,ctx,pieces,openPiece}){
       <MagasinSelect magasins={ctx.magasins} value={f.magasin} onChange={v=>setF({...f,magasin:v})} placeholder="Tous les magasins"/>
       <input type="date" value={f.du} onChange={e=>setF({...f,du:e.target.value})} aria-label="Du"/><input type="date" value={f.au} onChange={e=>setF({...f,au:e.target.value})} aria-label="Au"/>
       <button type="button" className="stk-ghost" onClick={()=>{setF({type:"",magasin:"",piece:"",du:"",au:"",machine:""});setQ("");}}><RotateCcw/> Effacer</button>
+      <ExcelTools api={api} sheet="mouvements" exportOnly/>
     </div>
     <Notice message={err?{err}:null}/>
     {loading?<div className="stk-empty">Chargement…</div>:!list.length?<div className="stk-empty"><History/>Aucun mouvement.</div>:
@@ -189,6 +192,7 @@ function Warehouses({api,ctx,reloadCtx,go}){
   const list=ctx.magasins.filter(m=>matches(q,m.code,m.nom,m.localisation,m.responsable_nom,m.unites.join(" ")));
   return <section className="stk-panel">
     <div className="stk-toolbar"><div className="stk-search"><Search/><input placeholder="Code, nom, unité…" value={q} onChange={e=>setQ(e.target.value)}/></div>
+      <ExcelTools api={api} sheet="magasins" canImport={ctx.droits.stock_magasins.create} onImported={reloadCtx}/>
       {ctx.droits.stock_magasins.create&&<button className="primary" type="button" onClick={()=>setEdit({statut:"Actif",unites:[]})}><Plus/> Nouveau magasin</button>}</div>
     <Notice message={msg} onClose={()=>setMsg(null)}/>
     {!list.length?<div className="stk-empty"><Warehouse/>Aucun magasin. Les magasins sont créés librement par un utilisateur autorisé ; aucun n'est créé automatiquement.</div>:

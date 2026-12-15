@@ -32,6 +32,7 @@ export const ACCESS_MODULES=[
   ["stock_magasins","Stock — magasins et paramètres",["view","create","edit"]],
   ["stock_transferts","Stock — transferts",["view","create","edit"]],
   ["stock_inventaire","Stock — inventaire physique",["view","create","edit"]],
+  ["stock_bons","Stock — demandes de pièces (bons de sortie)",["view","create","edit"]],
   // Skill matrix : Voir = consulter, Ajouter = évaluer les niveaux, Modifier = configurer machines/compétences.
   ["skills","Skill matrix",["view","create","edit"]],
   ["parametres","Paramètres",["view"]]
@@ -47,12 +48,16 @@ export const STOCK_RIGHTS={
   stock_mouvements:{view:"Voir les mouvements",create:"Enregistrer entrées, sorties, retours, consommations PM",edit:"Valider les demandes WO et les sorties"},
   stock_magasins:{view:"Voir les magasins",create:"Créer des magasins et emplacements",edit:"Modifier les magasins, les affectations aux unités et les paramètres"},
   stock_transferts:{view:"Voir les transferts",create:"Demander un transfert",edit:"Approuver, expédier, réceptionner"},
-  stock_inventaire:{view:"Voir les inventaires",create:"Réaliser les comptages",edit:"Valider les ajustements"}
+  stock_inventaire:{view:"Voir les inventaires",create:"Réaliser les comptages",edit:"Valider les ajustements"},
+  stock_bons:{view:"Voir ses demandes de pièces",create:"Demander des pièces (bon de sortie)",edit:"Magasinier : valider et sortir les bons approuvés"}
 };
 function stockDefault(module,action,lead){
   if(module==="stock")return action==="edit"?lead:true;
   if(module==="stock_magasins")return action==="view";
   if(module==="stock_inventaire"&&action==="edit")return false;
+  // Bons de sortie : tout le monde demande ; l'approbation hiérarchique suit la fonction ;
+  // la validation magasinier est donnée par l'admin (ou au responsable du magasin).
+  if(module==="stock_bons")return action!=="edit";
   if(module==="stock_mouvements"&&action==="view")return true;
   return lead;
 }

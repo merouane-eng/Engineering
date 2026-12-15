@@ -4,11 +4,13 @@
 import crypto from "node:crypto";
 import {makeXlsx} from "./excel.js";
 import {isClosedPanne} from "../client/src/panneStatus.js";
+import {registerBonRoutes} from "./stockBons.js";
+import {registerStockExcel} from "./stockExcel.js";
 import {settingsFrom,pmNeeds,analyzePieces,summarize,sortBySante,kitFor} from "./stockIntelligence.js";
 
 export const STOCK_TABLES=["stk_categories","stk_unites_mesure","stk_pieces","stk_piece_machines","stk_magasins","stk_magasin_unites",
   "stk_emplacements","stk_soldes","stk_demandes","stk_demande_lignes","stk_transferts","stk_transfert_lignes","stk_inventaires",
-  "stk_inventaire_lignes","stk_mouvements","stk_parametres","stk_audit","stk_kits_pm"];
+  "stk_inventaire_lignes","stk_mouvements","stk_parametres","stk_audit","stk_kits_pm","stk_bons","stk_bon_lignes"];
 
 export const MOVE_LABELS={INITIAL:"Stock initial",ENTREE:"Entrée autorisée",SORTIE:"Sortie",RETOUR:"Retour",AJUSTEMENT:"Ajustement",
   TRANSFERT_SORTIE:"Transfert sortant",TRANSFERT_ENTREE:"Transfert entrant",CONSO_WO:"Consommation WO",CONSO_PM:"Consommation PM",
@@ -215,7 +217,7 @@ export function registerStockRoutes(app,deps){
     try{
       const [s,cats,unitsMesure,units,machines]=await Promise.all([scope(req.user),get("stk_categories","?select=*&order=nom.asc"),
         get("stk_unites_mesure","?select=*&order=code.asc"),allowedUnitsForUser(req.user),visibleMachineRows(req.user)]);
-      const r={};for(const m of ["stock","stock_mouvements","stock_magasins","stock_transferts","stock_inventaire"])
+      const r={};for(const m of ["stock","stock_mouvements","stock_magasins","stock_transferts","stock_inventaire","stock_bons"])
         r[m]=Object.fromEntries(["view","create","edit"].map(a=>[a,can(req.user,m,a)]));
       res.json({categories:cats,unites_mesure:unitsMesure,magasins:s.mags,mes_magasins:[...s.ids],unites:units,
         machines:machines.map(m=>({tag:m.tag,designation:m.designation,unite:m.unite})),droits:r,
@@ -1066,10 +1068,10 @@ export function registerStockRoutes(app,deps){
   app.get("/api/stock/actions",requireAuth,need("stock","view"),async(req,res)=>{
     try{
       const u=req.user,s=await scope(u),me=who(u).id;
-      const [dem,trf,inv,x]=await Promise.all([demandesWithLines("&statut=in.("+enc('"En attente","Validée"')+")"),
+      const [dem,trf,inv,x,bons]=await Promise.all([demandesWithLines("&statut=in.("+enc('"En attente","Validée"')+")"),
         can(u,"stock_transferts","view")?get("stk_transferts","?select=id,statut,source_magasin_id,dest_magasin_id&statut=in.("+enc('"En attente de validation","Approuvé","En transit","Partiellement reçu"')+")"):[],
         can(u,"stock_inventaire","view")?get("stk_inventaires","?select=id,statut,magasin_id&statut=in.("+enc('"En cours","En attente de validation"')+")"):[],
-        intelligence(u)]);
+        intelligence(u),bonsApi.counts(u).catch(()=>({}))]);
       const validator=can(u,"stock_mouvements","edit"),issuer=can(u,"stock_mouvements","create");
       const soon=x.needs.filter(n=>n.jours<=x.settings.reservation_pm_jours&&!n.statut.startsWith("Réservée"));
       res.json({
@@ -1084,7 +1086,8 @@ export function registerStockRoutes(app,deps){
         pm_a_reserver:validator?soon.length:0,
         pm_non_couvertes:x.needs.filter(n=>n.manque>0).length,
         ruptures:x.rows.filter(r=>r.sante==="rupture").length,
-        a_reapprovisionner:x.rows.filter(r=>r.a_reapprovisionner>0).length
+        a_reapprovisionner:x.rows.filter(r=>r.a_reapprovisionner>0).length,
+        ...bons
       });
     }catch(e){fail(res,e,"Centre d'actions indisponible");}
   });
@@ -1217,5 +1220,7 @@ export function registerStockRoutes(app,deps){
       if(q>d)return "Stock insuffisant pour une pièce consommée (disponible : "+d+").";}
     return null;
   }
+  const bonsApi=registerBonRoutes(app,{requireAuth,need,can,get,post,patch,apply,scope,pieceVisibility,who,audit,isAdmin,allowedUnitsForUser,fail,sendError,numero,recordHistory});
+  registerStockExcel(app,{requireAuth,need,can,get,all,post,patch,apply,scope,pieceVisibility,who,audit,isAdmin,allowedUnitsForUser,fail,supabaseRequest});
   return {createDemandeForPanne,releaseForPanne,releaseForPM,consumeForPM,checkPMConsumption,overview:async()=>buildOverview(await overview())};
 }

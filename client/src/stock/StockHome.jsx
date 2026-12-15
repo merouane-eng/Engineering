@@ -17,7 +17,7 @@ export default function StockHome({api,onNavigate,refreshKey}){
   if(err)return <section className="hm-panel stk-home"><p className="stk-meta">Indicateurs Stock indisponibles : {err}</p></section>;
   const k=o?.kpis||{};
   const tiles=[["Pièces de rechange",k.pieces,Package,"blue",{tab:"pieces"}],["Magasins",k.magasins,Warehouse,"violet",{tab:"magasins"}],["Quantité en stock",k.quantite,Layers,"teal",{tab:"stock"}],
-    ["Disponible",k.disponible,CheckCircle2,"green",{tab:"stock"}],["Réservé (WO / PM)",k.reservee,Lock,"amber",{tab:"demandes"}],["Pièces critiques",k.critiques,ShieldAlert,"red",{tab:"pieces"}],
+    ["Disponible",k.disponible,CheckCircle2,"green",{tab:"stock"}],["Réservé (WO / PM)",k.reservee,Lock,"amber",{tab:"stock"}],["Pièces critiques",k.critiques,ShieldAlert,"red",{tab:"pieces"}],
     ["Stock bas",k.stock_bas,TrendingDown,"amber",{tab:"alertes"}],["Ruptures",k.ruptures,PackageX,"red",{tab:"alertes"}]];
   const empty=o&&!o.kpis.pieces;
   return <section className="stk-home">

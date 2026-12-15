@@ -2,7 +2,7 @@
 // recherche d'une pièce avec mise en évidence de son emplacement.
 import React,{useEffect,useMemo,useRef,useState} from "react";
 import {Search,Plus,MapPin,Pencil,Move,X,Grid3x3,PackageSearch,Package,LocateFixed,EyeOff} from "lucide-react";
-import {fmt,Modal,Notice,Field} from "./stockShared.jsx";
+import {fmt,Modal,Notice,Field,ExcelTools} from "./stockShared.jsx";
 
 export const PLACE_TYPES=["Rayonnage","Armoire","Étagère","Bac","Zone au sol","Palette","Tiroir"];
 const TYPE_TONE={"Rayonnage":"t1","Armoire":"t2","Étagère":"t3","Bac":"t4","Zone au sol":"t5","Palette":"t6","Tiroir":"t7"};
@@ -57,6 +57,7 @@ export function StockPlan({api,ctx,reloadCtx,openPiece,focus}){
       <div className="stk-search stk-planSearch"><PackageSearch/><input placeholder="Localiser une pièce : référence, désignation…" value={q} onChange={e=>setQ(e.target.value)} aria-label="Localiser une pièce"/>
         {q&&<button type="button" className="stk-icon" aria-label="Effacer" onClick={()=>{setQ("");setMark(new Set());}}><X/></button>}</div>
       {(canCreate||canEdit)&&<button type="button" className={edit?"primary":"stk-ghost"} aria-pressed={edit} onClick={()=>{setEdit(!edit);setPlacing(null);}}><Pencil/> {edit?"Terminer":"Modifier le plan"}</button>}
+      <ExcelTools api={api} sheet="emplacements" canImport={canCreate} onImported={()=>{reloadCtx?.();load();}}/>
     </div>
     <Notice message={msg} onClose={()=>setMsg(null)}/>
     {err&&<Notice message={{err}}/>}

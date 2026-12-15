@@ -1,0 +1,145 @@
+// Demandes de pièces avec bon de sortie : demande → approbation hiérarchique → validation et sortie magasinier.
+import React,{useEffect,useMemo,useState} from "react";
+import {Plus,Search,Printer,Check,X,PackageMinus,FileText,Trash2,Ban,ClipboardList,UserCheck,Warehouse,Send} from "lucide-react";
+import {fmt,dateTime,dateOnly,matches,Modal,Notice,Field,ExcelTools} from "./stockShared.jsx";
+import {localisationName} from "../locationModel.js";
+
+const TONE={"En attente":"warn","Approuvée":"info","Servie":"ok","Refusée":"bad","Annulée":"muted"};
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+export function printBon(b){
+  const w=window.open("","_blank","width=900,height=1000");if(!w)return;
+  const rows=b.lignes.map((l,i)=>`<tr><td>${i+1}</td><td><b>${esc(l.reference)}</b></td><td>${esc(l.designation)}</td><td>${esc(l.emplacements.join(", "))}</td><td class="n">${fmt(l.qte_demandee)}</td><td class="n">${l.qte_approuvee==null?"":fmt(l.qte_approuvee)}</td><td class="n">${b.statut==="Servie"?fmt(l.qte_servie):""}</td><td>${esc(l.unite_mesure)}</td></tr>`).join("");
+  const sig=(t,n,f,d)=>`<div class="sig"><span>${t}</span><b>${esc(n||"")}</b><small>${esc(f||"")}</small><small>${d?esc(dateTime(d)):""}</small><i>Signature</i></div>`;
+  w.document.write(`<html><head><title>Bon de sortie ${esc(b.numero)}</title><style>
+    body{font-family:Arial,sans-serif;color:#111;margin:22px;font-size:12px}h1{font-size:20px;margin:0}header{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #111;padding-bottom:10px;margin-bottom:12px}
+    .num{text-align:right}.num b{font-size:16px}.st{display:inline-block;margin-top:4px;padding:2px 8px;border:1px solid #111;border-radius:10px;font-size:11px}
+    dl{display:grid;grid-template-columns:130px 1fr 130px 1fr;gap:5px 10px;margin:0 0 14px}dt{color:#555}dd{margin:0;font-weight:bold}
+    table{width:100%;border-collapse:collapse}th,td{border:1px solid #999;padding:6px;text-align:left;vertical-align:top}th{background:#eee;font-size:11px}.n{text-align:right}
+    .sigs{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:28px}.sig{border:1px solid #999;padding:8px;min-height:120px;display:flex;flex-direction:column;gap:3px}.sig span{font-size:10px;text-transform:uppercase;color:#555;font-weight:bold}.sig i{margin-top:auto;color:#999;font-size:10px;border-top:1px dashed #bbb;padding-top:4px}
+    .note{margin-top:10px;color:#444}@media print{body{margin:8mm}}</style></head><body>
+    <header><div><h1>BON DE SORTIE DE PIÈCES</h1><div>Engineering — Gestion de maintenance</div></div><div class="num"><b>${esc(b.numero)}</b><div>${esc(dateTime(b.cree_le))}</div><div class="st">${esc(b.statut)}</div></div></header>
+    <dl><dt>Demandeur</dt><dd>${esc(b.demandeur_nom)}</dd><dt>Unité</dt><dd>${esc(localisationName(b.unite,{withSite:true}))}</dd>
+      <dt>Magasin</dt><dd>${esc(b.magasin_code+" — "+b.magasin_nom)}</dd><dt>Machine</dt><dd>${esc(b.machine_tag||"—")}</dd>
+      <dt>Objet</dt><dd>${esc(b.objet)}</dd><dt>Priorité / besoin</dt><dd>${esc(b.priorite)}${b.date_besoin?" — "+esc(dateOnly(b.date_besoin)):""}</dd></dl>
+    <table><thead><tr><th>#</th><th>Référence</th><th>Désignation</th><th>Emplacement</th><th class="n">Demandée</th><th class="n">Approuvée</th><th class="n">Servie</th><th>Unité</th></tr></thead><tbody>${rows}</tbody></table>
+    ${b.commentaire?`<p class="note">Commentaire : ${esc(b.commentaire)}</p>`:""}${b.motif_refus?`<p class="note">Refusé par ${esc(b.refuse_par)} : ${esc(b.motif_refus)}</p>`:""}
+    <div class="sigs">${sig("Demandeur",b.demandeur_nom,b.demandeur_fonction,b.cree_le)}${sig("Approbation (superviseur / shift leader / manager)",b.approbateur_nom,b.approbateur_fonction,b.date_approbation)}${sig("Magasinier",b.magasinier_nom,"",b.date_sortie)}</div>
+    <script>window.onload=()=>{window.print();}</`+`script></body></html>`);
+  w.document.close();
+}
+
+export function StockBons({api,ctx,pieces,preset,onChange,reloadPieces}){
+  const [rows,setRows]=useState([]),[loading,setLoading]=useState(true),[err,setErr]=useState(""),[msg,setMsg]=useState(null);
+  const [view,setView]=useState("a_traiter"),[q,setQ]=useState(""),[open,setOpen]=useState(null),[form,setForm]=useState(preset?.nouvelle?{piece_id:preset.piece_id}:null);
+  const load=()=>{setLoading(true);api("/api/stock/bons").then(setRows).catch(e=>setErr(e.message)).finally(()=>setLoading(false));};
+  useEffect(load,[]);
+  const me=ctx.moi.id;
+  const todo=rows.filter(b=>b.droits.approuver||b.droits.servir);
+  const views=[["a_traiter","À traiter",todo.length],["mes","Mes demandes",rows.filter(b=>b.demandeur_id===me).length],["en_cours","En cours",rows.filter(b=>["En attente","Approuvée"].includes(b.statut)).length],["toutes","Toutes",rows.length]];
+  const list=rows.filter(b=>(view==="toutes"||(view==="a_traiter"&&(b.droits.approuver||b.droits.servir))||(view==="mes"&&b.demandeur_id===me)||(view==="en_cours"&&["En attente","Approuvée"].includes(b.statut)))
+    &&matches(q,b.numero,b.objet,b.demandeur_nom,b.unite,b.magasin_code,b.machine_tag,b.lignes.map(l=>l.reference+" "+l.designation).join(" ")));
+  const done=(b,t)=>{setMsg({ok:t});load();onChange?.();reloadPieces?.();if(b)setOpen(b);};
+  useEffect(()=>{if(!loading&&view==="a_traiter"&&!todo.length&&rows.length)setView(rows.some(b=>b.demandeur_id===me)?"mes":"toutes");},[loading]);
+  return <section className="stk-panel">
+    <div className="stk-bonIntro">
+      <div className="stk-flow"><span><ClipboardList/> Demande</span><i/><span><UserCheck/> Approbation superviseur, shift leader ou manager</span><i/><span><Warehouse/> Validation et sortie par le magasinier</span><i/><span><FileText/> Bon de sortie</span></div>
+    </div>
+    <div className="stk-toolbar wrap">
+      <div className="stk-seg" role="tablist">{views.map(([k,l,n])=><button key={k} type="button" role="tab" aria-selected={view===k} className={view===k?"active":""} onClick={()=>setView(k)}>{l}{n>0&&<em>{n}</em>}</button>)}</div>
+      <div className="stk-search"><Search/><input placeholder="N°, objet, demandeur, pièce…" value={q} onChange={e=>setQ(e.target.value)}/></div>
+      <ExcelTools api={api} sheet="bons" exportOnly/>
+      {ctx.droits.stock_bons?.create&&<button type="button" className="primary" onClick={()=>setForm({})}><Plus/> Demander des pièces</button>}
+    </div>
+    <Notice message={msg} onClose={()=>setMsg(null)}/>{err&&<Notice message={{err}}/>}
+    {loading?<div className="stk-skel tall"/>:!list.length?<div className="stk-empty"><ClipboardList/>{view==="a_traiter"?"Rien à approuver ni à servir pour le moment.":"Aucune demande."}</div>:
+    <div className="stk-bonList">{list.map(b=><button type="button" key={b.id} className={"stk-bon "+(TONE[b.statut]||"")} onClick={()=>setOpen(b)}>
+      <div className="stk-bonMain"><span className="stk-code">{b.numero}</span><strong>{b.objet}</strong>
+        <small>{b.demandeur_nom} · {localisationName(b.unite)} · {b.magasin_code}{b.machine_tag?" · "+b.machine_tag:""}</small></div>
+      <div className="stk-bonLines">{b.lignes.slice(0,3).map(l=><span key={l.id} className="stk-chip">{l.reference} × {fmt(l.qte_approuvee??l.qte_demandee)}</span>)}{b.lignes.length>3&&<span className="stk-chip">+{b.lignes.length-3}</span>}</div>
+      <div className="stk-bonSide"><span className={"stk-badge "+(TONE[b.statut]||"muted")}>{b.statut}</span>{b.priorite==="Urgente"&&<span className="stk-badge bad">Urgente</span>}
+        <small>{dateTime(b.cree_le)}</small>
+        {(b.droits.approuver||b.droits.servir)&&<em className="stk-bonTodo">{b.droits.approuver?"À approuver":"À servir"}</em>}</div>
+    </button>)}</div>}
+    {open&&<BonDetail api={api} bon={open} onClose={()=>setOpen(null)} onDone={done}/>}
+    {form&&<BonForm api={api} ctx={ctx} pieces={pieces} initial={form} onClose={()=>setForm(null)} onDone={b=>{setForm(null);setView("mes");done(b,"Demande "+b.numero+" envoyée pour approbation.");}}/>}
+  </section>;
+}
+
+function Steps({b}){
+  const st=[["Demande",b.demandeur_nom,b.cree_le,true],["Approbation",b.approbateur_nom,b.date_approbation,Boolean(b.date_approbation)],["Sortie magasin",b.magasinier_nom,b.date_sortie,Boolean(b.date_sortie)]];
+  return <ol className="stk-steps">{st.map(([l,n,d,ok],i)=><li key={l} className={ok?"done":b.statut==="Refusée"&&i===(b.date_approbation?2:1)?"ko":""}>
+    <span className="stk-stepDot">{ok?<Check/>:i+1}</span><div><b>{l}</b><small>{ok?n+" · "+dateTime(d):b.statut==="Refusée"&&i===(b.date_approbation?2:1)?"Refusée par "+b.refuse_par:"En attente"}</small></div></li>)}</ol>;
+}
+
+function BonDetail({api,bon,onClose,onDone}){
+  const [b,setB]=useState(bon),[qty,setQty]=useState({}),[busy,setBusy]=useState(false),[err,setErr]=useState(""),[refus,setRefus]=useState(null),[comment,setComment]=useState("");
+  useEffect(()=>{api("/api/stock/bons/"+bon.id).then(setB).catch(()=>{});},[bon.id]);
+  const mode=b.droits.approuver?"approuver":b.droits.servir?"servir":null;
+  const val=l=>qty[l.id]??(mode==="approuver"?l.qte_demandee:Math.min(Number(l.qte_approuvee||0),Number(l.qte_reservee||0)+Math.max(0,Number(l.disponible||0))));
+  const act=async(path,body,text)=>{setBusy(true);setErr("");try{const out=await api("/api/stock/bons/"+b.id+"/"+path,{method:"POST",body:JSON.stringify(body||{})});setB(out);onDone(out,text);}catch(e){setErr(e.message);}finally{setBusy(false);}};
+  const approve=()=>act("approuver",{commentaire:comment,lignes:b.lignes.map(l=>({id:l.id,qte_approuvee:Number(val(l))}))},"Demande "+b.numero+" approuvée : le stock disponible est réservé.");
+  const serve=()=>act("servir",{lignes:b.lignes.map(l=>({id:l.id,quantite:Number(val(l))}))},"Sortie du bon "+b.numero+" validée.");
+  return <Modal title={"Demande "+b.numero} onClose={onClose} wide footer={<>
+      <button type="button" className="stk-ghost" onClick={()=>printBon(b)}><Printer/> Imprimer le bon</button>
+      {b.droits.annuler&&<button type="button" className="stk-ghost" disabled={busy} onClick={()=>window.confirm("Annuler cette demande ?")&&act("annuler",{},"Demande annulée.")}><Ban/> Annuler</button>}
+      {b.droits.refuser&&<button type="button" className="stk-ghost danger" disabled={busy} onClick={()=>setRefus("")}><X/> Refuser</button>}
+      {mode==="approuver"&&<button type="button" className="primary" disabled={busy} onClick={approve}><Check/> Approuver</button>}
+      {mode==="servir"&&<button type="button" className="primary" disabled={busy} onClick={serve}><PackageMinus/> Valider la sortie</button>}</>}>
+    {err&&<Notice message={{err}}/>}
+    <Steps b={b}/>
+    <dl className="stk-bonInfo"><dt>Objet</dt><dd>{b.objet}</dd><dt>Demandeur</dt><dd>{b.demandeur_nom}{b.demandeur_fonction?" · "+b.demandeur_fonction:""}</dd>
+      <dt>Unité</dt><dd>{localisationName(b.unite,{withSite:true})}</dd><dt>Magasin</dt><dd>{b.magasin_code} — {b.magasin_nom}</dd>
+      {b.machine_tag&&<><dt>Machine</dt><dd>{b.machine_tag}</dd></>}<dt>Priorité</dt><dd>{b.priorite}{b.date_besoin?" · besoin le "+dateOnly(b.date_besoin):""}</dd>
+      {b.commentaire&&<><dt>Commentaire</dt><dd>{b.commentaire}</dd></>}{b.commentaire_approbation&&<><dt>Note d'approbation</dt><dd>{b.commentaire_approbation}</dd></>}
+      {b.motif_refus&&<><dt>Motif du refus</dt><dd className="neg">{b.motif_refus}</dd></>}</dl>
+    <div className="tableWrap stk-table compact stk-bonTable"><table><thead><tr><th>Pièce</th><th>Empl.</th><th className="num">Dem.</th><th className="num">Appr.</th><th className="num">Rés.</th><th className="num" title="Disponible dans le magasin">Dispo</th><th className="num">Servie</th>
+      {mode&&<th className="num">{mode==="approuver"?"À approuver":"À sortir"}</th>}</tr></thead>
+      <tbody>{b.lignes.map(l=><tr key={l.id}><td><strong>{l.reference}</strong><small>{l.designation}</small></td><td>{l.emplacements.join(", ")||"—"}</td>
+        <td className="num">{fmt(l.qte_demandee)}</td><td className="num">{l.qte_approuvee==null?"—":fmt(l.qte_approuvee)}</td><td className="num">{fmt(l.qte_reservee)}</td>
+        <td className={"num "+(Number(l.disponible)<=0?"neg":"")}>{fmt(l.disponible)}</td><td className="num strong">{fmt(l.qte_servie)}</td>
+        {mode&&<td className="num"><input className="stk-qty" type="number" min="0" step="any" max={mode==="approuver"?l.qte_demandee:l.qte_approuvee} value={val(l)} onChange={e=>setQty({...qty,[l.id]:e.target.value})} aria-label={"Quantité "+l.reference}/></td>}</tr>)}</tbody></table></div>
+    {mode==="approuver"&&<Field label="Note pour le magasinier (facultatif)" full><input value={comment} onChange={e=>setComment(e.target.value)} maxLength={500}/></Field>}
+    {mode==="servir"&&<p className="stk-meta">La sortie enlève les quantités du stock. Ce qui reste réservé et n'est pas sorti est libéré.</p>}
+    {refus!=null&&<div className="stk-refus"><Field label="Motif du refus" full><input autoFocus value={refus} onChange={e=>setRefus(e.target.value)} maxLength={300}/></Field>
+      <div className="stk-inline"><button type="button" onClick={()=>setRefus(null)}>Retour</button><button type="button" className="danger" disabled={!refus.trim()||busy} onClick={()=>act("refuser",{motif:refus},"Demande "+b.numero+" refusée.")}>Confirmer le refus</button></div></div>}
+  </Modal>;
+}
+
+function BonForm({api,ctx,pieces,initial,onClose,onDone}){
+  const mags=ctx.magasins.filter(m=>m.statut==="Actif"&&(ctx.admin||ctx.mes_magasins.includes(m.id)));
+  const first=initial.piece_id&&pieces.find(p=>p.id===Number(initial.piece_id));
+  const [d,setD]=useState({magasin_id:first?.magasin_id&&mags.some(m=>m.id===Number(first.magasin_id))?first.magasin_id:(mags.length===1?mags[0].id:""),unite:"",objet:"",machine_tag:"",priorite:"Normale",date_besoin:"",commentaire:"",
+    lignes:first?[{piece_id:first.id,quantite:1}]:[]});
+  const [q,setQ]=useState(""),[busy,setBusy]=useState(false),[err,setErr]=useState("");
+  const mag=mags.find(m=>m.id===Number(d.magasin_id));
+  const units=ctx.unites.filter(u=>!mag||!mag.unites.length||mag.unites.includes(u)||ctx.admin);
+  useEffect(()=>{if(!d.unite||!units.includes(d.unite))setD(x=>({...x,unite:units.length===1?units[0]:(mag?.unites.find(u=>ctx.unites.includes(u))||"")}));},[d.magasin_id]);
+  const active=pieces.filter(p=>p.actif!==false);
+  const hits=q.trim().length<1?[]:active.filter(p=>!d.lignes.some(l=>l.piece_id===p.id)&&matches(q,p.reference,p.designation,p.ref_fabricant,(p.machines||[]).join(" "))).slice(0,8);
+  const setLine=(i,v)=>setD(x=>({...x,lignes:x.lignes.map((l,j)=>j===i?{...l,quantite:v}:l)}));
+  const submit=async()=>{setBusy(true);setErr("");try{const b=await api("/api/stock/bons",{method:"POST",body:JSON.stringify(d)});onDone(b);}catch(e){setErr(e.message);}finally{setBusy(false);}};
+  return <Modal title="Demande de pièces" onClose={onClose} onSubmit={submit} busy={busy} submitLabel="Envoyer pour approbation" wide>
+    {err&&<Notice message={{err}}/>}
+    <div className="stk-form">
+      <Field label="Magasin"><select value={d.magasin_id} onChange={e=>setD({...d,magasin_id:e.target.value})} required><option value="">Choisir…</option>{mags.map(m=><option key={m.id} value={m.id}>{m.code} — {m.nom}</option>)}</select></Field>
+      <Field label="Unité"><select value={d.unite} onChange={e=>setD({...d,unite:e.target.value})} required><option value="">Choisir…</option>{units.map(u=><option key={u} value={u}>{localisationName(u,{withSite:true})}</option>)}</select></Field>
+      <Field label="Objet (utilisation prévue)" full><input value={d.objet} onChange={e=>setD({...d,objet:e.target.value})} required maxLength={300} placeholder="ex. Remplacement préventif des roulements du convoyeur"/></Field>
+      <Field label="Machine (facultatif)"><input list="stk-bon-machines" value={d.machine_tag} onChange={e=>setD({...d,machine_tag:e.target.value})} placeholder="TAG"/>
+        <datalist id="stk-bon-machines">{ctx.machines.map(m=><option key={m.tag} value={m.tag}>{m.designation}</option>)}</datalist></Field>
+      <Field label="Priorité"><select value={d.priorite} onChange={e=>setD({...d,priorite:e.target.value})}><option>Urgente</option><option>Normale</option><option>Basse</option></select></Field>
+      <Field label="Besoin le (facultatif)"><input type="date" value={d.date_besoin} onChange={e=>setD({...d,date_besoin:e.target.value})}/></Field>
+      <Field label="Commentaire (facultatif)"><input value={d.commentaire} onChange={e=>setD({...d,commentaire:e.target.value})} maxLength={500}/></Field>
+    </div>
+    <h4 className="stk-formTitle">Pièces demandées</h4>
+    <div className="stk-machinePick"><div className="stk-search"><Search/><input placeholder="Chercher une pièce : référence, désignation, machine…" value={q} onChange={e=>setQ(e.target.value)}/></div>
+      {hits.length>0&&<div className="stk-hits">{hits.map(p=><button type="button" key={p.id} onClick={()=>{setD(x=>({...x,lignes:[...x.lignes,{piece_id:p.id,quantite:1}]}));setQ("");}}>
+        <strong>{p.reference}</strong> {p.designation}<small>Disponible {fmt(p.disponible)} {p.unite}</small></button>)}</div>}</div>
+    {d.lignes.length?<div className="tableWrap stk-table"><table><thead><tr><th>Pièce</th><th className="num">Disponible</th><th className="num">Quantité</th><th/></tr></thead>
+      <tbody>{d.lignes.map((l,i)=>{const p=pieces.find(x=>x.id===l.piece_id)||{};return <tr key={l.piece_id}><td><strong>{p.reference}</strong><small>{p.designation}</small></td>
+        <td className={"num "+(Number(p.disponible)<Number(l.quantite)?"neg":"")}>{fmt(p.disponible)}</td>
+        <td className="num"><input className="stk-qty" type="number" min="0.01" step="any" value={l.quantite} onChange={e=>setLine(i,e.target.value)} aria-label={"Quantité "+p.reference} required/></td>
+        <td><button type="button" className="stk-icon" aria-label="Retirer" onClick={()=>setD(x=>({...x,lignes:x.lignes.filter((_,j)=>j!==i)}))}><Trash2/></button></td></tr>;})}</tbody></table></div>
+      :<div className="stk-empty small">Ajoutez les pièces avec la recherche ci-dessus.</div>}
+  </Modal>;
+}

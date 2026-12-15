@@ -1,9 +1,9 @@
 // Catalogue des pièces de rechange, fiche pièce (stock, compatibilité machines, historique, QR).
 import React,{useEffect,useMemo,useState} from "react";
-import {Search,Plus,Package,Pencil,QrCode,Printer,Download,Trash2,Link2,FileText,Wrench,MapPin,Users} from "lucide-react";
+import {Search,Plus,Package,Pencil,QrCode,Printer,Download,Trash2,Link2,FileText,Wrench,MapPin,Users,ClipboardList} from "lucide-react";
 import {localisationName} from "../locationModel.js";
 import {UnitPicker} from "./UnitPicker.jsx";
-import {fmt,dateTime,matches,Modal,Badge,Notice,Field} from "./stockShared.jsx";
+import {fmt,dateTime,matches,Modal,Badge,Notice,Field,ExcelTools} from "./stockShared.jsx";
 import {partQrDataUrl,partUrl} from "../qr/qrModel.js";
 import "../qr/qr.css";
 
@@ -70,6 +70,7 @@ export function PartsCatalogue({api,ctx,pieces,reloadPieces,openPiece}){
       <select value={unit} onChange={e=>setUnit(e.target.value)} aria-label="Unité"><option value="">Toutes unités</option><option value="-">Pièces communes</option>{units.map(u=><option key={u} value={u}>{unitName(u)}</option>)}</select>
       <select value={mag} onChange={e=>setMag(e.target.value)} aria-label="Magasin"><option value="">Tous magasins</option>{ctx.magasins.map(m=><option key={m.id} value={m.id}>{m.code}</option>)}</select>
       <select value={actifs} onChange={e=>setActifs(e.target.value)}><option value="1">Actives</option><option value="">Toutes</option></select>
+      <ExcelTools api={api} sheet="pieces" canImport={ctx.droits.stock.edit} onImported={reloadPieces}/>
       {ctx.droits.stock.edit&&<button className="primary" type="button" onClick={()=>setEdit({criticite:"Moyenne",unite:"Pièce",actif:true,machines:[],stock_min:0,qte_initiale:"",unites_affectees:!ctx.admin&&ctx.unites.length===1?[ctx.unites[0]]:[],magasin_id:ctx.mes_magasins.length===1?ctx.mes_magasins[0]:""})}><Plus/> Nouvelle pièce</button>}
     </div>
     <div className={"stk-qrBar"+(sel.size?" active":"")}>
@@ -198,7 +199,7 @@ function MachinesPicker({machines,value,onChange}){
   </div>;
 }
 
-export function PartDetail({api,ctx,id,reference,onClose,reloadPieces,onNavigate,onLocate}){
+export function PartDetail({api,ctx,id,reference,onClose,reloadPieces,onNavigate,onLocate,onRequest}){
   const [p,setP]=useState(null),[err,setErr]=useState(""),[tab,setTab]=useState("stock"),[edit,setEdit]=useState(false),[qr,setQr]=useState(""),[link,setLink]=useState({machine_tag:"",quantite_par_machine:1,critique:false}),[msg,setMsg]=useState(null);
   const load=()=>api(reference?"/api/stock/scan/"+encodeURIComponent(reference):"/api/stock/pieces/"+(p?.id||id)).then(setP).catch(e=>setErr(e.message));
   useEffect(()=>{load();},[id,reference]);
@@ -213,7 +214,7 @@ export function PartDetail({api,ctx,id,reference,onClose,reloadPieces,onNavigate
   const [s,tone]=status(p);
   return <Modal title={p.reference+" — "+p.designation} onClose={onClose} wide footer={<>
       {onLocate&&<button type="button" onClick={()=>{onClose();onLocate(p);}}><MapPin/> Voir sur le plan</button>}
-      {ctx.droits.stock.create&&onNavigate&&<button type="button" onClick={()=>{onClose();onNavigate("stock",{tab:"demandes",nouvelle:true,piece_id:p.id});}}>Demander pour un WO</button>}
+      {ctx.droits.stock_bons?.create&&(onRequest||onNavigate)&&<button type="button" onClick={()=>{onClose();onRequest?onRequest(p):onNavigate("stock",{tab:"bons",nouvelle:true,piece_id:p.id});}}><ClipboardList/> Demander cette pièce</button>}
       {ctx.droits.stock.edit&&<button type="button" className="primary" onClick={()=>setEdit(true)}><Pencil/> Modifier</button>}</>}>
     <Notice message={msg} onClose={()=>setMsg(null)}/>
     <div className="stk-detailHead">

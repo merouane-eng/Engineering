@@ -4,6 +4,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {registerStockRoutes} from "../server/stock.js";
 import {permissionAllowed,isAdmin} from "../client/src/accessPolicy.js";
+import {makeXlsx,readXlsx} from "../server/excel.js";
+import {bonRights} from "../server/stockBons.js";
 
 function fakeDb(seed){
   const db=JSON.parse(JSON.stringify(seed)),seq={},rpcCalls=[];
@@ -39,7 +41,7 @@ function fakeDb(seed){
       else if(["SORTIE","CONSO_PM","TRANSFERT_SORTIE"].includes(op.type)){if(q>dispo)throw new Error("stock_insuffisant:"+op.piece_id+":"+op.magasin_id+":"+dispo);s.qte_physique-=q;}
       else s.qte_physique+=q;
       db.stk_mouvements.push({id:db.stk_mouvements.length+1,...op,cree_le:new Date().toISOString()});
-      return {statut:"ok",type:op.type,quantite:q};
+      return {statut:"ok",cle:op.cle,type:op.type,piece_id:op.piece_id,magasin_id:op.magasin_id,quantite:q};
     });
   }
   return {db,request,rpcCalls};
@@ -49,7 +51,7 @@ function harness(seed){
   const routes={get:{},post:{},put:{},delete:{}};
   const app=Object.fromEntries(Object.keys(routes).map(m=>[m,(path,...h)=>{routes[m][path]=h;}]));
   const f=fakeDb(seed);
-  const units={tech:["U1"],sup:["U1"],admin:["U1","U2"]};
+  const units={tech:["U1"],sup:["U1"],mag:["U1"],admin:["U1","U2"]};
   const stock=registerStockRoutes(app,{requireAuth:(r,s,n)=>n(),supabaseRequest:f.request,supabaseReadAll:(t,q)=>f.request(t,{query:q}),
     permissionAllowed,isAdmin,allowedUnitsForUser:async u=>units[u.id]||[],visibleMachineRows:async()=>[{tag:"M1",designation:"Machine 1",unite:"U1"}],localTimestamp:()=>"2026-12-13 10:00:00"});
   async function call(method,path,user,{params={},body={},query={}}={}){
@@ -277,4 +279,71 @@ test("Plan 2D : emplacements placés, contenu, localisation d'une pièce, catég
   assert.equal((await call("put","/api/stock/categories/:id",admin,{params:{id:1},body:{parent_id:2}})).status,400,"pas de cycle");
   const ren=await call("put","/api/stock/categories/:id",admin,{params:{id:2},body:{nom:"Roulements à billes"}});
   assert.equal(ren.status,200);assert.equal(f.db.stk_pieces[0].sous_categorie,"Roulements à billes","les pièces suivent le renommage");
+});
+
+test("Bon de sortie : demande, approbation hiérarchique avec réservation, sortie par le magasinier", async()=>{
+  const {call,f}=harness({...seed,stk_bons:[],stk_bon_lignes:[]});
+  const mag={id:"mag",role:"technicien",fonction:"Magasinier",nom:"Mag",permissions:{stock_bons:{view:true,create:true,edit:true}}};
+  const c=await call("post","/api/stock/bons",tech,{body:{magasin_id:1,objet:"Remplacement roulement",lignes:[{piece_id:1,quantite:2},{piece_id:1,quantite:1}]}});
+  assert.equal(c.status,201,JSON.stringify(c.body));
+  assert.equal(c.body.statut,"En attente");assert.equal(c.body.unite,"U1");assert.equal(c.body.lignes.length,1);assert.equal(Number(c.body.lignes[0].qte_demandee),3);
+  assert.equal(c.body.droits.approuver,false,"le demandeur ne s'approuve pas");
+  const id=c.body.id;
+  assert.equal((await call("post","/api/stock/bons/:id/approuver",tech,{params:{id}})).status,403);
+  assert.equal((await call("post","/api/stock/bons/:id/servir",mag,{params:{id}})).status,403,"pas de sortie avant approbation");
+  const a=await call("post","/api/stock/bons/:id/approuver",sup,{params:{id},body:{lignes:[{id:c.body.lignes[0].id,qte_approuvee:2}]}});
+  assert.equal(a.status,200,JSON.stringify(a.body));assert.equal(a.body.statut,"Approuvée");
+  assert.equal(Number(a.body.lignes[0].qte_reservee),2);
+  assert.equal(f.db.stk_soldes[0].qte_reservee,2);
+  assert.equal((await call("post","/api/stock/bons/:id/servir",sup,{params:{id}})).status,403,"le superviseur n'est pas magasinier");
+  const s=await call("post","/api/stock/bons/:id/servir",mag,{params:{id},body:{lignes:[{id:c.body.lignes[0].id,quantite:1}]}});
+  assert.equal(s.status,200,JSON.stringify(s.body));assert.equal(s.body.statut,"Servie");
+  assert.equal(f.db.stk_soldes[0].qte_physique,4);assert.equal(f.db.stk_soldes[0].qte_reservee,0,"le reste réservé est libéré");
+  assert.equal(Number(s.body.lignes[0].qte_servie),1);
+});
+
+test("Bon de sortie : refus avec motif et annulation par le demandeur", async()=>{
+  const {call,f}=harness({...seed,stk_bons:[],stk_bon_lignes:[]});
+  const c=await call("post","/api/stock/bons",tech,{body:{magasin_id:1,objet:"Essai",lignes:[{piece_id:1,quantite:1}]}});
+  assert.equal((await call("post","/api/stock/bons/:id/refuser",sup,{params:{id:c.body.id},body:{}})).status,400,"motif obligatoire");
+  const r=await call("post","/api/stock/bons/:id/refuser",sup,{params:{id:c.body.id},body:{motif:"Pièce déjà en atelier"}});
+  assert.equal(r.status,200,JSON.stringify(r.body));assert.equal(r.body.statut,"Refusée");
+  const d=await call("post","/api/stock/bons",tech,{body:{magasin_id:1,objet:"Essai 2",lignes:[{piece_id:1,quantite:1}]}});
+  assert.equal((await call("post","/api/stock/bons/:id/annuler",sup,{params:{id:d.body.id}})).status,403);
+  assert.equal((await call("post","/api/stock/bons/:id/annuler",tech,{params:{id:d.body.id}})).body.statut,"Annulée");
+  assert.equal((await call("post","/api/stock/bons",tech,{body:{magasin_id:2,objet:"Autre unité",lignes:[{piece_id:1,quantite:1}]}})).status,403,"magasin d'une autre unité");
+  assert.equal(f.db.stk_soldes[0].qte_reservee,0);
+});
+
+test("bonRights : approbateur = lead de l'unité, magasinier = droit Modifier sur le magasin ou responsable", ()=>{
+  const bon={statut:"En attente",unite:"U1",magasin_id:1,demandeur_id:"t"};
+  const base={me:"x",admin:false,lead:false,units:new Set(["U1"]),magasinier:false,magasinIds:new Set([1]),responsableDe:new Set()};
+  assert.equal(bonRights(bon,{...base,lead:true}).approuver,true);
+  assert.equal(bonRights(bon,{...base,lead:true,units:new Set(["U2"])}).approuver,false);
+  assert.equal(bonRights(bon,base).approuver,false);
+  const ok={...bon,statut:"Approuvée"};
+  assert.equal(bonRights(ok,{...base,magasinier:true}).servir,true);
+  assert.equal(bonRights(ok,{...base,magasinier:true,magasinIds:new Set([2])}).servir,false);
+  assert.equal(bonRights(ok,{...base,responsableDe:new Set([1])}).servir,true);
+});
+
+test("Excel stock : modèle avec instructions, import des pièces et du stock initial, réimport ignoré", async()=>{
+  const {call,f}=harness({...seed,stk_pieces:[...seed.stk_pieces],stk_soldes:[...seed.stk_soldes]});
+  const t=await call("get","/api/stock/excel/:key",admin,{params:{key:"pieces"},query:{template:"1"}});
+  assert.equal(t.status,200);const tm=readXlsx(Buffer.from(t.body));assert.ok(tm[0].some(h=>/R[ée]f[ée]rence/i.test(h)));
+  const cols=tm[0];
+  const row=cols.map(h=>/^R[ée]f[ée]rence/i.test(h)?"FLT-9":/^D[ée]signation/i.test(h)?"Filtre":/minimum/i.test(h)?"1":"");
+  const file=makeXlsx(cols,[row]).toString("base64");
+  const i=await call("post","/api/stock/excel/:key/import",admin,{params:{key:"pieces"},body:{file}});
+  assert.equal(i.status,200,JSON.stringify(i.body));assert.equal(i.body.crees,1);
+  assert.ok(f.db.stk_pieces.some(p=>p.reference==="FLT-9"));
+  assert.equal((await call("post","/api/stock/excel/:key/import",tech,{params:{key:"pieces"},body:{file}})).status,403,"technicien sans droit");
+  const st=readXlsx(Buffer.from((await call("get","/api/stock/excel/:key",admin,{params:{key:"stock"},query:{template:"1"}})).body))[0];
+  const srow=st.map(h=>/^Magasin/i.test(h)?"MAG-A":/^R[ée]f[ée]rence/i.test(h)?"BRG-1":/^Quantit/i.test(h)?"3":/^Type/i.test(h)?"ENTREE":"");
+  const sfile=makeXlsx(st,[srow]).toString("base64");
+  const s1=await call("post","/api/stock/excel/:key/import",admin,{params:{key:"stock"},body:{file:sfile}});
+  assert.equal(s1.status,200,JSON.stringify(s1.body));
+  assert.equal(f.db.stk_soldes[0].qte_physique,8);
+  const e=await call("get","/api/stock/excel/:key",admin,{params:{key:"mouvements"}});assert.equal(e.status,200);
+  assert.equal((await call("post","/api/stock/excel/:key/import",admin,{params:{key:"mouvements"},body:{file:sfile}})).status,404,"export seul");
 });

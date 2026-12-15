@@ -564,3 +564,56 @@ button.stk-chip{cursor:pointer;font:inherit;font-size:11.5px;font-weight:700}
 .stk-crit.c-Haute::before{background:#dc2626}.stk-crit.c-Moyenne::before{background:#d97706}.stk-crit.c-Basse::before{background:#0ea5e9}
 :root[data-theme="dark"] .stk-pcard.ok{--tone:#4ade80}:root[data-theme="dark"] .stk-pcard.warn{--tone:#fbbf24}:root[data-theme="dark"] .stk-pcard.bad{--tone:#f87171}
 @media (max-width:620px){.stk-qrBar .primary{margin-left:0;width:100%}.stk-partGrid{grid-template-columns:1fr}}
+
+/* ---------- v5 : demandes de pièces (bons de sortie) et outils Excel ---------- */
+.stk-toolbar.end{justify-content:flex-end}
+.stk-excel{display:inline-flex;align-items:center;gap:0;border:1px solid var(--s-line);border-radius:10px;overflow:hidden;background:var(--s-soft)}
+.stk-excel .stk-ghost{border:0;border-radius:0;background:transparent;height:36px;padding:0 11px;color:var(--s-text)}
+.stk-excel .stk-ghost+.stk-ghost{border-left:1px solid var(--s-line)}
+.stk-excel .stk-ghost svg{color:#15803d}
+.stk-excel .stk-ghost:hover:not(:disabled){background:#16a34a14}
+.stk-excel.compact .stk-ghost{height:30px;font-size:11.5px}
+.stk-bonIntro{padding:12px 14px;border:1px solid var(--s-line);border-radius:14px;background:var(--s-card)}
+.stk-bonIntro .stk-flow{align-items:center}
+.stk-bonIntro .stk-flow span{display:inline-flex;align-items:center;gap:6px;color:var(--s-text)}
+.stk-bonIntro .stk-flow svg{width:14px;height:14px;color:var(--s-accent)}
+.stk-bonIntro .stk-flow i{width:18px;height:2px;border-radius:2px;background:var(--s-line)}
+.stk-seg{display:inline-flex;gap:3px;padding:3px;border:1px solid var(--s-line);border-radius:11px;background:var(--s-soft)}
+.stk-seg button{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:var(--s-muted);font:inherit;font-size:12.5px;font-weight:750;cursor:pointer}
+.stk-seg button.active{background:var(--s-card);color:var(--s-text);box-shadow:0 1px 4px #0f2f4f1f}
+.stk-seg em{font-style:normal;min-width:18px;padding:1px 6px;border-radius:999px;background:#2563eb1f;color:#2563eb;font-size:10.5px;font-weight:800;text-align:center}
+.stk-bonList{display:grid;gap:8px}
+.stk-bon{display:grid;grid-template-columns:minmax(220px,1.4fr) minmax(160px,1fr) auto;gap:14px;align-items:center;width:100%;padding:12px 14px;border:1px solid var(--s-line);border-left:4px solid var(--s-line);border-radius:12px;background:var(--s-card);color:var(--s-text);font:inherit;text-align:left;cursor:pointer;transition:border-color .15s,box-shadow .15s}
+.stk-bon:hover{box-shadow:0 6px 18px #0f2f4f14;border-color:#93b4dd}
+.stk-bon.warn{border-left-color:#f59e0b}.stk-bon.info{border-left-color:#2563eb}.stk-bon.ok{border-left-color:#16a34a}.stk-bon.bad{border-left-color:#dc2626}.stk-bon.muted{border-left-color:#94a3b8;opacity:.85}
+.stk-bonMain{display:grid;gap:3px;min-width:0}
+.stk-bonMain strong{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stk-bonMain small,.stk-bonSide small{color:var(--s-muted);font-size:11.5px}
+.stk-bonMain .stk-code{justify-self:start}
+.stk-bonLines{display:flex;flex-wrap:wrap;gap:5px;min-width:0}
+.stk-bonSide{display:grid;justify-items:end;gap:4px}
+.stk-bonSide>span{display:inline-flex;gap:4px}
+.stk-bonTodo{font-style:normal;font-size:11px;font-weight:800;color:#b45309;background:#f59e0b24;padding:2px 8px;border-radius:999px}
+.stk-steps{list-style:none;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 12px;padding:0}
+.stk-steps li{position:relative;display:flex;gap:9px;align-items:flex-start;padding:10px;border:1px solid var(--s-line);border-radius:12px;background:var(--s-soft)}
+.stk-steps li div{display:grid;gap:2px;min-width:0}.stk-steps li b{font-size:12.5px}.stk-steps li small{font-size:11px;color:var(--s-muted)}
+.stk-stepDot{display:grid;place-items:center;flex:none;width:24px;height:24px;border-radius:50%;background:var(--s-card);border:2px solid var(--s-line);font-size:11px;font-weight:800;color:var(--s-muted)}
+.stk-steps li.done{border-color:#16a34a55;background:#16a34a0d}.stk-steps li.done .stk-stepDot{background:#16a34a;border-color:#16a34a;color:#fff}
+.stk-steps li.ko{border-color:#dc262655;background:#dc26260d}.stk-steps li.ko .stk-stepDot{border-color:#dc2626;color:#dc2626}
+.stk-stepDot svg{width:13px;height:13px}
+.stk-bonInfo{display:grid;grid-template-columns:max-content 1fr max-content 1fr;gap:6px 14px;margin:0 0 12px;font-size:12.5px}
+.stk-bonInfo dt{color:var(--s-muted);font-weight:700}.stk-bonInfo dd{margin:0;min-width:0}
+.stk-qty{width:84px;height:32px;border:1px solid var(--s-line);border-radius:8px;padding:0 8px;font:inherit;font-size:12.5px;text-align:right;background:var(--s-card);color:var(--s-text)}
+.stk-refus{display:grid;gap:8px;margin-top:10px;padding:12px;border:1px solid #dc262655;border-radius:12px;background:#dc26260a}
+@media (max-width:760px){
+  .stk-bon{grid-template-columns:1fr}.stk-bonSide{justify-items:start;grid-auto-flow:column;justify-content:start;align-items:center}
+  .stk-steps{grid-template-columns:1fr}.stk-bonInfo{grid-template-columns:max-content 1fr}
+  .stk-excel{order:5}
+}
+.stk-bonTable th{white-space:nowrap}.stk-bonTable td:first-child{min-width:170px}
+.stk-ghost.danger{color:#dc2626;border-color:#dc262655}
+@media (max-width:760px){
+  .stk-bonIntro{display:none}
+  .stk-seg{width:100%;min-width:0;flex:1 1 100%;overflow-x:auto}.stk-seg button{white-space:nowrap;flex:1 0 auto;justify-content:center}
+}
+.stk-panel{grid-template-columns:minmax(0,1fr)}
