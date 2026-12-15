@@ -62,8 +62,6 @@ function stockDefault(module,action,lead){
   // Bons de sortie : tout le monde demande ; l'approbation hiérarchique suit la fonction ;
   // la validation magasinier est donnée par l'admin (ou au responsable du magasin).
   if(module==="stock_bons")return action!=="edit";
-  // Prix et coûts : visibles par les superviseurs, shift leaders et managers ; la saisie des prix reste à l'admin (délégable).
-  if(module==="stock_couts")return action==="view"&&lead;
   if(module==="stock_mouvements"&&action==="view")return true;
   return lead;
 }
@@ -87,6 +85,8 @@ export function defaultPermission(user,module,action="view"){
   if(isAdmin(user))return true;
   const lead=isLead(user);
   if(module.startsWith("stock")&&isMagasinier(user))return magasinierDefault(module,action);
+  // Prix et coûts : superviseurs, managers et admins seulement ; la saisie des prix reste à l'admin (délégable).
+  if(module==="stock_couts")return action==="view"&&isSkillsManager(user);
   if(module.startsWith("stock"))return stockDefault(module,action,lead);
   if(module==="skills")return action==="edit"?false:isSkillsManager(user);
   if(action==="view")return ["effectif","stats"].includes(module)?lead:true;
@@ -115,7 +115,8 @@ export function resolvePermissions(user,rules=[]){
     for(const [module,actions] of Object.entries(row.rules)){
       if(!CATALOG.has(module)||module==="parametres"||!actions||typeof actions!=="object")continue;
       for(const [action,choice] of Object.entries(actions)){
-        if(module==="sop"||module==="effectif"||(module==="operating"&&isInstrumentation(user)))continue; // restrictions métier non délégables
+        if(module==="sop"||module==="effectif"||(module==="operating"&&isInstrumentation(user))
+          ||(module==="stock_couts"&&!isSkillsManager(user)))continue; // restrictions métier non délégables
         if(CATALOG.get(module).has(action)&&typeof choice==="boolean")result[module][action]=choice;
       }
     }
@@ -129,6 +130,7 @@ export function resolvePermissions(user,rules=[]){
 export function permissionAllowed(user,module,action="view"){
   if(!CATALOG.get(module)?.has(action))return false;
   if(module==="skills"&&!isSkillsManager(user))return false; // Jamais pour techniciens et shift leaders.
+  if(module==="stock_couts"&&!isSkillsManager(user))return false; // Prix et coûts : superviseurs et au-dessus seulement.
   if(module==="sop")return false; // SOP désactivé pour tous, administrateurs compris.
   if(module==="parametres")return isAdmin(user);
   if(module==="effectif")return isAdmin(user)||(action==="view"&&isLead(user));
