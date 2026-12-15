@@ -227,3 +227,66 @@ $$;
 
 revoke all on function public.stk_confirmer_sortie(bigint, jsonb) from public, anon, authenticated;
 grant execute on function public.stk_confirmer_sortie(bigint, jsonb) to service_role;
+
+
+create or replace function public.stk_creer_demande(
+  p_demande jsonb,
+  p_lignes jsonb
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_demande public.stk_demandes%rowtype;
+  v_ligne jsonb;
+  v_magasin bigint;
+  v_piece bigint;
+  v_qte numeric(14,3);
+begin
+  if jsonb_typeof(p_lignes) <> 'array' or jsonb_array_length(p_lignes) = 0 then
+    raise exception 'demande_sans_piece';
+  end if;
+
+  v_magasin := (p_lignes->0->>'magasin_id')::bigint;
+  if v_magasin is null then raise exception 'entrepot_obligatoire'; end if;
+
+  insert into public.stk_demandes(
+    numero, panne_id, wo, pm_programmee_id, machine_tag, unite, statut,
+    demandeur_id, demandeur_nom, commentaire
+  ) values (
+    p_demande->>'numero',
+    nullif(p_demande->>'panne_id','')::bigint,
+    nullif(p_demande->>'wo',''),
+    nullif(p_demande->>'pm_programmee_id','')::bigint,
+    nullif(p_demande->>'machine_tag',''),
+    p_demande->>'unite',
+    'En attente',
+    nullif(p_demande->>'demandeur_id',''),
+    p_demande->>'demandeur_nom',
+    nullif(p_demande->>'commentaire','')
+  ) returning * into v_demande;
+
+  for v_ligne in select * from jsonb_array_elements(p_lignes) loop
+    v_piece := (v_ligne->>'piece_id')::bigint;
+    v_qte := (v_ligne->>'quantite')::numeric;
+    if v_piece is null or v_qte is null or v_qte <= 0 then
+      raise exception 'ligne_demande_invalide';
+    end if;
+    if (v_ligne->>'magasin_id')::bigint <> v_magasin then
+      raise exception 'un_seul_entrepot_par_demande';
+    end if;
+    if not exists (select 1 from public.stk_pieces where id=v_piece and actif=true) then
+      raise exception 'piece_introuvable_ou_inactive';
+    end if;
+    insert into public.stk_demande_lignes(
+      demande_id, piece_id, magasin_id, qte_demandee, qte_reservee, qte_sortie, qte_liberee
+    ) values (v_demande.id, v_piece, v_magasin, v_qte, 0, 0, 0);
+  end loop;
+
+  return to_jsonb(v_demande);
+end;
+$$;
+
+revoke all on function public.stk_creer_demande(jsonb, jsonb) from public, anon, authenticated;
+grant execute on function public.stk_creer_demande(jsonb, jsonb) to service_role;
