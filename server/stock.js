@@ -31,7 +31,7 @@ export function computeCosts(pieces,moves,now=new Date()){
     const c=q*price,k=String(m.cree_le).slice(0,7);
     if(k===cur)mois+=c;if(k===prev)precedent+=c;if(k.startsWith(year))annee+=c;
     const row=byMonth.get(k);
-    if(row){six+=c;row[m.type==="CONSO_WO"?"WO":m.type==="CONSO_PM"?"PM":"Autre"]+=c;
+    if(row){six+=c;row[m.type==="CONSO_WO"||m.panne_id?"WO":m.type==="CONSO_PM"?"PM":"Autre"]+=c;
       if(m.machine_tag)byMachine.set(m.machine_tag,(byMachine.get(m.machine_tag)||0)+c);
       const b=byPiece.get(m.piece_id)||{reference:p?.reference||"?",designation:p?.designation||"",quantite:0,cout:0};b.quantite+=q;b.cout+=c;byPiece.set(m.piece_id,b);}
   }
@@ -624,6 +624,11 @@ export function registerStockRoutes(app,deps){
     let mode=["reserver","sortie"].includes(b.mode)?b.mode:"demande";
     if(mode!=="demande"&&!can(user,"stock_mouvements","edit"))mode="demande";
     if(mode==="sortie"&&!can(user,"stock_mouvements","create"))mode="reserver";
+    // Simple demande : un bon de sortie dans « Demandes de pièces » (approbation responsable puis magasinier).
+    if(mode==="demande"){
+      const bons=await bonsApi.createBonsForPanne(user,panne,b);
+      return {mode,statut:"En attente",bons:bons.map(x=>({id:x.id,numero:x.numero})),demande:{numero:bons.map(x=>x.numero).join(", ")}};
+    }
     const me=who(user);
     const d=(await post("stk_demandes",[{numero:numero("DEM"),statut:"En attente",panne_id:panne.id,wo:panne.wo||null,machine_tag:panne.machine||null,demandeur_id:me.id,demandeur_nom:me.nom,commentaire:txt(b.commentaire,500)||null,
       origine:"WO",priorite:["Urgente","Normale","Basse"].includes(b.priorite)?b.priorite:"Normale"}]))[0];
@@ -651,7 +656,7 @@ export function registerStockRoutes(app,deps){
       const panne=(await get("pannes","?select=id,wo,machine,unite,statut&id=eq."+panneId))[0];
       if(!panne)return res.status(404).json({error:"Work order introuvable."});
       const r=await createDemandeForPanne(req.user,panne,b);
-      res.status(201).json({...r.demande,resultat:r});
+      res.status(201).json({...r.demande,...(r.bons?{id:r.bons[0]?.id,bons:r.bons}:{}),resultat:r});
     }catch(e){e.status?res.status(e.status).json({error:e.message}):sendError(res,e,"Création de la demande impossible");}
   });
   // Réservation des lignes d'une demande : magasin choisi, sinon le magasin de ses unités le mieux fourni.
@@ -920,7 +925,7 @@ export function registerStockRoutes(app,deps){
   // ---------- Alertes, vue d'ensemble (Accueil), rapports ----------
   async function overview(){
     const [{pieces,soldes,cats,totals},mags,moves,links]=await Promise.all([snapshot(),get("stk_magasins","?select=id,code,nom,statut"),
-      all("stk_mouvements","?select=id,reference,type,piece_id,magasin_id,quantite,variation_reservee,machine_tag,cree_le,utilisateur_nom,prix_unitaire&cree_le=gte."+since(400)+"&order=id.asc"),
+      all("stk_mouvements","?select=id,reference,type,piece_id,magasin_id,quantite,variation_reservee,machine_tag,panne_id,cree_le,utilisateur_nom,prix_unitaire&cree_le=gte."+since(400)+"&order=id.asc"),
       all("stk_piece_machines","?select=piece_id,machine_tag,critique&order=id.asc")]);
     return {pieces,soldes,cats,totals,mags,moves,links};
   }
@@ -1124,6 +1129,11 @@ export function registerStockRoutes(app,deps){
   });
 
   // ---------- Centre d'actions : ce qui attend l'utilisateur ----------
+  // Compteur léger pour la pastille du menu : demandes de pièces à approuver ou à servir.
+  app.get("/api/stock/compteurs",requireAuth,need("stock","view"),async(req,res)=>{
+    try{const c=can(req.user,"stock_bons","view")?await bonsApi.counts(req.user):{};res.setHeader("Cache-Control","no-store");
+      res.json({a_traiter:num(c.bons_a_approuver)+num(c.bons_a_servir),...c});}catch(e){fail(res,e,"Compteurs indisponibles");}
+  });
   app.get("/api/stock/actions",requireAuth,need("stock","view"),async(req,res)=>{
     try{
       const u=req.user,s=await scope(u),me=who(u).id;
@@ -1232,8 +1242,9 @@ export function registerStockRoutes(app,deps){
       const panne=(await get("pannes","?select=id,wo,machine,unite,statut,probleme&id=eq."+Number(req.params.id)))[0];
       if(!panne)return res.status(404).json({error:"Work order introuvable."});
       if(!isAdmin(req.user)&&!(await allowedUnitsForUser(req.user)).includes(panne.unite))return res.status(403).json({error:"Work order hors de vos localisations."});
-      const [demandes,mouvements]=await Promise.all([demandesWithLines("&panne_id=eq."+panne.id),get("stk_mouvements","?select=*&panne_id=eq."+panne.id+"&order=cree_le.desc&limit=300")]);
-      res.json({panne:{...panne,cloture:isClosedPanne(panne.statut)},demandes,mouvements});
+      const [demandes,mouvements,bons]=await Promise.all([demandesWithLines("&panne_id=eq."+panne.id),get("stk_mouvements","?select=*&panne_id=eq."+panne.id+"&order=cree_le.desc&limit=300"),
+        bonsApi.forPanne(req.user,panne.id).catch(()=>[])]);
+      res.json({panne:{...panne,cloture:isClosedPanne(panne.statut)},demandes,mouvements,bons});
     }catch(e){fail(res,e,"Stock du WO indisponible");}
   });
 
@@ -1279,7 +1290,19 @@ export function registerStockRoutes(app,deps){
       if(q>d)return "Stock insuffisant pour une pièce consommée (disponible : "+d+").";}
     return null;
   }
-  const bonsApi=registerBonRoutes(app,{requireAuth,need,can,get,post,patch,apply,scope,pieceVisibility,who,audit,isAdmin,allowedUnitsForUser,fail,sendError,numero,recordHistory});
+  const bonsApi=registerBonRoutes(app,{requireAuth,need,can,get,post,patch,apply,scope,pieceVisibility,who,audit,isAdmin,allowedUnitsForUser,fail,sendError,numero,recordHistory,notify:()=>{try{deps.notify?.();}catch{}}});
   registerStockExcel(app,{requireAuth,need,can,get,all,post,patch,apply,scope,pieceVisibility,who,audit,isAdmin,allowedUnitsForUser,fail,supabaseRequest});
-  return {createDemandeForPanne,releaseForPanne,releaseForPM,consumeForPM,checkPMConsumption,overview:async()=>buildOverview(await overview())};
+  // Notifications de la cloche : demandes de pièces + ruptures de pièces critiques (pour les responsables).
+  async function notificationsFor(user){
+    if(!can(user,"stock","view"))return [];
+    const items=can(user,"stock_bons","view")?await bonsApi.notifications(user).catch(()=>[]):[];
+    if(isAdmin(user)||can(user,"stock_mouvements","edit")){
+      try{const {pieces,totals}=await snapshot(),visible=await pieceVisibility(user);
+        for(const p of pieces.filter(p=>p.actif!==false&&p.criticite==="Haute"&&visible(p)&&(totals.get(p.id)?.disponible||0)<=0).slice(0,8))
+          items.push({cle:"stk-rupture:"+p.id+":"+day(new Date().toISOString()),type:"stock",niveau:"alert",titre:"Rupture d'une pièce critique",message:p.reference+" — "+p.designation+" (rappel quotidien tant que la pièce est en rupture)",date:new Date().toISOString(),link:{module:"stock",preset:{tab:"alertes"}}});
+      }catch{}
+    }
+    return items;
+  }
+  return {createDemandeForPanne,releaseForPanne,releaseForPM,consumeForPM,checkPMConsumption,notificationsFor,actionCounts:async user=>bonsApi.counts(user),overview:async()=>buildOverview(await overview())};
 }

@@ -13,6 +13,14 @@ const tone = (c, freq, start, dur, type = "sine", gain = 0.18) => {
 export function playNotificationSound(level = "info") {
   const c = audio(); if (!c) return;
   if (c.state === "suspended") c.resume().catch(() => {});
+  if (level === "stock") {
+    // Son spécial Stock : carillon fort et répété (deux montées rapides puis accord tenu), reconnaissable entre tous.
+    const v = 0.32;
+    [0, 0.5].forEach(t0 => { [523, 659, 784, 1046].forEach((f, i) => { tone(c, f, t0 + i * 0.09, 0.16, "square", v * 0.7); tone(c, f * 2, t0 + i * 0.09, 0.12, "sine", v * 0.35); }); });
+    [1046, 1318, 1568].forEach(f => tone(c, f, 1.05, 0.7, "triangle", v * 0.6));
+    tone(c, 523, 1.05, 0.7, "sawtooth", v * 0.25);
+    return;
+  }
   if (level === "alert") { tone(c, 880, 0, 0.16, "square", 0.12); tone(c, 660, 0.2, 0.16, "square", 0.12); tone(c, 880, 0.4, 0.28, "square", 0.12); }
   else if (level === "action") { tone(c, 587, 0, 0.18, "triangle"); tone(c, 784, 0.18, 0.18, "triangle"); tone(c, 988, 0.36, 0.3, "triangle"); }
   else { tone(c, 784, 0, 0.18); tone(c, 1046, 0.16, 0.32); }

@@ -31,6 +31,9 @@
 
 - Prix et coût de maintenance (15 déc, demande de Merouane) : `stk_pieces.prix_unitaire` facultatif (DA) dans le formulaire pièce et l'Excel ; `stk_mouvements.prix_unitaire` rempli à l'insertion par le trigger `stk_mouvements_prix` (prix figé au moment de la sortie). Coût = sorties CONSO_WO, CONSO_PM et SORTIE × prix (prix figé, sinon prix actuel). `computeCosts` dans server/stock.js, route `/api/stock/couts`, champ `couts` de `/api/stock/overview`. Indicateurs sur l'Accueil (StockHome) et le tableau de bord Stock. Migration 20261215220000.
 
+- Saisie de panne et panneau Pièces du WO (15 déc soir) : une simple demande crée maintenant un ou plusieurs bons `stk_bons` (un par magasin, origine WO, colonnes additives panne_id / wo, migration 20261215230000). Les modes « réserver » et « sortie directe » des responsables restent sur `stk_demandes`. La sortie d'un bon WO porte panne_id / wo (coût classé WO, historique machine).
+- Notifications stock : `stock.notificationsFor(user)` branché dans la cloche (`extraItems` de server/notifications.js) : bons à approuver / à servir (action), suivi de mes bons (72 h), rupture d'une pièce critique (rappel quotidien, responsables). Son spécial « stock » dans client/src/notifications/sounds.js, push immédiat via `deps.notify`. Pastille rouge sur « Stock » dans le menu principal (`/api/stock/compteurs`).
+
 ## Skill matrix (14 déc 2026, branche test)
 - Tables additives `skm_elements` (groupe, unite nullable, type machine|competence, code unique par groupe, niveau_requis 0–4, ordre, actif), `skm_evaluations` (PK effectif_id+element_id, niveau 0–4), `skm_historique`. RLS sans policy. Migration `supabase/migrations/20261214113000_skill_matrix.sql`.
 - Groupes : Stérile, OSD, Électricité, Instrumentation (`client/src/skills/skillModel.js`, basé sur LOCALISATION_GROUPS). Personnes = effectif actif affecté (effectif_unites) aux unités du groupe ; non-admin : ses unités et son service.

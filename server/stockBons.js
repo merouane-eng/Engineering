@@ -25,7 +25,7 @@ export function bonRights(bon,{me,admin,lead,units,magasinier,magasinIds,respons
 }
 
 export function registerBonRoutes(app,h){
-  const {requireAuth,need,can,get,post,patch,apply,scope,pieceVisibility,who,audit,isAdmin,allowedUnitsForUser,fail,sendError,numero,recordHistory}=h;
+  const {requireAuth,need,can,get,post,patch,apply,scope,pieceVisibility,who,audit,isAdmin,allowedUnitsForUser,fail,sendError,numero,recordHistory,notify}=h;
   const bad=(status,message)=>Object.assign(new Error(message),{status});
   const reply=(res,e,fallback)=>e.status?res.status(e.status).json({error:e.message}):sendError(res,e,fallback);
 
@@ -85,33 +85,63 @@ export function registerBonRoutes(app,h){
   app.get("/api/stock/bons/:id",requireAuth,need("stock_bons","view"),async(req,res)=>{
     try{res.json(await load(req.params.id,req.user));}catch(e){reply(res,e,"Chargement impossible");}
   });
+  // Création d'un bon (écran Demandes de pièces ou saisie de panne). Une ligne = une pièce, quantités fusionnées.
+  async function createBon(user,b,c){
+    c=c||await context(user);
+    const magasin_id=Number(b.magasin_id),mag=c.mags.find(m=>m.id===magasin_id);
+    if(!mag||mag.statut!=="Actif")throw bad(400,"Choisissez un magasin actif.");
+    if(!c.admin&&!c.magasinIds.has(magasin_id))throw bad(403,"Ce magasin n'est pas affecté à vos unités.");
+    const objet=txt(b.objet,300);if(!objet)throw bad(400,"Indiquez l'objet de la demande (utilisation prévue).");
+    let unite=txt(b.unite,40);
+    if(!unite)unite=[...c.units].find(u=>mag.unites.includes(u))||[...c.units][0]||"";
+    if(!unite)throw bad(400,"Choisissez l'unité concernée.");
+    if(!c.admin&&!c.units.has(unite))throw bad(403,"Cette unité ne fait pas partie des vôtres.");
+    const lignes=(Array.isArray(b.lignes)?b.lignes:[]).map(l=>({piece_id:Number(l.piece_id),qte_demandee:num(l.quantite)})).filter(l=>l.piece_id&&l.qte_demandee>0);
+    const merged=[...lignes.reduce((m,l)=>m.set(l.piece_id,(m.get(l.piece_id)||0)+l.qte_demandee),new Map())].map(([piece_id,qte_demandee])=>({piece_id,qte_demandee})).slice(0,40);
+    if(!merged.length)throw bad(400,"Ajoutez au moins une pièce avec une quantité.");
+    const pieces=await get("stk_pieces","?select=id,reference,actif,unite_affectee,unites_affectees,magasin_id&id="+inList(merged.map(l=>l.piece_id)));
+    const visible=await pieceVisibility(user);
+    for(const l of merged){const p=pieces.find(x=>x.id===l.piece_id);
+      if(!p||p.actif===false)throw bad(400,"Pièce inconnue ou inactive.");
+      if(!visible(p))throw bad(403,"La pièce "+p.reference+" est dédiée à une autre unité ou à un autre magasin.");}
+    const me=who(user);
+    const row=(await post("stk_bons",[{numero:numero("BS"),statut:"En attente",magasin_id,unite,objet,machine_tag:txt(b.machine_tag,80)||null,
+      priorite:["Urgente","Normale","Basse"].includes(b.priorite)?b.priorite:"Normale",date_besoin:/^\d{4}-\d{2}-\d{2}$/.test(String(b.date_besoin||""))?b.date_besoin:null,
+      commentaire:txt(b.commentaire,500)||null,demandeur_id:me.id,demandeur_nom:me.nom,demandeur_fonction:txt(user.fonction||user.role,80)||null,
+      ...(b.panne_id?{origine:"WO",panne_id:Number(b.panne_id),wo:txt(b.wo,60)||null}:{})}]))[0];
+    await post("stk_bon_lignes",merged.map(l=>({...l,bon_id:row.id})),"id");
+    audit(user,"bon_cree","stk_bons",row.id,{numero:row.numero,lignes:merged.length,panne_id:b.panne_id||undefined});
+    notify?.();
+    return row;
+  }
+  // Saisie de panne : un bon par magasin (magasin choisi, sinon magasin dédié de la pièce, sinon le mieux fourni de vos magasins).
+  async function createBonsForPanne(user,panne,b){
+    const c=await context(user);
+    const lignes=(Array.isArray(b.lignes)?b.lignes:[]).map(l=>({piece_id:Number(l.piece_id),magasin_id:Number(l.magasin_id)||null,quantite:num(l.quantite)})).filter(l=>l.piece_id&&l.quantite>0).slice(0,40);
+    if(!lignes.length)throw bad(400,"Ajoutez au moins une pièce avec une quantité.");
+    const usable=c.mags.filter(m=>m.statut==="Actif"&&(c.admin||c.magasinIds.has(m.id)));
+    if(!usable.length)throw bad(400,"Aucun magasin n'est affecté à vos unités : la demande de pièces ne peut pas être envoyée.");
+    const pIds=ids(lignes.map(l=>l.piece_id));
+    const [pieces,soldes]=await Promise.all([get("stk_pieces","?select=id,magasin_id&id="+inList(pIds)),get("stk_soldes","?select=*&piece_id="+inList(pIds))]);
+    const ok=id=>usable.some(m=>m.id===Number(id));
+    const groups=new Map();
+    for(const l of lignes){
+      const p=pieces.find(x=>x.id===l.piece_id);
+      let mag=ok(l.magasin_id)?l.magasin_id:ok(p?.magasin_id)?Number(p.magasin_id):null;
+      if(!mag){const best=usable.map(m=>({id:m.id,dispo:soldes.filter(s=>s.piece_id===l.piece_id&&s.magasin_id===m.id).reduce((a,s)=>a+num(s.qte_physique)-num(s.qte_reservee),0),
+        unit:m.unites.includes(panne.unite)?1:0})).sort((a,b2)=>b2.dispo-a.dispo||b2.unit-a.unit)[0];mag=best.id;}
+      if(!groups.has(mag))groups.set(mag,[]);groups.get(mag).push(l);
+    }
+    const unite=c.admin||c.units.has(panne.unite)?panne.unite:"";
+    const objet=txt(b.objet,300)||("WO "+(panne.wo||panne.id)+(panne.machine?" — "+panne.machine:"")+(panne.probleme?" : "+txt(panne.probleme,200):""));
+    const bons=[];
+    for(const [magasin_id,ls] of groups)bons.push(await createBon(user,{magasin_id,unite,objet,machine_tag:panne.machine,priorite:b.priorite,commentaire:b.commentaire,
+      lignes:ls,panne_id:panne.id,wo:panne.wo},c));
+    return bons;
+  }
   app.post("/api/stock/bons",requireAuth,need("stock_bons","create"),async(req,res)=>{
-    try{
-      const b=req.body||{},c=await context(req.user),magasin_id=Number(b.magasin_id);
-      const mag=c.mags.find(m=>m.id===magasin_id);
-      if(!mag||mag.statut!=="Actif")throw bad(400,"Choisissez un magasin actif.");
-      if(!c.admin&&!c.magasinIds.has(magasin_id))throw bad(403,"Ce magasin n'est pas affecté à vos unités.");
-      const objet=txt(b.objet,300);if(!objet)throw bad(400,"Indiquez l'objet de la demande (utilisation prévue).");
-      let unite=txt(b.unite,40);
-      if(!unite)unite=[...c.units].find(u=>mag.unites.includes(u))||[...c.units][0]||"";
-      if(!unite)throw bad(400,"Choisissez l'unité concernée.");
-      if(!c.admin&&!c.units.has(unite))throw bad(403,"Cette unité ne fait pas partie des vôtres.");
-      const lignes=(Array.isArray(b.lignes)?b.lignes:[]).map(l=>({piece_id:Number(l.piece_id),qte_demandee:num(l.quantite)})).filter(l=>l.piece_id&&l.qte_demandee>0);
-      const merged=[...lignes.reduce((m,l)=>m.set(l.piece_id,(m.get(l.piece_id)||0)+l.qte_demandee),new Map())].map(([piece_id,qte_demandee])=>({piece_id,qte_demandee})).slice(0,40);
-      if(!merged.length)throw bad(400,"Ajoutez au moins une pièce avec une quantité.");
-      const pieces=await get("stk_pieces","?select=id,reference,actif,unite_affectee,unites_affectees,magasin_id&id="+inList(merged.map(l=>l.piece_id)));
-      const visible=await pieceVisibility(req.user);
-      for(const l of merged){const p=pieces.find(x=>x.id===l.piece_id);
-        if(!p||p.actif===false)throw bad(400,"Pièce inconnue ou inactive.");
-        if(!visible(p))throw bad(403,"La pièce "+p.reference+" est dédiée à une autre unité ou à un autre magasin.");}
-      const me=who(req.user);
-      const row=(await post("stk_bons",[{numero:numero("BS"),statut:"En attente",magasin_id,unite,objet,machine_tag:txt(b.machine_tag,80)||null,
-        priorite:["Urgente","Normale","Basse"].includes(b.priorite)?b.priorite:"Normale",date_besoin:/^\d{4}-\d{2}-\d{2}$/.test(String(b.date_besoin||""))?b.date_besoin:null,
-        commentaire:txt(b.commentaire,500)||null,demandeur_id:me.id,demandeur_nom:me.nom,demandeur_fonction:txt(req.user.fonction||req.user.role,80)||null}]))[0];
-      await post("stk_bon_lignes",merged.map(l=>({...l,bon_id:row.id})),"id");
-      audit(req.user,"bon_cree","stk_bons",row.id,{numero:row.numero,lignes:merged.length});
-      res.status(201).json(await load(row.id,req.user));
-    }catch(e){reply(res,e,"Création de la demande impossible");}
+    try{const row=await createBon(req.user,req.body||{});res.status(201).json(await load(row.id,req.user));}
+    catch(e){reply(res,e,"Création de la demande impossible");}
   });
   // Approbation hiérarchique : quantités approuvées (≤ demandées), réservation de ce qui est disponible.
   app.post("/api/stock/bons/:id/approuver",requireAuth,need("stock_bons","view"),async(req,res)=>{
@@ -133,7 +163,7 @@ export function registerBonRoutes(app,h){
           await patch("stk_bon_lignes","?id=eq."+l.id,{qte_approuvee:l.qte_approuvee,qte_reservee:r?num(r.quantite):0});
         }
       }catch(e){await patch("stk_bons","?id=eq."+b.id,{statut:"En attente",approbateur_id:null,approbateur_nom:null,approbateur_fonction:null,date_approbation:null});throw e;}
-      audit(req.user,"bon_approuve","stk_bons",b.id,{numero:b.numero});
+      audit(req.user,"bon_approuve","stk_bons",b.id,{numero:b.numero});notify?.();
       res.json(await load(b.id,req.user));
     }catch(e){reply(res,e,"Approbation impossible");}
   });
@@ -152,13 +182,14 @@ export function registerBonRoutes(app,h){
         for(const l of plan){
           if(num(l.qte_reservee)>0)ops.push({type:"LIBERATION",piece_id:l.piece_id,magasin_id:Number(b.magasin_id),quantite:num(l.qte_reservee),motif:"Bon "+b.numero+" : sortie",cle:"bon:"+b.id+":lib:"+l.id});
           if(l.servir>0)ops.push({type:"SORTIE",piece_id:l.piece_id,magasin_id:Number(b.magasin_id),quantite:l.servir,machine_tag:b.machine_tag||null,
+            ...(b.panne_id?{panne_id:Number(b.panne_id),wo:b.wo||null}:{}),
             motif:"Bon de sortie "+b.numero+" — "+b.objet,cle:"bon:"+b.id+":sortie:"+l.id});
         }
         await apply(req.user,ops);
       }catch(e){await patch("stk_bons","?id=eq."+b.id,{statut:"Approuvée",magasinier_id:null,magasinier_nom:null,date_sortie:null});throw e;}
       for(const l of plan)await patch("stk_bon_lignes","?id=eq."+l.id,{qte_servie:l.servir,qte_reservee:0});
-      if(b.machine_tag)await recordHistory(req.user,plan.filter(l=>l.servir>0).map(l=>({piece_id:l.piece_id,quantite:l.servir})),{source:"Panne",machine:b.machine_tag,commentaire:"Bon de sortie "+b.numero+" — "+b.objet});
-      audit(req.user,"bon_servi","stk_bons",b.id,{numero:b.numero});
+      if(b.machine_tag)await recordHistory(req.user,plan.filter(l=>l.servir>0).map(l=>({piece_id:l.piece_id,quantite:l.servir})),{source:"Panne",machine:b.machine_tag,...(b.panne_id?{panne_id:Number(b.panne_id),wo:b.wo||null}:{}),commentaire:"Bon de sortie "+b.numero+" — "+b.objet});
+      audit(req.user,"bon_servi","stk_bons",b.id,{numero:b.numero});notify?.();
       res.json(await load(b.id,req.user));
     }catch(e){reply(res,e,"Sortie impossible");}
   });
@@ -167,7 +198,7 @@ export function registerBonRoutes(app,h){
       const b=await load(req.params.id,req.user);
       if(!b.droits.refuser)throw bad(403,"Vous ne pouvez pas refuser cette demande.");
       const motif=txt(req.body?.motif,300);if(!motif)throw bad(400,"Motif du refus obligatoire.");
-      await transition(b.id,b.statut,"Refusée",{refuse_par:who(req.user).nom,motif_refus:motif,date_refus:new Date().toISOString()});
+      await transition(b.id,b.statut,"Refusée",{refuse_par:who(req.user).nom,motif_refus:motif,date_refus:new Date().toISOString()});notify?.();
       await release(req.user,b);
       audit(req.user,"bon_refuse","stk_bons",b.id,{numero:b.numero,motif});
       res.json(await load(b.id,req.user));
@@ -183,6 +214,25 @@ export function registerBonRoutes(app,h){
     }catch(e){reply(res,e,"Annulation impossible");}
   });
   return {
+    createBon,createBonsForPanne,
+    async forPanne(user,panneId){const c=await context(user);return enrich(await get("stk_bons","?select=*&panne_id=eq."+Number(panneId)+"&order=id.desc"),c);},
+    // Notifications de la cloche : actions à faire (approuver, servir) et suivi de mes demandes (72 h).
+    async notifications(user){
+      const c=await context(user),since=new Date(Date.now()-30*864e5).toISOString(),recent=d=>d&&Date.now()-new Date(d).getTime()<=72*3600e3;
+      const bons=await get("stk_bons","?select=*&cree_le=gte."+since+"&order=id.desc&limit=400");
+      const items=[],link={module:"stock",preset:{tab:"bons"}};
+      for(const b of bons){
+        const r=bonRights(b,c),label=b.numero+" · "+(b.demandeur_nom||"")+" · "+(b.objet||"")+(b.wo?" (WO "+b.wo+")":"");
+        if(r.approuver)items.push({cle:"stk-bon-approuver:"+b.id,type:"stock",niveau:"action",titre:(b.priorite==="Urgente"?"URGENT — ":"")+"Demande de pièces à approuver",message:label,date:b.cree_le,link});
+        else if(r.servir)items.push({cle:"stk-bon-servir:"+b.id,type:"stock",niveau:"action",titre:(b.priorite==="Urgente"?"URGENT — ":"")+"Bon de sortie à servir",message:label,date:b.date_approbation||b.cree_le,link});
+        if(b.demandeur_id===c.me){
+          if(b.statut==="Approuvée"&&recent(b.date_approbation))items.push({cle:"stk-bon-ok:"+b.id,type:"stock",niveau:"info",titre:"Demande de pièces approuvée",message:b.numero+" approuvée par "+(b.approbateur_nom||"")+" : en attente du magasinier",date:b.date_approbation,link});
+          if(b.statut==="Servie"&&recent(b.date_sortie))items.push({cle:"stk-bon-servie:"+b.id,type:"stock",niveau:"info",titre:"Pièces prêtes / sorties du magasin",message:b.numero+" servie par "+(b.magasinier_nom||"le magasinier"),date:b.date_sortie,link});
+          if(b.statut==="Refusée"&&recent(b.date_refus))items.push({cle:"stk-bon-refus:"+b.id,type:"stock",niveau:"alert",titre:"Demande de pièces refusée",message:b.numero+" : "+(b.motif_refus||"")+" ("+(b.refuse_par||"")+")",date:b.date_refus,link});
+        }
+      }
+      return items;
+    },
     async counts(user){
       const c=await context(user);
       const bons=await get("stk_bons","?select=id,statut,unite,magasin_id,demandeur_id&statut=in.("+encodeURIComponent('"En attente","Approuvée"')+")");

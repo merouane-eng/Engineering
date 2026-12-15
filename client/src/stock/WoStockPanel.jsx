@@ -21,6 +21,11 @@ export default function WoStockPanel({api,panne,onClose}){
         <div className="stk-woHead"><div><strong>{panne.machine}</strong><small>{String(panne.probleme||"").slice(0,140)}</small></div>
           <div className="stk-woStats"><span><Lock/> Réservé <b>{fmt(reserve)}</b></span><span><PackageMinus/> Sorti <b>{fmt(sorti)}</b></span><span>Demandes <b>{wo?.demandes.length??"—"}</b></span></div></div>
         {wo?.panne?.cloture&&<p className="stk-meta">WO clôturé : les quantités réservées non sorties ont été libérées automatiquement.</p>}
+        {wo?.bons?.length>0&&<><h4 className="stk-formTitle">Demandes de pièces (bons de sortie)</h4>
+          <div className="tableWrap stk-table compact"><table><thead><tr><th>Bon</th><th>Statut</th><th>Pièces</th><th>Demandeur</th><th>Magasin</th></tr></thead>
+            <tbody>{wo.bons.map(b=><tr key={b.id}><td className="nowrap"><strong>{b.numero}</strong><small>{dateTime(b.cree_le)}</small></td><td><span className={"stk-badge "+({"En attente":"warn","Approuvée":"info","Servie":"ok","Refusée":"bad"}[b.statut]||"muted")}>{b.statut}</span></td>
+              <td>{b.lignes.map(l=><span key={l.id} className="stk-chip">{l.reference} × {fmt(l.qte_servie||l.qte_approuvee||l.qte_demandee)}</span>)}</td><td>{b.demandeur_nom}</td><td>{b.magasin_code}</td></tr>)}</tbody></table></div>
+          <p className="stk-meta">L'approbation et la sortie se font dans Stock › Demandes de pièces.</p></>}
         {!ctx?<div className="stk-skel"/>:<Requests api={api} ctx={ctx} pieces={pieces} panneId={panne.id} locked={wo?.panne?.cloture} openPiece={()=>{}} onChange={()=>setKey(k=>k+1)}/>}
         {moves.length>0&&<><h4 className="stk-formTitle">Mouvements de stock du WO</h4>
           <div className="tableWrap stk-table compact"><table><thead><tr><th>Date</th><th>Type</th><th>Pièce</th><th className="num">Quantité</th><th>Utilisateur</th></tr></thead>

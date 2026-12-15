@@ -41,3 +41,7 @@
 .notifEmpty{display:flex;flex-direction:column;align-items:center;gap:8px;padding:30px;color:var(--skin-muted,#637991);font-size:13px}
 .notifEmpty svg{width:26px;height:26px}
 @media(max-width:600px){.notifPanel{position:fixed;top:68px;right:10px;left:10px;width:auto}.topNotif{width:38px}}
+/* Notifications du stock : pastille violette distincte */
+.notifItem.stock .notifIcon{background:color-mix(in srgb,#7c3aed 16%,transparent);color:#7c3aed}
+.notifItem.stock.alert .notifIcon{background:color-mix(in srgb,#d64545 14%,transparent);color:#d64545}
+.notifItem.stock:not(.read){box-shadow:inset 3px 0 0 #7c3aed}

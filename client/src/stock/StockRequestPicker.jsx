@@ -5,7 +5,7 @@ import {Search,Plus,Trash2,Boxes,Send,Lock,PackageMinus,Star} from "lucide-react
 import "./stock.css";
 import {fmt,matches} from "./stockShared.jsx";
 
-const MODES=[["demande","Demander",Send,"Le responsable valide et réserve les pièces."],
+const MODES=[["demande","Demander",Send,"Bon de sortie : approbation du superviseur, shift leader ou manager, puis sortie par le magasinier."],
   ["reserver","Réserver",Lock,"Les pièces disponibles sont réservées pour ce WO dès l'enregistrement."],
   ["sortie","Sortir du stock",PackageMinus,"Les pièces disponibles sont déduites du stock dès l'enregistrement."]];
 
@@ -47,6 +47,6 @@ export default function StockRequestPicker({api,machine,value,onChange}){
       <p className="stk-meta">{mode[3]} Si le stock est insuffisant, seule la partie disponible est réservée ou sortie. Les pièces sorties s'ajoutent à l'historique de la machine.</p>
     </div>}
     </>}
-    <span className="stk-meta stk-reqFoot"><Boxes/> La demande est créée avec le WO à l'enregistrement de la panne.</span>
+    <span className="stk-meta stk-reqFoot"><Boxes/> La demande est créée avec le WO et arrive dans Stock › Demandes de pièces.</span>
   </div>;
 }

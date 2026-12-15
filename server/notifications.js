@@ -67,14 +67,14 @@ export function buildNotifications({user,pannes=[],pms=[],today,now=new Date(),c
 
 // Notifications envoyées en push : alertes, validations, nouveaux WO récents (pas les rappels anciens).
 export const pushWorthy=(item,now=new Date())=>{
-  if(item.niveau==="alert"||item.niveau==="action")return true;
+  if(item.niveau==="alert"||item.niveau==="action"||item.type==="stock")return true;
   if(item.cle.startsWith("panne-new:")){const d=parseDate(item.date);return Boolean(d&&(now-d)/HOUR<=2);}
   if(item.cle.startsWith("pm-jour:"))return true;
   return false;
 };
 
 export function registerNotificationRoutes(app,deps){
-  const {requireAuth,supabaseRequest,remoteModuleRows,canValidatePM,permittedModule,accessManager,localTimestamp,todayLocal}=deps;
+  const {requireAuth,supabaseRequest,remoteModuleRows,canValidatePM,permittedModule,accessManager,localTimestamp,todayLocal,extraItems}=deps;
   const publicKey=process.env.VAPID_PUBLIC_KEY||"";
   const privateKey=process.env.VAPID_PRIVATE_KEY||"";
   const pushReady=Boolean(publicKey&&privateKey);
@@ -87,7 +87,9 @@ export function registerNotificationRoutes(app,deps){
       permittedModule(user,"liste")?remoteModuleRows("liste",user).catch(()=>[]):[],
       permittedModule(user,"pm")?remoteModuleRows("pm",user).catch(()=>[]):[]
     ]);
-    return buildNotifications({user,pannes,pms,today:todayLocal(),canValidate:pm=>canValidatePM(user,pm)});
+    const base=buildNotifications({user,pannes,pms,today:todayLocal(),canValidate:pm=>canValidatePM(user,pm)});
+    const extra=extraItems?await Promise.resolve().then(()=>extraItems(user)).catch(()=>[]):[];
+    return [...(extra||[]),...base].sort((a,b)=>LEVEL_RANK[a.niveau]-LEVEL_RANK[b.niveau]||String(b.date||"").localeCompare(String(a.date||""))).slice(0,180);
   }
   async function readStates(id,keys){
     if(tablesReady===false||!keys.length)return new Map();
@@ -145,7 +147,7 @@ export function registerNotificationRoutes(app,deps){
         if(!fresh.length)continue;
         const first=fresh.slice(0,3);
         for(const item of first)
-          await sendPush(id,{title:item.titre,body:item.message,tag:item.cle,niveau:item.niveau,url:"/?notif="+encodeURIComponent(item.cle)});
+          await sendPush(id,{title:(item.type==="stock"?"📦 Stock — ":"")+item.titre,body:item.message,tag:item.cle,niveau:item.niveau,type:item.type,url:"/?notif="+encodeURIComponent(item.cle)});
         if(fresh.length>3)
           await sendPush(id,{title:"Engineering",body:`${fresh.length-3} autre(s) notification(s) en attente`,tag:"engineering-resume",niveau:"info",url:"/"});
         await upsertStates(fresh.map(item=>({effectif_id:id,cle:item.cle,push_envoye_at:now.toISOString()})));

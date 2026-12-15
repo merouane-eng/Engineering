@@ -552,7 +552,7 @@ function FailureEntry({ user, preset }) {
         })
       });
       const st = created?.stock;
-      setSavedInfo(created?.avertissement || (st ? (st.mode === "sortie" ? `Pièces sorties du stock : ${st.sorti}.` : st.mode === "reserver" ? `Pièces réservées : ${st.reserve} sur ${st.demande_qte}.` : `Demande de pièces ${st.demande?.numero} envoyée au responsable.`) : ""));
+      setSavedInfo(created?.avertissement || (st ? (st.mode === "sortie" ? `Pièces sorties du stock : ${st.sorti}.` : st.mode === "reserver" ? `Pièces réservées : ${st.reserve} sur ${st.demande_qte}.` : `Demande de pièces ${st.demande?.numero} envoyée : elle apparaît dans Stock › Demandes de pièces pour approbation puis sortie par le magasinier.`) : ""));
       setSaved(true);
       setPieces([]);
       setStockReq({ mode: stockReq.mode, priorite: "Normale", lignes: [] });
@@ -1177,6 +1177,7 @@ function App() {
   const saved = localStorage.getItem("engineering_user");
   const [user, setUser] = useState(saved ? JSON.parse(saved) : null);
   const [module, setModule] = useState("accueil");
+  const [stockTodo, setStockTodo] = useState(0);
   // Filtre transmis par une carte de l'Accueil au module ouvert (null = aucun).
   const [preset, setPreset] = useState(null);
   const navigate = (id, next = null) => { setPreset(next ? { ...next, ts: Date.now() } : null); setModule(id); };
@@ -1200,6 +1201,13 @@ function App() {
       }
     }).catch(()=>{});
   },[user?.id]);
+  // Pastille du menu Stock : demandes de pièces non traitées (à approuver ou à servir), rafraîchie chaque minute.
+  useEffect(()=>{
+    if(!user||!permittedModule(user,"stock"))return;
+    let alive=true;const tick=()=>api("/api/stock/compteurs").then(r=>{if(alive)setStockTodo(Number(r?.a_traiter)||0);}).catch(()=>{});
+    tick();const t=setInterval(tick,60000);window.addEventListener("focus",tick);
+    return ()=>{alive=false;clearInterval(t);window.removeEventListener("focus",tick);};
+  },[user?.id,module]);
   const login = value => { localStorage.setItem("engineering_user", JSON.stringify(value)); setUser(value); };
   const logout = async () => { try { await api("/api/auth/logout", { method: "POST" }); } catch {} localStorage.removeItem("engineering_token"); localStorage.removeItem("engineering_user"); setUser(null); };
   if (!user) return <Login onLogin={login} language={language} setLanguage={setLanguage} />;
@@ -1211,7 +1219,7 @@ function App() {
   return <div className="appShell">
     <aside id="engineering-sidebar" className={menuOpen ? "sidebar open" : "sidebar"}>
       <div className="brand"><img src="/engineering-logo.svg" alt="" /><span><strong>Engineering</strong><small>GMAO · Maintenance</small></span></div>
-      <nav>{modules.filter(([id]) => allowed(id)).map(([id, label, Icon]) => <button key={id} className={`moduleNav module-${id} ${module === id ? "active" : ""}`} onClick={() => { if (scanTag) closeScan(); if (scanPart) closePart(); navigate(id); setMenuOpen(false); }}><span className="moduleNavIcon"><Icon /></span><span>{label}</span></button>)}</nav>
+      <nav>{modules.filter(([id]) => allowed(id)).map(([id, label, Icon]) => <button key={id} className={`moduleNav module-${id} ${module === id ? "active" : ""}`} onClick={() => { if (scanTag) closeScan(); if (scanPart) closePart(); navigate(id); setMenuOpen(false); }}><span className="moduleNavIcon"><Icon /></span><span>{label}</span>{id === "stock" && stockTodo > 0 && <em className="moduleNavBadge" title={stockTodo + " demande(s) de pièces à traiter"}>{stockTodo > 99 ? "99+" : stockTodo}</em>}</button>)}</nav>
       <div className="themePicker" role="group" aria-label="Thème de l’application"><span className="themePickerLabel">APPARENCE</span><div className="themePickerOptions"><button type="button" className={theme === "dark" ? "selected" : ""} aria-pressed={theme === "dark"} onClick={() => setTheme("dark")}><Moon /> Sombre</button><button type="button" className={theme === "light" ? "selected" : ""} aria-pressed={theme === "light"} onClick={() => setTheme("light")}><Sun /> Clair</button></div></div>
       <div className="userBlock"><div className="avatar">{user.nom?.[0]}{user.prenom?.[0]}</div><div><strong>{user.nom} {user.prenom || ""}</strong><small>{user.role}</small></div><button title="Déconnexion" onClick={logout}><LogOut /></button></div>
     </aside>

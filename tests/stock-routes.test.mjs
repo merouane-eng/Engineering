@@ -77,9 +77,16 @@ const seed={
 };
 const tech={id:"tech",role:"technicien",fonction:"Technicien",nom:"Tech"},sup={id:"sup",role:"superviseur",fonction:"Superviseur",nom:"Sup"},admin={id:"admin",role:"admin",nom:"Admin"};
 
+// Demande WO « ancien circuit » (créée avant les bons de sortie) : toujours traitée depuis le panneau Pièces du WO.
+function legacyDemande(f,qte){
+  f.db.stk_demandes.push({id:900,numero:"DEM-OLD",statut:"En attente",panne_id:50,wo:"WO-50",machine_tag:"M1",demandeur_id:"tech",demandeur_nom:"Tech",origine:"WO",priorite:"Normale"});
+  f.db.stk_demande_lignes.push({id:901,demande_id:900,piece_id:1,magasin_id:null,qte_demandee:qte,qte_reservee:0,qte_sortie:0,qte_liberee:0});
+  return {status:201,body:{id:900}};
+}
+
 test("WO : demande, validation avec réservation partielle, sortie, libération à la clôture", async()=>{
   const {call,f,stock}=harness(seed);
-  const created=await call("post","/api/stock/demandes",tech,{body:{panne_id:50,lignes:[{piece_id:1,quantite:8}]}});
+  const created=legacyDemande(f,8);
   assert.equal(created.status,201,JSON.stringify(created.body));
   const id=created.body.id;
   assert.equal((await call("post","/api/stock/demandes/:id/valider",tech,{params:{id}})).status,403,"un technicien ne valide pas");
@@ -205,7 +212,7 @@ test("PM : kit, réservation anticipée, réalisation = libération + consommati
 
 test("WO : panneau stock du WO et historique machine à la sortie", async()=>{
   const {call,f}=harness({...seed,pieces_historique:[]});
-  const c=await call("post","/api/stock/demandes",tech,{body:{panne_id:50,lignes:[{piece_id:1,quantite:1}]}});
+  const c=legacyDemande(f,1);
   await call("post","/api/stock/demandes/:id/valider",sup,{params:{id:c.body.id},body:{}});
   const line=f.db.stk_demande_lignes[0];
   await call("post","/api/stock/demandes/:id/sortie",sup,{params:{id:c.body.id},body:{cle:"z",lignes:[{id:line.id,quantite:1}]}});
@@ -377,4 +384,22 @@ test("Fiche pièce : le stock physique se corrige dans le formulaire (ajustement
   await call("put","/api/stock/pieces/:id",sup,{params:{id:1},body:{...body,qte_physique:3}});
   assert.equal(f.db.stk_soldes[0].qte_physique,3);
   assert.equal((await call("put","/api/stock/pieces/:id",tech,{params:{id:1},body:{...body,qte_physique:4}})).status,403,"technicien sans droit");
+});
+
+test("Saisie de panne : une simple demande crée un bon dans Demandes de pièces, lié au WO, et notifie le superviseur", async()=>{
+  const {call,f,stock}=harness({...seed,stk_bons:[],stk_bon_lignes:[]});
+  const r=await stock.createDemandeForPanne(tech,f.db.pannes[0],{mode:"demande",lignes:[{piece_id:1,quantite:2}]});
+  assert.equal(r.mode,"demande");assert.equal(r.bons.length,1);assert.match(r.demande.numero,/^BS-/);
+  const bon=f.db.stk_bons[0];assert.equal(bon.panne_id,50);assert.equal(bon.wo,"WO-50");assert.equal(bon.origine,"WO");assert.equal(bon.unite,"U1");assert.equal(bon.magasin_id,1);
+  assert.equal(f.db.stk_demandes.length,0,"plus de demande WO séparée");
+  const n=await stock.notificationsFor(sup);
+  assert.ok(n.some(i=>i.cle==="stk-bon-approuver:"+bon.id&&i.type==="stock"&&i.niveau==="action"));
+  const mine=await stock.notificationsFor(tech);assert.ok(!mine.some(i=>i.cle.startsWith("stk-bon-approuver")));
+  const cpt=await call("get","/api/stock/compteurs",sup);assert.equal(cpt.body.a_traiter,1);
+  await call("post","/api/stock/bons/:id/approuver",sup,{params:{id:bon.id}});
+  const mag={id:"mag",role:"technicien",nom:"Mag",permissions:{stock_bons:{view:true,create:true,edit:true}}};
+  assert.ok((await stock.notificationsFor(mag)).some(i=>i.cle==="stk-bon-servir:"+bon.id));
+  assert.ok((await stock.notificationsFor(tech)).some(i=>i.cle==="stk-bon-ok:"+bon.id));
+  await call("post","/api/stock/bons/:id/servir",mag,{params:{id:bon.id}});
+  const out=f.db.stk_mouvements.find(m=>m.type==="SORTIE");assert.equal(out.panne_id,50);assert.equal(out.wo,"WO-50");
 });

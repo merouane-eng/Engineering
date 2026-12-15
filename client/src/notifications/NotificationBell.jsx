@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Bell, BellRing, Volume2, VolumeX, CheckCheck, AlertTriangle, ClipboardCheck, Clock3, Wrench, X, Smartphone } from "lucide-react";
+import { Bell, BellRing, Volume2, VolumeX, CheckCheck, AlertTriangle, ClipboardCheck, Clock3, Wrench, X, Smartphone, Package } from "lucide-react";
 import { playNotificationSound, unlockAudio } from "./sounds.js";
 import "./notifications.css";
 
@@ -36,7 +36,7 @@ export default function NotificationBell({ api, onNavigate }) {
         fresh.forEach(item => seen.add(item.cle)); writeLocal(SEEN_KEY, seen);
         if (!first.current) {
           const top = fresh.sort((a, b) => RANK[a.niveau] - RANK[b.niveau])[0];
-          if (localStorage.getItem(SOUND_KEY) !== "off") playNotificationSound(top.niveau);
+          if (localStorage.getItem(SOUND_KEY) !== "off") playNotificationSound(fresh.some(i => i.type === "stock") ? "stock" : top.niveau);
           setRing(true); setTimeout(() => setRing(false), 1600);
         }
       }
@@ -126,7 +126,7 @@ export default function NotificationBell({ api, onNavigate }) {
       </div>}
       {pushMessage && <div className="notifError">{pushMessage}</div>}
       <div className="notifList">
-        {items.map(item => { const Icon = ICONS[item.niveau] || Bell; return <button type="button" key={item.cle} className={"notifItem " + item.niveau + (isRead(item) ? " read" : "")} onClick={() => openItem(item)}>
+        {items.map(item => { const Icon = item.type === "stock" ? Package : ICONS[item.niveau] || Bell; return <button type="button" key={item.cle} className={"notifItem " + item.niveau + (item.type === "stock" ? " stock" : "") + (isRead(item) ? " read" : "")} onClick={() => openItem(item)}>
           <span className="notifIcon"><Icon /></span>
           <span className="notifText"><strong>{item.titre}</strong><span>{item.message}</span>{item.limite ? <small><span>Limite</span> {when(item.limite)}</small> : item.date ? <small>{when(item.date)}</small> : null}</span>
           {!isRead(item) && <i className="notifDot" />}
