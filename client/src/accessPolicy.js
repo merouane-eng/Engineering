@@ -23,6 +23,7 @@ export const ACCESS_MODULES=[
   ["operating","Operating Time",["view","create","edit"]],
   ["sop","SOP",["view","create","edit"]],
   ["stats","Statistiques",["view"]],
+  ["stock","Gestion des pièces de rechange",["view","create","edit"]],
   ["parametres","Paramètres",["view"]]
 ];
 export const ACCESS_ACTIONS=["view","create","edit"];
@@ -33,6 +34,7 @@ export function defaultPermission(user,module,action="view"){
   // Les paramètres et la gestion des comptes restent strictement réservés aux admins.
   if(module==="sop")return false; // SOP désactivé pour tous, administrateurs compris.
   if(module==="parametres")return isAdmin(user);
+  if(module==="stock")return action==="view"||action==="create"||isAdmin(user)||isLead(user)||/magasinier|gestionnaire[\\s-]*stock|storekeeper/i.test(String(user?.fonction||""));
   if(module==="effectif")return isAdmin(user)||(action==="view"&&isLead(user));
   if(module==="operating"&&isInstrumentation(user))return false;
   if(isAdmin(user))return true;
@@ -78,6 +80,7 @@ export function permissionAllowed(user,module,action="view"){
   if(!CATALOG.get(module)?.has(action))return false;
   if(module==="sop")return false; // SOP désactivé pour tous, administrateurs compris.
   if(module==="parametres")return isAdmin(user);
+  if(module==="stock")return action==="view"||action==="create"||isAdmin(user)||isLead(user)||/magasinier|gestionnaire[\\s-]*stock|storekeeper/i.test(String(user?.fonction||""));
   if(module==="effectif")return isAdmin(user)||(action==="view"&&isLead(user));
   if(isAdmin(user))return true;
   const stored=user?.permissions?.[module]?.[action];
