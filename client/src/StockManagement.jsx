@@ -68,10 +68,11 @@ export function StockRequestPicker({ unit, machine, api, onChange, label = "Dema
     setItems(next); onChange?.({ magasin_id: Number(warehouseId), items: next });
   };
   return <section className="sp-picker">
+    <style>{`.sp-picker{margin-top:12px;border:1px solid #e4ebf3;border-radius:11px;padding:13px;background:#fff}.sp-sectionHead{display:flex;justify-content:space-between;gap:10px;margin-bottom:12px}.sp-sectionHead strong{display:block;font-size:12px;color:#304968}.sp-sectionHead small{display:block;font-size:9px;color:#8190a4;margin-top:3px}.sp-chip{font-size:9px;color:#2464b4;background:#edf4ff;padding:5px 8px;border-radius:20px;height:max-content}.sp-pickerGrid{display:grid;grid-template-columns:1.2fr 2fr .6fr auto;gap:8px;align-items:end}.sp-picker label{display:flex;flex-direction:column;gap:6px;font-size:10px;font-weight:750;color:#657992}.sp-picker input,.sp-picker select{width:100%;box-sizing:border-box;border:1px solid #dce5ef;border-radius:8px;padding:9px;background:#fbfcfe;color:#233c5c;font:inherit;font-size:11px;min-height:37px}.sp-picked{display:grid;gap:6px;margin-top:10px}.sp-picked>div{display:flex;align-items:center;gap:10px;padding:8px 9px;border:1px solid #e5ebf3;border-radius:8px}.sp-picked>div span{flex:1}.sp-picked strong{display:block;font-size:10px}.sp-picked small{display:block;color:#8795a8;font-size:9px}.sp-picked button{border:0;background:transparent;color:#b44;cursor:pointer}.sp-muted{font-size:10px;color:#8291a5}.sp-warning{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:9px;margin:10px 0;font-size:11px;background:#fff7e8;color:#99600b}@media(max-width:600px){.sp-pickerGrid{grid-template-columns:1fr}}`}</style>
     <div className="sp-sectionHead"><div><strong>{label}</strong><small>La demande sera liée à l'intervention. Le stock sera débité après la sortie magasin.</small></div><span className="sp-chip">Stock magasin</span></div>
     {error && <div className="sp-error">{error}</div>}
     <div className="sp-pickerGrid">
-      <label>Entrepôt<select value={warehouseId} onChange={e => { setWarehouseId(e.target.value); setPieceId(""); onChange?.({ magasin_id: Number(e.target.value), items }); }}>
+      <label>Entrepôt<select value={warehouseId} onChange={e => { setWarehouseId(e.target.value); setPieceId(""); setItems([]); onChange?.({ magasin_id: Number(e.target.value), items: [] }); }}>
         <option value="">Choisir l'entrepôt</option>{warehouses.map(w => <option key={w.id} value={w.id}>{w.nom} · {w.code}</option>)}
       </select></label>
       <label>Pièce disponible<select value={pieceId} onChange={e => setPieceId(e.target.value)} disabled={!warehouseId}>
@@ -81,6 +82,7 @@ export function StockRequestPicker({ unit, machine, api, onChange, label = "Dema
       <button type="button" className="sp-primary" onClick={add} disabled={!selected || Number(quantity) <= 0}><Plus size={15}/> Ajouter</button>
     </div>
     {selected && !isCompatible && <div className="sp-warning"><CircleAlert size={15}/> Attention : cette pièce n'est pas encore déclarée compatible avec {machine}. Vous pouvez quand même envoyer la demande.</div>}
+    {selected && Number(quantity) > selected.available && <div className="sp-warning"><CircleAlert size={15}/> Quantité demandée supérieure au stock disponible ({qty(selected.available)}). La demande peut être envoyée, mais la sortie devra être ajustée.</div>}
     {items.length > 0 && <div className="sp-picked">
       {items.map(item => <div key={item.piece_id}><span><strong>{item.reference} — {item.designation}</strong><small>Disponible : {qty(item.available)}</small></span><b>× {qty(item.quantite)}</b><button type="button" onClick={() => remove(item.piece_id)} aria-label="Retirer"><X size={14}/></button></div>)}
     </div>}
@@ -98,6 +100,11 @@ export default function StockManagement({ user, api, onNavigate }) {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [selectedVoucher, setSelectedVoucher] = useState(null);
+  const [focusedPieceId, setFocusedPieceId] = useState(new URLSearchParams(window.location.search).get("piece") || "");
+  const [freeRequestOpen, setFreeRequestOpen] = useState(false);
+  const [freeUnit, setFreeUnit] = useState("");
+  const [freeComment, setFreeComment] = useState("");
+  const [freeRequest, setFreeRequest] = useState({ magasin_id: "", items: [] });
 
   const load = async () => {
     setError("");
@@ -105,11 +112,13 @@ export default function StockManagement({ user, api, onNavigate }) {
     catch (e) { setError(e.message || "Chargement du stock impossible"); }
   };
   useEffect(() => { load(); }, []);
+  useEffect(() => { if (data?.units?.length && !freeUnit) setFreeUnit(data.units[0]); }, [data, freeUnit]);
 
   const permissions = data?.permissions || {};
   const visiblePieces = useMemo(() => (data?.pieces || []).filter(p =>
+    (!focusedPieceId || String(p.id) === String(focusedPieceId)) &&
     [p.reference, p.designation, p.fabricant, p.ref_fabricant, p.categorie_nom].join(" ").toLowerCase().includes(query.toLowerCase())
-  ), [data, query]);
+  ), [data, query, focusedPieceId]);
   const openForm = (type, value = null) => {
     setError(""); setNotice(""); setFormType(type);
     setForm(value ? { ...value, units: value.units || [], machine_tags: value.machine_tags || [] } : { ...emptyForms[type] });
@@ -187,14 +196,14 @@ export default function StockManagement({ user, api, onNavigate }) {
       </tbody></table></div>
     </>}
     {tab === "categories" && <>
-      <div className="sp-toolbar"><span>Classification simple des pièces de rechange.</span>{permissions.manageCatalog && <button className="sp-primary" onClick={() => openForm("category")}><Plus size={15}/> Nouvelle catégorie</button>}</div>
+      <div className="sp-toolbar"><span>Classification simple des pièces de rechange.</span>{permissions.manageCategories && <button className="sp-primary" onClick={() => openForm("category")}><Plus size={15}/> Nouvelle catégorie</button>}</div>
       <div className="sp-tableWrap"><table><thead><tr><th>Catégorie</th><th>Catégorie parente</th><th>Nombre de pièces</th></tr></thead><tbody>
         {(data?.categories || []).map(c => <tr key={c.id}><td><strong>{c.nom}</strong></td><td>{data.categories.find(p => String(p.id) === String(c.parent_id))?.nom || "—"}</td><td>{data.pieces.filter(p => String(p.categorie_id) === String(c.id)).length}</td></tr>)}
         {!data?.categories?.length && <tr><td colSpan="3" className="sp-empty">Aucune catégorie créée.</td></tr>}
       </tbody></table></div>
     </>}
     {tab === "requests" && <>
-      <div className="sp-toolbar"><span>Demandes, approbations et bons de sortie générés.</span><button className="sp-btn" onClick={load}><RefreshCw size={14}/> Actualiser</button></div>
+      <div className="sp-toolbar"><span>Demandes, approbations et bons de sortie générés.</span><span><button className="sp-btn" onClick={load}><RefreshCw size={14}/> Actualiser</button> <button className="sp-primary" onClick={() => { setFreeRequest({ magasin_id: "", items: [] }); setFreeComment(""); setFreeUnit(data?.units?.[0] || ""); setFreeRequestOpen(true); }}><Plus size={14}/> Demande libre</button></span></div>
       <div className="sp-requestList">{(data?.demands || []).map(d => {
         const lines = (data?.demandLines || []).filter(l => String(l.demande_id) === String(d.id));
         const status = d.statut === "En attente" ? "wait" : d.statut === "Rejetée" ? "no" : "ok";
@@ -242,6 +251,13 @@ export default function StockManagement({ user, api, onNavigate }) {
       {formType === "entry" && <div className="sp-formGrid"><label>Pièce *<select required value={form.piece_id} onChange={e => setForm({...form,piece_id:e.target.value})}><option value="">Choisir...</option>{(data?.pieces || []).map(p => <option key={p.id} value={p.id}>{p.reference} — {p.designation}</option>)}</select></label><label>Entrepôt *<select required value={form.magasin_id} onChange={e => setForm({...form,magasin_id:e.target.value})}><option value="">Choisir...</option>{(data?.warehouses || []).map(w => <option key={w.id} value={w.id}>{w.nom}</option>)}</select></label><label>Emplacement<select value={form.emplacement_id} onChange={e => setForm({...form,emplacement_id:e.target.value})}><option value="">Non défini</option>{(data?.locations || []).filter(l => String(l.magasin_id)===String(form.magasin_id)).map(l => <option key={l.id} value={l.id}>{l.code} — {l.nom}</option>)}</select></label><label>Quantité *<input required type="number" min="0.001" step="0.001" value={form.quantite} onChange={e => setForm({...form,quantite:Number(e.target.value)})}/></label><label>Prix de vente unitaire (DA)<input type="number" min="0" step="0.01" value={form.prix_vente} onChange={e => setForm({...form,prix_vente:Number(e.target.value)})}/></label><label>Motif<input value={form.motif} onChange={e => setForm({...form,motif:e.target.value})}/></label></div>}
       {error && <div className="sp-error">{error}</div>}
       <div className="sp-modalActions"><button type="button" className="sp-btn" onClick={() => setFormType("")}>Annuler</button><button type="submit" className="sp-primary" disabled={busy}><Save size={14}/>{busy?"Enregistrement…":"Enregistrer"}</button></div>
+    </form></div>}
+    {focusedPieceId && <div className="sp-notice"><QrCode size={15}/> Pièce ouverte depuis son QR Code. <button className="sp-btn" onClick={() => { setFocusedPieceId(""); const url = new URL(window.location.href); url.searchParams.delete("piece"); window.history.replaceState({}, "", url.toString()); }}>Afficher tout le catalogue</button></div>}
+    {freeRequestOpen && <div className="sp-modalBack"><form className="sp-modal" onSubmit={async e => { e.preventDefault(); if (!freeRequest.magasin_id || !freeRequest.items.length) return; setBusy(true); setError(""); try { await api("/api/stock/requests", { method: "POST", body: JSON.stringify({ unite: freeUnit, magasin_id: Number(freeRequest.magasin_id), items: freeRequest.items.map(item => ({ piece_id: item.piece_id, quantite: item.quantite })), commentaire: freeComment }) }); setFreeRequestOpen(false); setNotice("Demande libre envoyée au superviseur."); await load(); } catch (err) { setError(err.message); } finally { setBusy(false); } }}>
+      <div className="sp-modalHead"><h3>Nouvelle demande libre</h3><button type="button" onClick={() => setFreeRequestOpen(false)}><X/></button></div>
+      <div className="sp-formGrid"><label>Unité concernée<select required value={freeUnit} onChange={e => { setFreeUnit(e.target.value); setFreeRequest({ magasin_id: "", items: [] }); }}><option value="">Choisir...</option>{units.map(u => <option key={u} value={u}>{u}</option>)}</select></label><label className="full">Commentaire<textarea value={freeComment} onChange={e => setFreeComment(e.target.value)} /></label></div>
+      <StockRequestPicker unit={freeUnit} api={api} onChange={setFreeRequest} label="Pièces demandées" />
+      <div className="sp-modalActions"><button type="button" className="sp-btn" onClick={() => setFreeRequestOpen(false)}>Annuler</button><button className="sp-primary" type="submit" disabled={busy || !freeRequest.items.length}>Envoyer la demande</button></div>
     </form></div>}
     {selectedVoucher && <div className="sp-printOnly"><h1>Bon de sortie · {selectedVoucher.numero}</h1><p>Demande {selectedVoucher.demande_id} · WO {selectedVoucher.wo || "—"} · PM {selectedVoucher.pm_programmee_id || "—"}</p><p>Demandeur: {selectedVoucher.demandeur_nom} · Approbateur: {selectedVoucher.approbateur_nom} · Magasinier: {selectedVoucher.magasinier_nom}</p><p>Date: {new Date(selectedVoucher.date_sortie).toLocaleString("fr-DZ")}</p><table><thead><tr><th>Référence</th><th>Désignation</th><th>Quantité</th><th>Prix unitaire</th><th>Coût</th></tr></thead><tbody>{(data?.voucherLines || []).filter(l=>String(l.bon_sortie_id)===String(selectedVoucher.id)).map(l=><tr key={l.id}><td>{l.reference_piece}</td><td>{l.designation}</td><td>{qty(l.quantite)}</td><td>{money(l.prix_vente_unitaire)}</td><td>{money(l.cout_ligne)}</td></tr>)}</tbody></table><h3>Total: {money(selectedVoucher.cout_total)}</h3></div>}
   </div>;
