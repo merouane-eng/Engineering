@@ -89,6 +89,7 @@ const remoteResources = new Map([
   ["stk_emplacements", "GET POST PATCH"],
   ["stk_pieces", "GET POST PATCH"],
   ["stk_piece_machines", "GET POST DELETE"],
+  ["stk_piece_unites", "GET POST DELETE"],
   ["stk_soldes", "GET"],
   ["stk_demandes", "GET POST PATCH"],
   ["stk_demande_lignes", "GET POST PATCH"],
@@ -1593,13 +1594,14 @@ app.get("/api/stock/context", requireAuth, requireModule("stock"), async (req, r
     const { warehouses: allWarehouses, assignments } = await stockAccessibleWarehouses(req.user);
     const warehouseIds = allWarehouses.map(row => String(row.id));
     const inWarehouses = warehouseIds.length ? "&magasin_id=in.(" + warehouseIds.map(encodeURIComponent).join(",") + ")" : "&id=eq.-1";
-    const [allPieces, categories, allLocations, allBalances, allDemands, allMachines] = await Promise.all([
+    const [allPieces, categories, allLocations, allBalances, allDemands, allMachines, allPieceUnits] = await Promise.all([
       supabaseReadAll("stk_pieces", "?select=*&actif=eq.true&order=reference.asc"),
       supabaseReadAll("stk_categories", "?select=*&actif=eq.true&order=nom.asc"),
       supabaseReadAll("stk_emplacements", "?select=*&actif=eq.true&order=code.asc"),
       warehouseIds.length ? supabaseReadAll("stk_soldes", "?select=*" + inWarehouses + "&order=piece_id.asc") : Promise.resolve([]),
       supabaseReadAll("stk_demandes", "?select=*&order=cree_le.desc"),
-      visibleMachineRows(req.user)
+      visibleMachineRows(req.user),
+      supabaseReadAll("stk_piece_unites", "?select=*&order=unite.asc")
     ]);
     const locations = allLocations.filter(row => warehouseIds.includes(String(row.magasin_id)));
     const balances = allBalances;
@@ -1634,15 +1636,24 @@ app.get("/api/stock/context", requireAuth, requireModule("stock"), async (req, r
       ...voucherLines.map(row => String(row.piece_id)),
       ...movements.map(row => String(row.piece_id))
     ]);
-    const pieces = isAdmin(req.user) || isStockKeeper(req.user)
-      ? allPieces : allPieces.filter(row => visiblePieceIds.has(String(row.id)));
+    const pieceUnitsMap = new Map();
+    for (const row of allPieceUnits) {
+      const key = String(row.piece_id);
+      pieceUnitsMap.set(key, [...(pieceUnitsMap.get(key) || []), row.unite]);
+    }
+    const pieces = isAdmin(req.user) ? allPieces : allPieces.filter(row =>
+      (pieceUnitsMap.get(String(row.id)) || []).some(unit => userUnits.includes(unit)) ||
+      visiblePieceIds.has(String(row.id))
+    );
     const pieceIds = pieces.map(row => String(row.id));
     const compatibility = allCompatibility.filter(row => pieceIds.includes(String(row.piece_id)) &&
       allMachines.some(machine => String(machine.tag) === String(row.machine_tag)));
     const units = userUnits;
     const categoryNames = new Map(categories.map(category => [String(category.id), category.nom]));
     const safePieces = pieces.map(({ image_url, documents, ...piece }) => ({
-      ...piece, categorie_nom: categoryNames.get(String(piece.categorie_id)) || ""
+      ...piece,
+      categorie_nom: categoryNames.get(String(piece.categorie_id)) || "",
+      units: pieceUnitsMap.get(String(piece.id)) || []
     }));
     return res.json({
       units, pieces: safePieces, categories,
@@ -1669,7 +1680,10 @@ app.post("/api/stock/pieces", requireAuth, requireModule("stock"), async (req, r
     const body = req.body || {};
     const reference = String(body.reference || "").trim();
     const designation = String(body.designation || "").trim();
-    if (!reference || !designation) return res.status(400).json({ error: "Code pièce et désignation obligatoires." });
+    const units = [...new Set((Array.isArray(body.units) ? body.units : []).map(String).filter(Boolean))];
+    const allowedUnits = await allowedUnitsForUser(req.user);
+    if (!reference || !designation || !units.length) return res.status(400).json({ error: "Code pièce, désignation et au moins une unité obligatoires." });
+    if (!isAdmin(req.user) && units.some(unit => !allowedUnits.includes(unit))) return res.status(403).json({ error: "Une unité sélectionnée est hors de votre périmètre." });
     const duplicate = await supabaseRequest("stk_pieces", { query: "?select=id&reference=eq." + encodeURIComponent(reference) + "&limit=1" });
     if (duplicate.length) return res.status(409).json({ error: "Cette référence existe déjà." });
     const code_qr = "PR-" + crypto.randomUUID().replace(/-/g, "").slice(0, 14).toUpperCase();
@@ -1689,6 +1703,7 @@ app.post("/api/stock/pieces", requireAuth, requireModule("stock"), async (req, r
     const piece = created?.[0];
     if (!piece) throw new Error("Pièce non retournée par Supabase.");
     const tags = [...new Set((Array.isArray(body.machine_tags) ? body.machine_tags : []).map(String))].slice(0, 100);
+    await supabaseRequest("stk_piece_unites", { method: "POST", query: "?on_conflict=piece_id,unite", prefer: "resolution=merge-duplicates,return=minimal", body: units.map(unite => ({ piece_id: piece.id, unite })) });
     if (tags.length) {
       const machines = await visibleMachineRows(req.user);
       const allowedTags = new Set(machines.map(row => row.tag));
@@ -1707,7 +1722,10 @@ app.patch("/api/stock/pieces/:id", requireAuth, requireModule("stock"), async (r
     const body = req.body || {};
     const reference = String(body.reference || "").trim();
     const designation = String(body.designation || "").trim();
-    if (!reference || !designation) return res.status(400).json({ error: "Code pièce et désignation obligatoires." });
+    const units = [...new Set((Array.isArray(body.units) ? body.units : []).map(String).filter(Boolean))];
+    const allowedUnits = await allowedUnitsForUser(req.user);
+    if (!reference || !designation || !units.length) return res.status(400).json({ error: "Code pièce, désignation et au moins une unité obligatoires." });
+    if (!isAdmin(req.user) && units.some(unit => !allowedUnits.includes(unit))) return res.status(403).json({ error: "Une unité sélectionnée est hors de votre périmètre." });
     const duplicate = await supabaseRequest("stk_pieces", { query: "?select=id&reference=eq." + encodeURIComponent(reference) + "&id=neq." + id + "&limit=1" });
     if (duplicate.length) return res.status(409).json({ error: "Cette référence existe déjà." });
     const payload = {
@@ -1724,6 +1742,8 @@ app.patch("/api/stock/pieces/:id", requireAuth, requireModule("stock"), async (r
     };
     const updated = await supabaseRequest("stk_pieces", { method: "PATCH", query: "?id=eq." + id + "&select=*", prefer: "return=representation", body: payload });
     if (!updated?.length) return res.status(404).json({ error: "Pièce introuvable." });
+    await supabaseRequest("stk_piece_unites", { method: "DELETE", query: "?piece_id=eq." + id, prefer: "return=minimal" });
+    await supabaseRequest("stk_piece_unites", { method: "POST", query: "?on_conflict=piece_id,unite", prefer: "resolution=merge-duplicates,return=minimal", body: units.map(unite => ({ piece_id: id, unite })) });
     const machines = await visibleMachineRows(req.user);
     const allowedTags = new Set(machines.map(row => row.tag));
     const tags = [...new Set((Array.isArray(body.machine_tags) ? body.machine_tags : []).map(String))].filter(tag => allowedTags.has(tag)).slice(0,100);
@@ -1825,6 +1845,8 @@ app.post("/api/stock/requests", requireAuth, requireModule("stock"), async (req,
     if (pieceIds.length !== items.length) return res.status(400).json({ error: "Une même pièce ne doit apparaître qu'une fois dans la demande." });
     const pieces = await supabaseRequest("stk_pieces", { query: "?select=id,reference,designation,actif&id=in.(" + pieceIds.join(",") + ")" });
     if (pieces.length !== pieceIds.length || pieces.some(piece => piece.actif !== true)) return res.status(400).json({ error: "Une pièce est introuvable ou inactive." });
+    const assignedPieces = await supabaseRequest("stk_piece_unites", { query: "?select=piece_id&unite=eq." + encodeURIComponent(unite) + "&piece_id=in.(" + pieceIds.join(",") + ")" });
+    if (assignedPieces.length !== pieceIds.length) return res.status(400).json({ error: "Une pièce n'est pas affectée à cette unité." });
     const actor = stockActor(req.user);
     const numero = "DP-" + new Date().toISOString().slice(0,10).replace(/-/g,"") + "-" + crypto.randomUUID().slice(0,6).toUpperCase();
     const lineRows = items.map(item => ({
