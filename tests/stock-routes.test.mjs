@@ -415,3 +415,18 @@ test("Rôle magasinier : sert les bons, fait les mouvements, ne crée pas de mag
   assert.equal(permissionAllowed({role:"technicien",fonction:"Magasinier"},"stock_bons","edit"),true,"poste Magasinier");
   assert.equal(permissionAllowed({role:"technicien",fonction:"Technicien"},"stock_bons","edit"),false);
 });
+
+test("Prix et coûts : masqués sans le droit, saisie réservée au droit Modifier", async()=>{
+  const {call,f}=harness({...seed,stk_pieces:[{...seed.stk_pieces[0],prix_unitaire:1500}]});
+  assert.equal(permissionAllowed(sup,"stock_couts","view"),true);assert.equal(permissionAllowed(sup,"stock_couts","edit"),false);
+  assert.equal(permissionAllowed(tech,"stock_couts","view"),false);
+  assert.equal((await call("get","/api/stock/pieces",tech)).body[0].prix_unitaire,undefined);
+  assert.equal((await call("get","/api/stock/pieces",sup)).body[0].prix_unitaire,1500);
+  assert.equal((await call("get","/api/stock/pieces/:id",tech,{params:{id:1}})).body.prix_unitaire,undefined);
+  assert.equal((await call("get","/api/stock/overview",tech)).body.couts,null);
+  assert.ok((await call("get","/api/stock/overview",sup)).body.couts);
+  await call("put","/api/stock/pieces/:id",sup,{params:{id:1},body:{designation:"Roulement",prix_unitaire:9}});
+  assert.equal(f.db.stk_pieces[0].prix_unitaire,1500,"le superviseur ne modifie pas le prix par défaut");
+  await call("put","/api/stock/pieces/:id",admin,{params:{id:1},body:{designation:"Roulement",prix_unitaire:9}});
+  assert.equal(f.db.stk_pieces[0].prix_unitaire,9);
+});

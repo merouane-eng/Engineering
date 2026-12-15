@@ -53,7 +53,7 @@ BEGIN
   END IF;
   FOR module_name,actions IN SELECT key,value FROM jsonb_each(p_rules) LOOP
     IF module_name NOT IN ('accueil','machines','effectif','saisie','liste','pm','operating','sop','stats','skills',
-         'stock','stock_mouvements','stock_magasins','stock_transferts','stock_inventaire','stock_bons')
+         'stock','stock_mouvements','stock_magasins','stock_transferts','stock_inventaire','stock_bons','stock_couts')
        OR jsonb_typeof(actions)<>'object' THEN
       RAISE EXCEPTION 'Module non paramétrable' USING ERRCODE='22023';
     END IF;

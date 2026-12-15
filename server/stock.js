@@ -245,7 +245,7 @@ export function registerStockRoutes(app,deps){
     try{
       const [s,cats,unitsMesure,units,machines]=await Promise.all([scope(req.user),get("stk_categories","?select=*&order=nom.asc"),
         get("stk_unites_mesure","?select=*&order=code.asc"),allowedUnitsForUser(req.user),visibleMachineRows(req.user)]);
-      const r={};for(const m of ["stock","stock_mouvements","stock_magasins","stock_transferts","stock_inventaire","stock_bons"])
+      const r={};for(const m of ["stock","stock_mouvements","stock_magasins","stock_transferts","stock_inventaire","stock_bons","stock_couts"])
         r[m]=Object.fromEntries(["view","create","edit"].map(a=>[a,can(req.user,m,a)]));
       res.json({categories:cats,unites_mesure:unitsMesure,magasins:s.mags,mes_magasins:[...s.ids],unites:units,
         machines:machines.map(m=>({tag:m.tag,designation:m.designation,unite:m.unite})),droits:r,
@@ -258,12 +258,15 @@ export function registerStockRoutes(app,deps){
     try{
       const [{pieces,soldes,cats,totals},links]=await Promise.all([snapshot(),all("stk_piece_machines","?select=piece_id,machine_tag,critique&order=id.asc")]);
       const catName=new Map(cats.map(c=>[c.id,c.nom])),visible=await pieceVisibility(req.user);
-      res.json(pieces.filter(visible).map(p=>({...p,categorie:catName.get(p.categorie_id)||"",...(totals.get(p.id)||{physique:0,reservee:0,disponible:0}),
+      const strip=priceFilter(req.user);
+      res.json(pieces.filter(visible).map(p=>strip({...p,categorie:catName.get(p.categorie_id)||"",...(totals.get(p.id)||{physique:0,reservee:0,disponible:0}),
         machines:links.filter(l=>l.piece_id===p.id).map(l=>l.machine_tag),
         magasins:[...new Set(soldes.filter(s=>s.piece_id===p.id&&num(s.qte_physique)>0).map(s=>s.magasin_id))]})));
     }catch(e){fail(res,e,"Chargement du catalogue impossible");}
   });
 
+  // Prix masqués pour qui n'a pas le droit « Prix et coûts — Voir ».
+  const priceFilter=user=>{const ok=can(user,"stock_couts","view");return row=>{if(ok||!row)return row;const {prix_unitaire,...rest}=row;return rest;};};
   async function pieceDetail(where,user){
     const found=await get("stk_pieces","?select=*&"+where+"&limit=1");
     const p=found[0];if(!p)return null;
@@ -283,15 +286,15 @@ export function registerStockRoutes(app,deps){
       stock:[...byMag].map(([id,t])=>{const m=mags.find(x=>x.id===id);return {magasin_id:id,code:m?.code,nom:m?.nom,...t,disponible:t.physique-t.reservee,
         emplacements:soldes.filter(s=>s.magasin_id===id&&s.emplacement_id&&num(s.qte_physique)>0).map(s=>({code:m?.emplacements.find(e=>e.id===s.emplacement_id)?.code||"?",qte:num(s.qte_physique)}))};}),
       machines:links.map(l=>({...l,designation:mName.get(l.machine_tag)?.designation||"",unite:mName.get(l.machine_tag)?.unite||"",consommation:conso.get(l.machine_tag)||0})),
-      mouvements:moves};
+      mouvements:moves.map(priceFilter(user))};
   }
   app.get("/api/stock/pieces/:id",requireAuth,need("stock","view"),async(req,res)=>{
-    try{const d=await pieceDetail("id=eq."+Number(req.params.id),req.user);d?res.json(d):res.status(404).json({error:"Pièce introuvable."});}
+    try{const d=await pieceDetail("id=eq."+Number(req.params.id),req.user);d?res.json(priceFilter(req.user)(d)):res.status(404).json({error:"Pièce introuvable."});}
     catch(e){e.status?res.status(e.status).json({error:e.message}):fail(res,e,"Chargement de la pièce impossible");}
   });
   // QR d'une pièce : /?p=<référence interne>
   app.get("/api/stock/scan/:ref",requireAuth,need("stock","view"),async(req,res)=>{
-    try{const d=await pieceDetail("reference=eq."+enc(txt(req.params.ref,80)),req.user);d?res.json(d):res.status(404).json({error:"Aucune pièce ne porte cette référence."});}
+    try{const d=await pieceDetail("reference=eq."+enc(txt(req.params.ref,80)),req.user);d?res.json(priceFilter(req.user)(d)):res.status(404).json({error:"Aucune pièce ne porte cette référence."});}
     catch(e){e.status?res.status(e.status).json({error:e.message}):fail(res,e,"Lecture du QR impossible");}
   });
 
@@ -306,7 +309,7 @@ export function registerStockRoutes(app,deps){
       magasin_id:Number(b.magasin_id)||null,emplacement_id:Number(b.emplacement_id)||null};
     if(b.stock_max!==undefined)body.stock_max=b.stock_max===""||b.stock_max==null?null:Math.max(0,num(b.stock_max));
     for(const k of ["stock_securite","point_commande"])if(b[k]!==undefined)body[k]=Math.max(0,num(b[k]));
-    if(b.prix_unitaire!==undefined){const v=b.prix_unitaire===""||b.prix_unitaire==null?null:Math.round(num(b.prix_unitaire)*100)/100;
+    if(b.prix_unitaire!==undefined&&can(user,"stock_couts","edit")){const v=b.prix_unitaire===""||b.prix_unitaire==null?null:Math.round(num(b.prix_unitaire)*100)/100;
       if(v!=null&&!(v>=0))throw Object.assign(new Error("Prix unitaire invalide."),{status:400});body.prix_unitaire=v;}
     if(b.image_url!==undefined)body.image_url=/^https?:\/\//.test(txt(b.image_url,600))?txt(b.image_url,600):null;
     if(!body.designation)throw Object.assign(new Error("Désignation obligatoire."),{status:400});
@@ -566,7 +569,7 @@ export function registerStockRoutes(app,deps){
       if(req.query.machine)f.push("machine_tag=eq."+enc(txt(req.query.machine,80)));
       if(/^\d{4}-\d{2}-\d{2}$/.test(req.query.du||""))f.push("cree_le=gte."+req.query.du);
       if(/^\d{4}-\d{2}-\d{2}$/.test(req.query.au||""))f.push("cree_le=lt."+new Date(new Date(req.query.au).getTime()+864e5).toISOString().slice(0,10));
-      res.json(await get("stk_mouvements","?select=*&order=cree_le.desc&limit=1000"+(f.length?"&"+f.join("&"):"")));
+      res.json((await get("stk_mouvements","?select=*&order=cree_le.desc&limit=1000"+(f.length?"&"+f.join("&"):""))).map(priceFilter(req.user)));
     }catch(e){fail(res,e,"Chargement des mouvements impossible");}
   });
   app.post("/api/stock/mouvements",requireAuth,need("stock_mouvements","create"),async(req,res)=>{
@@ -966,10 +969,10 @@ export function registerStockRoutes(app,deps){
         magasin:mags.find(x=>x.id===m.magasin_id)?.code,libelle:MOVE_LABELS[m.type]}))
     };
   }
-  app.get("/api/stock/overview",requireAuth,need("stock","view"),async(_req,res)=>{
-    try{res.json(buildOverview(await overview()));}catch(e){fail(res,e,"Vue d'ensemble du stock indisponible");}
+  app.get("/api/stock/overview",requireAuth,need("stock","view"),async(req,res)=>{
+    try{const o=buildOverview(await overview());if(!can(req.user,"stock_couts","view"))o.couts=null;res.json(o);}catch(e){fail(res,e,"Vue d'ensemble du stock indisponible");}
   });
-  app.get("/api/stock/couts",requireAuth,need("stock","view"),async(_req,res)=>{
+  app.get("/api/stock/couts",requireAuth,need("stock_couts","view"),async(_req,res)=>{
     try{const o=await overview();res.json(computeCosts(o.pieces,o.moves));}catch(e){fail(res,e,"Coûts indisponibles");}
   });
   app.get("/api/stock/alertes",requireAuth,need("stock","view"),async(_req,res)=>{
@@ -1040,6 +1043,8 @@ export function registerStockRoutes(app,deps){
   app.get("/api/stock/rapports/:type",requireAuth,need("stock","view"),async(req,res)=>{
     try{
       const r=await report(req.params.type,req.query);if(!r)return res.status(404).json({error:"Rapport inconnu."});
+      if(!can(req.user,"stock_couts","view")){const drop=new Set(r.colonnes.map((c,i)=>/Prix unitaire|Coût/.test(c)?i:-1).filter(i=>i>=0));
+        if(drop.size){r.colonnes=r.colonnes.filter((_,i)=>!drop.has(i));r.lignes=r.lignes.map(l=>l.filter((_,i)=>!drop.has(i)));}}
       if(req.query.format==="xlsx"){
         const bytes=makeXlsx(r.colonnes,r.lignes,{name:r.titre.slice(0,31).replace(/[\\/?*[\]:]/g," ")});
         res.setHeader("Content-Type","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");

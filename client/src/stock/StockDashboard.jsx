@@ -8,7 +8,7 @@ export const SANTE={rupture:["Rupture","bad"],critique:["Besoin PM non couvert",
 export default function StockDashboard({api,ctx,go,openPiece}){
   const [a,setA]=useState(null),[x,setX]=useState(null),[c,setC]=useState(null),[err,setErr]=useState("");
   useEffect(()=>{Promise.all([api("/api/stock/actions"),api("/api/stock/analyse")]).then(([act,ana])=>{setA(act);setX(ana);}).catch(e=>setErr(e.message));
-    api("/api/stock/couts").then(setC).catch(()=>setC(null));},[]);
+    if(ctx?.droits?.stock_couts?.view)api("/api/stock/couts").then(setC).catch(()=>setC(null));},[]);
   if(err)return <Notice message={{err}}/>;
   if(!a||!x)return <div className="stk-dash"><div className="stk-skel"/><div className="stk-skel tall"/></div>;
   const s=x.synthese;

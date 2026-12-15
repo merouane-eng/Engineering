@@ -127,10 +127,11 @@ export function registerStockExcel(app,h){
     try{
       const sheet=SHEETS[req.params.key];if(!sheet)return res.status(404).json({error:"Export inconnu."});
       const template=req.query.template==="1"&&!sheet.exportOnly;
-      const cols=[...sheet.cols,...(template?[]:(sheet.extraExport||[]).map(([k,l])=>[k,l]))];
+      const hidePrice=!can(req.user,"stock_couts","view");
+      const cols=[...sheet.cols,...(template?[]:(sheet.extraExport||[]).map(([k,l])=>[k,l]))].filter(c=>!(hidePrice&&c[0]==="prix_unitaire"));
       const instructions=template?[["Comment remplir","Une ligne par élément. Gardez la première ligne (en-têtes). Les colonnes marquées * sont obligatoires. Supprimez la ligne d'exemple avant d'importer."],
-        ...sheet.cols.map(c=>[c[1],(c[3]||"")+(c[2]?" (obligatoire)":"")])]:[];
-      const rows=template?[sheet.cols.map(c=>c[4]||"")]:(await exportRows(req.params.key,req.user)).map(r=>cols.map(c=>r[c[0]]??""));
+        ...cols.map(c=>[c[1],(c[3]||"")+(c[2]?" (obligatoire)":"")])]:[];
+      const rows=template?[cols.map(c=>c[4]||"")]:(await exportRows(req.params.key,req.user)).map(r=>cols.map(c=>r[c[0]]??""));
       send(res,sheet.fichier+(template?"_modele":"_"+new Date().toISOString().slice(0,10)),makeXlsx(cols.map(c=>c[1]),rows,{name:sheet.nom,instructions}));
     }catch(e){fail(res,e,"Export impossible");}
   });
@@ -267,7 +268,7 @@ export function registerStockExcel(app,h){
         if(pu!=null&&!(pu>=0))throw new Error("Prix unitaire invalide.");
         const crit=["Haute","Moyenne","Basse"].find(c=>c.toLowerCase()===txt(v.criticite).toLowerCase())||"Moyenne";
         const body={designation,categorie_id:top?.id||null,sous_categorie:txt(v.sous_categorie,120)||null,fabricant:txt(v.fabricant,120)||null,ref_fabricant:txt(v.ref_fabricant,120)||null,
-          modele:txt(v.modele,120)||null,unite:txt(v.unite_mesure,40)||"Pièce",criticite:crit,stock_min:min,...(txt(v.prix_unitaire)?{prix_unitaire:pu}:{}),description:txt(v.description,2000)||null,actif:yes(v.actif),
+          modele:txt(v.modele,120)||null,unite:txt(v.unite_mesure,40)||"Pièce",criticite:crit,stock_min:min,...(txt(v.prix_unitaire)&&can(user,"stock_couts","edit")?{prix_unitaire:pu}:{}),description:txt(v.description,2000)||null,actif:yes(v.actif),
           unites_affectees:units,unite_affectee:units[0]||null,magasin_id:m?.id||null,emplacement_id:e?.id||null};
         let id;
         if(cur){await patch("stk_pieces","?id=eq."+cur.id,{...body,modifie_le:new Date().toISOString()});id=cur.id;maj++;}
