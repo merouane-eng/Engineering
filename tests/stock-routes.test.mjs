@@ -39,6 +39,7 @@ function fakeDb(seed){
       else if(op.type==="LIBERATION"){s.qte_reservee-=q;if(line){line.qte_reservee-=q;line.qte_liberee+=q;}}
       else if(op.type==="CONSO_WO"){const r=Math.min(q,line?.qte_reservee||0);if(q-r>dispo)throw new Error("stock_insuffisant:"+op.piece_id+":"+op.magasin_id+":"+dispo);s.qte_physique-=q;s.qte_reservee-=r;if(line){line.qte_reservee-=r;line.qte_sortie+=q;}}
       else if(["SORTIE","CONSO_PM","TRANSFERT_SORTIE"].includes(op.type)){if(q>dispo)throw new Error("stock_insuffisant:"+op.piece_id+":"+op.magasin_id+":"+dispo);s.qte_physique-=q;}
+      else if(op.type==="AJUSTEMENT"&&op.sens==="-"){if(q>dispo)throw new Error("stock_insuffisant:"+op.piece_id+":"+op.magasin_id+":"+dispo);s.qte_physique-=q;}
       else s.qte_physique+=q;
       db.stk_mouvements.push({id:db.stk_mouvements.length+1,...op,cree_le:new Date().toISOString()});
       return {statut:"ok",cle:op.cle,type:op.type,piece_id:op.piece_id,magasin_id:op.magasin_id,quantite:q};
@@ -363,4 +364,17 @@ test("Coût de maintenance : prix figé sur le mouvement, sinon prix actuel, sor
   assert.deepEqual(c.par_machine[0],{machine:"M1",cout:160});
   const dec=c.par_mois.at(-1);assert.equal(dec.WO,160);assert.equal(dec.PM,50);
   assert.equal(c.prix_renseignes,2);
+});
+
+test("Fiche pièce : le stock physique se corrige dans le formulaire (ajustement tracé, pas sous le réservé)", async()=>{
+  const {call,f}=harness({...seed,stk_pieces:[{...seed.stk_pieces[0],magasin_id:1}],stk_soldes:[{piece_id:1,magasin_id:1,emplacement_id:0,qte_physique:5,qte_reservee:2}]});
+  const body={designation:"Roulement",magasin_id:1,unites_affectees:[]};
+  assert.equal((await call("put","/api/stock/pieces/:id",sup,{params:{id:1},body:{...body,qte_physique:1}})).status,400,"sous le réservé");
+  const r=await call("put","/api/stock/pieces/:id",sup,{params:{id:1},body:{...body,qte_physique:9}});
+  assert.equal(r.status,200,JSON.stringify(r.body));assert.equal(r.body.quantite_corrigee,true);
+  assert.equal(f.db.stk_soldes[0].qte_physique,9);
+  const m=f.db.stk_mouvements.at(-1);assert.equal(m.type,"AJUSTEMENT");assert.equal(m.quantite,4);assert.match(m.motif,/5 → 9/);
+  await call("put","/api/stock/pieces/:id",sup,{params:{id:1},body:{...body,qte_physique:3}});
+  assert.equal(f.db.stk_soldes[0].qte_physique,3);
+  assert.equal((await call("put","/api/stock/pieces/:id",tech,{params:{id:1},body:{...body,qte_physique:4}})).status,403,"technicien sans droit");
 });

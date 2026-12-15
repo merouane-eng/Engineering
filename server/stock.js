@@ -357,10 +357,33 @@ export function registerStockRoutes(app,deps){
       const current=(await get("stk_pieces","?select=id,unite_affectee,unites_affectees&id=eq."+Number(req.params.id)))[0];
       if(!current)return res.status(404).json({error:"Pièce introuvable."});
       const body={...(await pieceBody(req.body,req.user,current)),modifie_le:new Date().toISOString()};
+      // Stock physique corrigé directement dans le formulaire : on enregistre l'écart comme ajustement tracé.
+      let ops=[],magasin_id=null;
+      const q=req.body.qte_physique;
+      if(q!==undefined&&q!==null&&q!==""){
+        const wanted=num(q);magasin_id=Number(req.body.qte_magasin_id)||body.magasin_id;
+        if(!(wanted>=0))return res.status(400).json({error:"Stock physique invalide."});
+        if(!magasin_id)return res.status(400).json({error:"Choisissez le magasin de la pièce pour corriger la quantité."});
+        if(!can(req.user,"stock_mouvements","create"))return res.status(403).json({error:"Corriger la quantité en stock demande le droit de faire des mouvements."});
+        if(!await inScope(req.user,magasin_id))return res.status(403).json({error:"Ce magasin n'est pas affecté à vos unités."});
+        const soldes=await get("stk_soldes","?select=*&piece_id=eq."+current.id+"&magasin_id=eq."+magasin_id);
+        const phys=soldes.reduce((t,s)=>t+num(s.qte_physique),0),res_=soldes.reduce((t,s)=>t+num(s.qte_reservee),0);
+        if(wanted<res_)return res.status(400).json({error:"Impossible de descendre sous "+res_+" : cette quantité est réservée pour des WO, PM ou bons."});
+        const diff=Math.round((wanted-phys)*1000)/1000,stamp=Date.now(),motif="Correction de la quantité depuis la fiche pièce ("+phys+" → "+wanted+")";
+        if(diff>0){const emp=magasin_id===body.magasin_id&&body.emplacement_id?body.emplacement_id:(soldes.sort((a,b)=>num(b.qte_physique)-num(a.qte_physique))[0]?.emplacement_id||0);
+          ops.push({type:"AJUSTEMENT",sens:"+",piece_id:current.id,magasin_id,emplacement_id:emp,quantite:diff,motif,cle:"fiche:"+current.id+":"+stamp});}
+        else if(diff<0){let rest=-diff;
+          for(const s of soldes.sort((a,b)=>(num(b.qte_physique)-num(b.qte_reservee))-(num(a.qte_physique)-num(a.qte_reservee)))){
+            const take=Math.min(rest,Math.max(0,num(s.qte_physique)-num(s.qte_reservee)));if(take<=0)continue;
+            ops.push({type:"AJUSTEMENT",sens:"-",piece_id:current.id,magasin_id,emplacement_id:s.emplacement_id||0,quantite:take,motif,cle:"fiche:"+current.id+":"+stamp+":"+(s.emplacement_id||0)});rest-=take;if(rest<=0)break;}}
+      }
       const rows=await patch("stk_pieces","?id=eq."+Number(req.params.id)+"&select=*",body);
       if(!rows.length)return res.status(404).json({error:"Pièce introuvable."});
+      let avertissement=null;
+      if(ops.length){try{await apply(req.user,ops);audit(req.user,"correction_quantite","stk_mouvements",current.id,{magasin_id,quantite:num(q)});}
+        catch(e){avertissement="Pièce modifiée, mais la quantité n'a pas pu être corrigée : "+String(e.message).slice(0,200);}}
       audit(req.user,"piece_modifiee","stk_pieces",req.params.id,{champs:Object.keys(body)});
-      res.json(rows[0]);
+      res.json({...rows[0],avertissement,quantite_corrigee:ops.length>0});
     }catch(e){e.status?res.status(e.status).json({error:e.message}):fail(res,e,"Modification de la pièce impossible");}
   });
   app.post("/api/stock/pieces/:id/machines",requireAuth,need("stock","edit"),async(req,res)=>{

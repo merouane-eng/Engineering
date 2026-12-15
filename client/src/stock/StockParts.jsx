@@ -138,10 +138,21 @@ export function PartForm({api,ctx,initial,onClose,onDone}){
   // Magasins proposés : ceux où l'utilisateur peut agir, et qui servent l'unité choisie (si une unité est choisie).
   const mags=ctx.magasins.filter(m=>m.statut==="Actif"&&ctx.mes_magasins.includes(m.id)&&(!d.unites_affectees.length||!m.unites.length||m.unites.some(u=>d.unites_affectees.includes(u))||m.id===Number(d.magasin_id)));
   const mag=ctx.magasins.find(m=>m.id===Number(d.magasin_id));
-  const canQty=!d.id&&ctx.droits.stock_mouvements.create;
+  const canMove=ctx.droits.stock_mouvements.create,canQty=!d.id&&canMove;
+  // Modification : le stock physique se corrige ici, dans le magasin dédié (ou le seul magasin qui a du stock).
+  const stockRows=initial.stock||[];
+  const qMag=Number(d.magasin_id)||(stockRows.length===1?stockRows[0].magasin_id:null);
+  const qMagInfo=ctx.magasins.find(m=>m.id===qMag);
+  const qCur=stockRows.filter(s=>s.magasin_id===qMag).reduce((t,s)=>t+Number(s.physique||0),0);
+  const qRes=stockRows.filter(s=>s.magasin_id===qMag).reduce((t,s)=>t+Number(s.reservee||0),0);
+  const canFix=Boolean(d.id&&canMove&&qMag&&(ctx.admin||ctx.mes_magasins.includes(qMag)));
+  const qVal=d.qte_physique??(qMag?qCur:"");
   const submit=async()=>{setBusy(true);setErr("");try{
-    const out=await api(d.id?"/api/stock/pieces/"+d.id:"/api/stock/pieces",{method:d.id?"PUT":"POST",body:JSON.stringify(d)});
-    onDone(out?.avertissement?{err:out.avertissement}:{ok:d.id?"Pièce "+d.reference+" modifiée.":"Pièce "+(d.reference||"")+" créée"+(Number(d.qte_initiale)>0?" avec "+d.qte_initiale+" en stock dans "+(mag?.code||"le magasin")+".":".")});}
+    const changed=d.id&&canFix&&d.qte_physique!==undefined&&d.qte_physique!==""&&Number(d.qte_physique)!==qCur;
+    const {stock,mouvements,qte_physique,...rest}=d;
+    const payload=changed?{...rest,qte_physique:Number(d.qte_physique),qte_magasin_id:qMag}:rest;
+    const out=await api(d.id?"/api/stock/pieces/"+d.id:"/api/stock/pieces",{method:d.id?"PUT":"POST",body:JSON.stringify(payload)});
+    onDone(out?.avertissement?{err:out.avertissement}:{ok:d.id?"Pièce "+d.reference+" modifiée"+(changed?" : stock physique dans "+(qMagInfo?.code||"le magasin")+" passé de "+fmt(qCur)+" à "+fmt(d.qte_physique)+".":"."):"Pièce "+(d.reference||"")+" créée"+(Number(d.qte_initiale)>0?" avec "+d.qte_initiale+" en stock dans "+(mag?.code||"le magasin")+".":".")});}
     catch(e){setErr(e.message);}finally{setBusy(false);}};
   return <Modal title={d.id?"Modifier "+d.reference:"Nouvelle pièce de rechange"} onClose={onClose} onSubmit={submit} busy={busy} wide>
     {err&&<Notice message={{err}}/>}
@@ -173,7 +184,8 @@ export function PartForm({api,ctx,initial,onClose,onDone}){
     <h4 className="stk-formTitle">Stock</h4>
     <div className="stk-form">
       <Field label="Stock minimum" hint="En dessous, la pièce passe en alerte."><input type="number" min="0" step="any" value={d.stock_min??""} onChange={e=>set("stock_min",e.target.value)}/></Field>
-      {d.id?<Field label="Stock physique (quantité disponible)" hint="Pour corriger la quantité, faites un mouvement (entrée, sortie ou ajustement)."><input value={fmt(d.physique)+" (disponible "+fmt(d.disponible)+")"} disabled/></Field>
+      {d.id?<Field label={"Stock physique"+(qMagInfo?" dans "+qMagInfo.code:"")} hint={!canMove?"Modification réservée aux utilisateurs autorisés à faire des mouvements.":!qMag?"Choisissez le magasin dédié pour saisir la quantité.":!canFix?"Ce magasin n'est pas affecté à vos unités.":qRes>0?fmt(qRes)+" réservé(s) : minimum "+fmt(qRes)+".":"La modification est enregistrée dans l'historique des mouvements."}>
+          <input type="number" min={qRes||0} step="any" value={qVal} disabled={!canFix} onChange={e=>set("qte_physique",e.target.value)}/></Field>
         :<Field label="Stock physique (quantité disponible)" hint={!canQty?"Saisie réservée aux utilisateurs autorisés à faire des mouvements.":!mag?"Choisissez le magasin dédié pour enregistrer la quantité.":"Enregistrée comme stock initial dans "+mag.code+"."}>
           <input type="number" min="0" step="any" value={d.qte_initiale??""} disabled={!canQty||!mag} onChange={e=>set("qte_initiale",e.target.value)} placeholder="0"/></Field>}
       <Field label="Prix unitaire (DA, facultatif)" hint="Sert au calcul du coût de maintenance des sorties WO, PM et bons."><input type="number" min="0" step="0.01" inputMode="decimal" value={d.prix_unitaire??""} onChange={e=>set("prix_unitaire",e.target.value)} placeholder="Non renseigné"/></Field>
