@@ -219,7 +219,7 @@ const modules = {
   pm: ["admin", "superviseur", "technicien"],
   operating: ["admin", "superviseur", "technicien"],
   stats: ["admin", "superviseur", "technicien"],
-  stock: ["admin", "superviseur", "technicien"],
+  stock: ["admin", "superviseur", "technicien", "magasinier"],
   sop: [], // SOP désactivé pour tous les comptes.
   parametres: ["admin"]
 };
@@ -1516,7 +1516,7 @@ app.get("/api/notifications",requireAuth,async(req,res)=>{
       const own = String(demand.demandeur_id || "") === String(req.user.supabase_id || req.user.id || "");
       const lines = stockLines.filter(line => String(line.demande_id) === String(demand.id));
       const storekeeperScope = isStockKeeper(req.user) && lines.some(line => warehouseIds.has(String(line.magasin_id)));
-      const supervisorScope = (isAdmin(req.user) || isLead(req.user)) && (isAdmin(req.user) || allowedUnits.includes(demand.unite));
+      const supervisorScope = isStockSupervisor(req.user) && (isAdmin(req.user) || allowedUnits.includes(demand.unite));
       let visible = false, title = "", severity = "info";
       if (demand.statut === "En attente" && supervisorScope) {
         visible = true; title = "Demande de pièces à approuver"; severity = "warning";
@@ -1542,7 +1542,7 @@ app.get("/api/notifications",requireAuth,async(req,res)=>{
 
 app.post("/api/notifications/read",requireAuth,async(req,res)=>{
   try{
-    const keys=[...new Set((Array.isArray(req.body?.keys)?req.body.keys:[]).map(v=>String(v)).filter(v=>/^(pm|wo|stock|stock):/.test(v)))].slice(0,100);
+    const keys=[...new Set((Array.isArray(req.body?.keys)?req.body.keys:[]).map(v=>String(v)).filter(v=>/^(pm|wo|stock):/.test(v)))].slice(0,100);
     if(!keys.length)return res.json({ok:true});
     const now=new Date().toISOString();
     const rows=keys.map(cle=>({effectif_id:String(req.user.supabase_id||req.user.id),cle,lu_at:now}));
@@ -1557,6 +1557,8 @@ app.post("/api/notifications/read",requireAuth,async(req,res)=>{
 
 const isStockKeeper = user => user?.role === "magasinier" ||
   /magasinier|gestionnaire[\\s-]*stock|storekeeper/i.test(String(user?.fonction || ""));
+const isStockSupervisor = user => isAdmin(user) || user?.role === "superviseur" ||
+  /superviseur|supervisor/i.test(String(user?.fonction || ""));
 
 async function stockAccessibleWarehouses(user) {
   const [warehouses, assignments] = await Promise.all([
@@ -1760,7 +1762,9 @@ app.post("/api/stock/requests", requireAuth, requireModule("stock"), async (req,
     if (body.panne_id) {
       const rows = await supabaseRequest("pannes", { query: "?select=id,wo,machine,unite,service,statut&id=eq." + Number(body.panne_id) + "&limit=1" });
       panne = rows[0];
-      if (!panne || panne.unite !== unite || (body.wo && panne.wo !== body.wo)) return res.status(403).json({ error: "WO hors du périmètre ou introuvable." });
+      if (!panne || panne.unite !== unite || (body.wo && panne.wo !== body.wo) ||
+          !panneInDepartment(req.user, panne) || !(await panneCanBeEdited(req.user, panne)))
+        return res.status(403).json({ error: "WO hors du périmètre ou introuvable." });
     }
     if (body.pm_programmee_id) {
       const rows = await supabaseRequest("pm_programmees", { query: "?select=id,machine_tag,unite,service_intervenant&id=eq." + Number(body.pm_programmee_id) + "&limit=1" });
@@ -1772,8 +1776,10 @@ app.post("/api/stock/requests", requireAuth, requireModule("stock"), async (req,
       const machines = await supabaseRequest("machines", { query: "?select=tag,unite,departement&tag=eq." + encodeURIComponent(machine_tag) + "&limit=1" });
       if (!machines[0] || machines[0].unite !== unite || !machineInDepartment(req.user, machines[0])) return res.status(403).json({ error: "Machine hors de votre périmètre." });
     }
-    const pieceIds = [...new Set(items.map(item => Number(item.piece_id)).filter(Number.isFinite))];
-    if (pieceIds.length !== items.length) return res.status(400).json({ error: "Liste de pièces invalide." });
+    if (items.some(item => !Number.isFinite(Number(item.piece_id)) || !Number.isFinite(Number(item.quantite)) || Number(item.quantite) <= 0))
+      return res.status(400).json({ error: "Chaque pièce doit avoir un identifiant et une quantité positive." });
+    const pieceIds = [...new Set(items.map(item => Number(item.piece_id)))];
+    if (pieceIds.length !== items.length) return res.status(400).json({ error: "Une même pièce ne doit apparaître qu'une fois dans la demande." });
     const pieces = await supabaseRequest("stk_pieces", { query: "?select=id,reference,designation,actif&id=in.(" + pieceIds.join(",") + ")" });
     if (pieces.length !== pieceIds.length || pieces.some(piece => piece.actif !== true)) return res.status(400).json({ error: "Une pièce est introuvable ou inactive." });
     const actor = stockActor(req.user);
@@ -1798,34 +1804,36 @@ app.post("/api/stock/requests", requireAuth, requireModule("stock"), async (req,
 
 app.post("/api/stock/requests/:id/approve", requireAuth, requireModule("stock"), async (req, res) => {
   try {
-    if (!isAdmin(req.user) && !isLead(req.user)) return res.status(403).json({ error: "Approbation réservée au superviseur." });
+    if (!isStockSupervisor(req.user)) return res.status(403).json({ error: "Approbation réservée au superviseur." });
     const rows = await supabaseRequest("stk_demandes", { query: "?select=*&id=eq." + Number(req.params.id) + "&limit=1" });
     const demand = rows[0];
     if (!demand || demand.statut !== "En attente") return res.status(404).json({ error: "Demande introuvable ou déjà traitée." });
     const units = await allowedUnitsForUser(req.user);
     if (!isAdmin(req.user) && !units.includes(demand.unite)) return res.status(403).json({ error: "Demande d'une autre unité." });
     const actor = stockActor(req.user);
-    const updated = await supabaseRequest("stk_demandes", { method: "PATCH", query: "?id=eq." + demand.id + "&select=*", prefer: "return=representation", body: {
+    const updated = await supabaseRequest("stk_demandes", { method: "PATCH", query: "?id=eq." + demand.id + "&statut=eq." + encodeURIComponent("En attente") + "&select=*", prefer: "return=representation", body: {
       statut: "Validée", valide_par: actor.id, valide_par_nom: actor.nom, date_validation: new Date().toISOString()
     }});
-    return res.json(updated?.[0] || {});
+    if (!updated?.length) return res.status(409).json({ error: "La demande a déjà été traitée." });
+    return res.json(updated[0]);
   } catch (error) { return res.status(502).json({ error: "Approbation impossible : " + error.message }); }
 });
 
 app.post("/api/stock/requests/:id/reject", requireAuth, requireModule("stock"), async (req, res) => {
   try {
-    if (!isAdmin(req.user) && !isLead(req.user)) return res.status(403).json({ error: "Rejet réservé au superviseur." });
+    if (!isStockSupervisor(req.user)) return res.status(403).json({ error: "Rejet réservé au superviseur." });
     const rows = await supabaseRequest("stk_demandes", { query: "?select=*&id=eq." + Number(req.params.id) + "&limit=1" });
     const demand = rows[0];
     if (!demand || demand.statut !== "En attente") return res.status(404).json({ error: "Demande introuvable ou déjà traitée." });
     const units = await allowedUnitsForUser(req.user);
     if (!isAdmin(req.user) && !units.includes(demand.unite)) return res.status(403).json({ error: "Demande d'une autre unité." });
     const actor = stockActor(req.user);
-    const updated = await supabaseRequest("stk_demandes", { method: "PATCH", query: "?id=eq." + demand.id + "&select=*", prefer: "return=representation", body: {
+    const updated = await supabaseRequest("stk_demandes", { method: "PATCH", query: "?id=eq." + demand.id + "&statut=eq." + encodeURIComponent("En attente") + "&select=*", prefer: "return=representation", body: {
       statut: "Rejetée", valide_par: actor.id, valide_par_nom: actor.nom,
       date_validation: new Date().toISOString(), motif_rejet: String(req.body?.motif || "Non précisé").slice(0,1000)
     }});
-    return res.json(updated?.[0] || {});
+    if (!updated?.length) return res.status(409).json({ error: "La demande a déjà été traitée." });
+    return res.json(updated[0]);
   } catch (error) { return res.status(502).json({ error: "Rejet impossible : " + error.message }); }
 });
 
