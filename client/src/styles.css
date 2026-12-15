@@ -960,3 +960,77 @@ button{touch-action:manipulation}
 :root[data-theme="light"] .cc-tableState,:root[data-theme="light"] .cc-event{background:#f7fafc;border-color:#e1eaf1}:root[data-theme="light"] .cc-tableState strong,:root[data-theme="light"] .cc-userName{color:#29465f}:root[data-theme="light"] .cc-userRow{border-color:#e5edf4}
 @media(max-width:900px){.cc-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.cc-tableGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.cc-hero{align-items:flex-start;flex-direction:column;padding:19px}.cc-refresh{width:100%;justify-content:center}.cc-kpis{gap:8px}.cc-kpis article{padding:13px}.cc-kpis strong{font-size:23px}.cc-tableGrid{grid-template-columns:1fr}.cc-panel{padding:14px}.cc-panelHead{align-items:flex-start;flex-direction:column}.cc-foot{flex-direction:column}}
+
+
+/* Notification center: accessible surfaces in light theme */
+:root[data-theme="light"] .notificationPanel{
+  background:#ffffff;
+  color:#1d3448;
+  border-color:#d8e4ee;
+  box-shadow:0 22px 60px rgba(28,55,78,.2);
+}
+:root[data-theme="light"] .notificationPanelHead{
+  border-bottom-color:#e5edf4;
+}
+:root[data-theme="light"] .notificationEyebrow{color:#1676b8}
+:root[data-theme="light"] .notificationPanelHead h3{color:#1c3449}
+:root[data-theme="light"] .notificationPanelHead h3 small{color:#71879a}
+:root[data-theme="light"] .notificationClose{
+  background:#edf3f8;
+  color:#38566f;
+}
+:root[data-theme="light"] .notificationToolbar{
+  border-bottom-color:#e3ebf2;
+}
+:root[data-theme="light"] .notificationFilters button,
+:root[data-theme="light"] .notificationActions button{
+  color:#5e7488;
+}
+:root[data-theme="light"] .notificationFilters button.active{
+  background:#e7f3fc;
+  border-color:#b9d9ef;
+  color:#126da9;
+}
+:root[data-theme="light"] .notificationActions button{
+  border-color:#dce6ee;
+  background:#f8fafc;
+  color:#49657d;
+}
+:root[data-theme="light"] .notificationItem{
+  color:#263f55;
+}
+:root[data-theme="light"] .notificationItem:hover{
+  background:#f1f7fb;
+  border-color:#dce8f1;
+}
+:root[data-theme="light"] .notificationItem.isRead{opacity:.72}
+:root[data-theme="light"] .notificationItem.critical{
+  background:#fff3f2;
+  border-color:#f7dedb;
+}
+:root[data-theme="light"] .notificationItem.warning{
+  background:#fff9ec;
+  border-color:#f2e6c9;
+}
+:root[data-theme="light"] .notificationItemIcon{
+  background:#e8f4fc;
+  color:#187dbb;
+}
+:root[data-theme="light"] .notificationItem.critical .notificationItemIcon{
+  background:#ffe4e1;
+  color:#c83e36;
+}
+:root[data-theme="light"] .notificationItem.warning .notificationItemIcon{
+  background:#fff0cf;
+  color:#a66a08;
+}
+:root[data-theme="light"] .notificationItemBody strong{color:#243d53}
+:root[data-theme="light"] .notificationItemBody>span{color:#5f7589}
+:root[data-theme="light"] .notificationItemBody small{color:#8294a4}
+:root[data-theme="light"] .notificationEmpty{color:#6d8295}
+:root[data-theme="light"] .notificationEmpty strong{color:#263f55}
+:root[data-theme="light"] .notificationPanelFoot{
+  border-top-color:#e3ebf2;
+  color:#71869a;
+}
+:root[data-theme="light"] .notificationPanelFoot button{color:#1478b8}
