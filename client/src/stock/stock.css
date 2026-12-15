@@ -617,3 +617,25 @@ button.stk-chip{cursor:pointer;font:inherit;font-size:11.5px;font-weight:700}
   .stk-seg{width:100%;min-width:0;flex:1 1 100%;overflow-x:auto}.stk-seg button{white-space:nowrap;flex:1 0 auto;justify-content:center}
 }
 .stk-panel{grid-template-columns:minmax(0,1fr)}
+
+/* ---------- v6 : coût de maintenance (Accueil) ---------- */
+.stk-cost{display:grid;gap:14px;margin-bottom:14px}
+.stk-costTiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.stk-costTile{display:flex;gap:12px;align-items:center;padding:14px 16px;border:1px solid var(--hm-line,#e2eaf3);border-radius:16px;background:var(--hm-card,#fff);color:var(--hm-text,#1d3653);font:inherit;text-align:left;cursor:pointer;transition:.15s;min-width:0;position:relative;overflow:hidden}
+.stk-costTile::before{content:"";position:absolute;inset:0 auto 0 0;width:4px;background:var(--tone,#14b8a6)}
+.stk-costTile:hover{transform:translateY(-1px);box-shadow:0 10px 22px #0f3f5a14}
+.stk-costText{display:grid;gap:2px;min-width:0}
+.stk-costText>span{font-size:11.5px;font-weight:750;color:var(--hm-muted,#637991)}
+.stk-costText strong{font-size:20px;letter-spacing:-.3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stk-costText small{font-size:11px;color:var(--hm-muted,#637991);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stk-costTile .stk-tileIcon{grid-row:auto;flex:none}
+.stk-costTile.t-teal{--tone:#14b8a6}.stk-costTile.t-teal .stk-tileIcon{background:#14b8a61f;color:#0d9488}
+.stk-costTile.t-blue{--tone:#3b82f6}.stk-costTile.t-blue .stk-tileIcon{background:#3b82f61f;color:#3b82f6}
+.stk-costTile.t-green{--tone:#22c55e}.stk-costTile.t-green .stk-tileIcon{background:#22c55e1f;color:#16a34a}
+.stk-costTile.t-amber{--tone:#f59e0b}.stk-costTile.t-amber .stk-tileIcon{background:#f59e0b24;color:#d97706}
+.stk-costTile.up small{color:#d97706;font-weight:700}.stk-costTile.down small{color:#16a34a;font-weight:700}
+@media (max-width:1100px){.stk-costTiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:520px){.stk-costTiles{grid-template-columns:1fr}}
+.stk-health.cost{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:620px){.stk-health.cost{grid-template-columns:1fr}}
+.stk-hCard.t-teal .stk-hIcon{background:#14b8a61f;color:#0d9488}

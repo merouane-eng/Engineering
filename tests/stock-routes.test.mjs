@@ -2,7 +2,7 @@
 // (la fonction SQL stk_appliquer est testée directement dans Supabase).
 import test from "node:test";
 import assert from "node:assert/strict";
-import {registerStockRoutes} from "../server/stock.js";
+import {registerStockRoutes,computeCosts} from "../server/stock.js";
 import {permissionAllowed,isAdmin} from "../client/src/accessPolicy.js";
 import {makeXlsx,readXlsx} from "../server/excel.js";
 import {bonRights} from "../server/stockBons.js";
@@ -346,4 +346,21 @@ test("Excel stock : modèle avec instructions, import des pièces et du stock in
   assert.equal(f.db.stk_soldes[0].qte_physique,8);
   const e=await call("get","/api/stock/excel/:key",admin,{params:{key:"mouvements"}});assert.equal(e.status,200);
   assert.equal((await call("post","/api/stock/excel/:key/import",admin,{params:{key:"mouvements"},body:{file:sfile}})).status,404,"export seul");
+});
+
+test("Coût de maintenance : prix figé sur le mouvement, sinon prix actuel, sorties sans prix comptées à part", ()=>{
+  const now=new Date(2026,11,15),d=(m,day=10)=>new Date(2026,m,day).toISOString();
+  const pieces=[{id:1,reference:"A",prix_unitaire:100,actif:true},{id:2,reference:"B",prix_unitaire:null,actif:true},{id:3,reference:"C",prix_unitaire:50,actif:true}];
+  const moves=[{type:"CONSO_WO",piece_id:1,quantite:-2,prix_unitaire:80,machine_tag:"M1",cree_le:d(11)},
+    {type:"CONSO_PM",piece_id:3,quantite:-1,machine_tag:"M2",cree_le:d(11)},
+    {type:"SORTIE",piece_id:2,quantite:-4,cree_le:d(11)},
+    {type:"CONSO_WO",piece_id:1,quantite:-1,cree_le:d(10)},
+    {type:"ENTREE",piece_id:1,quantite:10,cree_le:d(11)},
+    {type:"CONSO_WO",piece_id:1,quantite:-1,cree_le:new Date(2025,11,10).toISOString()}];
+  const c=computeCosts(pieces,moves,now);
+  assert.equal(c.mois,210);assert.equal(c.precedent,100);assert.equal(c.annee,310);assert.equal(c.evolution,110);
+  assert.equal(c.pieces_sans_prix,1);assert.equal(c.quantite_sans_prix,4);
+  assert.deepEqual(c.par_machine[0],{machine:"M1",cout:160});
+  const dec=c.par_mois.at(-1);assert.equal(dec.WO,160);assert.equal(dec.PM,50);
+  assert.equal(c.prix_renseignes,2);
 });

@@ -3,7 +3,7 @@ import React,{useEffect,useMemo,useState} from "react";
 import {Search,Plus,Package,Pencil,QrCode,Printer,Download,Trash2,Link2,FileText,Wrench,MapPin,Users,ClipboardList} from "lucide-react";
 import {localisationName} from "../locationModel.js";
 import {UnitPicker} from "./UnitPicker.jsx";
-import {fmt,dateTime,matches,Modal,Badge,Notice,Field,ExcelTools} from "./stockShared.jsx";
+import {fmt,money,dateTime,matches,Modal,Badge,Notice,Field,ExcelTools} from "./stockShared.jsx";
 import {partQrDataUrl,partUrl} from "../qr/qrModel.js";
 import "../qr/qr.css";
 
@@ -176,6 +176,7 @@ export function PartForm({api,ctx,initial,onClose,onDone}){
       {d.id?<Field label="Stock physique (quantité disponible)" hint="Pour corriger la quantité, faites un mouvement (entrée, sortie ou ajustement)."><input value={fmt(d.physique)+" (disponible "+fmt(d.disponible)+")"} disabled/></Field>
         :<Field label="Stock physique (quantité disponible)" hint={!canQty?"Saisie réservée aux utilisateurs autorisés à faire des mouvements.":!mag?"Choisissez le magasin dédié pour enregistrer la quantité.":"Enregistrée comme stock initial dans "+mag.code+"."}>
           <input type="number" min="0" step="any" value={d.qte_initiale??""} disabled={!canQty||!mag} onChange={e=>set("qte_initiale",e.target.value)} placeholder="0"/></Field>}
+      <Field label="Prix unitaire (DA, facultatif)" hint="Sert au calcul du coût de maintenance des sorties WO, PM et bons."><input type="number" min="0" step="0.01" inputMode="decimal" value={d.prix_unitaire??""} onChange={e=>set("prix_unitaire",e.target.value)} placeholder="Non renseigné"/></Field>
     </div>
     <h4 className="stk-formTitle">Documents</h4>
     <div className="stk-form">
@@ -231,7 +232,7 @@ export function PartDetail({api,ctx,id,reference,onClose,reloadPieces,onNavigate
         <a className="stk-mini" href={qr} download={"QR_"+p.reference+".png"}><Download/> PNG</a></div><small>{partUrl(p.reference).replace(/^https?:\/\//,"")}</small></div>}
     </div>
     <div className="stk-kpiRow"><div><span>Physique</span><strong>{fmt(p.physique)}</strong></div><div><span>Réservé</span><strong>{fmt(p.reservee)}</strong></div><div><span>Disponible</span><strong>{fmt(p.disponible)}</strong></div>
-      <div><span>Stock minimum</span><strong>{fmt(p.stock_min)}</strong></div></div>
+      <div><span>Stock minimum</span><strong>{fmt(p.stock_min)}</strong></div><div><span>Prix unitaire</span><strong>{p.prix_unitaire!=null?money(p.prix_unitaire):"—"}</strong></div></div>
     <div className="stk-subtabs" role="tablist">{[["stock","Stock par magasin"],["machines","Machines ("+p.machines.length+")"],["historique","Historique ("+p.mouvements.length+")"]].map(([k,l])=><button key={k} type="button" className={tab===k?"active":""} onClick={()=>setTab(k)}>{l}</button>)}</div>
     {tab==="stock"&&(p.stock.length?<div className="tableWrap stk-table"><table><thead><tr><th>Magasin</th><th>Emplacements</th><th className="num">Physique</th><th className="num">Réservé</th><th className="num">Disponible</th></tr></thead>
       <tbody>{p.stock.map(s=><tr key={s.magasin_id}><td><strong>{s.code}</strong><small>{s.nom}</small></td><td>{s.emplacements.map((e,i)=><span key={i} className="stk-chip">{e.code} · {fmt(e.qte)}</span>)}</td><td className="num">{fmt(s.physique)}</td><td className="num">{fmt(s.reservee)}</td><td className="num strong">{fmt(s.disponible)}</td></tr>)}</tbody></table></div>

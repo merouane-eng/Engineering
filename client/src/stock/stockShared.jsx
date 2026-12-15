@@ -2,6 +2,10 @@
 import React from "react";
 import {X,Save,Download,Upload,FileSpreadsheet} from "lucide-react";
 
+export const money=(v,compact=false)=>{const n=Number(v||0);
+  if(compact&&Math.abs(n)>=1e6)return (n/1e6).toLocaleString("fr-FR",{maximumFractionDigits:2})+" M DA";
+  if(compact&&Math.abs(n)>=1e4)return Math.round(n/1e3).toLocaleString("fr-FR")+" k DA";
+  return n.toLocaleString("fr-FR",{minimumFractionDigits:Number.isInteger(n)?0:2,maximumFractionDigits:2})+" DA";};
 export const fmt=v=>{const n=Number(v||0);return Number.isInteger(n)?n.toLocaleString("fr-FR"):n.toLocaleString("fr-FR",{maximumFractionDigits:2});};
 export const dateTime=v=>v?new Date(v).toLocaleString(localStorage.getItem("engineering_language")==="en"?"en-GB":"fr-FR",{dateStyle:"short",timeStyle:"short"}):"—";
 export const dateOnly=v=>v?new Date(v).toLocaleDateString(localStorage.getItem("engineering_language")==="en"?"en-GB":"fr-FR"):"—";

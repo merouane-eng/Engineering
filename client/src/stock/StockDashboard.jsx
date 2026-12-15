@@ -1,13 +1,14 @@
 // Tableau de bord du module Stock : centre d'actions, santé du stock, besoins PM à venir, risques de rupture.
 import React,{useEffect,useState} from "react";
-import {ClipboardList,PackageMinus,Truck,PackageCheck,ClipboardCheck,CalendarClock,PackageX,ShoppingCart,ShieldCheck,Gauge,Moon,CheckCircle2,AlertTriangle,ArrowUpRight,Hourglass,Layers} from "lucide-react";
-import {fmt,dateOnly,Notice} from "./stockShared.jsx";
+import {ClipboardList,PackageMinus,Truck,PackageCheck,ClipboardCheck,CalendarClock,PackageX,ShoppingCart,ShieldCheck,Gauge,Moon,CheckCircle2,AlertTriangle,ArrowUpRight,Hourglass,Layers,Coins,CalendarRange,TrendingUp} from "lucide-react";
+import {fmt,money,dateOnly,Notice} from "./stockShared.jsx";
 
 export const SANTE={rupture:["Rupture","bad"],critique:["Besoin PM non couvert","bad"],attention:["À surveiller","warn"],surstock:["Surstock","info"],dormant:["Dormante","muted"],ok:["Saine","ok"]};
 
 export default function StockDashboard({api,ctx,go,openPiece}){
-  const [a,setA]=useState(null),[x,setX]=useState(null),[err,setErr]=useState("");
-  useEffect(()=>{Promise.all([api("/api/stock/actions"),api("/api/stock/analyse")]).then(([act,ana])=>{setA(act);setX(ana);}).catch(e=>setErr(e.message));},[]);
+  const [a,setA]=useState(null),[x,setX]=useState(null),[c,setC]=useState(null),[err,setErr]=useState("");
+  useEffect(()=>{Promise.all([api("/api/stock/actions"),api("/api/stock/analyse")]).then(([act,ana])=>{setA(act);setX(ana);}).catch(e=>setErr(e.message));
+    api("/api/stock/couts").then(setC).catch(()=>setC(null));},[]);
   if(err)return <Notice message={{err}}/>;
   if(!a||!x)return <div className="stk-dash"><div className="stk-skel"/><div className="stk-skel tall"/></div>;
   const s=x.synthese;
@@ -36,6 +37,10 @@ export default function StockDashboard({api,ctx,go,openPiece}){
         <span className="stk-actionIcon"><Icon/></span><span className="stk-actionText"><strong>{l}</strong><small>{sub}</small></span><b>{n}</b></button>)}</div>
         :<div className="stk-allGood"><CheckCircle2/> Aucune action en attente sur vos magasins.</div>}
     </section>
+    {c&&<section className="stk-health cost">{[["Coût de maintenance du mois",money(c.mois),c.pieces_sans_prix?c.pieces_sans_prix+" pièce(s) sortie(s) sans prix":"Pièces sorties pour WO, PM et bons",Coins,"teal"],
+      ["Mois précédent",money(c.precedent),c.evolution==null?"Pas de comparaison":(c.evolution>0?"+":"")+c.evolution+" % ce mois-ci",TrendingUp,c.evolution>0?"amber":"green"],
+      ["Depuis janvier",money(c.annee),"Prix renseignés : "+c.prix_renseignes+" / "+c.pieces_actives+" pièces",CalendarRange,"blue"]].map(([l,v,sub,Icon,tone])=>
+      <article key={l} className={"stk-hCard t-"+tone}><span className="stk-hIcon"><Icon/></span><div><span>{l}</span><strong>{v}</strong><small>{sub}</small></div></article>)}</section>}
     <section className="stk-health">{health.map(([l,v,sub,Icon,tone])=><article key={l} className={"stk-hCard t-"+tone}><span className="stk-hIcon"><Icon/></span><div><span>{l}</span><strong>{v}</strong><small>{sub}</small></div></article>)}</section>
     <section className="stk-dashGrid">
       <article className="stk-card2">

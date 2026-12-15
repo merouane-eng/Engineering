@@ -16,6 +16,34 @@ export const MOVE_LABELS={INITIAL:"Stock initial",ENTREE:"Entrée autorisée",SO
   TRANSFERT_SORTIE:"Transfert sortant",TRANSFERT_ENTREE:"Transfert entrant",CONSO_WO:"Consommation WO",CONSO_PM:"Consommation PM",
   RESERVATION:"Réservation",LIBERATION:"Libération"};
 export const CONSUMPTION_TYPES=new Set(["CONSO_WO","CONSO_PM","SORTIE"]);
+// Coût de maintenance (pièces) : quantité sortie × prix unitaire figé sur le mouvement (trigger SQL),
+// à défaut le prix actuel de la pièce. Les sorties sans prix connu sont comptées à part.
+export function computeCosts(pieces,moves,now=new Date()){
+  const pm=new Map(pieces.map(p=>[p.id,p])),n=v=>Number(v)||0;
+  const key=d=>d.toISOString().slice(0,7),cur=key(now),prev=key(new Date(now.getFullYear(),now.getMonth()-1,15)),year=String(now.getFullYear());
+  const months=[];for(let i=5;i>=0;i--)months.push(key(new Date(now.getFullYear(),now.getMonth()-i,15)));
+  const byMonth=new Map(months.map(m=>[m,{mois:m,WO:0,PM:0,Autre:0}])),byMachine=new Map(),byPiece=new Map();
+  let mois=0,precedent=0,annee=0,six=0,sansPrix=0;const missing=new Set();
+  for(const m of moves){
+    if(!CONSUMPTION_TYPES.has(m.type))continue;
+    const q=Math.abs(n(m.quantite)),p=pm.get(m.piece_id),price=m.prix_unitaire!=null?n(m.prix_unitaire):p?.prix_unitaire!=null?n(p.prix_unitaire):null;
+    if(price==null){sansPrix+=q;missing.add(m.piece_id);continue;}
+    const c=q*price,k=String(m.cree_le).slice(0,7);
+    if(k===cur)mois+=c;if(k===prev)precedent+=c;if(k.startsWith(year))annee+=c;
+    const row=byMonth.get(k);
+    if(row){six+=c;row[m.type==="CONSO_WO"?"WO":m.type==="CONSO_PM"?"PM":"Autre"]+=c;
+      if(m.machine_tag)byMachine.set(m.machine_tag,(byMachine.get(m.machine_tag)||0)+c);
+      const b=byPiece.get(m.piece_id)||{reference:p?.reference||"?",designation:p?.designation||"",quantite:0,cout:0};b.quantite+=q;b.cout+=c;byPiece.set(m.piece_id,b);}
+  }
+  const r2=v=>Math.round(v*100)/100;
+  return {mois:r2(mois),precedent:r2(precedent),annee:r2(annee),six_mois:r2(six),
+    evolution:precedent>0?Math.round((mois-precedent)/precedent*100):null,
+    par_mois:[...byMonth.values()].map(r=>({...r,WO:r2(r.WO),PM:r2(r.PM),Autre:r2(r.Autre)})),
+    par_machine:[...byMachine].map(([machine,cout])=>({machine,cout:r2(cout)})).sort((a,b)=>b.cout-a.cout).slice(0,10),
+    par_piece:[...byPiece.values()].map(b=>({...b,cout:r2(b.cout)})).sort((a,b)=>b.cout-a.cout).slice(0,10),
+    pieces_sans_prix:missing.size,quantite_sans_prix:sansPrix,
+    prix_renseignes:pieces.filter(p=>p.actif!==false&&p.prix_unitaire!=null).length,pieces_actives:pieces.filter(p=>p.actif!==false).length};
+}
 const MANUAL_TYPES=new Set(["INITIAL","ENTREE","SORTIE","RETOUR","AJUSTEMENT"]);
 const CRITICITES=["Haute","Moyenne","Basse"];
 
@@ -278,6 +306,8 @@ export function registerStockRoutes(app,deps){
       magasin_id:Number(b.magasin_id)||null,emplacement_id:Number(b.emplacement_id)||null};
     if(b.stock_max!==undefined)body.stock_max=b.stock_max===""||b.stock_max==null?null:Math.max(0,num(b.stock_max));
     for(const k of ["stock_securite","point_commande"])if(b[k]!==undefined)body[k]=Math.max(0,num(b[k]));
+    if(b.prix_unitaire!==undefined){const v=b.prix_unitaire===""||b.prix_unitaire==null?null:Math.round(num(b.prix_unitaire)*100)/100;
+      if(v!=null&&!(v>=0))throw Object.assign(new Error("Prix unitaire invalide."),{status:400});body.prix_unitaire=v;}
     if(b.image_url!==undefined)body.image_url=/^https?:\/\//.test(txt(b.image_url,600))?txt(b.image_url,600):null;
     if(!body.designation)throw Object.assign(new Error("Désignation obligatoire."),{status:400});
     if(body.stock_max!=null&&body.stock_max<body.stock_min)body.stock_max=null;
@@ -867,7 +897,7 @@ export function registerStockRoutes(app,deps){
   // ---------- Alertes, vue d'ensemble (Accueil), rapports ----------
   async function overview(){
     const [{pieces,soldes,cats,totals},mags,moves,links]=await Promise.all([snapshot(),get("stk_magasins","?select=id,code,nom,statut"),
-      all("stk_mouvements","?select=id,reference,type,piece_id,magasin_id,quantite,variation_reservee,machine_tag,cree_le,utilisateur_nom&cree_le=gte."+since(210)+"&order=id.asc"),
+      all("stk_mouvements","?select=id,reference,type,piece_id,magasin_id,quantite,variation_reservee,machine_tag,cree_le,utilisateur_nom,prix_unitaire&cree_le=gte."+since(400)+"&order=id.asc"),
       all("stk_piece_machines","?select=piece_id,machine_tag,critique&order=id.asc")]);
     return {pieces,soldes,cats,totals,mags,moves,links};
   }
@@ -884,7 +914,7 @@ export function registerStockRoutes(app,deps){
     for(let i=29;i>=0;i--){const d=new Date(Date.now()-i*864e5).toISOString().slice(0,10);daily.set(d,{jour:d,entrees:0,sorties:0});}
     for(const m of moves){
       const q=Math.abs(num(m.quantite)),k=String(m.cree_le).slice(0,7),d=day(m.cree_le);
-      if(CONSUMPTION_TYPES.has(m.type)){const c=conso.get(k);if(c)c[m.type==="CONSO_WO"?"WO":m.type==="CONSO_PM"?"PM":"Autre"]+=q;
+      if(CONSUMPTION_TYPES.has(m.type)&&conso.has(k)){const c=conso.get(k);c[m.type==="CONSO_WO"?"WO":m.type==="CONSO_PM"?"PM":"Autre"]+=q;
         if(m.machine_tag)byMachine.set(m.machine_tag,(byMachine.get(m.machine_tag)||0)+q);}
       const dd=daily.get(d);if(dd&&num(m.quantite)){num(m.quantite)>0?dd.entrees+=q:dd.sorties+=q;}
     }
@@ -903,12 +933,16 @@ export function registerStockRoutes(app,deps){
       historique:[...daily.values()],
       criticite:crit,
       alertes:alerts.slice(0,8),
+      couts:computeCosts(pieces,moves),
       recents:moves.slice(-8).reverse().map(m=>({...m,reference_piece:pm.get(m.piece_id)?.reference,designation:pm.get(m.piece_id)?.designation,
         magasin:mags.find(x=>x.id===m.magasin_id)?.code,libelle:MOVE_LABELS[m.type]}))
     };
   }
   app.get("/api/stock/overview",requireAuth,need("stock","view"),async(_req,res)=>{
     try{res.json(buildOverview(await overview()));}catch(e){fail(res,e,"Vue d'ensemble du stock indisponible");}
+  });
+  app.get("/api/stock/couts",requireAuth,need("stock","view"),async(_req,res)=>{
+    try{const o=await overview();res.json(computeCosts(o.pieces,o.moves));}catch(e){fail(res,e,"Coûts indisponibles");}
   });
   app.get("/api/stock/alertes",requireAuth,need("stock","view"),async(_req,res)=>{
     try{
@@ -955,9 +989,11 @@ export function registerStockRoutes(app,deps){
       const moves=await all("stk_mouvements","?select=*&cree_le=gte."+fromD+"&cree_le=lt."+new Date(new Date(toD).getTime()+864e5).toISOString().slice(0,10)+"&order=id.asc");
       const keep=type==="wo"?m=>m.type==="CONSO_WO":type==="pm"?m=>m.type==="CONSO_PM":type==="consommation"?m=>CONSUMPTION_TYPES.has(m.type):()=>true;
       return {titre:{consommation:"Consommation de pièces",wo:"Consommation WO",pm:"Consommation PM",mouvements:"Mouvements de stock"}[type]+" du "+fromD+" au "+toD,
-        colonnes:["Date","Type","Référence mvt","Pièce","Désignation","Magasin","Quantité","Machine","WO","PM","Utilisateur","Motif"],
-        lignes:moves.filter(keep).map(m=>[String(m.cree_le).slice(0,16).replace("T"," "),MOVE_LABELS[m.type],m.reference,P(m.piece_id).reference,P(m.piece_id).designation,mag.get(m.magasin_id)?.code,
-          m.type==="RESERVATION"||m.type==="LIBERATION"?num(m.variation_reservee):num(m.quantite),m.machine_tag||"",m.wo||"",m.pm_programmee_id||"",m.utilisateur_nom||"",m.motif||""])};
+        colonnes:["Date","Type","Référence mvt","Pièce","Désignation","Magasin","Quantité","Prix unitaire (DA)","Coût (DA)","Machine","WO","PM","Utilisateur","Motif"],
+        lignes:moves.filter(keep).map(m=>{const pu=m.prix_unitaire!=null?num(m.prix_unitaire):P(m.piece_id).prix_unitaire!=null?num(P(m.piece_id).prix_unitaire):null;
+          const q=m.type==="RESERVATION"||m.type==="LIBERATION"?num(m.variation_reservee):num(m.quantite);
+          return [String(m.cree_le).slice(0,16).replace("T"," "),MOVE_LABELS[m.type],m.reference,P(m.piece_id).reference,P(m.piece_id).designation,mag.get(m.magasin_id)?.code,
+          q,pu??"",pu!=null&&CONSUMPTION_TYPES.has(m.type)?Math.round(Math.abs(q)*pu*100)/100:"",m.machine_tag||"",m.wo||"",m.pm_programmee_id||"",m.utilisateur_nom||"",m.motif||""];})};
     }
     if(type==="critiques"||type==="stock_bas"){
       const alerts=computeAlerts(o.pieces,o.totals,consumptionByPiece(o.moves)).filter(a=>type==="critiques"?a.critique:a.code!=="consommation");
