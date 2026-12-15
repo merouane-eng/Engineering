@@ -1664,6 +1664,7 @@ app.get("/api/stock/context", requireAuth, requireModule("stock"), async (req, r
         manageCatalog: isAdmin(req.user) || isStockKeeper(req.user),
         manageCategories: isAdmin(req.user),
         manageWarehouses: isAdmin(req.user),
+        manageLocations: isAdmin(req.user) || isStockKeeper(req.user),
         canApprove: isStockSupervisor(req.user),
         canIssue: isAdmin(req.user) || isStockKeeper(req.user)
       }
@@ -1798,7 +1799,6 @@ app.post("/api/stock/entries", requireAuth, requireModule("stock"), async (req, 
     const quantite = Number(req.body?.quantite), emplacement_id = Number(req.body?.emplacement_id || 0);
     if (!piece_id || !magasin_id || !Number.isFinite(quantite) || quantite <= 0) return res.status(400).json({ error: "Pièce, entrepôt et quantité valide obligatoires." });
     if (!await stockCanAccessWarehouse(req.user, magasin_id)) return res.status(403).json({ error: "Entrepôt hors de votre périmètre." });
-    if (req.body.prix_vente !== undefined) await supabaseRequest("stk_pieces", { method: "PATCH", query: "?id=eq." + piece_id, prefer: "return=minimal", body: { prix_vente: Math.max(0, Number(req.body.prix_vente || 0)) } });
     const actor = stockActor(req.user);
     const result = await supabaseRequest("rpc/stk_appliquer", { method: "POST", body: {
       p_ops: [{ type: "ENTREE", piece_id, magasin_id, emplacement_id, quantite, motif: String(req.body.motif || "Entrée de stock"), cle: "ENTREE:" + crypto.randomUUID() }],
