@@ -238,16 +238,24 @@ test("Pièces dédiées : visibilité par unité et magasin, quantité initiale 
   const dem=await call("post","/api/stock/demandes",tech,{body:{panne_id:50,lignes:[{piece_id:3,quantite:1}]}});
   assert.equal(dem.status,403,"demande d'une pièce dédiée à un autre magasin refusée");
   // Création par un superviseur U1 : unité U1, magasin A, quantité initiale 7.
-  const c=await call("post","/api/stock/pieces",sup,{body:{reference:"new-1",designation:"Nouvelle",unite_affectee:"U1",magasin_id:1,qte_initiale:7,stock_min:2}});
+  const c=await call("post","/api/stock/pieces",sup,{body:{reference:"new-1",designation:"Nouvelle",unites_affectees:["U1"],magasin_id:1,qte_initiale:7,stock_min:2}});
   assert.equal(c.status,201,JSON.stringify(c.body));
   const created=f.db.stk_pieces.find(p=>p.reference==="NEW-1");
-  assert.equal(created.unite_affectee,"U1");assert.equal(created.magasin_id,1);
+  assert.equal(created.unite_affectee,"U1");assert.deepEqual(created.unites_affectees,["U1"]);assert.equal(created.magasin_id,1);
   assert.equal(created.stock_max,undefined,"le stock maximum n'est plus écrit");
   const solde=f.db.stk_soldes.find(x=>x.piece_id===created.id);
   assert.equal(solde.qte_physique,7,"stock initial enregistré dans le magasin");
   assert.equal(f.db.stk_mouvements.at(-1).type,"INITIAL");
-  const bad=await call("post","/api/stock/pieces",sup,{body:{reference:"new-2",designation:"X",unite_affectee:"U2"}});
+  const bad=await call("post","/api/stock/pieces",sup,{body:{reference:"new-2",designation:"X",unites_affectees:["U1","U2"]}});
   assert.equal(bad.status,403,"on ne dédie une pièce qu'à une de ses unités");
+  // Plusieurs unités : visible dès qu'une des unités est celle de l'utilisateur.
+  const multi=await call("post","/api/stock/pieces",admin,{body:{reference:"multi",designation:"Multi",unites_affectees:["U2","U1"]}});
+  assert.equal(multi.status,201);
+  assert.ok((await call("get","/api/stock/pieces",tech)).body.some(p=>p.reference==="MULTI"),"pièce U2+U1 visible pour un technicien U1");
+  // Un superviseur U1 peut modifier une pièce U2+U1 sans perdre U2.
+  const id=f.db.stk_pieces.find(p=>p.reference==="MULTI").id;
+  const upd=await call("put","/api/stock/pieces/:id",sup,{params:{id},body:{designation:"Multi 2",unites_affectees:["U2","U1"]}});
+  assert.equal(upd.status,200,JSON.stringify(upd.body));
   const noMag=await call("post","/api/stock/pieces",sup,{body:{reference:"new-3",designation:"X",qte_initiale:3}});
   assert.equal(noMag.status,400,"une quantité sans magasin est refusée");
 });

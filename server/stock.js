@@ -95,10 +95,12 @@ export function coveredByReservation(need,lines){
   return need.size>0;
 }
 
+// Unités dédiées d'une pièce : liste unites_affectees, ou ancienne colonne unite_affectee.
+export const pieceUnits=p=>Array.isArray(p.unites_affectees)&&p.unites_affectees.length?p.unites_affectees:p.unite_affectee?[p.unite_affectee]:[];
 export function isPieceVisible(p,units,magIds){
-  const u=p.unite_affectee,m=Number(p.magasin_id)||null;
-  if(!u&&!m)return true;
-  return Boolean((u&&units.has(u))||(m&&magIds.has(m)));
+  const u=pieceUnits(p),m=Number(p.magasin_id)||null;
+  if(!u.length&&!m)return true;
+  return Boolean(u.some(x=>units.has(x))||(m&&magIds.has(m)));
 }
 export function categoryCycle(cats,id,parent){
   const byId=new Map(cats.map(c=>[Number(c.id),c]));
@@ -265,20 +267,25 @@ export function registerStockRoutes(app,deps){
 
   // Le formulaire ne montre plus stock max, sécurité, point de commande ni lien d'image : ces colonnes ne sont
   // modifiées que si elles sont envoyées (les valeurs déjà saisies sont conservées).
-  async function pieceBody(b,user){
+  async function pieceBody(b,user,current=null){
     const body={designation:txt(b.designation,200),description:txt(b.description,2000)||null,categorie_id:Number(b.categorie_id)||null,
       sous_categorie:txt(b.sous_categorie,120)||null,fabricant:txt(b.fabricant,120)||null,ref_fabricant:txt(b.ref_fabricant,120)||null,
       modele:txt(b.modele,120)||null,unite:txt(b.unite,40)||"Pièce",numero_serie:txt(b.numero_serie,120)||null,
       documents:(Array.isArray(b.documents)?b.documents:[]).map(d=>({nom:txt(d?.nom,120),url:txt(d?.url,600)})).filter(d=>/^https?:\/\//.test(d.url)).slice(0,20),
       criticite:CRITICITES.includes(b.criticite)?b.criticite:"Moyenne",stock_min:Math.max(0,num(b.stock_min)),actif:b.actif!==false,
-      unite_affectee:txt(b.unite_affectee,40)||null,magasin_id:Number(b.magasin_id)||null,emplacement_id:Number(b.emplacement_id)||null};
+      magasin_id:Number(b.magasin_id)||null,emplacement_id:Number(b.emplacement_id)||null};
     if(b.stock_max!==undefined)body.stock_max=b.stock_max===""||b.stock_max==null?null:Math.max(0,num(b.stock_max));
     for(const k of ["stock_securite","point_commande"])if(b[k]!==undefined)body[k]=Math.max(0,num(b[k]));
     if(b.image_url!==undefined)body.image_url=/^https?:\/\//.test(txt(b.image_url,600))?txt(b.image_url,600):null;
     if(!body.designation)throw Object.assign(new Error("Désignation obligatoire."),{status:400});
     if(body.stock_max!=null&&body.stock_max<body.stock_min)body.stock_max=null;
-    if(body.unite_affectee&&!isAdmin(user)&&!(await allowedUnitsForUser(user)).includes(body.unite_affectee))
-      throw Object.assign(new Error("Vous ne pouvez dédier une pièce qu'à une de vos unités."),{status:403});
+    const wanted=[...new Set((Array.isArray(b.unites_affectees)?b.unites_affectees:b.unite_affectee?[b.unite_affectee]:[]).map(u=>txt(u,40)).filter(Boolean))].slice(0,40);
+    if(wanted.length&&!isAdmin(user)){
+      // Un non-admin ajoute seulement ses unités ; celles déjà affectées par un autre sont conservées.
+      const mine=new Set(await allowedUnitsForUser(user)),before=new Set(current?pieceUnits(current):[]);
+      if(wanted.some(u=>!mine.has(u)&&!before.has(u)))throw Object.assign(new Error("Vous ne pouvez dédier une pièce qu'à vos unités."),{status:403});
+    }
+    body.unites_affectees=wanted;body.unite_affectee=wanted[0]||null;
     if(!body.magasin_id)body.emplacement_id=null;
     if(body.magasin_id){
       const s=await scope(user);
@@ -315,7 +322,9 @@ export function registerStockRoutes(app,deps){
   });
   app.put("/api/stock/pieces/:id",requireAuth,need("stock","edit"),async(req,res)=>{
     try{
-      const body={...(await pieceBody(req.body,req.user)),modifie_le:new Date().toISOString()};
+      const current=(await get("stk_pieces","?select=id,unite_affectee,unites_affectees&id=eq."+Number(req.params.id)))[0];
+      if(!current)return res.status(404).json({error:"Pièce introuvable."});
+      const body={...(await pieceBody(req.body,req.user,current)),modifie_le:new Date().toISOString()};
       const rows=await patch("stk_pieces","?id=eq."+Number(req.params.id)+"&select=*",body);
       if(!rows.length)return res.status(404).json({error:"Pièce introuvable."});
       audit(req.user,"piece_modifiee","stk_pieces",req.params.id,{champs:Object.keys(body)});
@@ -458,7 +467,7 @@ export function registerStockRoutes(app,deps){
       if(!mag)return res.status(404).json({error:"Magasin introuvable."});
       const [soldes,dedies]=await Promise.all([get("stk_soldes","?select=*&magasin_id=eq."+id),get("stk_pieces","?select=id&magasin_id=eq."+id)]);
       const pIds=ids([...soldes.map(x=>x.piece_id),...dedies.map(x=>x.id)]);
-      const pieces=pIds.length?await get("stk_pieces","?select=id,reference,designation,unite,criticite,stock_min,unite_affectee,magasin_id,emplacement_id,actif&id="+inList(pIds)):[];
+      const pieces=pIds.length?await get("stk_pieces","?select=id,reference,designation,unite,criticite,stock_min,unite_affectee,unites_affectees,magasin_id,emplacement_id,actif&id="+inList(pIds)):[];
       const visible=await pieceVisibility(req.user);
       res.json(buildPlan(mag,soldes,pieces.filter(visible),s.ids.has(id)));
     }catch(e){fail(res,e,"Chargement du plan impossible");}
@@ -468,7 +477,7 @@ export function registerStockRoutes(app,deps){
     try{
       const q=txt(req.query.q,80);if(q.length<2)return res.json([]);
       const words=q.toLowerCase().split(/\s+/).filter(Boolean),visible=await pieceVisibility(req.user);
-      const pieces=(await all("stk_pieces","?select=id,reference,designation,ref_fabricant,magasin_id,emplacement_id,unite_affectee,actif&order=id.asc"))
+      const pieces=(await all("stk_pieces","?select=id,reference,designation,ref_fabricant,magasin_id,emplacement_id,unite_affectee,unites_affectees,actif&order=id.asc"))
         .filter(p=>visible(p)&&words.every(w=>[p.reference,p.designation,p.ref_fabricant].join(" ").toLowerCase().includes(w))).slice(0,30);
       if(!pieces.length)return res.json([]);
       const [soldes,s]=await Promise.all([get("stk_soldes","?select=*&piece_id="+inList(pieces.map(p=>p.id))),scope(req.user)]);
@@ -553,7 +562,7 @@ export function registerStockRoutes(app,deps){
     if(!lignes.length)throw Object.assign(new Error("Ajoutez au moins une pièce avec une quantité."),{status:400});
     if(!isAdmin(user)&&!(await allowedUnitsForUser(user)).includes(panne.unite))throw Object.assign(new Error("Work order hors de vos localisations."),{status:403});
     if(!isAdmin(user)){
-      const visible=await pieceVisibility(user),ps=await get("stk_pieces","?select=id,reference,unite_affectee,magasin_id&id="+inList(ids(lignes.map(l=>l.piece_id))));
+      const visible=await pieceVisibility(user),ps=await get("stk_pieces","?select=id,reference,unite_affectee,unites_affectees,magasin_id&id="+inList(ids(lignes.map(l=>l.piece_id))));
       const bad=ps.find(p=>!visible(p));
       if(bad)throw Object.assign(new Error("La pièce "+bad.reference+" est dédiée à une autre unité ou à un autre magasin."),{status:403});
     }

@@ -475,3 +475,7 @@ button.stk-chip{cursor:pointer;font:inherit;font-size:11.5px;font-weight:700}
 .stk-planItem .stk-link strong,.stk-planItem.stk-link strong{color:var(--s-accent)}
 .stk-placeCode{white-space:normal;word-break:break-all;text-align:center;line-height:1.1}
 .stk-catActions{opacity:.85}.stk-catRow:hover .stk-catActions{opacity:1}
+.stk-field .stk-unitGrid{display:flex;flex-wrap:wrap;gap:6px}
+.stk-field .stk-unitGrid label{display:inline-flex;align-items:center;gap:7px;min-height:34px;padding:0 12px 0 9px;border:1px solid var(--s-line);border-radius:999px;background:var(--s-soft);font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap}
+.stk-field .stk-unitGrid label.on{border-color:#14b8a6;background:var(--s-teal-soft);color:var(--s-teal)}
+.stk-field .stk-unitGrid input[type=checkbox]{width:16px!important;height:16px!important;min-height:0!important;margin:0;padding:0;flex:none;accent-color:#0f766e}
