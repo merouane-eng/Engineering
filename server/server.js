@@ -112,7 +112,10 @@ async function supabaseRequest(table, options = {}) {
     body: options.body === undefined ? undefined : JSON.stringify(options.body)
   });
   const text = await response.text();
-  if (!response.ok) throw new Error(text || `Erreur Supabase ${response.status}`);
+  if (!response.ok) {
+    await recordControlEvent("error","supabase",`Supabase ${method} ${table} · HTTP ${response.status}`,{error:String(text||"").slice(0,500)});
+    throw new Error(text || `Erreur Supabase ${response.status}`);
+  }
   return text ? JSON.parse(text) : null;
 }
 
@@ -146,6 +149,12 @@ const SUPABASE_TABLES = {
 };
 
 app.use(express.json({ limit: "10mb" }));
+app.use("/api",(req,res,next)=>{
+  res.on("finish",()=>{
+    if(res.statusCode>=500)recordControlEvent("error","api",`HTTP ${res.statusCode} ${req.method} ${req.path}`).catch(()=>{});
+  });
+  next();
+});
 app.use("/api", (req, res, next) => {
   if (process.env.VERCEL && invalidVercelSettings.length && req.path !== "/health") {
     res.set("Cache-Control", "no-store");
