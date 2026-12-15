@@ -834,6 +834,7 @@ function PreventiveMaintenance({ user }) {
     setEditingRealization(false);
     if(row.consultation_seule){setError("Service non attribué : contactez un administrateur.");return;}
     setRealization(row);
+    setStockRequest({ magasin_id: "", items: [] });
     setRealizationDraft({ date_debut: "", date_fin: "", commentaire: "", technicien: context.technician });
   };
 
@@ -841,6 +842,7 @@ function PreventiveMaintenance({ user }) {
     const record=row.realisation_record;
     if(!record){setError("Détails de réalisation introuvables.");return;}
     setRealization(row);
+    setStockRequest({ magasin_id: "", items: [] });
     setEditingRealization(true);
     setRealizationDraft({
       date_debut:String(record.date_debut||"").replace(" ","T").slice(0,16),
@@ -878,8 +880,23 @@ function PreventiveMaintenance({ user }) {
         method: editingRealization ? "PUT" : "POST",
         body: JSON.stringify(realizationDraft)
       });
+      let stockMessage = "";
+      if (!editingRealization && stockRequest.items.length) {
+        try {
+          await api("/api/stock/requests", { method: "POST", body: JSON.stringify({
+            unite: realization.unite, machine_tag: realization.machine_tag,
+            pm_programmee_id: realization.id, magasin_id: Number(stockRequest.magasin_id),
+            items: stockRequest.items.map(item => ({ piece_id: item.piece_id, quantite: item.quantite }))
+          })});
+          stockMessage = " Demande de pièces envoyée au superviseur pour approbation.";
+        } catch (stockError) {
+          stockMessage = " PM réalisée, mais la demande de pièces a échoué : " + stockError.message;
+        }
+      }
       setRealization(null);
       setEditingRealization(false);
+      setStockRequest({ magasin_id: "", items: [] });
+      if (stockMessage) setError(stockMessage);
       load();
     } catch (err) { setError(err.message); }
   };
@@ -938,7 +955,7 @@ function PreventiveMaintenance({ user }) {
         {user.role==="admin"?<label>Service intervenant<select required value={form.service_intervenant||""} onChange={e=>setForm({...form,service_intervenant:e.target.value})}><option value="">Sélectionner...</option>{servicesPM.map(s=><option key={s} value={s}>{s}</option>)}</select></label>:<label>Service intervenant<input value={user.service||"Non affecté"} disabled /></label>}
         <label className="fullField">Commentaire<textarea value={form.commentaire} onChange={e => setForm({ ...form, commentaire: e.target.value })} /></label>
       </div>
-      <StockRequestPicker unit={form.unite} machine={form.machine_tag} api={api} onChange={setStockRequest} label="Pièces prévues pour cette PM" />
+      
        <div className="modalActions"><button type="button" onClick={() => setForm(null)}>Annuler</button><button className="primary" type="submit"><Save /> Enregistrer</button></div>
     </form></div>}
     {realization && <div className="modalBack"><form className="modal" onSubmit={realize}>
@@ -951,7 +968,8 @@ function PreventiveMaintenance({ user }) {
         <label>Date fin<input required type="datetime-local" value={realizationDraft.date_fin} onChange={e => setRealizationDraft({ ...realizationDraft, date_fin: e.target.value })} /></label>
         <label className="fullField">Commentaire<textarea value={realizationDraft.commentaire} onChange={e => setRealizationDraft({ ...realizationDraft, commentaire: e.target.value })} /></label>
       </div>
-      <div className="modalActions"><button type="button" onClick={() => setRealization(null)}>Annuler</button><button className="primary" type="submit"><Save /> {editingRealization ? "Enregistrer les modifications" : "Valider la réalisation"}</button></div>
+      {!editingRealization && <StockRequestPicker unit={realization.unite} machine={realization.machine_tag} api={api} onChange={setStockRequest} label="Pièces utilisées pendant cette PM" />}
+       <div className="modalActions"><button type="button" onClick={() => setRealization(null)}>Annuler</button><button className="primary" type="submit"><Save /> {editingRealization ? "Enregistrer les modifications" : "Valider la réalisation"}</button></div>
     </form></div>}
   </div>;
 }
