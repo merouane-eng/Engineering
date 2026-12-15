@@ -225,3 +225,48 @@ test("Saisie panne : demande directe, réservation et sortie directe selon les d
   const r=await stock.createDemandeForPanne(sup,panne,{mode:"reserver",lignes:[{piece_id:1,quantite:9}]});
   assert.equal(r.statut,"Validée");assert.equal(r.reserve,3,"réservation partielle");
 });
+
+test("Pièces dédiées : visibilité par unité et magasin, quantité initiale à la création, demande refusée hors périmètre", async()=>{
+  const s=JSON.parse(JSON.stringify(seed));
+  s.stk_pieces.push({id:2,reference:"U2-ONLY",designation:"Pièce U2",criticite:"Basse",stock_min:0,actif:true,unite:"Pièce",unite_affectee:"U2"},
+    {id:3,reference:"MAGB",designation:"Pièce magasin B",criticite:"Basse",stock_min:0,actif:true,unite:"Pièce",magasin_id:2});
+  const {call,f}=harness(s);
+  const listTech=(await call("get","/api/stock/pieces",tech)).body.map(p=>p.reference);
+  assert.deepEqual(listTech.sort(),["BRG-1"],"le technicien U1 ne voit que les pièces communes ou de ses unités");
+  assert.equal((await call("get","/api/stock/pieces",admin)).body.length,3,"l'admin voit tout");
+  assert.equal((await call("get","/api/stock/pieces/:id",tech,{params:{id:2}})).status,403);
+  const dem=await call("post","/api/stock/demandes",tech,{body:{panne_id:50,lignes:[{piece_id:3,quantite:1}]}});
+  assert.equal(dem.status,403,"demande d'une pièce dédiée à un autre magasin refusée");
+  // Création par un superviseur U1 : unité U1, magasin A, quantité initiale 7.
+  const c=await call("post","/api/stock/pieces",sup,{body:{reference:"new-1",designation:"Nouvelle",unite_affectee:"U1",magasin_id:1,qte_initiale:7,stock_min:2}});
+  assert.equal(c.status,201,JSON.stringify(c.body));
+  const created=f.db.stk_pieces.find(p=>p.reference==="NEW-1");
+  assert.equal(created.unite_affectee,"U1");assert.equal(created.magasin_id,1);
+  assert.equal(created.stock_max,undefined,"le stock maximum n'est plus écrit");
+  const solde=f.db.stk_soldes.find(x=>x.piece_id===created.id);
+  assert.equal(solde.qte_physique,7,"stock initial enregistré dans le magasin");
+  assert.equal(f.db.stk_mouvements.at(-1).type,"INITIAL");
+  const bad=await call("post","/api/stock/pieces",sup,{body:{reference:"new-2",designation:"X",unite_affectee:"U2"}});
+  assert.equal(bad.status,403,"on ne dédie une pièce qu'à une de ses unités");
+  const noMag=await call("post","/api/stock/pieces",sup,{body:{reference:"new-3",designation:"X",qte_initiale:3}});
+  assert.equal(noMag.status,400,"une quantité sans magasin est refusée");
+});
+
+test("Plan 2D : emplacements placés, contenu, localisation d'une pièce, catégories", async()=>{
+  const s=JSON.parse(JSON.stringify(seed));
+  s.stk_emplacements=[{id:5,magasin_id:1,code:"A-01",actif:true,pos_x:0,pos_y:0,largeur:2,hauteur:1,type:"Rayonnage"},{id:6,magasin_id:1,code:"B-01",actif:true}];
+  s.stk_soldes[0].emplacement_id=5;
+  s.stk_categories=[{id:1,nom:"Mécanique",actif:true},{id:2,nom:"Roulements",parent_id:1,actif:true}];
+  s.stk_pieces[0].categorie_id=1;s.stk_pieces[0].sous_categorie="Roulements";
+  const {call,f}=harness(s);
+  const plan=(await call("get","/api/stock/plan/:id",tech,{params:{id:1}})).body;
+  assert.equal(plan.emplacements.length,1);assert.equal(plan.non_places[0].code,"B-01");
+  assert.equal(plan.emplacements[0].pieces[0].reference,"BRG-1");
+  const loc=(await call("get","/api/stock/localiser",tech,{query:{q:"roul"}})).body;
+  assert.equal(loc[0].lieux[0].emplacement,"A-01");
+  const mv=await call("put","/api/stock/emplacements/:id",admin,{params:{id:6},body:{pos_x:3,pos_y:2,largeur:2,type:"Armoire"}});
+  assert.equal(mv.status,200);assert.equal(f.db.stk_emplacements[1].pos_x,3);assert.equal(f.db.stk_emplacements[1].type,"Armoire");
+  assert.equal((await call("put","/api/stock/categories/:id",admin,{params:{id:1},body:{parent_id:2}})).status,400,"pas de cycle");
+  const ren=await call("put","/api/stock/categories/:id",admin,{params:{id:2},body:{nom:"Roulements à billes"}});
+  assert.equal(ren.status,200);assert.equal(f.db.stk_pieces[0].sous_categorie,"Roulements à billes","les pièces suivent le renommage");
+});

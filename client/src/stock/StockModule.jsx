@@ -1,7 +1,7 @@
 // Module Stock intelligent (pièces de rechange) intégré à Engineering : une seule entrée de navigation,
 // une navigation interne regroupée (Pilotage, Stock, Opérations, Configuration).
 import React,{useEffect,useMemo,useState} from "react";
-import {PanelLeftClose,PanelLeftOpen,ChevronDown,Boxes,Package,Warehouse,ArrowLeftRight,ClipboardList,ClipboardCheck,BellRing,FileBarChart,Settings2,History,Plus,Search,RotateCcw,MapPin,Pencil,LayoutDashboard,BrainCircuit,CalendarClock,PackagePlus} from "lucide-react";
+import {PanelLeftClose,PanelLeftOpen,ChevronDown,Boxes,Package,Warehouse,ArrowLeftRight,ClipboardList,ClipboardCheck,BellRing,FileBarChart,Settings2,History,Plus,Search,RotateCcw,MapPin,Pencil,LayoutDashboard,BrainCircuit,CalendarClock,PackagePlus,Map as MapIcon,FolderTree} from "lucide-react";
 import "./stock.css";
 import {fmt,dateTime,matches,Modal,Badge,Notice,Field,PieceSelect,MagasinSelect} from "./stockShared.jsx";
 import {PartsCatalogue,PartDetail} from "./StockParts.jsx";
@@ -10,26 +10,28 @@ import {Alerts,Reports,StockSettings} from "./StockInsights.jsx";
 import StockDashboard from "./StockDashboard.jsx";
 import {StockAnalysis} from "./StockAnalysis.jsx";
 import {PmNeeds} from "./StockPm.jsx";
+import {StockPlan} from "./StockPlan.jsx";
+import {StockCategories} from "./StockCategories.jsx";
 import {localisationName} from "../locationModel.js";
 
 const GROUPS=[
   ["Pilotage",[["tableau","Tableau de bord",LayoutDashboard,d=>d.stock.view],["analyse","Analyse & réappro",BrainCircuit,d=>d.stock.view],["alertes","Alertes",BellRing,d=>d.stock.view]]],
-  ["Stock",[["stock","Stock par magasin",Boxes,d=>d.stock.view],["pieces","Catalogue",Package,d=>d.stock.view],["mouvements","Mouvements",History,d=>d.stock_mouvements.view]]],
+  ["Stock",[["stock","Stock par magasin",Boxes,d=>d.stock.view],["pieces","Catalogue",Package,d=>d.stock.view],["emplacements","Emplacements & plan",MapIcon,d=>d.stock.view],["mouvements","Mouvements",History,d=>d.stock_mouvements.view]]],
   ["Opérations",[["demandes","Demandes WO / PM",ClipboardList,d=>d.stock.view],["pm","Besoins PM & kits",CalendarClock,d=>d.stock.view],
     ["transferts","Transferts",ArrowLeftRight,d=>d.stock_transferts.view],["inventaires","Inventaire",ClipboardCheck,d=>d.stock_inventaire.view]]],
-  ["Configuration",[["magasins","Magasins",Warehouse,d=>d.stock_magasins.view],["rapports","Rapports",FileBarChart,d=>d.stock.view],["parametres","Paramètres",Settings2,d=>d.stock.edit||d.stock_magasins.edit]]]
+  ["Configuration",[["magasins","Magasins",Warehouse,d=>d.stock_magasins.view],["categories","Catégories",FolderTree,d=>d.stock.view],["rapports","Rapports",FileBarChart,d=>d.stock.view],["parametres","Paramètres",Settings2,d=>d.stock.edit||d.stock_magasins.edit]]]
 ];
 
 export default function StockModule({api,user,preset,onNavigate}){
   const [ctx,setCtx]=useState(null),[error,setError]=useState("");
   const [tab,setTab]=useState(preset?.tab||"tableau");
   const [pieces,setPieces]=useState([]),[detail,setDetail]=useState(preset?.piece||null),[find,setFind]=useState(""),[moving,setMoving]=useState(null),[msg,setMsg]=useState(null);
-  const [reqKey,setReqKey]=useState(0),[counts,setCounts]=useState({}),[collapsed,setCollapsed]=useState(()=>localStorage.getItem("stk_nav_collapsed")==="1"),[drawer,setDrawer]=useState(false);
+  const [planFocus,setPlanFocus]=useState(null),[reqKey,setReqKey]=useState(0),[counts,setCounts]=useState({}),[collapsed,setCollapsed]=useState(()=>localStorage.getItem("stk_nav_collapsed")==="1"),[drawer,setDrawer]=useState(false);
   const loadCtx=()=>api("/api/stock/context").then(setCtx).catch(e=>setError(e.message));
   const loadCounts=()=>api("/api/stock/actions").then(setCounts).catch(()=>{});
   useEffect(()=>{loadCounts();},[tab]);
   const toggleNav=()=>{const v=!collapsed;setCollapsed(v);localStorage.setItem("stk_nav_collapsed",v?"1":"0");};
-  const pick=id=>{setTab(id);setDrawer(false);};
+  const pick=(id,mag)=>{if(mag)setPlanFocus({magasin_id:mag,k:Date.now()});setTab(id);setDrawer(false);};
   const loadPieces=()=>api("/api/stock/pieces").then(setPieces).catch(e=>setError(e.message));
   useEffect(()=>{loadCtx();loadPieces();},[]);
   const hits=useMemo(()=>find.trim().length<2?[]:pieces.filter(p=>matches(find,p.reference,p.designation,p.fabricant,p.ref_fabricant,p.categorie,(p.machines||[]).join(" "))).slice(0,8),[find,pieces]);
@@ -39,7 +41,11 @@ export default function StockModule({api,user,preset,onNavigate}){
   const flat=groups.flatMap(([,items])=>items);
   const current=flat.some(t=>t[0]===tab)?tab:flat[0]?.[0];
   const label=flat.find(t=>t[0]===current)?.[1];
-  const shared={api,ctx,user,pieces,reloadPieces:loadPieces,reloadCtx:loadCtx,openPiece:id=>setDetail(id),onNavigate};
+  // « Voir sur le plan » : ouvre le plan du magasin où se trouve la pièce (stock réel, sinon magasin dédié).
+  const locate=p=>{const s=(p.stock||[]).find(x=>x.physique>0),mag=s?.magasin_id||Number(p.magasin_id)||null;
+    const emp=mag&&Number(p.magasin_id)===mag&&p.emplacement_id?Number(p.emplacement_id):(ctx.magasins.find(m=>m.id===mag)?.emplacements.find(e=>s?.emplacements?.some(x=>x.code===e.code))?.id||null);
+    setPlanFocus({magasin_id:mag,emplacement_id:emp,reference:p.reference,k:Date.now()});pick("emplacements");};
+  const shared={api,ctx,user,pieces,reloadPieces:loadPieces,reloadCtx:loadCtx,openPiece:id=>setDetail(id),onNavigate,go:pick};
   const active=pieces.filter(p=>p.actif!==false);
   // Pastilles : ce qui attend l'utilisateur dans chaque section (données du centre d'actions).
   const badge={tableau:0,demandes:(counts.demandes_a_valider||0)+(counts.demandes_a_servir||0),pm:counts.pm_a_reserver||0,
@@ -74,6 +80,8 @@ export default function StockModule({api,user,preset,onNavigate}){
         {current==="analyse"&&<StockAnalysis {...shared}/>}
         {current==="stock"&&<Balances {...shared}/>}
         {current==="pieces"&&<PartsCatalogue {...shared}/>}
+        {current==="emplacements"&&<StockPlan key={planFocus?.k||0} {...shared} focus={planFocus}/>}
+        {current==="categories"&&<StockCategories {...shared}/>}
         {current==="demandes"&&<Requests key={reqKey} {...shared} preset={reqKey?{nouvelle:true}:preset} onChange={loadCounts}/>}
         {current==="pm"&&<PmNeeds {...shared}/>}
         {current==="mouvements"&&<Movements {...shared}/>}
@@ -85,7 +93,7 @@ export default function StockModule({api,user,preset,onNavigate}){
         {current==="parametres"&&<StockSettings {...shared}/>}
       </main>
     </div>
-    {detail&&<PartDetail {...shared} id={detail} onClose={()=>setDetail(null)}/>}
+    {detail&&<PartDetail {...shared} id={detail} onClose={()=>setDetail(null)} onLocate={locate}/>}
     {moving&&<MovementForm api={api} ctx={ctx} pieces={pieces} initial={moving} onClose={()=>setMoving(null)} onDone={m=>{setMoving(null);setMsg({ok:m});loadPieces();}}/>}
   </div>;
 }
@@ -175,7 +183,7 @@ function Movements({api,ctx,pieces,openPiece}){
 }
 
 // ---------- Magasins (création libre, affectation multiple aux unités) ----------
-function Warehouses({api,ctx,reloadCtx}){
+function Warehouses({api,ctx,reloadCtx,go}){
   const [edit,setEdit]=useState(null),[place,setPlace]=useState(null),[msg,setMsg]=useState(null),[q,setQ]=useState("");
   const list=ctx.magasins.filter(m=>matches(q,m.code,m.nom,m.localisation,m.responsable_nom,m.unites.join(" ")));
   return <section className="stk-panel">
@@ -190,7 +198,8 @@ function Warehouses({api,ctx,reloadCtx}){
         <dt>Unités</dt><dd>{m.unites.length?m.unites.map(u=><span key={u} className="stk-chip">{u}</span>):"Aucune unité affectée"}</dd>
         <dt>Emplacements</dt><dd>{m.emplacements.length?m.emplacements.map(e=><span key={e.id} className={"stk-chip"+(e.actif===false?" off":"")}>{e.code}</span>):"—"}</dd></dl>
       <footer>{ctx.droits.stock_magasins.edit&&<button type="button" className="stk-mini" onClick={()=>setEdit(m)}><Pencil/> Modifier</button>}
-        {ctx.droits.stock_magasins.create&&<button type="button" className="stk-mini" onClick={()=>setPlace(m)}><MapPin/> Emplacement</button>}</footer>
+        {ctx.droits.stock_magasins.create&&<button type="button" className="stk-mini" onClick={()=>setPlace(m)}><MapPin/> Emplacement</button>}
+        {go&&<button type="button" className="stk-mini" onClick={()=>go("emplacements",m.id)}><MapIcon/> Plan</button>}</footer>
     </article>)}</div>}
     {edit&&<WarehouseForm api={api} ctx={ctx} initial={edit} onClose={()=>setEdit(null)} onDone={t=>{setEdit(null);setMsg({ok:t});reloadCtx();}}/>}
     {place&&<LocationForm api={api} magasin={place} onClose={()=>setPlace(null)} onDone={t=>{setPlace(null);setMsg({ok:t});reloadCtx();}}/>}

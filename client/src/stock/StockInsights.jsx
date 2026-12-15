@@ -8,7 +8,7 @@ export function Alerts({api,openPiece}){
   useEffect(()=>{api("/api/stock/alertes").then(setRows).catch(e=>setErr(e.message));},[]);
   if(err)return <Notice message={{err}}/>;
   if(!rows)return <div className="stk-skel tall"/>;
-  const codes=[["rupture","Ruptures"],["securite","Sous sécurité"],["minimum","Sous minimum"],["point_commande","Point de commande"],["consommation","Consommation inhabituelle"],["besoin_pm","Besoins PM non couverts"],["rupture_prevue","Rupture prévue < 15 j"],["surstock","Surstock"],["dormant","Dormantes"]];
+  const codes=[["rupture","Ruptures"],["minimum","Sous minimum"],["consommation","Consommation inhabituelle"],["besoin_pm","Besoins PM non couverts"],["rupture_prevue","Rupture prévue < 15 j"],["surstock","Surstock"],["dormant","Dormantes"]];
   const list=rows.filter(a=>!code||a.code===code);
   return <section className="stk-panel">
     <div className="stk-alertSummary">{codes.map(([k,l])=>{const n=rows.filter(a=>a.code===k).length;return <button type="button" key={k} className={"a-"+k+(code===k?" active":"")} onClick={()=>setCode(code===k?"":k)}><strong>{n}</strong><span>{l}</span></button>;})}</div>
@@ -16,7 +16,7 @@ export function Alerts({api,openPiece}){
     {!list.length?<div className="stk-empty"><BellRing/>Aucune alerte.</div>:
     <div className="stk-alertList">{list.map((a,i)=><button type="button" key={i} className={"stk-alert lvl"+a.niveau} onClick={()=>openPiece(a.piece_id)}>
       <AlertTriangle/><div><strong>{a.reference} — {a.designation}</strong><span>{a.label}</span></div>
-      <div className="stk-alertNums"><span>Dispo <b>{fmt(a.disponible)}</b></span>{a.stock_min>0&&<span>Min {fmt(a.stock_min)}</span>}{a.stock_securite>0&&<span>Sécu {fmt(a.stock_securite)}</span>}{a.point_commande>0&&<span>Cde {fmt(a.point_commande)}</span>}</div>
+      <div className="stk-alertNums"><span>Dispo <b>{fmt(a.disponible)}</b></span>{a.stock_min>0&&<span>Min {fmt(a.stock_min)}</span>}</div>
       {a.critique&&<span className="stk-badge bad">Critique</span>}</button>)}</div>}
   </section>;
 }

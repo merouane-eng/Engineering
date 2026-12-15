@@ -1,52 +1,72 @@
 // Catalogue des pièces de rechange, fiche pièce (stock, compatibilité machines, historique, QR).
 import React,{useEffect,useMemo,useState} from "react";
-import {Search,Plus,Package,Pencil,QrCode,Printer,Download,Trash2,Link2,FileText,Wrench} from "lucide-react";
+import {Search,Plus,Package,Pencil,QrCode,Printer,Download,Trash2,Link2,FileText,Wrench,MapPin,Users} from "lucide-react";
+import {localisationName} from "../locationModel.js";
 import {fmt,dateTime,matches,Modal,Badge,Notice,Field} from "./stockShared.jsx";
 import {partQrDataUrl,partUrl} from "../qr/qrModel.js";
 
-const status=p=>Number(p.disponible)<=0?["Rupture","bad"]:(Number(p.stock_securite)>0&&p.disponible<p.stock_securite)||(Number(p.stock_min)>0&&p.disponible<p.stock_min)?["Stock bas","warn"]:Number(p.point_commande)>0&&p.disponible<=p.point_commande?["Point de commande","info"]:["Disponible","ok"];
+const status=p=>Number(p.disponible)<=0?["Rupture","bad"]:Number(p.stock_min)>0&&p.disponible<p.stock_min?["Sous le minimum","warn"]:["Disponible","ok"];
+const unitName=u=>u?(localisationName(u)||u):"";
+// Libellé d'affectation : unité et magasin / emplacement dédiés.
+export function placeLabel(p,ctx){
+  const m=ctx.magasins.find(x=>x.id===Number(p.magasin_id)),e=m?.emplacements.find(x=>x.id===Number(p.emplacement_id));
+  return [m?.code,e?.code].filter(Boolean).join(" · ");
+}
 
 export function PartsCatalogue({api,ctx,pieces,reloadPieces,openPiece}){
-  const [q,setQ]=useState(""),[cat,setCat]=useState(""),[crit,setCrit]=useState(""),[etat,setEtat]=useState(""),[actifs,setActifs]=useState("1"),[edit,setEdit]=useState(null),[msg,setMsg]=useState(null);
-  const list=pieces.filter(p=>matches(q,p.reference,p.designation,p.fabricant,p.ref_fabricant,p.modele,p.machines.join(" "))&&(!cat||String(p.categorie_id)===cat)&&(!crit||p.criticite===crit)
-    &&(!etat||status(p)[0]===etat)&&(actifs!=="1"||p.actif!==false)).sort((a,b)=>a.reference.localeCompare(b.reference));
+  const [q,setQ]=useState(""),[cat,setCat]=useState(""),[crit,setCrit]=useState(""),[etat,setEtat]=useState(""),[actifs,setActifs]=useState("1"),[unit,setUnit]=useState(""),[mag,setMag]=useState(""),[edit,setEdit]=useState(null),[msg,setMsg]=useState(null);
+  const units=[...new Set(pieces.map(p=>p.unite_affectee).filter(Boolean))].sort();
+  const list=pieces.filter(p=>matches(q,p.reference,p.designation,p.fabricant,p.ref_fabricant,p.modele,p.sous_categorie,p.machines.join(" "))&&(!cat||String(p.categorie_id)===cat||String(ctx.categories.find(c=>c.id===p.categorie_id)?.parent_id)===cat)&&(!crit||p.criticite===crit)
+    &&(!etat||status(p)[0]===etat)&&(actifs!=="1"||p.actif!==false)&&(!unit||(unit==="-"?!p.unite_affectee:p.unite_affectee===unit))&&(!mag||String(p.magasin_id)===mag)).sort((a,b)=>a.reference.localeCompare(b.reference));
   return <section className="stk-panel">
     <div className="stk-toolbar wrap">
       <div className="stk-search"><Search/><input placeholder="Référence, désignation, fabricant, machine…" value={q} onChange={e=>setQ(e.target.value)}/></div>
       <select value={cat} onChange={e=>setCat(e.target.value)}><option value="">Toutes catégories</option>{ctx.categories.map(c=><option key={c.id} value={c.id}>{c.nom}</option>)}</select>
       <select value={crit} onChange={e=>setCrit(e.target.value)}><option value="">Toute criticité</option><option>Haute</option><option>Moyenne</option><option>Basse</option></select>
-      <select value={etat} onChange={e=>setEtat(e.target.value)}><option value="">Tous les états</option><option>Disponible</option><option>Point de commande</option><option>Stock bas</option><option>Rupture</option></select>
+      <select value={etat} onChange={e=>setEtat(e.target.value)}><option value="">Tous les états</option><option>Disponible</option><option>Sous le minimum</option><option>Rupture</option></select>
+      <select value={unit} onChange={e=>setUnit(e.target.value)} aria-label="Unité"><option value="">Toutes unités</option><option value="-">Pièces communes</option>{units.map(u=><option key={u} value={u}>{unitName(u)}</option>)}</select>
+      <select value={mag} onChange={e=>setMag(e.target.value)} aria-label="Magasin"><option value="">Tous magasins</option>{ctx.magasins.map(m=><option key={m.id} value={m.id}>{m.code}</option>)}</select>
       <select value={actifs} onChange={e=>setActifs(e.target.value)}><option value="1">Actives</option><option value="">Toutes</option></select>
-      {ctx.droits.stock.edit&&<button className="primary" type="button" onClick={()=>setEdit({criticite:"Moyenne",unite:"Pièce",actif:true,machines:[]})}><Plus/> Nouvelle pièce</button>}
+      {ctx.droits.stock.edit&&<button className="primary" type="button" onClick={()=>setEdit({criticite:"Moyenne",unite:"Pièce",actif:true,machines:[],stock_min:0,qte_initiale:"",unite_affectee:ctx.admin?"":(ctx.unites.length===1?ctx.unites[0]:""),magasin_id:ctx.mes_magasins.length===1?ctx.mes_magasins[0]:""})}><Plus/> Nouvelle pièce</button>}
     </div>
     <Notice message={msg} onClose={()=>setMsg(null)}/>
     <p className="stk-count">{list.length} pièce(s)</p>
     {!list.length?<div className="stk-empty"><Package/>{pieces.length?"Aucune pièce pour ces filtres.":"Le catalogue est vide. Ajoutez la première pièce."}</div>:
     <div className="stk-partGrid">{list.map(p=>{const [s,tone]=status(p);return <button type="button" key={p.id} className={"stk-part"+(p.actif===false?" off":"")} onClick={()=>openPiece(p.id)}>
       <div className="stk-partTop">{p.image_url?<img src={p.image_url} alt="" loading="lazy"/>:<span className="stk-partIcon"><Package/></span>}
-        <div><span className="stk-code">{p.reference}</span><strong>{p.designation}</strong><small>{[p.categorie,p.fabricant,p.ref_fabricant].filter(Boolean).join(" · ")||"—"}</small></div></div>
+        <div><span className="stk-code">{p.reference}</span><strong>{p.designation}</strong><small>{[p.categorie,p.sous_categorie,p.fabricant,p.ref_fabricant].filter(Boolean).join(" · ")||"—"}</small></div></div>
       <div className="stk-partNums"><div><span>Disponible</span><strong>{fmt(p.disponible)}</strong></div><div><span>Réservé</span><strong>{fmt(p.reservee)}</strong></div><div><span>Min</span><strong>{fmt(p.stock_min)}</strong></div></div>
-      <div className="stk-partFoot"><span className={"stk-badge "+tone}>{s}</span><Badge value={p.criticite}/>{p.machines.length>0&&<span className="stk-chip"><Wrench/>{p.machines.length} machine(s)</span>}{p.actif===false&&<span className="stk-badge muted">Inactive</span>}</div>
+      <div className="stk-partFoot"><span className={"stk-badge "+tone}>{s}</span><Badge value={p.criticite}/>{p.unite_affectee&&<span className="stk-chip" title="Unité dédiée"><Users/>{p.unite_affectee}</span>}{placeLabel(p,ctx)&&<span className="stk-chip" title="Magasin dédié"><MapPin/>{placeLabel(p,ctx)}</span>}{p.machines.length>0&&<span className="stk-chip"><Wrench/>{p.machines.length} machine(s)</span>}{p.actif===false&&<span className="stk-badge muted">Inactive</span>}</div>
     </button>;})}</div>}
-    {edit&&<PartForm api={api} ctx={ctx} initial={edit} onClose={()=>setEdit(null)} onDone={t=>{setEdit(null);setMsg({ok:t});reloadPieces();}}/>}
+    {edit&&<PartForm api={api} ctx={ctx} initial={edit} onClose={()=>setEdit(null)} onDone={t=>{setEdit(null);setMsg(t);reloadPieces();}}/>}
   </section>;
 }
 
 export function PartForm({api,ctx,initial,onClose,onDone}){
   const [d,setD]=useState({...initial,documents:initial.documents||[]}),[busy,setBusy]=useState(false),[err,setErr]=useState("");
-  const set=(k,v)=>setD({...d,[k]:v});
+  const set=(k,v)=>setD(x=>({...x,[k]:v}));
+  // Catégorie principale + sous-catégorie choisie dans les sous-catégories créées dans l'écran Catégories.
+  const tops=ctx.categories.filter(c=>!c.parent_id&&(c.actif!==false||c.id===Number(d.categorie_id)));
+  const subs=ctx.categories.filter(c=>c.parent_id&&Number(c.parent_id)===Number(d.categorie_id)&&c.actif!==false);
+  const units=ctx.unites;
+  // Magasins proposés : ceux où l'utilisateur peut agir, et qui servent l'unité choisie (si une unité est choisie).
+  const mags=ctx.magasins.filter(m=>m.statut==="Actif"&&ctx.mes_magasins.includes(m.id)&&(!d.unite_affectee||!m.unites.length||m.unites.includes(d.unite_affectee)||m.id===Number(d.magasin_id)));
+  const mag=ctx.magasins.find(m=>m.id===Number(d.magasin_id));
+  const canQty=!d.id&&ctx.droits.stock_mouvements.create;
   const submit=async()=>{setBusy(true);setErr("");try{
-    await api(d.id?"/api/stock/pieces/"+d.id:"/api/stock/pieces",{method:d.id?"PUT":"POST",body:JSON.stringify(d)});
-    onDone(d.id?"Pièce "+d.reference+" modifiée.":"Pièce créée.");}catch(e){setErr(e.message);}finally{setBusy(false);}};
-  const num=k=><input type="number" min="0" step="any" value={d[k]??""} onChange={e=>set(k,e.target.value)}/>;
+    const out=await api(d.id?"/api/stock/pieces/"+d.id:"/api/stock/pieces",{method:d.id?"PUT":"POST",body:JSON.stringify(d)});
+    onDone(out?.avertissement?{err:out.avertissement}:{ok:d.id?"Pièce "+d.reference+" modifiée.":"Pièce "+(d.reference||"")+" créée"+(Number(d.qte_initiale)>0?" avec "+d.qte_initiale+" en stock dans "+(mag?.code||"le magasin")+".":".")});}
+    catch(e){setErr(e.message);}finally{setBusy(false);}};
   return <Modal title={d.id?"Modifier "+d.reference:"Nouvelle pièce de rechange"} onClose={onClose} onSubmit={submit} busy={busy} wide>
     {err&&<Notice message={{err}}/>}
     <h4 className="stk-formTitle">Identification</h4>
     <div className="stk-form">
       <Field label="Référence interne (unique)"><input value={d.reference||""} disabled={Boolean(d.id)} onChange={e=>set("reference",e.target.value.toUpperCase())} required maxLength={60}/></Field>
       <Field label="Désignation"><input value={d.designation||""} onChange={e=>set("designation",e.target.value)} required maxLength={200}/></Field>
-      <Field label="Catégorie"><select value={d.categorie_id||""} onChange={e=>set("categorie_id",e.target.value)}><option value="">—</option>{ctx.categories.filter(c=>c.actif!==false||c.id===Number(d.categorie_id)).map(c=><option key={c.id} value={c.id}>{c.nom}</option>)}</select></Field>
-      <Field label="Sous-catégorie"><input value={d.sous_categorie||""} onChange={e=>set("sous_categorie",e.target.value)}/></Field>
+      <Field label="Catégorie"><select value={d.categorie_id||""} onChange={e=>setD(x=>({...x,categorie_id:e.target.value,sous_categorie:""}))}><option value="">—</option>{tops.map(c=><option key={c.id} value={c.id}>{c.nom}</option>)}</select></Field>
+      <Field label="Sous-catégorie" hint={d.categorie_id&&!subs.length?"Aucune sous-catégorie : créez-en dans Configuration › Catégories.":undefined}>
+        <select value={d.sous_categorie||""} onChange={e=>set("sous_categorie",e.target.value)} disabled={!d.categorie_id||(!subs.length&&!d.sous_categorie)}><option value="">—</option>
+          {subs.map(c=><option key={c.id} value={c.nom}>{c.nom}</option>)}{d.sous_categorie&&!subs.some(c=>c.nom===d.sous_categorie)&&<option value={d.sous_categorie}>{d.sous_categorie}</option>}</select></Field>
       <Field label="Fabricant"><input value={d.fabricant||""} onChange={e=>set("fabricant",e.target.value)}/></Field>
       <Field label="Référence fabricant"><input value={d.ref_fabricant||""} onChange={e=>set("ref_fabricant",e.target.value)}/></Field>
       <Field label="Modèle"><input value={d.modele||""} onChange={e=>set("modele",e.target.value)}/></Field>
@@ -55,14 +75,25 @@ export function PartForm({api,ctx,initial,onClose,onDone}){
       <Field label="Criticité"><select value={d.criticite} onChange={e=>set("criticite",e.target.value)}><option>Haute</option><option>Moyenne</option><option>Basse</option></select></Field>
       <Field label="Description technique" full><textarea rows={3} value={d.description||""} onChange={e=>set("description",e.target.value)}/></Field>
     </div>
-    <h4 className="stk-formTitle">Seuils de stock</h4>
-    <div className="stk-form four">
-      <Field label="Stock minimum">{num("stock_min")}</Field><Field label="Stock maximum">{num("stock_max")}</Field>
-      <Field label="Stock de sécurité">{num("stock_securite")}</Field><Field label="Point de commande">{num("point_commande")}</Field>
-    </div>
-    <h4 className="stk-formTitle">Image et documents</h4>
+    <h4 className="stk-formTitle">Unité et magasin dédiés</h4>
+    <p className="stk-formHint">La pièce n'est visible, et ne peut être demandée, que par les utilisateurs de son unité ou de son magasin. Sans unité ni magasin, elle est commune à tous.</p>
     <div className="stk-form">
-      <Field label="Lien de l'image" full hint="Adresse https d'une photo de la pièce."><input type="url" value={d.image_url||""} onChange={e=>set("image_url",e.target.value)} placeholder="https://…"/></Field>
+      <Field label="Unité"><select value={d.unite_affectee||""} onChange={e=>setD(x=>({...x,unite_affectee:e.target.value}))}><option value="">Commune à toutes les unités</option>
+        {units.map(u=><option key={u} value={u}>{localisationName(u,{withSite:true})||u}</option>)}{d.unite_affectee&&!units.includes(d.unite_affectee)&&<option value={d.unite_affectee}>{d.unite_affectee}</option>}</select></Field>
+      <Field label="Magasin (entrepôt) dédié"><select value={d.magasin_id||""} onChange={e=>setD(x=>({...x,magasin_id:e.target.value,emplacement_id:""}))}><option value="">Aucun magasin dédié</option>
+        {mags.map(m=><option key={m.id} value={m.id}>{m.code} — {m.nom}</option>)}{mag&&!mags.includes(mag)&&<option value={mag.id}>{mag.code} — {mag.nom}</option>}</select></Field>
+      <Field label="Emplacement"><select value={d.emplacement_id||""} onChange={e=>set("emplacement_id",e.target.value)} disabled={!mag}><option value="">{mag?"—":"Choisissez d'abord un magasin"}</option>
+        {(mag?.emplacements||[]).filter(e=>e.actif!==false||e.id===Number(d.emplacement_id)).map(e=><option key={e.id} value={e.id}>{e.code}{e.nom?" — "+e.nom:""}</option>)}</select></Field>
+    </div>
+    <h4 className="stk-formTitle">Stock</h4>
+    <div className="stk-form">
+      <Field label="Stock minimum" hint="En dessous, la pièce passe en alerte."><input type="number" min="0" step="any" value={d.stock_min??""} onChange={e=>set("stock_min",e.target.value)}/></Field>
+      {d.id?<Field label="Stock physique (quantité disponible)" hint="Pour corriger la quantité, faites un mouvement (entrée, sortie ou ajustement)."><input value={fmt(d.physique)+" (disponible "+fmt(d.disponible)+")"} disabled/></Field>
+        :<Field label="Stock physique (quantité disponible)" hint={!canQty?"Saisie réservée aux utilisateurs autorisés à faire des mouvements.":!mag?"Choisissez le magasin dédié pour enregistrer la quantité.":"Enregistrée comme stock initial dans "+mag.code+"."}>
+          <input type="number" min="0" step="any" value={d.qte_initiale??""} disabled={!canQty||!mag} onChange={e=>set("qte_initiale",e.target.value)} placeholder="0"/></Field>}
+    </div>
+    <h4 className="stk-formTitle">Documents</h4>
+    <div className="stk-form">
       {d.documents.map((doc,i)=><React.Fragment key={i}><Field label={"Document "+(i+1)}><input value={doc.nom} onChange={e=>set("documents",d.documents.map((x,j)=>j===i?{...x,nom:e.target.value}:x))} placeholder="Fiche technique"/></Field>
         <Field label="Lien"><div className="stk-inline"><input type="url" value={doc.url} onChange={e=>set("documents",d.documents.map((x,j)=>j===i?{...x,url:e.target.value}:x))} placeholder="https://…"/><button type="button" className="stk-icon" aria-label="Retirer" onClick={()=>set("documents",d.documents.filter((_,j)=>j!==i))}><Trash2/></button></div></Field></React.Fragment>)}
       <div className="stk-field full"><button type="button" className="stk-ghost" onClick={()=>set("documents",[...d.documents,{nom:"",url:""}])}><FileText/> Ajouter un document</button></div>
@@ -83,7 +114,7 @@ function MachinesPicker({machines,value,onChange}){
   </div>;
 }
 
-export function PartDetail({api,ctx,id,reference,onClose,reloadPieces,onNavigate}){
+export function PartDetail({api,ctx,id,reference,onClose,reloadPieces,onNavigate,onLocate}){
   const [p,setP]=useState(null),[err,setErr]=useState(""),[tab,setTab]=useState("stock"),[edit,setEdit]=useState(false),[qr,setQr]=useState(""),[link,setLink]=useState({machine_tag:"",quantite_par_machine:1,critique:false}),[msg,setMsg]=useState(null);
   const load=()=>api(reference?"/api/stock/scan/"+encodeURIComponent(reference):"/api/stock/pieces/"+(p?.id||id)).then(setP).catch(e=>setErr(e.message));
   useEffect(()=>{load();},[id,reference]);
@@ -94,9 +125,10 @@ export function PartDetail({api,ctx,id,reference,onClose,reloadPieces,onNavigate
     w.document.write(`<html><head><title>QR ${p.reference}</title><style>body{font-family:Arial;text-align:center;margin:24px}img{width:62mm;height:62mm}h2{margin:8px 0 2px;font-size:18px}p{margin:0;font-size:12px}</style></head><body><img src="${qr}"/><h2>${p.reference.replace(/</g,"&lt;")}</h2><p>${String(p.designation).replace(/</g,"&lt;")}</p><script>window.onload=()=>{window.print();}</`+`script></body></html>`);w.document.close();};
   if(err)return <Modal title="Pièce" onClose={onClose}><Notice message={{err}}/></Modal>;
   if(!p)return <Modal title="Chargement…" onClose={onClose}><div className="stk-skel"/></Modal>;
-  if(edit)return <PartForm api={api} ctx={ctx} initial={p} onClose={()=>setEdit(false)} onDone={()=>{setEdit(false);load();reloadPieces?.();}}/>;
+  if(edit)return <PartForm api={api} ctx={ctx} initial={p} onClose={()=>setEdit(false)} onDone={m=>{setEdit(false);setMsg(m);load();reloadPieces?.();}}/>;
   const [s,tone]=status(p);
   return <Modal title={p.reference+" — "+p.designation} onClose={onClose} wide footer={<>
+      {onLocate&&<button type="button" onClick={()=>{onClose();onLocate(p);}}><MapPin/> Voir sur le plan</button>}
       {ctx.droits.stock.create&&onNavigate&&<button type="button" onClick={()=>{onClose();onNavigate("stock",{tab:"demandes",nouvelle:true,piece_id:p.id});}}>Demander pour un WO</button>}
       {ctx.droits.stock.edit&&<button type="button" className="primary" onClick={()=>setEdit(true)}><Pencil/> Modifier</button>}</>}>
     <Notice message={msg} onClose={()=>setMsg(null)}/>
@@ -105,7 +137,8 @@ export function PartDetail({api,ctx,id,reference,onClose,reloadPieces,onNavigate
       <div className="stk-detailInfo">
         <div className="stk-chips"><span className={"stk-badge "+tone}>{s}</span><Badge value={p.criticite}/>{p.actif===false&&<span className="stk-badge muted">Inactive</span>}</div>
         <dl><dt>Catégorie</dt><dd>{[p.categorie,p.sous_categorie].filter(Boolean).join(" / ")||"—"}</dd><dt>Fabricant</dt><dd>{p.fabricant||"—"}</dd>
-          <dt>Réf. fabricant</dt><dd>{p.ref_fabricant||"—"}</dd><dt>Modèle</dt><dd>{p.modele||"—"}</dd><dt>Unité</dt><dd>{p.unite}</dd>{p.numero_serie&&<><dt>N° série</dt><dd>{p.numero_serie}</dd></>}</dl>
+          <dt>Réf. fabricant</dt><dd>{p.ref_fabricant||"—"}</dd><dt>Modèle</dt><dd>{p.modele||"—"}</dd><dt>Unité de mesure</dt><dd>{p.unite}</dd>
+          <dt>Unité dédiée</dt><dd>{p.unite_affectee?localisationName(p.unite_affectee,{withSite:true})||p.unite_affectee:"Commune à toutes"}</dd><dt>Magasin dédié</dt><dd>{placeLabel(p,ctx)||"—"}</dd>{p.numero_serie&&<><dt>N° série</dt><dd>{p.numero_serie}</dd></>}</dl>
         {p.description&&<p className="stk-desc">{p.description}</p>}
         {p.documents?.length>0&&<div className="stk-chips">{p.documents.map((d,i)=><a key={i} className="stk-chip" href={d.url} target="_blank" rel="noreferrer"><FileText/>{d.nom||"Document"}</a>)}</div>}
       </div>
@@ -113,7 +146,7 @@ export function PartDetail({api,ctx,id,reference,onClose,reloadPieces,onNavigate
         <a className="stk-mini" href={qr} download={"QR_"+p.reference+".png"}><Download/> PNG</a></div><small>{partUrl(p.reference).replace(/^https?:\/\//,"")}</small></div>}
     </div>
     <div className="stk-kpiRow"><div><span>Physique</span><strong>{fmt(p.physique)}</strong></div><div><span>Réservé</span><strong>{fmt(p.reservee)}</strong></div><div><span>Disponible</span><strong>{fmt(p.disponible)}</strong></div>
-      <div><span>Min / Sécurité / Cde</span><strong className="small">{fmt(p.stock_min)} / {fmt(p.stock_securite)} / {fmt(p.point_commande)}</strong></div></div>
+      <div><span>Stock minimum</span><strong>{fmt(p.stock_min)}</strong></div></div>
     <div className="stk-subtabs" role="tablist">{[["stock","Stock par magasin"],["machines","Machines ("+p.machines.length+")"],["historique","Historique ("+p.mouvements.length+")"]].map(([k,l])=><button key={k} type="button" className={tab===k?"active":""} onClick={()=>setTab(k)}>{l}</button>)}</div>
     {tab==="stock"&&(p.stock.length?<div className="tableWrap stk-table"><table><thead><tr><th>Magasin</th><th>Emplacements</th><th className="num">Physique</th><th className="num">Réservé</th><th className="num">Disponible</th></tr></thead>
       <tbody>{p.stock.map(s=><tr key={s.magasin_id}><td><strong>{s.code}</strong><small>{s.nom}</small></td><td>{s.emplacements.map((e,i)=><span key={i} className="stk-chip">{e.code} · {fmt(e.qte)}</span>)}</td><td className="num">{fmt(s.physique)}</td><td className="num">{fmt(s.reservee)}</td><td className="num strong">{fmt(s.disponible)}</td></tr>)}</tbody></table></div>

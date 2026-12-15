@@ -95,6 +95,64 @@ export function coveredByReservation(need,lines){
   return need.size>0;
 }
 
+export function isPieceVisible(p,units,magIds){
+  const u=p.unite_affectee,m=Number(p.magasin_id)||null;
+  if(!u&&!m)return true;
+  return Boolean((u&&units.has(u))||(m&&magIds.has(m)));
+}
+export function categoryCycle(cats,id,parent){
+  const byId=new Map(cats.map(c=>[Number(c.id),c]));
+  for(let cur=Number(parent),n=0;cur&&n<100;n++){if(cur===Number(id))return true;cur=Number(byId.get(cur)?.parent_id)||null;}
+  return false;
+}
+const clampInt=(v,min,max,dflt)=>{const n=Math.round(Number(v));return Number.isFinite(n)?Math.min(max,Math.max(min,n)):dflt;};
+const PLACE_TYPES=["Rayonnage","Armoire","Étagère","Bac","Zone au sol","Palette","Tiroir"];
+export function placeBody(b){
+  const out={};
+  if(b.type!==undefined)out.type=PLACE_TYPES.includes(b.type)?b.type:"Rayonnage";
+  if(b.pos_x!==undefined)out.pos_x=b.pos_x===null||b.pos_x===""?null:clampInt(b.pos_x,0,39,0);
+  if(b.pos_y!==undefined)out.pos_y=b.pos_y===null||b.pos_y===""?null:clampInt(b.pos_y,0,39,0);
+  if(b.largeur!==undefined)out.largeur=clampInt(b.largeur,1,40,1);
+  if(b.hauteur!==undefined)out.hauteur=clampInt(b.hauteur,1,40,1);
+  if(b.couleur!==undefined)out.couleur=/^#[0-9a-f]{6}$/i.test(String(b.couleur||""))?String(b.couleur).toLowerCase():null;
+  return out;
+}
+// Contenu de chaque emplacement d'un magasin (pièces en stock et pièces qui y sont dédiées).
+export function buildPlan(mag,soldes,pieces,operable){
+  const pById=new Map(pieces.map(p=>[p.id,p]));
+  const cells=new Map(mag.emplacements.map(e=>[e.id,{...e,pieces:[],physique:0,alerte:false}]));
+  const sansEmplacement=[];
+  const add=(empId,item)=>{const c=cells.get(empId);if(c){c.pieces.push(item);c.physique+=item.physique;if(item.bas)c.alerte=true;}else sansEmplacement.push(item);};
+  const totals=new Map();for(const s of soldes){const t=totals.get(s.piece_id)||0;totals.set(s.piece_id,t+num(s.qte_physique)-num(s.qte_reservee));}
+  const seen=new Set();
+  for(const s of soldes){
+    const p=pById.get(s.piece_id);if(!p||num(s.qte_physique)<=0)continue;
+    const dispo=totals.get(p.id)||0;
+    seen.add(p.id+":"+(Number(s.emplacement_id)||0));
+    add(Number(s.emplacement_id)||0,{piece_id:p.id,reference:p.reference,designation:p.designation,unite:p.unite,physique:num(s.qte_physique),reservee:num(s.qte_reservee),
+      bas:num(p.stock_min)>0&&dispo<num(p.stock_min),dedie:Number(p.emplacement_id)===Number(s.emplacement_id)});
+  }
+  for(const p of pieces){
+    if(Number(p.magasin_id)!==mag.id||!p.emplacement_id||seen.has(p.id+":"+Number(p.emplacement_id)))continue;
+    add(Number(p.emplacement_id),{piece_id:p.id,reference:p.reference,designation:p.designation,unite:p.unite,physique:0,reservee:0,bas:num(p.stock_min)>0,dedie:true,vide:true});
+  }
+  const empl=[...cells.values()];
+  return {magasin:{id:mag.id,code:mag.code,nom:mag.nom,colonnes:mag.plan_colonnes||12,lignes:mag.plan_lignes||8,unites:mag.unites},operable,
+    emplacements:empl.filter(e=>e.pos_x!=null&&e.pos_y!=null),non_places:empl.filter(e=>e.pos_x==null||e.pos_y==null),sans_emplacement:sansEmplacement};
+}
+export function locatePieces(pieces,soldes,mags){
+  const mById=new Map(mags.map(m=>[m.id,m]));
+  return pieces.map(p=>{
+    const lieux=new Map();
+    const put=(magId,empId,q)=>{const m=mById.get(Number(magId));if(!m)return;const e=m.emplacements.find(x=>x.id===Number(empId));
+      const k=m.id+":"+(e?.id||0),cur=lieux.get(k)||{magasin_id:m.id,magasin:m.code,emplacement_id:e?.id||null,emplacement:e?.code||null,place:Boolean(e&&e.pos_x!=null),quantite:0};
+      cur.quantite+=q;lieux.set(k,cur);};
+    for(const s of soldes.filter(s=>s.piece_id===p.id&&num(s.qte_physique)>0))put(s.magasin_id,s.emplacement_id,num(s.qte_physique));
+    if(p.magasin_id&&![...lieux.values()].some(l=>l.magasin_id===Number(p.magasin_id)&&(!p.emplacement_id||l.emplacement_id===Number(p.emplacement_id))))put(p.magasin_id,p.emplacement_id,0);
+    return {piece_id:p.id,reference:p.reference,designation:p.designation,lieux:[...lieux.values()]};
+  });
+}
+
 export function registerStockRoutes(app,deps){
   const {requireAuth,supabaseRequest,supabaseReadAll,permissionAllowed,isAdmin,allowedUnitsForUser,visibleMachineRows,localTimestamp}=deps;
   const get=(table,query)=>supabaseRequest(table,{query});
@@ -136,6 +194,13 @@ export function registerStockRoutes(app,deps){
     return {mags,ids:new Set(mags.filter(m=>m.statut==="Actif"&&(m.responsable_id===me||m.unites.some(u=>units.has(u)))).map(m=>m.id))};
   }
   const inScope=async(user,...magIds)=>{const s=await scope(user);return magIds.every(id=>s.ids.has(Number(id)));};
+  // Personnalisation : une pièce dédiée à une unité et/ou un magasin n'est vue (et demandée) que par les utilisateurs
+  // de cette unité ou de ce magasin. Une pièce sans affectation est commune à tous. L'admin voit tout.
+  async function pieceVisibility(user){
+    if(isAdmin(user))return ()=>true;
+    const s=await scope(user),units=new Set(await allowedUnitsForUser(user));
+    return p=>isPieceVisible(p,units,s.ids);
+  }
 
   async function snapshot(){
     const [pieces,soldes,cats]=await Promise.all([all("stk_pieces","?select=*&order=id.asc"),get("stk_soldes","?select=*"),get("stk_categories","?select=*&order=nom.asc")]);
@@ -160,16 +225,17 @@ export function registerStockRoutes(app,deps){
   app.get("/api/stock/pieces",requireAuth,need("stock","view"),async(req,res)=>{
     try{
       const [{pieces,soldes,cats,totals},links]=await Promise.all([snapshot(),all("stk_piece_machines","?select=piece_id,machine_tag,critique&order=id.asc")]);
-      const catName=new Map(cats.map(c=>[c.id,c.nom]));
-      res.json(pieces.map(p=>({...p,categorie:catName.get(p.categorie_id)||"",...(totals.get(p.id)||{physique:0,reservee:0,disponible:0}),
+      const catName=new Map(cats.map(c=>[c.id,c.nom])),visible=await pieceVisibility(req.user);
+      res.json(pieces.filter(visible).map(p=>({...p,categorie:catName.get(p.categorie_id)||"",...(totals.get(p.id)||{physique:0,reservee:0,disponible:0}),
         machines:links.filter(l=>l.piece_id===p.id).map(l=>l.machine_tag),
         magasins:[...new Set(soldes.filter(s=>s.piece_id===p.id&&num(s.qte_physique)>0).map(s=>s.magasin_id))]})));
     }catch(e){fail(res,e,"Chargement du catalogue impossible");}
   });
 
-  async function pieceDetail(where){
+  async function pieceDetail(where,user){
     const found=await get("stk_pieces","?select=*&"+where+"&limit=1");
     const p=found[0];if(!p)return null;
+    if(user&&!(await pieceVisibility(user))(p))throw Object.assign(new Error("Cette pièce est dédiée à une autre unité ou à un autre magasin."),{status:403});
     const [soldes,links,moves,cats,mags]=await Promise.all([get("stk_soldes","?select=*&piece_id=eq."+p.id),
       get("stk_piece_machines","?select=*&piece_id=eq."+p.id+"&order=machine_tag.asc"),
       get("stk_mouvements","?select=*&piece_id=eq."+p.id+"&order=cree_le.desc&limit=200"),
@@ -188,26 +254,39 @@ export function registerStockRoutes(app,deps){
       mouvements:moves};
   }
   app.get("/api/stock/pieces/:id",requireAuth,need("stock","view"),async(req,res)=>{
-    try{const d=await pieceDetail("id=eq."+Number(req.params.id));d?res.json(d):res.status(404).json({error:"Pièce introuvable."});}
-    catch(e){fail(res,e,"Chargement de la pièce impossible");}
+    try{const d=await pieceDetail("id=eq."+Number(req.params.id),req.user);d?res.json(d):res.status(404).json({error:"Pièce introuvable."});}
+    catch(e){e.status?res.status(e.status).json({error:e.message}):fail(res,e,"Chargement de la pièce impossible");}
   });
   // QR d'une pièce : /?p=<référence interne>
   app.get("/api/stock/scan/:ref",requireAuth,need("stock","view"),async(req,res)=>{
-    try{const d=await pieceDetail("reference=eq."+enc(txt(req.params.ref,80)));d?res.json(d):res.status(404).json({error:"Aucune pièce ne porte cette référence."});}
-    catch(e){fail(res,e,"Lecture du QR impossible");}
+    try{const d=await pieceDetail("reference=eq."+enc(txt(req.params.ref,80)),req.user);d?res.json(d):res.status(404).json({error:"Aucune pièce ne porte cette référence."});}
+    catch(e){e.status?res.status(e.status).json({error:e.message}):fail(res,e,"Lecture du QR impossible");}
   });
 
-  function pieceBody(b){
+  // Le formulaire ne montre plus stock max, sécurité, point de commande ni lien d'image : ces colonnes ne sont
+  // modifiées que si elles sont envoyées (les valeurs déjà saisies sont conservées).
+  async function pieceBody(b,user){
     const body={designation:txt(b.designation,200),description:txt(b.description,2000)||null,categorie_id:Number(b.categorie_id)||null,
       sous_categorie:txt(b.sous_categorie,120)||null,fabricant:txt(b.fabricant,120)||null,ref_fabricant:txt(b.ref_fabricant,120)||null,
-      modele:txt(b.modele,120)||null,unite:txt(b.unite,40)||"Pièce",numero_serie:txt(b.numero_serie,120)||null,image_url:txt(b.image_url,600)||null,
+      modele:txt(b.modele,120)||null,unite:txt(b.unite,40)||"Pièce",numero_serie:txt(b.numero_serie,120)||null,
       documents:(Array.isArray(b.documents)?b.documents:[]).map(d=>({nom:txt(d?.nom,120),url:txt(d?.url,600)})).filter(d=>/^https?:\/\//.test(d.url)).slice(0,20),
-      criticite:CRITICITES.includes(b.criticite)?b.criticite:"Moyenne",stock_min:Math.max(0,num(b.stock_min)),
-      stock_max:b.stock_max===""||b.stock_max==null?null:Math.max(0,num(b.stock_max)),stock_securite:Math.max(0,num(b.stock_securite)),
-      point_commande:Math.max(0,num(b.point_commande)),actif:b.actif!==false};
-    if(body.image_url&&!/^https?:\/\//.test(body.image_url))body.image_url=null;
+      criticite:CRITICITES.includes(b.criticite)?b.criticite:"Moyenne",stock_min:Math.max(0,num(b.stock_min)),actif:b.actif!==false,
+      unite_affectee:txt(b.unite_affectee,40)||null,magasin_id:Number(b.magasin_id)||null,emplacement_id:Number(b.emplacement_id)||null};
+    if(b.stock_max!==undefined)body.stock_max=b.stock_max===""||b.stock_max==null?null:Math.max(0,num(b.stock_max));
+    for(const k of ["stock_securite","point_commande"])if(b[k]!==undefined)body[k]=Math.max(0,num(b[k]));
+    if(b.image_url!==undefined)body.image_url=/^https?:\/\//.test(txt(b.image_url,600))?txt(b.image_url,600):null;
     if(!body.designation)throw Object.assign(new Error("Désignation obligatoire."),{status:400});
-    if(body.stock_max!=null&&body.stock_max<body.stock_min)throw Object.assign(new Error("Le stock maximum doit être supérieur au minimum."),{status:400});
+    if(body.stock_max!=null&&body.stock_max<body.stock_min)body.stock_max=null;
+    if(body.unite_affectee&&!isAdmin(user)&&!(await allowedUnitsForUser(user)).includes(body.unite_affectee))
+      throw Object.assign(new Error("Vous ne pouvez dédier une pièce qu'à une de vos unités."),{status:403});
+    if(!body.magasin_id)body.emplacement_id=null;
+    if(body.magasin_id){
+      const s=await scope(user);
+      if(!s.mags.some(m=>m.id===body.magasin_id))throw Object.assign(new Error("Magasin inconnu."),{status:400});
+      if(!s.ids.has(body.magasin_id))throw Object.assign(new Error("Ce magasin n'est pas affecté à vos unités."),{status:403});
+      if(body.emplacement_id&&!s.mags.find(m=>m.id===body.magasin_id).emplacements.some(e=>e.id===body.emplacement_id))
+        throw Object.assign(new Error("Cet emplacement n'appartient pas au magasin choisi."),{status:400});
+    }
     return body;
   }
   app.post("/api/stock/pieces",requireAuth,need("stock","edit"),async(req,res)=>{
@@ -216,16 +295,27 @@ export function registerStockRoutes(app,deps){
       if(!reference)return res.status(400).json({error:"Référence interne obligatoire."});
       const exists=await get("stk_pieces","?select=id&reference=eq."+enc(reference));
       if(exists.length)return res.status(409).json({error:"Cette référence interne existe déjà."});
-      const row=(await post("stk_pieces",[{...pieceBody(req.body),reference,cree_par:who(req.user).nom}]))[0];
+      const body=await pieceBody(req.body,req.user),initiale=Math.max(0,num(req.body.qte_initiale));
+      if(initiale>0){
+        if(!body.magasin_id)return res.status(400).json({error:"Choisissez le magasin de la pièce pour enregistrer la quantité en stock."});
+        if(!can(req.user,"stock_mouvements","create"))return res.status(403).json({error:"Saisir une quantité en stock demande le droit de faire des mouvements."});
+      }
+      const row=(await post("stk_pieces",[{...body,reference,cree_par:who(req.user).nom}]))[0];
       const tags=[...new Set((req.body.machines||[]).map(t=>txt(t,80)).filter(Boolean))];
       if(tags.length)await post("stk_piece_machines",tags.map(machine_tag=>({piece_id:row.id,machine_tag})),"id");
-      audit(req.user,"piece_creee","stk_pieces",row.id,{reference});
-      res.status(201).json(row);
+      let avertissement=null;
+      if(initiale>0){
+        try{await apply(req.user,[{type:"INITIAL",piece_id:row.id,magasin_id:body.magasin_id,emplacement_id:body.emplacement_id||0,quantite:initiale,sens:"+",
+          motif:"Stock initial saisi à la création",cle:"creation:"+row.id}]);}
+        catch(e){avertissement="Pièce créée, mais la quantité en stock n'a pas pu être enregistrée : "+String(e.message).slice(0,200);}
+      }
+      audit(req.user,"piece_creee","stk_pieces",row.id,{reference,qte_initiale:initiale||undefined});
+      res.status(201).json({...row,avertissement});
     }catch(e){e.status?res.status(e.status).json({error:e.message}):fail(res,e,"Création de la pièce impossible");}
   });
   app.put("/api/stock/pieces/:id",requireAuth,need("stock","edit"),async(req,res)=>{
     try{
-      const body={...pieceBody(req.body),modifie_le:new Date().toISOString()};
+      const body={...(await pieceBody(req.body,req.user)),modifie_le:new Date().toISOString()};
       const rows=await patch("stk_pieces","?id=eq."+Number(req.params.id)+"&select=*",body);
       if(!rows.length)return res.status(404).json({error:"Pièce introuvable."});
       audit(req.user,"piece_modifiee","stk_pieces",req.params.id,{champs:Object.keys(body)});
@@ -258,12 +348,12 @@ export function registerStockRoutes(app,deps){
       const pIds=ids(links.map(l=>l.piece_id));
       const [pieces,soldes,mags,moves]=await Promise.all([pIds.length?get("stk_pieces","?select=*&id="+inList(pIds)):[],pIds.length?get("stk_soldes","?select=*&piece_id="+inList(pIds)):[],
         get("stk_magasins","?select=id,code,nom"),get("stk_mouvements","?select=piece_id,type,quantite,cree_le&machine_tag=eq."+enc(tag)+"&order=cree_le.desc&limit=500")]);
-      const totals=totalsByPiece(soldes);
+      const totals=totalsByPiece(soldes),visible=await pieceVisibility(req.user);
       res.json(links.map(l=>{const p=pieces.find(x=>x.id===l.piece_id)||{};const parMag=new Map();
         for(const s of soldes.filter(s=>s.piece_id===l.piece_id)){const t=parMag.get(s.magasin_id)||0;parMag.set(s.magasin_id,t+num(s.qte_physique)-num(s.qte_reservee));}
         return {...p,lien_id:l.id,critique:l.critique||p.criticite==="Haute",quantite_par_machine:l.quantite_par_machine,...(totals.get(l.piece_id)||{physique:0,reservee:0,disponible:0}),
           magasins:[...parMag].filter(([,q])=>q>0).map(([id,q])=>({id,code:mags.find(m=>m.id===id)?.code,disponible:q})),
-          consommation:moves.filter(m=>m.piece_id===l.piece_id&&CONSUMPTION_TYPES.has(m.type)).reduce((a,m)=>a+Math.abs(num(m.quantite)),0)};}).filter(p=>p.actif!==false));
+          consommation:moves.filter(m=>m.piece_id===l.piece_id&&CONSUMPTION_TYPES.has(m.type)).reduce((a,m)=>a+Math.abs(num(m.quantite)),0)};}).filter(p=>p.actif!==false&&visible(p)));
     }catch(e){fail(res,e,"Chargement des pièces de la machine impossible");}
   });
 
@@ -277,11 +367,26 @@ export function registerStockRoutes(app,deps){
   });
   app.put("/api/stock/categories/:id",requireAuth,need("stock","edit"),async(req,res)=>{
     try{
-      const body={};if(req.body.nom!=null)body.nom=txt(req.body.nom,80);if(req.body.actif!=null)body.actif=req.body.actif!==false;
+      const id=Number(req.params.id),body={};if(req.body.nom!=null)body.nom=txt(req.body.nom,80);if(req.body.actif!=null)body.actif=req.body.actif!==false;
       if(body.nom==="")return res.status(400).json({error:"Nom obligatoire."});
-      const rows=await patch("stk_categories","?id=eq."+Number(req.params.id)+"&select=*",body);
-      audit(req.user,"categorie_modifiee","stk_categories",req.params.id,body);res.json(rows[0]);
-    }catch(e){fail(res,e,"Modification impossible");}
+      if(req.body.parent_id!==undefined){
+        const parent=Number(req.body.parent_id)||null;
+        if(parent){
+          const cats=await get("stk_categories","?select=id,parent_id");
+          if(categoryCycle(cats,id,parent))return res.status(400).json({error:"Une catégorie ne peut pas être rangée sous elle-même ou sous une de ses sous-catégories."});
+        }
+        body.parent_id=parent;
+      }
+      const old=(await get("stk_categories","?select=*&id=eq."+id))[0];
+      if(!old)return res.status(404).json({error:"Catégorie introuvable."});
+      const rows=await patch("stk_categories","?id=eq."+id+"&select=*",body);
+      // Les pièces gardent le nom de leur sous-catégorie : on suit le renommage et le déplacement.
+      if(old.parent_id&&(body.nom&&body.nom!==old.nom||body.parent_id!==undefined&&body.parent_id!==old.parent_id)){
+        const upd={};if(body.nom&&body.nom!==old.nom)upd.sous_categorie=body.nom;if(body.parent_id&&body.parent_id!==old.parent_id)upd.categorie_id=body.parent_id;
+        if(Object.keys(upd).length)await patch("stk_pieces","?categorie_id=eq."+old.parent_id+"&sous_categorie=eq."+enc(old.nom)+"&select=id",upd);
+      }
+      audit(req.user,"categorie_modifiee","stk_categories",id,body);res.json(rows[0]);
+    }catch(e){/duplicate|23505/.test(e.message)?res.status(409).json({error:"Cette catégorie existe déjà."}):fail(res,e,"Modification impossible");}
   });
   app.post("/api/stock/unites-mesure",requireAuth,need("stock","edit"),async(req,res)=>{
     try{
@@ -324,13 +429,51 @@ export function registerStockRoutes(app,deps){
   app.post("/api/stock/magasins/:id/emplacements",requireAuth,need("stock_magasins","create"),async(req,res)=>{
     try{
       const code=txt(req.body.code,40).toUpperCase();if(!code)return res.status(400).json({error:"Code d'emplacement obligatoire."});
-      const row=(await post("stk_emplacements",[{magasin_id:Number(req.params.id),code,nom:txt(req.body.nom,120)||null}]))[0];
+      const row=(await post("stk_emplacements",[{magasin_id:Number(req.params.id),code,nom:txt(req.body.nom,120)||null,...placeBody(req.body)}]))[0];
       audit(req.user,"emplacement_cree","stk_emplacements",row.id,{code});res.status(201).json(row);
     }catch(e){/duplicate|23505/.test(e.message)?res.status(409).json({error:"Cet emplacement existe déjà dans ce magasin."}):fail(res,e,"Création impossible");}
   });
   app.put("/api/stock/emplacements/:id",requireAuth,need("stock_magasins","edit"),async(req,res)=>{
-    try{const rows=await patch("stk_emplacements","?id=eq."+Number(req.params.id)+"&select=*",{nom:txt(req.body.nom,120)||null,actif:req.body.actif!==false});res.json(rows[0]);}
-    catch(e){fail(res,e,"Modification impossible");}
+    try{
+      const body={...placeBody(req.body)};
+      if(req.body.nom!==undefined)body.nom=txt(req.body.nom,120)||null;
+      if(req.body.actif!==undefined)body.actif=req.body.actif!==false;
+      const rows=await patch("stk_emplacements","?id=eq."+Number(req.params.id)+"&select=*",body);
+      if(!rows.length)return res.status(404).json({error:"Emplacement introuvable."});
+      audit(req.user,"emplacement_modifie","stk_emplacements",req.params.id,body);res.json(rows[0]);
+    }catch(e){fail(res,e,"Modification impossible");}
+  });
+  // ---------- Plan 2D des magasins ----------
+  app.put("/api/stock/magasins/:id/plan",requireAuth,need("stock_magasins","edit"),async(req,res)=>{
+    try{
+      const body={plan_colonnes:clampInt(req.body.colonnes,2,40,12),plan_lignes:clampInt(req.body.lignes,2,40,8)};
+      const rows=await patch("stk_magasins","?id=eq."+Number(req.params.id)+"&select=*",body);
+      if(!rows.length)return res.status(404).json({error:"Magasin introuvable."});
+      audit(req.user,"plan_modifie","stk_magasins",req.params.id,body);res.json(rows[0]);
+    }catch(e){fail(res,e,"Modification du plan impossible");}
+  });
+  app.get("/api/stock/plan/:id",requireAuth,need("stock","view"),async(req,res)=>{
+    try{
+      const id=Number(req.params.id),s=await scope(req.user),mag=s.mags.find(m=>m.id===id);
+      if(!mag)return res.status(404).json({error:"Magasin introuvable."});
+      const [soldes,dedies]=await Promise.all([get("stk_soldes","?select=*&magasin_id=eq."+id),get("stk_pieces","?select=id&magasin_id=eq."+id)]);
+      const pIds=ids([...soldes.map(x=>x.piece_id),...dedies.map(x=>x.id)]);
+      const pieces=pIds.length?await get("stk_pieces","?select=id,reference,designation,unite,criticite,stock_min,unite_affectee,magasin_id,emplacement_id,actif&id="+inList(pIds)):[];
+      const visible=await pieceVisibility(req.user);
+      res.json(buildPlan(mag,soldes,pieces.filter(visible),s.ids.has(id)));
+    }catch(e){fail(res,e,"Chargement du plan impossible");}
+  });
+  // Localiser une pièce : magasins et emplacements où elle se trouve (ou auxquels elle est dédiée).
+  app.get("/api/stock/localiser",requireAuth,need("stock","view"),async(req,res)=>{
+    try{
+      const q=txt(req.query.q,80);if(q.length<2)return res.json([]);
+      const words=q.toLowerCase().split(/\s+/).filter(Boolean),visible=await pieceVisibility(req.user);
+      const pieces=(await all("stk_pieces","?select=id,reference,designation,ref_fabricant,magasin_id,emplacement_id,unite_affectee,actif&order=id.asc"))
+        .filter(p=>visible(p)&&words.every(w=>[p.reference,p.designation,p.ref_fabricant].join(" ").toLowerCase().includes(w))).slice(0,30);
+      if(!pieces.length)return res.json([]);
+      const [soldes,s]=await Promise.all([get("stk_soldes","?select=*&piece_id="+inList(pieces.map(p=>p.id))),scope(req.user)]);
+      res.json(locatePieces(pieces,soldes,s.mags));
+    }catch(e){fail(res,e,"Recherche impossible");}
   });
 
   // ---------- Soldes et mouvements ----------
@@ -409,6 +552,11 @@ export function registerStockRoutes(app,deps){
       .filter(l=>l.piece_id&&l.qte_demandee>0).slice(0,40);
     if(!lignes.length)throw Object.assign(new Error("Ajoutez au moins une pièce avec une quantité."),{status:400});
     if(!isAdmin(user)&&!(await allowedUnitsForUser(user)).includes(panne.unite))throw Object.assign(new Error("Work order hors de vos localisations."),{status:403});
+    if(!isAdmin(user)){
+      const visible=await pieceVisibility(user),ps=await get("stk_pieces","?select=id,reference,unite_affectee,magasin_id&id="+inList(ids(lignes.map(l=>l.piece_id))));
+      const bad=ps.find(p=>!visible(p));
+      if(bad)throw Object.assign(new Error("La pièce "+bad.reference+" est dédiée à une autre unité ou à un autre magasin."),{status:403});
+    }
     let mode=["reserver","sortie"].includes(b.mode)?b.mode:"demande";
     if(mode!=="demande"&&!can(user,"stock_mouvements","edit"))mode="demande";
     if(mode==="sortie"&&!can(user,"stock_mouvements","create"))mode="reserver";
@@ -899,7 +1047,7 @@ export function registerStockRoutes(app,deps){
       const cur=(await get("stk_pieces","?select=id,stock_min,stock_max&id=eq."+Number(req.params.id)))[0];
       if(!cur)return res.status(404).json({error:"Pièce introuvable."});
       const min=body.stock_min??num(cur.stock_min),max=body.stock_max!==undefined?body.stock_max:cur.stock_max;
-      if(max!=null&&num(max)<min)return res.status(400).json({error:"Le stock maximum doit être supérieur au minimum."});
+      if(max!=null&&num(max)<min)body.stock_max=null; // le maximum n'est plus saisi : un ancien maximum trop bas est effacé
       const rows=await patch("stk_pieces","?id=eq."+cur.id+"&select=*",{...body,modifie_le:new Date().toISOString()});
       audit(req.user,"seuils_modifies","stk_pieces",cur.id,body);res.json(rows[0]);
     }catch(e){fail(res,e,"Modification des seuils impossible");}
