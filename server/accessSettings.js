@@ -36,7 +36,7 @@ export function createAccessManager({supabaseRequest}){
         p_role:null,p_fonction:null,p_personne:null,...params}
     });
     try{return await call("engineering_permissions_rpc_v2");}
-    catch(e){if(/engineering_permissions_rpc_v2|PGRST202|404/.test(String(e?.message||"")))return call("engineering_permissions_rpc");throw e;}
+    catch(e){if(/engineering_permissions_rpc_v2|PGRST202|404|non configurée/.test(String(e?.message||"")))return call("engineering_permissions_rpc");throw e;}
   }
   async function resolve(user){
     if(!process.env.ENGINEERING_REFERENCES_SECRET)return resolvePermissions(user);

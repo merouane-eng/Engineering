@@ -89,6 +89,7 @@ const remoteResources = new Map([
   ["pieces_machines", "GET"],
   ["pieces_utilisees", "GET"],
   ["rpc/engineering_permissions_rpc", "POST"],
+  ["rpc/engineering_permissions_rpc_v2", "POST"],
   ["rpc/engineering_references_rpc", "POST"],
   // Module Stock : aucune suppression de données sauf les liens de compatibilité et d'affectation.
   ...STOCK_TABLES.map(table=>[table,["stk_piece_machines","stk_magasin_unites"].includes(table)?"GET POST PATCH DELETE":"GET POST PATCH"]),
