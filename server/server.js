@@ -1647,7 +1647,7 @@ app.get("/api/stock/context", requireAuth, requireModule("stock"), async (req, r
         manageCatalog: isAdmin(req.user) || isStockKeeper(req.user),
         manageCategories: isAdmin(req.user),
         manageWarehouses: isAdmin(req.user),
-        canApprove: isAdmin(req.user) || isLead(req.user),
+        canApprove: isStockSupervisor(req.user),
         canIssue: isAdmin(req.user) || isStockKeeper(req.user)
       }
     });
