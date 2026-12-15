@@ -438,13 +438,8 @@ function DataPage({ module, user }) {
 function FailureEntry({ user }) {
   const empty = { wo: "", statut: "Open", service: "", technicien: "", unite: "", machine: "", area: "", probleme: "", commentaire: "", date_panne: "", date_debut: "", date_fin: "", downtime: "" };
   const [context, setContext] = useState({ units: [], machines: [], services: [], zones: [], technicians: [], technician: "", service: "" });
-  const [pieceContext, setPieceContext] = useState({ catalog: [], machineParts: [], history: [] });
-  const [pieces, setPieces] = useState([]);
   const [stockRequest, setStockRequest] = useState({ magasin_id: "", items: [] });
   const [stockNotice, setStockNotice] = useState("");
-  const [pieceDraft, setPieceDraft] = useState({ selected: "", nom_piece: "", reference_piece: "", quantite: 1 });
-  const [pieceFormOpen, setPieceFormOpen] = useState(false);
-  const [newPiece, setNewPiece] = useState({ reference: "", nom: "", description: "" });
   const [draft, setDraft] = useState(empty);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
@@ -454,10 +449,6 @@ function FailureEntry({ user }) {
       setDraft(current => ({ ...current, unite: data.units[0] || "", technicien: data.technician, service: data.service }));
     }).catch(() => setError("Impossible de charger les localisations autorisées"));
   }, []);
-  useEffect(() => {
-    api(`/api/pieces/context${draft.machine ? `?machine=${encodeURIComponent(draft.machine)}` : ""}`)
-      .then(setPieceContext).catch(() => setPieceContext({ catalog: [], machineParts: [], history: [] }));
-  }, [draft.machine]);
   const machines = context.machines.filter(row => !draft.unite || row.unite === draft.unite);
   const calculatedDowntime = () => {
     if (!draft.date_debut || !draft.date_fin) return "";
@@ -467,36 +458,6 @@ function FailureEntry({ user }) {
     return Math.round((end - start) / 60000);
   };
   const downtime = calculatedDowntime();
-  // Afficher d'abord les pièces de la machine dans le sélecteur principal.
-  // Les autres références du catalogue restent accessibles sans doublons.
-  const machineCatalog= draft.machine ? pieceContext.machineParts : [];
-  const machineCatalogIds=new Set(machineCatalog.map(piece=>String(piece.id)));
-  const otherCatalog=pieceContext.catalog.filter(piece=>!machineCatalogIds.has(String(piece.id)));
-  const selectPiece = id => {
-    const selected = machineCatalog.find(piece => String(piece.id) === String(id)) ||
-      pieceContext.catalog.find(piece => String(piece.id) === String(id));
-    setPieceDraft(current=>({ ...current, selected: id,
-      nom_piece: selected?.nom || "", reference_piece: selected?.reference || "" }));
-  };
-  const addPiece = () => {
-    if (!pieceDraft.nom_piece.trim()) return;
-    setPieces(current => [...current, {
-      piece_id: pieceDraft.selected ? Number(pieceDraft.selected) : null,
-      nom_piece: pieceDraft.nom_piece.trim(),
-      reference_piece: pieceDraft.reference_piece.trim(),
-      quantite: Math.max(1, Number(pieceDraft.quantite || 1))
-    }]);
-    setPieceDraft({ selected: "", nom_piece: "", reference_piece: "", quantite: 1 });
-  };
-  const createPiece = async event => {
-    event.preventDefault();
-    if (!newPiece.nom.trim()) return;
-    const piece = await api("/api/pieces", { method: "POST", body: JSON.stringify({ ...newPiece, machine: draft.machine }) });
-    await api(`/api/pieces/context${draft.machine ? `?machine=${encodeURIComponent(draft.machine)}` : ""}`).then(setPieceContext);
-    setPieceDraft({ selected: String(piece.id), nom_piece: piece.nom, reference_piece: piece.reference || "", quantite: 1 });
-    setPieceFormOpen(false);
-    setNewPiece({ reference: "", nom: "", description: "" });
-  };
   const selectTechnician = name => {
     const selected = context.technicians.find(item => item.name === name);
     setDraft(current => ({ ...current, technicien: name, service: selected?.service || current.service }));
@@ -529,7 +490,6 @@ function FailureEntry({ user }) {
           service: user.role === "admin" ? draft.service : context.service,
           technicien: user.role === "admin" ? draft.technicien : context.technician,
           downtime: downtime !== "" ? Number(downtime) : Number(draft.downtime || 0),
-          pieces
         })
       });
       setSaved(true);
@@ -546,9 +506,7 @@ function FailureEntry({ user }) {
           setStockNotice("WO enregistré, mais la demande de pièces n'a pas pu être créée : " + stockError.message);
         }
       }
-      setPieces([]);
       setStockRequest({ magasin_id: "", items: [] });
-      setPieceDraft({ selected: "", nom_piece: "", reference_piece: "", quantite: 1 });
       setDraft({ ...empty, unite: context.units[0] || "", technicien: context.technician, service: context.service });
     } catch (err) { setError(err.message); }
   };
@@ -581,26 +539,10 @@ function FailureEntry({ user }) {
         <label>Downtime <span className="fm-hint">Calcul automatique en minutes</span><input type="number" min="0" readOnly value={draft.downtime||downtime} placeholder="Calcul automatique"/></label>
         <label>Statut<select value={canonicalPanneStatus(draft.statut)} onChange={e=>setDraft({...draft,statut:e.target.value})}>{[...new Set([...(context.statuses||["Open","Close"]),draft.statut].filter(Boolean).map(canonicalPanneStatus))].map(s=><option key={s} value={s}>{panneStatusLabel(s,languageForUI())}</option>)}</select></label>
       </div><div className="fm-meta"><span>Durée calculée : <b>{downtime!==""?downtime+" min":"À déterminer"}</b></span><span>État : <b>{panneStatusLabel(draft.statut,languageForUI())}</b></span></div></section>
-      <section className="fm-card"><div className="fm-head"><span className="fm-icon"><Wrench/></span><div><h3>Pièces de rechange</h3><p>Sélectionnez les pièces consommées ou ajoutez une nouvelle référence.</p></div></div>
-        <div className="failurePartsToolbar"><p>Les pièces utilisées sont conservées dans l’historique et ajoutées automatiquement au référentiel de la machine après l’enregistrement de la panne.</p>{permissionAllowed(user,"machines","edit")&&<button className="secondary" type="button" onClick={()=>setPieceFormOpen(true)}><Plus/> Nouvelle pièce au catalogue</button>}</div>
-        <div className="piecePicker">
-          <label>Catalogue de pièces<select value={pieceDraft.selected} onChange={e=>selectPiece(e.target.value)}><option value="">Saisir ou choisir une pièce...</option>{draft.machine&&machineCatalog.length>0&&<optgroup label={"Pièces de cette machine ("+machineCatalog.length+")"}>{machineCatalog.map(piece=><option key={"machine-"+piece.id} value={piece.id}>{piece.reference?piece.reference+" — ":""}{piece.nom}</option>)}</optgroup>}{otherCatalog.length>0&&<optgroup label="Autres pièces du catalogue">{otherCatalog.map(piece=><option key={"catalogue-"+piece.id} value={piece.id}>{piece.reference?piece.reference+" — ":""}{piece.nom}</option>)}</optgroup>}</select></label>
-          <label>Nom de la pièce<input value={pieceDraft.nom_piece} onChange={e=>setPieceDraft({...pieceDraft,nom_piece:e.target.value})} placeholder="Désignation"/></label>
-          <label>Référence<input value={pieceDraft.reference_piece} onChange={e=>setPieceDraft({...pieceDraft,reference_piece:e.target.value})} placeholder="Référence"/></label>
-          <label>Quantité<input type="number" min="1" value={pieceDraft.quantite} onChange={e=>setPieceDraft({...pieceDraft,quantite:e.target.value})}/></label>
-          <button className="secondary" type="button" onClick={addPiece}><Plus/> Ajouter</button>
-        </div>
-        {draft.machine&&<div className="machineParts"><h4>Référentiel de la machine — {draft.machine}</h4>{pieceContext.machineParts.length>0?<div className="usedParts">{pieceContext.machineParts.map(piece=><div key={piece.id}><strong>{piece.nom}</strong><span>{piece.reference||"Sans référence"}</span><button type="button" className="secondary" onClick={()=>setPieceDraft({selected:String(piece.id),nom_piece:piece.nom,reference_piece:piece.reference||"",quantite:1})}>Utiliser</button></div>)}</div>:<p className="hint">Aucune pièce référentielle associée à cette machine pour le moment.</p>}{permissionAllowed(user,"machines","edit")&&pieceDraft.selected&&!pieceContext.machineParts.some(piece=>String(piece.id)===String(pieceDraft.selected))&&<button type="button" className="secondary" onClick={async()=>{try{await api("/api/pieces/"+pieceDraft.selected+"/machines",{method:"POST",body:JSON.stringify({machine:draft.machine})});const refreshed=await api("/api/pieces/context?machine="+encodeURIComponent(draft.machine));setPieceContext(refreshed);}catch(err){setError(err.message);}}}>Associer cette pièce au référentiel de la machine</button>}</div>}
-        {pieces.length>0?<div className="usedParts">{pieces.map((piece,index)=><div key={piece.reference_piece+"-"+index}><strong>{piece.nom_piece}</strong><span>{piece.reference_piece||"Sans référence"} · Qté {piece.quantite}</span><button type="button" className="dangerText" onClick={()=>setPieces(current=>current.filter((_,itemIndex)=>itemIndex!==index))}>Retirer</button></div>)}</div>:<div className="empty">Aucune pièce ajoutée à cet ordre de travail.</div>}
-      </section>
-      <section className="fm-card"><div className="fm-head"><span className="fm-icon"><ClipboardCheck/></span><div><h3>Historique des pièces utilisées</h3><p>Traçabilité des consommations précédentes pour cette machine.</p></div></div>
-        <div className="fm-history"><table><thead><tr><th>Date</th><th>WO</th><th>Machine</th><th>Pièce</th><th>Référence</th><th>Quantité</th><th>Action</th></tr></thead><tbody>{pieceContext.history.slice(0,50).map(piece=><tr key={piece.id}><td>{piece.date_utilisation||"—"}</td><td>{piece.wo||"—"}</td><td>{piece.machine}</td><td>{piece.nom}</td><td>{piece.reference||"—"}</td><td>{piece.quantite}</td><td><button type="button" className="secondary" onClick={()=>setPieceDraft({selected:piece.piece_id?String(piece.piece_id):"",nom_piece:piece.nom,reference_piece:piece.reference||"",quantite:1})}>Réutiliser</button></td></tr>)}</tbody></table></div>
-        {!draft.machine&&<div className="empty">Sélectionnez une machine pour afficher son historique.</div>}{draft.machine&&!pieceContext.history.length&&<div className="empty">Aucun historique de pièce pour cette machine.</div>}
-      </section>
       <section className="fm-card"><div className="fm-head"><span className="fm-icon"><Boxes/></span><div><h3>Demande de pièces depuis le magasin</h3><p>Choisissez les pièces disponibles dans l'entrepôt de votre unité. La sortie sera soumise au superviseur puis au magasinier.</p></div></div><StockRequestPicker unit={draft.unite} machine={draft.machine} api={api} onChange={setStockRequest} /></section>
       <div className="fm-submit"><span>Vérifiez les informations avant de valider la déclaration.</span><button className="primary" type="submit"><Save/> Enregistrer la panne</button></div>
     </form>
-    {pieceFormOpen&&<div className="modalBack"><form className="modal" onSubmit={createPiece}><div className="modalHead"><h3>Nouvelle pièce de rechange</h3><button className="iconButton" type="button" onClick={()=>setPieceFormOpen(false)}><X/></button></div><div className="formGrid"><label>Nom<input required value={newPiece.nom} onChange={e=>setNewPiece({...newPiece,nom:e.target.value})}/></label><label>Référence<input value={newPiece.reference} onChange={e=>setNewPiece({...newPiece,reference:e.target.value})}/></label><label>Description<input value={newPiece.description} onChange={e=>setNewPiece({...newPiece,description:e.target.value})}/></label></div><div className="modalActions"><button type="button" onClick={()=>setPieceFormOpen(false)}>Annuler</button><button className="primary" type="submit"><Save/> Ajouter la pièce</button></div></form></div>}
+
   </div>;
 }
 
