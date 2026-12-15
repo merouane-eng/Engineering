@@ -1,3 +1,12 @@
+
+create table if not exists public.stk_piece_unites (
+  piece_id bigint not null references public.stk_pieces(id) on delete cascade,
+  unite text not null,
+  cree_le timestamptz not null default now(),
+  primary key (piece_id, unite)
+);
+alter table public.stk_piece_unites enable row level security;
+
 -- Spare parts workflow extension for the Engineering feature branch.
 -- This migration is intentionally committed to Git only; it is NOT applied to production.
 alter table public.stk_pieces
