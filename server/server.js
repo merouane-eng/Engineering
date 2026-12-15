@@ -66,6 +66,8 @@ if (sessionSecret.length < 32 || sessionSecret === serverKey || sessionSecret ==
 const remoteResources = new Map([
   ["effectif", "GET POST PATCH DELETE"],
   ["notifications_etat", "GET POST"],
+  ["engineering_presence", "GET POST"],
+  ["engineering_control_events", "GET POST"],
   ["effectif_unites", "GET POST DELETE"],
   ["machines", "GET POST PATCH DELETE"],
   ["pannes", "GET POST PATCH"],
@@ -114,6 +116,19 @@ async function supabaseRequest(table, options = {}) {
   return text ? JSON.parse(text) : null;
 }
 
+
+
+// Centralisation des erreurs techniques visibles dans le Centre de contrôle.
+async function recordControlEvent(severity, source, message, details = {}) {
+  if (!hasRemoteDatabase || !SUPABASE_URL || !SUPABASE_KEY) return;
+  try {
+    await fetch(`${SUPABASE_URL}/rest/v1/engineering_control_events`, {
+      method: "POST", redirect: "error",
+      headers: { apikey: SUPABASE_KEY, ...(SUPABASE_KEY.startsWith("sb_") ? {} : {Authorization: `Bearer ${SUPABASE_KEY}`}), "Content-Type": "application/json", Prefer: "return=minimal" },
+      body: JSON.stringify([{severity,source,message:String(message||"Erreur inconnue").slice(0,1000),details}])
+    });
+  } catch {}
+}
 
 const supabaseReadAll=(table,query)=>readAllSupabase(supabaseRequest,table,query);
 const accessManager=createAccessManager({supabaseRequest});
@@ -873,6 +888,59 @@ function requirePermission(module,action){
   return (req,res,next)=>permissionAllowed(req.user,module,action)?next():
     res.status(403).json({error:"Action non autorisée pour ce module."});
 }
+
+
+// Présence utilisateur : heartbeat léger, aucune donnée de session ni secret stocké.
+app.post("/api/control-center/presence", requireAuth, async (req,res) => {
+  try {
+    const u=req.user;
+    await supabaseRequest("engineering_presence",{method:"POST",query:"?on_conflict=effectif_id",prefer:"resolution=merge-duplicates,return=minimal",body:[{
+      effectif_id:String(u.supabase_id||u.id),nom:u.nom||"",prenom:u.prenom||"",role:u.role||"technicien",
+      service:u.service||null,site:u.site||null,last_seen_at:new Date().toISOString(),updated_at:new Date().toISOString()
+    }]});
+    return res.json({ok:true});
+  } catch(err) {
+    await recordControlEvent("warning","presence","Heartbeat utilisateur impossible",{error:String(err.message||err).slice(0,400)});
+    return res.status(503).json({error:"Enregistrement de présence indisponible."});
+  }
+});
+
+app.get("/api/admin/control-center", requireAuth, requireModule("parametres"), async (req,res) => {
+  if(!isAdmin(req.user))return res.status(403).json({error:"Centre de contrôle réservé aux administrateurs."});
+  const now=Date.now();
+  const tableNames=[...Object.values(SUPABASE_TABLES),"effectif_unites","pm_realisees","notifications_etat","engineering_presence","engineering_control_events"];
+  const checks=await Promise.all(tableNames.map(async table=>{
+    const started=Date.now();
+    try {
+      await supabaseRequest(table,{query:"?select=*&limit=0"});
+      return {name:table,ok:true,latency_ms:Date.now()-started};
+    } catch(err) {
+      return {name:table,ok:false,latency_ms:Date.now()-started,error:String(err.message||err).slice(0,240)};
+    }
+  }));
+  let presence=[],events=[],users=[];
+  try {
+    [presence,events,users]=await Promise.all([
+      supabaseRequest("engineering_presence",{query:"?select=effectif_id,nom,prenom,role,service,site,last_seen_at&order=last_seen_at.desc&limit=200"}),
+      supabaseRequest("engineering_control_events",{query:"?select=id,severity,source,message,details,created_at&order=created_at.desc&limit=60"}),
+      supabaseRequest("effectif",{query:"?select=id,nom,prenom,role,service,actif&order=nom.asc&limit=1000"})
+    ]);
+  } catch(err) {
+    await recordControlEvent("error","control-center","Lecture des indicateurs administrateur impossible",{error:String(err.message||err).slice(0,400)});
+    return res.status(503).json({error:"Impossible de charger les indicateurs du Centre de contrôle."});
+  }
+  const cutoff=now-90*1000;
+  const active=presence.filter(p=>Date.parse(p.last_seen_at||"")>=cutoff);
+  const onlineIds=new Set(active.map(p=>String(p.effectif_id)));
+  const tableOk=checks.filter(t=>t.ok).length;
+  const recentErrors=events.filter(e=>["error","critical"].includes(e.severity)).length;
+  return res.json({
+    generated_at:new Date(now).toISOString(),
+    database:{linked:hasRemoteDatabase,healthy:checks.every(t=>t.ok),tables_ok:tableOk,tables_total:checks.length,tables:checks},
+    users:{total:users.length,enabled:users.filter(u=>u.actif===true).length,disabled:users.filter(u=>u.actif!==true).length,online:active.length,online_users:active.map(p=>({...p,online:true})),recent_presence:presence.slice(0,50).map(p=>({...p,online:Date.parse(p.last_seen_at||"")>=cutoff}))},
+    errors:{recent:events,recent_count:events.length,unresolved_count:recentErrors}
+  });
+});
 
 app.get("/api/health", (_req, res) => res.json({ ok: true, database: DB_PATH }));
 
