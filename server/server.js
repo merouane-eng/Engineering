@@ -1503,13 +1503,46 @@ app.get("/api/notifications",requireAuth,async(req,res)=>{
       permissionAllowed(req.user,"liste","view")?remoteModuleRows("liste",req.user):Promise.resolve([]),
       supabaseRequest("notifications_etat",{query:"?select=cle,lu_at&effectif_id=eq."+encodeURIComponent(req.user.supabase_id||req.user.id)})
     ]);
-    return res.json({items:buildEngineeringNotifications(pmRows,woRows,states)});
+    const items = buildEngineeringNotifications(pmRows,woRows,states);
+    const readMap = new Map((states || []).map(row => [row.cle, row.lu_at]));
+    const [stockDemands, stockLines, stockScope] = await Promise.all([
+      supabaseReadAll("stk_demandes", "?select=*&order=cree_le.desc"),
+      supabaseReadAll("stk_demande_lignes", "?select=demande_id,magasin_id"),
+      stockAccessibleWarehouses(req.user)
+    ]);
+    const allowedUnits = await allowedUnitsForUser(req.user);
+    const warehouseIds = new Set(stockScope.warehouses.map(row => String(row.id)));
+    for (const demand of stockDemands) {
+      const own = String(demand.demandeur_id || "") === String(req.user.supabase_id || req.user.id || "");
+      const lines = stockLines.filter(line => String(line.demande_id) === String(demand.id));
+      const storekeeperScope = isStockKeeper(req.user) && lines.some(line => warehouseIds.has(String(line.magasin_id)));
+      const supervisorScope = (isAdmin(req.user) || isLead(req.user)) && (isAdmin(req.user) || allowedUnits.includes(demand.unite));
+      let visible = false, title = "", severity = "info";
+      if (demand.statut === "En attente" && supervisorScope) {
+        visible = true; title = "Demande de pièces à approuver"; severity = "warning";
+      } else if (demand.statut === "Validée" && (isAdmin(req.user) || storekeeperScope)) {
+        visible = true; title = "Demande validée · sortie magasin"; severity = "warning";
+      } else if (["Rejetée","Clôturée"].includes(demand.statut) && (own || supervisorScope)) {
+        visible = true; title = demand.statut === "Rejetée" ? "Demande de pièces refusée" : "Bon de sortie disponible"; severity = demand.statut === "Rejetée" ? "warning" : "info";
+      }
+      if (!visible) continue;
+      const cle = "stock:" + demand.id + ":" + demand.statut;
+      items.push({
+        key: cle, type: "stock", severity, title,
+        message: (demand.numero || "Demande") + " · " + (demand.wo ? "WO " + demand.wo : demand.pm_programmee_id ? "PM #" + demand.pm_programmee_id : "Demande libre") + " · " + (demand.unite || ""),
+        date: demand.cree_le || "", targetModule: "stock", targetId: demand.id,
+        readAt: readMap.get(cle) || null
+      });
+    }
+    const rank = { critical: 0, warning: 1, info: 2 };
+    items.sort((a,b)=>(rank[a.severity]-rank[b.severity])||String(b.date).localeCompare(String(a.date)));
+    return res.json({items:items.slice(0,100)});
   }catch(error){return res.status(502).json({error:"Chargement des notifications impossible : "+error.message});}
 });
 
 app.post("/api/notifications/read",requireAuth,async(req,res)=>{
   try{
-    const keys=[...new Set((Array.isArray(req.body?.keys)?req.body.keys:[]).map(v=>String(v)).filter(v=>/^(pm|wo):/.test(v)))].slice(0,100);
+    const keys=[...new Set((Array.isArray(req.body?.keys)?req.body.keys:[]).map(v=>String(v)).filter(v=>/^(pm|wo|stock):/.test(v)))].slice(0,100);
     if(!keys.length)return res.json({ok:true});
     const now=new Date().toISOString();
     const rows=keys.map(cle=>({effectif_id:String(req.user.supabase_id||req.user.id),cle,lu_at:now}));
