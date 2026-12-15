@@ -1577,9 +1577,10 @@ app.get("/api/stock/context", requireAuth, requireModule("stock"), async (req, r
     ]);
     const compatibility = allCompatibility.filter(row => pieceIds.includes(String(row.piece_id)) &&
       allMachines.some(machine => String(machine.tag) === String(row.machine_tag)));
+    const userUnits = await allowedUnitsForUser(req.user);
     const demands = allDemands.filter(d => {
       if (isAdmin(req.user)) return true;
-      if (isLead(req.user) && (awaitUnitsForStock(req.user)).includes(d.unite)) return true;
+      if (isLead(req.user) && userUnits.includes(d.unite)) return true;
       if (String(d.demandeur_id || "") === String(req.user.supabase_id || req.user.id || "")) return true;
       const demandWarehouseIds = allLines.filter(line => String(line.demande_id) === String(d.id)).map(line => String(line.magasin_id));
       return isStockKeeper(req.user) && demandWarehouseIds.some(id => warehouseIds.includes(id));
@@ -1597,7 +1598,7 @@ app.get("/api/stock/context", requireAuth, requireModule("stock"), async (req, r
     const movements = warehouseIds.length
       ? await supabaseReadAll("stk_mouvements", "?select=*&magasin_id=in.(" + warehouseIds.map(encodeURIComponent).join(",") + ")&order=cree_le.desc")
       : [];
-    const units = await allowedUnitsForUser(req.user);
+    const units = userUnits;
     const safePieces = pieces.map(({ image_url, documents, ...piece }) => piece);
     return res.json({
       units, pieces: safePieces, categories,
@@ -1616,9 +1617,6 @@ app.get("/api/stock/context", requireAuth, requireModule("stock"), async (req, r
   }
 });
 
-async function awaitUnitsForStock(user) {
-  return allowedUnitsForUser(user);
-}
 
 app.post("/api/stock/pieces", requireAuth, requireModule("stock"), async (req, res) => {
   try {
