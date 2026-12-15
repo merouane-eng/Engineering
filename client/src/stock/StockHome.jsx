@@ -27,7 +27,7 @@ export default function StockHome({api,onNavigate,refreshKey}){
       <span className="stk-tileIcon"><Icon/></span><span className="stk-tileLabel">{l}</span><strong>{o?fmt(v):"—"}</strong></button>)}</div>
     {o&&!empty&&<CostSection c={o.couts} go={go}/>}
     {empty?<div className="hm-panel stk-homeEmpty"><Boxes/><div><strong>Le stock n'est pas encore alimenté.</strong><span>Créez vos magasins, votre catalogue de pièces puis le stock initial dans le module Stock.</span></div></div>:o&&<>
-    <div className="stk-homeGrid">
+    <div className="stk-homeGrid two">
       <Panel title="Consommation de pièces" sub="6 derniers mois, WO / PM / autres sorties">
         <ResponsiveContainer width="100%" height={220}><BarChart data={o.consommation.map(r=>({...r,mois:month(r.mois)}))}><CartesianGrid strokeDasharray="3 3" stroke="var(--skin-line,#e2e8f0)" vertical={false}/>
           <XAxis dataKey="mois" tick={axis} tickLine={false} axisLine={false}/><YAxis tick={axis} tickLine={false} axisLine={false} allowDecimals={false} width={34}/><Tooltip {...tip}/><Legend wrapperStyle={{fontSize:11}}/>
@@ -36,21 +36,10 @@ export default function StockHome({api,onNavigate,refreshKey}){
         <ResponsiveContainer width="100%" height={220}><AreaChart data={o.historique.map(r=>({...r,jour:r.jour.slice(8,10)+"/"+r.jour.slice(5,7)}))}><CartesianGrid strokeDasharray="3 3" stroke="var(--skin-line,#e2e8f0)" vertical={false}/>
           <XAxis dataKey="jour" tick={axis} tickLine={false} axisLine={false} interval={4}/><YAxis tick={axis} tickLine={false} axisLine={false} allowDecimals={false} width={34}/><Tooltip {...tip}/><Legend wrapperStyle={{fontSize:11}}/>
           <Area type="monotone" dataKey="entrees" name="Entrées" stroke={C.green} fill={C.green} fillOpacity={.15}/><Area type="monotone" dataKey="sorties" name="Sorties" stroke={C.red} fill={C.red} fillOpacity={.12}/></AreaChart></ResponsiveContainer></Panel>
-      <Panel title="Stock par catégorie" sub="Quantité physique">
-        <HBar data={o.par_categorie} k="categorie" color={C.violet}/></Panel>
-      <Panel title="Stock par magasin" sub="Quantité physique">
-        <HBar data={o.par_magasin} k="magasin" color={C.blue}/></Panel>
-      <Panel title="Consommation par équipement" sub="Top 10 sur les 7 derniers mois">
-        {o.par_machine.length?<HBar data={o.par_machine} k="machine" color={C.amber}/>:<p className="stk-meta">Aucune consommation rattachée à une machine.</p>}</Panel>
-      <Panel title="Pièces par criticité" sub="Disponible / stock bas / rupture">
-        <ResponsiveContainer width="100%" height={220}><BarChart data={o.criticite} layout="vertical" margin={{left:8}}><CartesianGrid strokeDasharray="3 3" stroke="var(--skin-line,#e2e8f0)" horizontal={false}/>
-          <XAxis type="number" tick={axis} allowDecimals={false} tickLine={false} axisLine={false}/><YAxis type="category" dataKey="criticite" tick={axis} width={70} tickLine={false} axisLine={false}/><Tooltip {...tip}/><Legend wrapperStyle={{fontSize:11}}/>
-          <Bar dataKey="ok" name="OK" stackId="s" fill={C.green}/><Bar dataKey="bas" name="Stock bas" stackId="s" fill={C.amber}/><Bar dataKey="rupture" name="Rupture" stackId="s" fill={C.red} radius={[0,4,4,0]}/></BarChart></ResponsiveContainer></Panel>
     </div>
     <div className="stk-homeGrid two">
-      <Panel title="Alertes prioritaires" sub={o.kpis.alertes+" alerte(s) au total"} action={<button type="button" onClick={go({tab:"alertes"})}>Toutes <ArrowUpRight/></button>}>
-        {o.alertes.length?<div className="stk-homeList">{o.alertes.map((a,i)=><button type="button" key={i} className={"lvl"+a.niveau} onClick={go({tab:"alertes"})}><AlertTriangle/><span><strong>{a.reference}</strong> {a.designation}<small>{a.label}</small></span><b>{fmt(a.disponible)}</b></button>)}</div>
-          :<p className="stk-meta">Aucune alerte de stock.</p>}</Panel>
+      <Panel title="Consommation par équipement" sub="Top 10 sur les 6 derniers mois">
+        {o.par_machine.length?<HBar data={o.par_machine} k="machine" color={C.amber}/>:<p className="stk-meta">Aucune consommation rattachée à une machine.</p>}</Panel>
       <Panel title="Mouvements récents" action={<button type="button" onClick={go({tab:"mouvements"})}>Historique <ArrowUpRight/></button>}>
         {o.recents.length?<div className="stk-homeList">{o.recents.map(m=>{const q=m.type==="RESERVATION"||m.type==="LIBERATION"?Number(m.variation_reservee||0):Number(m.quantite);return <div key={m.id} className="row"><History/><span><strong>{m.libelle}</strong> {m.reference_piece} · {m.magasin}<small>{dateTime(m.cree_le)} · {m.utilisateur_nom||""}{m.machine_tag?" · "+m.machine_tag:""}</small></span><b className={q>0?"pos":q<0?"neg":""}>{q>0?"+":""}{fmt(q)}</b></div>;})}</div>
           :<p className="stk-meta">Aucun mouvement récent.</p>}</Panel>
