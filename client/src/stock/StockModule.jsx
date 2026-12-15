@@ -12,6 +12,7 @@ import {StockAnalysis} from "./StockAnalysis.jsx";
 import {PmNeeds} from "./StockPm.jsx";
 import {StockPlan} from "./StockPlan.jsx";
 import {StockCategories} from "./StockCategories.jsx";
+import {UnitPicker} from "./UnitPicker.jsx";
 import {localisationName} from "../locationModel.js";
 
 const GROUPS=[
@@ -223,8 +224,8 @@ function WarehouseForm({api,ctx,initial,onClose,onDone}){
         :<input value={d.responsable_nom||""} onChange={e=>setD({...d,responsable_nom:e.target.value})}/>}</Field>
       <Field label="Statut"><select value={d.statut} onChange={e=>setD({...d,statut:e.target.value})}><option>Actif</option><option>Inactif</option></select></Field>
       <Field label="Description" full><textarea rows={2} value={d.description||""} onChange={e=>setD({...d,description:e.target.value})}/></Field>
-      <div className="stk-field full"><span>Unités affectées ({d.unites.length})</span><small>Un magasin peut servir plusieurs unités, et une unité peut avoir plusieurs magasins. L'affectation donne l'accès aux opérations.</small>
-        <div className="stk-unitGrid">{ctx.unites.map(u=><label key={u} className={d.unites.includes(u)?"on":""}><input type="checkbox" checked={d.unites.includes(u)} onChange={()=>toggle(u)}/>{localisationName(u,{withSite:true})||u}</label>)}</div></div>
+      <div className="stk-field full"><span>Unités affectées</span><small>Un magasin peut servir plusieurs unités, et une unité peut avoir plusieurs magasins. L'affectation donne l'accès aux opérations.</small>
+        <UnitPicker units={ctx.unites} value={d.unites} onChange={v=>setD(x=>({...x,unites:v}))} emptyLabel="Aucune unité affectée"/></div>
     </div>
   </Modal>;
 }

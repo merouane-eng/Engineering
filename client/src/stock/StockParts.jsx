@@ -2,6 +2,7 @@
 import React,{useEffect,useMemo,useState} from "react";
 import {Search,Plus,Package,Pencil,QrCode,Printer,Download,Trash2,Link2,FileText,Wrench,MapPin,Users} from "lucide-react";
 import {localisationName} from "../locationModel.js";
+import {UnitPicker} from "./UnitPicker.jsx";
 import {fmt,dateTime,matches,Modal,Badge,Notice,Field} from "./stockShared.jsx";
 import {partQrDataUrl,partUrl} from "../qr/qrModel.js";
 
@@ -78,9 +79,8 @@ export function PartForm({api,ctx,initial,onClose,onDone}){
     </div>
     <h4 className="stk-formTitle">Unités et magasin dédiés</h4>
     <div className="stk-form">
-      <div className="stk-field full"><span>Unités ({d.unites_affectees.length?d.unites_affectees.length+" choisie(s)":"aucune : commune à toutes"})</span>
-        <div className="stk-unitGrid">{[...new Set([...units,...d.unites_affectees])].map(u=>{const on=d.unites_affectees.includes(u);
-          return <label key={u} className={on?"on":""}><input type="checkbox" checked={on} onChange={()=>setD(x=>({...x,unites_affectees:on?x.unites_affectees.filter(y=>y!==u):[...x.unites_affectees,u]}))}/>{localisationName(u,{withSite:true})||u}</label>;})}</div></div>
+      <div className="stk-field full"><span>Unités</span>
+        <UnitPicker units={units} value={d.unites_affectees} onChange={v=>setD(x=>({...x,unites_affectees:v}))} emptyLabel="Aucune unité cochée : pièce commune à toutes les unités"/></div>
       <Field label="Magasin (entrepôt) dédié"><select value={d.magasin_id||""} onChange={e=>setD(x=>({...x,magasin_id:e.target.value,emplacement_id:""}))}><option value="">Aucun magasin dédié</option>
         {mags.map(m=><option key={m.id} value={m.id}>{m.code} — {m.nom}</option>)}{mag&&!mags.includes(mag)&&<option value={mag.id}>{mag.code} — {mag.nom}</option>}</select></Field>
       <Field label="Emplacement"><select value={d.emplacement_id||""} onChange={e=>set("emplacement_id",e.target.value)} disabled={!mag}><option value="">{mag?"—":"Choisissez d'abord un magasin"}</option>
