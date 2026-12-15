@@ -1634,7 +1634,10 @@ app.get("/api/stock/context", requireAuth, requireModule("stock"), async (req, r
       ? await supabaseReadAll("stk_mouvements", "?select=*&magasin_id=in.(" + warehouseIds.map(encodeURIComponent).join(",") + ")&order=cree_le.desc")
       : [];
     const units = userUnits;
-    const safePieces = pieces.map(({ image_url, documents, ...piece }) => piece);
+    const categoryNames = new Map(categories.map(category => [String(category.id), category.nom]));
+    const safePieces = pieces.map(({ image_url, documents, ...piece }) => ({
+      ...piece, categorie_nom: categoryNames.get(String(piece.categorie_id)) || ""
+    }));
     return res.json({
       units, pieces: safePieces, categories,
       warehouses: allWarehouses.map(w => ({ ...w, units: assignments.filter(a => String(a.magasin_id) === String(w.id)).map(a => a.unite) })),
@@ -1688,6 +1691,40 @@ app.post("/api/stock/pieces", requireAuth, requireModule("stock"), async (req, r
     }
     return res.status(201).json(piece);
   } catch (error) { return res.status(502).json({ error: "Création pièce impossible : " + error.message }); }
+});
+
+app.patch("/api/stock/pieces/:id", requireAuth, requireModule("stock"), async (req, res) => {
+  try {
+    if (!isAdmin(req.user) && !isStockKeeper(req.user)) return res.status(403).json({ error: "Modification du catalogue réservée à l'administrateur et au magasinier." });
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "Identifiant pièce invalide." });
+    const body = req.body || {};
+    const reference = String(body.reference || "").trim();
+    const designation = String(body.designation || "").trim();
+    if (!reference || !designation) return res.status(400).json({ error: "Code pièce et désignation obligatoires." });
+    const duplicate = await supabaseRequest("stk_pieces", { query: "?select=id&reference=eq." + encodeURIComponent(reference) + "&id=neq." + id + "&limit=1" });
+    if (duplicate.length) return res.status(409).json({ error: "Cette référence existe déjà." });
+    const payload = {
+      reference, designation,
+      categorie_id: body.categorie_id ? Number(body.categorie_id) : null,
+      fabricant: String(body.fabricant || "").trim() || null,
+      ref_fabricant: String(body.ref_fabricant || "").trim() || null,
+      modele: String(body.modele || "").trim() || null,
+      unite: String(body.unite || "Pièce"),
+      stock_min: Math.max(0, Number(body.stock_min || 0)),
+      prix_vente: Math.max(0, Number(body.prix_vente || 0)),
+      criticite: ["Haute", "Moyenne", "Basse"].includes(body.criticite) ? body.criticite : "Moyenne",
+      modifie_le: new Date().toISOString()
+    };
+    const updated = await supabaseRequest("stk_pieces", { method: "PATCH", query: "?id=eq." + id + "&select=*", prefer: "return=representation", body: payload });
+    if (!updated?.length) return res.status(404).json({ error: "Pièce introuvable." });
+    const machines = await visibleMachineRows(req.user);
+    const allowedTags = new Set(machines.map(row => row.tag));
+    const tags = [...new Set((Array.isArray(body.machine_tags) ? body.machine_tags : []).map(String))].filter(tag => allowedTags.has(tag)).slice(0,100);
+    await supabaseRequest("stk_piece_machines", { method: "DELETE", query: "?piece_id=eq." + id, prefer: "return=minimal" });
+    if (tags.length) await supabaseRequest("stk_piece_machines", { method: "POST", query: "?on_conflict=piece_id,machine_tag", prefer: "resolution=merge-duplicates,return=minimal", body: tags.map(machine_tag => ({ piece_id: id, machine_tag, quantite_par_machine: 1, critique: false })) });
+    return res.json(updated[0]);
+  } catch (error) { return res.status(502).json({ error: "Modification pièce impossible : " + error.message }); }
 });
 
 app.post("/api/stock/categories", requireAuth, requireModule("stock"), async (req, res) => {
