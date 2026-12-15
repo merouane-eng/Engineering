@@ -7,6 +7,12 @@ create table if not exists public.stk_piece_unites (
 );
 alter table public.stk_piece_unites enable row level security;
 
+insert into public.stk_piece_unites(piece_id, unite)
+select distinct s.piece_id, mu.unite
+from public.stk_soldes s
+join public.stk_magasin_unites mu on mu.magasin_id=s.magasin_id
+on conflict do nothing;
+
 -- Spare parts workflow extension for the Engineering feature branch.
 -- This migration is intentionally committed to Git only; it is NOT applied to production.
 alter table public.stk_pieces
