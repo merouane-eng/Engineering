@@ -5,7 +5,8 @@ import {
   Activity, CalendarClock, Gauge, LayoutDashboard, LogOut, Menu,
   Settings, Siren, Users, Wrench, ClipboardPlus, ClipboardList, Search, Plus, Save, X,
   ArrowUpRight, CalendarDays, CheckCircle2, CircleAlert, Clock3, PlusCircle, ClipboardCheck,
-  Filter, TrendingUp, BarChart3, PieChart, Layers, MapPin, Boxes, RotateCcw, Sun, Moon, ShieldAlert, Bell, Volume2, VolumeX, CheckCheck
+  Filter, TrendingUp, BarChart3, PieChart, Layers, MapPin, Boxes, RotateCcw, Sun, Moon, ShieldAlert, Bell, Volume2, VolumeX, CheckCheck,
+  ShieldCheck, Database, RefreshCw, AlertTriangle, CircleCheck, CircleX, Server, UsersRound, Bug
 } from "lucide-react";
 import "./styles.css";
 import Effectif from "./EffectifRH.jsx";
@@ -33,6 +34,7 @@ const modules = [
   ["operating", "Operating Time", Gauge],
   // SOP masqué pour tous les comptes, y compris les administrateurs.
   ["stats", "Statistiques", Activity],
+  ["control-center", "Centre de contrôle", ShieldCheck],
   ["parametres", "Paramètres", Settings]
 ];
 
@@ -1203,6 +1205,37 @@ function NotificationBell({user,onNavigate}){
   </div>;
 }
 
+
+function ControlCenter({user}) {
+  const [data,setData]=useState(null),[loading,setLoading]=useState(true),[error,setError]=useState("");
+  const [updatedAt,setUpdatedAt]=useState(null);
+  const load=async()=>{setLoading(true);setError("");try{const result=await api("/api/admin/control-center");setData(result);setUpdatedAt(new Date());}catch(e){setError(e.message||"Chargement impossible.");}finally{setLoading(false);}};
+  useEffect(()=>{load();const timer=setInterval(load,60000);return()=>clearInterval(timer);},[]);
+  const stamp=value=>value?new Date(value).toLocaleString("fr-FR",{dateStyle:"short",timeStyle:"medium"}):"—";
+  const duration=value=>{const seconds=Math.max(0,Math.floor((Date.now()-Date.parse(value||""))/1000));return seconds<60?"Il y a "+seconds+" s":seconds<3600?"Il y a "+Math.floor(seconds/60)+" min":"Il y a "+Math.floor(seconds/3600)+" h";};
+  return <div className="controlCenter">
+    <div className="cc-hero"><div><span className="eyebrow">ADMINISTRATION · SUPERVISION SYSTÈME</span><h1>Centre de contrôle</h1><p>Visibilité sur les comptes, la base de données et la santé technique d’Engineering.</p></div><button className="cc-refresh" onClick={load} disabled={loading}><RefreshCw size={16} className={loading?"cc-spin":""}/> Actualiser</button></div>
+    {error&&<div className="cc-errorBanner"><AlertTriangle size={18}/><span>{error}</span></div>}
+    <div className="cc-kpis">
+      <article><span className="cc-kpiIcon blue"><UsersRound/></span><small>Comptes actifs</small><strong>{data?.users?.enabled??"—"}</strong><em>{data?data.users.total+" comptes au total":"Effectif"}</em></article>
+      <article><span className="cc-kpiIcon green"><Activity/></span><small>En ligne maintenant</small><strong>{data?.users?.online??"—"}</strong><em>Présence · fenêtre 90 s</em></article>
+      <article><span className={"cc-kpiIcon "+(data?.database?.healthy?"green":"red")}><Database/></span><small>Supabase</small><strong>{data?(data.database.healthy?"Opérationnel":"Dégradé"):"—"}</strong><em>{data?data.database.tables_ok+"/"+data.database.tables_total+" contrôles OK":"Connexion base"}</em></article>
+      <article><span className={"cc-kpiIcon "+(data?.errors?.unresolved_count?"red":"green")}><Bug/></span><small>Erreurs récentes</small><strong>{data?.errors?.unresolved_count??"—"}</strong><em>{data?.errors?.recent_count??"—"} événements</em></article>
+    </div>
+    <section className="cc-panel"><div className="cc-panelHead"><div><h2><Server size={18}/> État des services & tables</h2><p>Contrôle direct de l’accès Data API Supabase.</p></div><span className={"cc-statusPill "+(data?.database?.healthy?"ok":"bad")}>{data?.database?.healthy?"Tous les contrôles sont OK":data?"Anomalie détectée":"En attente"}</span></div>
+      <div className="cc-tableGrid">{(data?.database?.tables||[]).map(table=><div className="cc-tableState" key={table.name}><span className={table.ok?"cc-check":"cc-fail"}>{table.ok?<CircleCheck size={17}/>:<CircleX size={17}/>}</span><span><strong>{table.name}</strong><small>{table.ok?"Réponse OK":"Accès ou requête en échec"}</small></span><em>{table.latency_ms} ms</em></div>)}</div>
+    </section>
+    <section className="cc-panel"><div className="cc-panelHead"><div><h2><UsersRound size={18}/> Activité des utilisateurs</h2><p>Un compte est en ligne si l’application envoie un signal récent.</p></div><span className="cc-count">{data?.users?.online??0} en ligne</span></div>
+      <div className="cc-userTable"><div className="cc-userRow cc-userHeader"><span>Utilisateur</span><span>Rôle / service</span><span>Dernière activité</span><span>État</span></div>
+      {(data?.users?.recent_presence||[]).length===0?<div className="cc-empty">Aucune présence enregistrée pour le moment.</div>:(data.users.recent_presence).map(person=><div className="cc-userRow" key={person.effectif_id}><span className="cc-userName"><i>{(person.prenom||person.nom||"?").slice(0,1)}</i><strong>{person.prenom} {person.nom}</strong></span><span>{person.role} · {person.service||person.site||"—"}</span><span>{duration(person.last_seen_at)}</span><span><b className={person.online?"cc-online":"cc-offline"}/>{person.online?"En ligne":"Hors ligne"}</span></div>)}</div>
+    </section>
+    <section className="cc-panel"><div className="cc-panelHead"><div><h2><Bug size={18}/> Journal des événements & erreurs</h2><p>Erreurs et alertes techniques remontées par le backend.</p></div><span className="cc-count">{data?.errors?.recent_count??0} événements</span></div>
+      {(data?.errors?.recent||[]).length===0?<div className="cc-empty"><CircleCheck size={19}/> Aucun événement enregistré.</div>:<div className="cc-eventList">{data.errors.recent.map(event=><article key={event.id} className={"cc-event "+event.severity}><span className="cc-eventMark">{event.severity==="critical"||event.severity==="error"?<AlertTriangle size={17}/>:<Activity size={17}/>}</span><div><strong>{event.message}</strong><small>{event.source} · {stamp(event.created_at)}</small>{event.details?.error&&<code>{event.details.error}</code>}</div><em>{event.severity}</em></article>)}</div>}
+    </section>
+    <div className="cc-foot"><span><RefreshCw size={13}/> Actualisation automatique · 60 s</span><span>Dernière mise à jour : {updatedAt?stamp(updatedAt):"—"}</span></div>
+  </div>;
+}
+
 function App() {
   const { language, setLanguage } = useLanguage();
   const [theme, setTheme] = useState(() => localStorage.getItem("engineering_theme") === "light" ? "light" : "dark");
@@ -1213,6 +1246,12 @@ function App() {
   const [module, setModule] = useState("accueil");
   const [menuOpen, setMenuOpen] = useState(false);
   const [excelRefreshKey,setExcelRefreshKey] = useState(0);
+  useEffect(()=>{
+    if(!user?.id||user.must_change_password)return;
+    const heartbeat=()=>{if(document.visibilityState==="visible")api("/api/control-center/presence",{method:"POST"}).catch(()=>{});};
+    heartbeat();const timer=setInterval(heartbeat,30000);document.addEventListener("visibilitychange",heartbeat);
+    return()=>{clearInterval(timer);document.removeEventListener("visibilitychange",heartbeat);};
+  },[user?.id,user?.must_change_password]);
   useEffect(()=>{
     if(!user?.id)return;
     api("/api/me").then(fresh=>{
@@ -1228,9 +1267,9 @@ function App() {
   const logout = async () => { try { await api("/api/auth/logout", { method: "POST" }); } catch {} localStorage.removeItem("engineering_token"); localStorage.removeItem("engineering_user"); setUser(null); };
   if (!user) return <Login onLogin={login} language={language} setLanguage={setLanguage} />;
   if(user.must_change_password)return <FirstPasswordChange onComplete={login} onLogout={logout}/>;
-  const allowed = item => permittedModule(user,item);
+  const allowed = item => item==="control-center" ? isAdmin(user) : permittedModule(user,item);
   const visibleModule=allowed(module)?module:modules.find(([id])=>allowed(id))?.[0]||"";
-  const content = !visibleModule?<div className="formError">Aucun module autorisé pour ce compte. Contactez un administrateur.</div>:visibleModule === "accueil" ? <Dashboard user={user} onNavigate={setModule} /> : visibleModule === "stats" ? <StatsMaster theme={theme} onThemeChange={setTheme} language={language} /> : visibleModule === "machines" ? <MachinePage user={user} /> : visibleModule === "saisie" ? <FailureEntry user={user} /> : visibleModule === "pm" ? <PreventiveMaintenance user={user} /> : visibleModule === "operating" ? <OperatingTime user={user} /> : visibleModule === "effectif" ? <Effectif user={user} api={api} /> :
+  const content = !visibleModule?<div className="formError">Aucun module autorisé pour ce compte. Contactez un administrateur.</div>:visibleModule === "accueil" ? <Dashboard user={user} onNavigate={setModule} /> : visibleModule === "stats" ? <StatsMaster theme={theme} onThemeChange={setTheme} language={language} /> : visibleModule === "machines" ? <MachinePage user={user} /> : visibleModule === "saisie" ? <FailureEntry user={user} /> : visibleModule === "pm" ? <PreventiveMaintenance user={user} /> : visibleModule === "operating" ? <OperatingTime user={user} /> : visibleModule === "control-center" && isAdmin(user) ? <ControlCenter user={user} /> : visibleModule === "effectif" ? <Effectif user={user} api={api} /> :
     visibleModule === "parametres" ? <AccessSettings user={user} /> : <DataPage key={visibleModule} module={visibleModule} user={user} />;
   return <div className="appShell">
     <aside id="engineering-sidebar" className={menuOpen ? "sidebar open" : "sidebar"}>
