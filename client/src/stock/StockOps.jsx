@@ -6,26 +6,27 @@ import {fmt,dateTime,matches,Modal,Badge,Notice,Field,PieceSelect,MagasinSelect}
 const lineLabel=(pm,id)=>{const p=pm.get(id);return p?p.reference+" — "+p.designation:"Pièce "+id;};
 
 // ---------- Demandes WO ----------
-export function Requests({api,ctx,pieces,preset,openPiece}){
+export function Requests({api,ctx,pieces,preset,openPiece,panneId=null,locked=false,onChange}){
   const [rows,setRows]=useState([]),[statut,setStatut]=useState(""),[q,setQ]=useState(""),[loading,setLoading]=useState(true),[msg,setMsg]=useState(null);
-  const [creating,setCreating]=useState(preset?.nouvelle||preset?.panne?{panne_id:preset?.panne||"",piece_id:preset?.piece_id||""}:null),[action,setAction]=useState(null);
+  const [creating,setCreating]=useState(!panneId&&(preset?.nouvelle||preset?.panne)?{panne_id:preset?.panne||"",piece_id:preset?.piece_id||""}:null),[action,setAction]=useState(null),[origine,setOrigine]=useState("");
   const pm=useMemo(()=>new Map(pieces.map(p=>[p.id,p])),[pieces]);
-  const load=()=>{setLoading(true);api("/api/stock/demandes"+(statut?"?statut="+encodeURIComponent(statut):"")).then(setRows).catch(e=>setMsg({err:e.message})).finally(()=>setLoading(false));};
-  useEffect(load,[statut]);
+  const load=()=>{setLoading(true);const p=new URLSearchParams(Object.entries({statut,origine,panne:panneId||""}).filter(([,v])=>v));api("/api/stock/demandes?"+p).then(setRows).catch(e=>setMsg({err:e.message})).finally(()=>setLoading(false));};
+  useEffect(load,[statut,origine]);
   const list=rows.filter(d=>matches(q,d.numero,d.wo,d.machine_tag,d.demandeur_nom,d.lignes.map(l=>pm.get(l.piece_id)?.reference).join(" ")));
-  const run=async(path,body,ok)=>{try{await api(path,{method:"POST",body:JSON.stringify(body||{})});setMsg({ok});setAction(null);load();}catch(e){setMsg({err:e.message});}};
+  const run=async(path,body,ok)=>{try{await api(path,{method:"POST",body:JSON.stringify(body||{})});setMsg({ok});setAction(null);load();onChange?.();}catch(e){setMsg({err:e.message});}};
   const canValidate=ctx.droits.stock_mouvements.edit,canIssue=ctx.droits.stock_mouvements.create;
   return <section className="stk-panel">
     <div className="stk-toolbar">
       <div className="stk-search"><Search/><input placeholder="N°, WO, machine, pièce, demandeur…" value={q} onChange={e=>setQ(e.target.value)}/></div>
+      {!panneId&&<select value={origine} onChange={e=>setOrigine(e.target.value)}><option value="">WO et PM</option><option value="WO">Demandes WO</option><option value="PM">Réservations PM</option></select>}
       <select value={statut} onChange={e=>setStatut(e.target.value)}><option value="">Tous les statuts</option>{["En attente","Validée","Rejetée","Clôturée","Annulée"].map(s=><option key={s}>{s}</option>)}</select>
-      {ctx.droits.stock.create&&<button type="button" className="primary" onClick={()=>setCreating({})}><Plus/> Nouvelle demande</button>}
+      {ctx.droits.stock.create&&!locked&&<button type="button" className="primary" onClick={()=>setCreating(panneId?{panne_id:panneId}:{})}><Plus/> {panneId?"Demander des pièces":"Nouvelle demande"}</button>}
     </div>
-    <div className="stk-flow"><span>1. Le technicien demande</span><span>2. Le responsable valide : le stock disponible est réservé</span><span>3. Sortie réelle</span><span>4. À la clôture du WO, le reste est libéré</span></div>
+    {!panneId&&<div className="stk-flow"><span>1. Le technicien demande</span><span>2. Le responsable valide : le stock disponible est réservé</span><span>3. Sortie réelle</span><span>4. À la clôture du WO, le reste est libéré</span></div>}
     <Notice message={msg} onClose={()=>setMsg(null)}/>
     {loading?<div className="stk-empty">Chargement…</div>:!list.length?<div className="stk-empty"><Wrench/>Aucune demande de pièces.</div>:
     <div className="stk-reqList">{list.map(d=><article key={d.id} className="stk-req">
-      <header><div><span className="stk-code">{d.numero}</span><strong>WO {d.wo||d.panne_id}</strong><small>{d.machine_tag} · {d.demandeur_nom} · {dateTime(d.cree_le)}</small></div><Badge value={d.statut}/></header>
+      <header><div><span className="stk-code">{d.numero}</span><strong>{d.origine==="PM"?"Réservation PM":"WO "+(d.wo||d.panne_id)}</strong>{d.priorite==="Urgente"&&<span className="stk-badge bad">Urgente</span>}<small>{d.machine_tag}{d.date_besoin?" · besoin le "+d.date_besoin.split("-").reverse().join("/"):""} · {d.demandeur_nom} · {dateTime(d.cree_le)}</small></div><Badge value={d.statut}/></header>
       <div className="tableWrap stk-table compact"><table><thead><tr><th>Pièce</th><th>Magasin</th><th className="num">Demandé</th><th className="num">Réservé</th><th className="num">Sorti</th><th className="num">Libéré</th></tr></thead>
         <tbody>{d.lignes.map(l=><tr key={l.id} className={d.statut==="Validée"&&l.qte_reservee+l.qte_sortie<l.qte_demandee?"stk-rowLow":""}>
           <td><button type="button" className="stk-link" onClick={()=>openPiece(l.piece_id)}>{pm.get(l.piece_id)?.reference||l.piece_id}</button><small>{pm.get(l.piece_id)?.designation}</small></td>
@@ -35,11 +36,11 @@ export function Requests({api,ctx,pieces,preset,openPiece}){
       <footer>
         {d.statut==="En attente"&&canValidate&&<><button type="button" className="primary" onClick={()=>setAction({kind:"valider",d})}><Check/> Valider et réserver</button>
           <button type="button" className="stk-ghost" onClick={()=>setAction({kind:"rejeter",d})}><X/> Rejeter</button></>}
-        {d.statut==="Validée"&&canIssue&&<button type="button" className="primary" onClick={()=>setAction({kind:"sortie",d})}><PackageMinus/> Sortie réelle</button>}
+        {d.statut==="Validée"&&canIssue&&d.origine!=="PM"&&<button type="button" className="primary" onClick={()=>setAction({kind:"sortie",d})}><PackageMinus/> Sortie réelle</button>}
         {["Validée","En attente"].includes(d.statut)&&canValidate&&<button type="button" className="stk-ghost" onClick={()=>window.confirm("Clôturer la demande et libérer les quantités réservées non sorties ? Le WO n'est pas modifié.")&&run("/api/stock/demandes/"+d.id+"/cloturer",{},"Demande clôturée, réservations libérées.")}><Lock/> Clôturer</button>}
       </footer>
     </article>)}</div>}
-    {creating&&<RequestForm api={api} ctx={ctx} pieces={pieces} initial={creating} onClose={()=>setCreating(null)} onDone={t=>{setCreating(null);setMsg({ok:t});load();}}/>}
+    {creating&&<RequestForm api={api} ctx={ctx} pieces={pieces} initial={creating} onClose={()=>setCreating(null)} onDone={t=>{setCreating(null);setMsg({ok:t});load();onChange?.();}}/>}
     {action?.kind==="valider"&&<ValidateForm ctx={ctx} d={action.d} pm={pm} api={api} onClose={()=>setAction(null)} onRun={(body)=>run("/api/stock/demandes/"+action.d.id+"/valider",body,"Demande validée : le stock disponible est réservé.")}/>}
     {action?.kind==="rejeter"&&<RejectForm onClose={()=>setAction(null)} onRun={motif=>run("/api/stock/demandes/"+action.d.id+"/rejeter",{motif},"Demande rejetée.")}/>}
     {action?.kind==="sortie"&&<IssueForm ctx={ctx} d={action.d} pm={pm} onClose={()=>setAction(null)} onRun={body=>run("/api/stock/demandes/"+action.d.id+"/sortie",body,"Sortie enregistrée.")}/>}
@@ -48,18 +49,18 @@ export function Requests({api,ctx,pieces,preset,openPiece}){
 
 function RequestForm({api,ctx,pieces,initial,onClose,onDone}){
   const [wos,setWos]=useState([]),[panne,setPanne]=useState(String(initial.panne_id||"")),[lines,setLines]=useState(initial.piece_id?[{piece_id:String(initial.piece_id),quantite:1}]:[{piece_id:"",quantite:1}]);
-  const [suggest,setSuggest]=useState([]),[commentaire,setCommentaire]=useState(""),[busy,setBusy]=useState(false),[err,setErr]=useState(""),[q,setQ]=useState("");
+  const [suggest,setSuggest]=useState([]),[commentaire,setCommentaire]=useState(""),[priorite,setPriorite]=useState("Normale"),[busy,setBusy]=useState(false),[err,setErr]=useState(""),[q,setQ]=useState("");
   useEffect(()=>{api("/api/stock/wo-ouverts"+(panne?"?panne="+panne:"")).then(setWos).catch(e=>setErr(e.message));},[]);
   const wo=wos.find(w=>String(w.id)===panne);
   useEffect(()=>{if(wo?.machine)api("/api/stock/machine/"+encodeURIComponent(wo.machine)).then(setSuggest).catch(()=>setSuggest([]));else setSuggest([]);},[wo?.machine]);
   const addPiece=id=>{if(lines.some(l=>String(l.piece_id)===String(id)))return;setLines([...lines.filter(l=>l.piece_id),{piece_id:String(id),quantite:1}]);};
-  const submit=async()=>{setBusy(true);setErr("");try{await api("/api/stock/demandes",{method:"POST",body:JSON.stringify({panne_id:panne,lignes:lines,commentaire})});onDone("Demande envoyée au responsable pour validation.");}catch(e){setErr(e.message);}finally{setBusy(false);}};
+  const submit=async()=>{setBusy(true);setErr("");try{await api("/api/stock/demandes",{method:"POST",body:JSON.stringify({panne_id:panne,lignes:lines,commentaire,priorite})});onDone("Demande envoyée au responsable pour validation.");}catch(e){setErr(e.message);}finally{setBusy(false);}};
   const woList=wos.filter(w=>matches(q,w.wo,w.machine,w.probleme,w.unite)).slice(0,200);
   return <Modal title="Demande de pièces pour un WO" onClose={onClose} onSubmit={submit} busy={busy} submitLabel="Envoyer la demande" wide>
     {err&&<Notice message={{err}}/>}
     <div className="stk-form">
-      <Field label="Rechercher un WO ouvert"><input value={q} onChange={e=>setQ(e.target.value)} placeholder="N° WO, machine, problème…"/></Field>
-      <Field label="Work order"><select value={panne} onChange={e=>setPanne(e.target.value)} required><option value="">Choisir…</option>{woList.map(w=><option key={w.id} value={w.id}>WO {w.wo||w.id} · {w.machine} · {String(w.probleme||"").slice(0,50)}</option>)}</select></Field>
+      {!initial.panne_id&&<Field label="Rechercher un WO ouvert"><input value={q} onChange={e=>setQ(e.target.value)} placeholder="N° WO, machine, problème…"/></Field>}
+      <Field label="Work order"><select value={panne} onChange={e=>setPanne(e.target.value)} required disabled={Boolean(initial.panne_id)}><option value="">Choisir…</option>{woList.map(w=><option key={w.id} value={w.id}>WO {w.wo||w.id} · {w.machine} · {String(w.probleme||"").slice(0,50)}</option>)}</select></Field>
     </div>
     {suggest.length>0&&<div className="stk-suggest"><span>Pièces compatibles avec {wo.machine} :</span>{suggest.map(p=><button type="button" key={p.id} className={"stk-chip"+(p.disponible>0?"":" off")} onClick={()=>addPiece(p.id)}>{p.reference} · dispo {fmt(p.disponible)}</button>)}</div>}
     <div className="stk-lines">{lines.map((l,i)=>{const p=pieces.find(x=>String(x.id)===String(l.piece_id));return <div className="stk-line" key={i}>
@@ -68,6 +69,7 @@ function RequestForm({api,ctx,pieces,initial,onClose,onDone}){
       <span className="stk-avail">{p?"Dispo "+fmt(p.disponible):""}</span>
       <button type="button" className="stk-icon" aria-label="Retirer" onClick={()=>setLines(lines.filter((_,j)=>j!==i))}><Trash2/></button></div>;})}
       <button type="button" className="stk-ghost" onClick={()=>setLines([...lines,{piece_id:"",quantite:1}])}><Plus/> Ajouter une pièce</button></div>
+    <Field label="Priorité"><select value={priorite} onChange={e=>setPriorite(e.target.value)}><option>Urgente</option><option>Normale</option><option>Basse</option></select></Field>
     <Field label="Commentaire" full><textarea rows={2} value={commentaire} onChange={e=>setCommentaire(e.target.value)}/></Field>
   </Modal>;
 }

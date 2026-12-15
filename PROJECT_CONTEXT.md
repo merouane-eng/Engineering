@@ -12,7 +12,14 @@
 - Interface : `client/src/stock/` (module Stock à onglets, section Stock de l'Accueil `StockHome.jsx`, consommation PM `PmStockConsumption.jsx`). QR pièce : `/?p=<référence>`.
 - Droits : lignes `stock`, `stock_mouvements`, `stock_magasins`, `stock_transferts`, `stock_inventaire` (Voir / Ajouter / Modifier, sens détaillé dans `STOCK_RIGHTS`). Les opérations sur un magasin exigent qu'il soit affecté à une unité de l'utilisateur (ou qu'il en soit responsable) ; l'admin a tous les magasins.
 - Exclus volontairement : achats, fournisseurs, prix, valorisation.
-- Tests : `tests/stock.test.mjs`, `tests/stock-routes.test.mjs`.
+- Stock intelligent v2 (15 déc 2026, migration `20261215170000_stock_intelligence.sql`, additive) :
+  - Kits de pièces PM `stk_kits_pm` (machine + fréquence facultative ; une ligne de fréquence remplace la ligne « toutes fréquences »).
+  - `stk_demandes.origine` WO|PM, `pm_programmee_id`, `date_besoin`, `priorite`. Réservation anticipée d'un kit PM = demande origine PM validée (RESERVATION). À la réalisation de la PM : LIBERATION + CONSO_PM dans le même appel `stk_appliquer`, demande clôturée. Suppression de PM = libération.
+  - Analyse (`server/stockIntelligence.js`, fonctions pures) : couverture, date de rupture estimée, besoins PM sur l'horizon (alloués par date), ABC 12 mois, dormantes, surstock, seuils suggérés, quantité à réapprovisionner. Paramètres dans `stk_parametres` clé `analyse`.
+  - Routes : `/api/stock/analyse`, `/actions`, `/pm-besoins`, `/kits`, `/pm/:id` (+ `/reserver`, `/liberer`), `/wo/:id`, `/pieces/:id/seuils`, `/parametres/analyse`.
+  - Les sorties WO et consommations PM du stock s'ajoutent à `pieces_historique` (historique machine unique).
+  - Interface : navigation groupée (Pilotage, Stock, Opérations, Configuration), tableau de bord avec centre d'actions, Analyse & réappro, Besoins PM & kits, panneau « Pièces » d'un WO dans la Liste des pannes (`WoStockPanel.jsx`), reprise du kit dans la réalisation PM.
+- Tests : `tests/stock.test.mjs`, `tests/stock-routes.test.mjs`, `tests/stockIntelligence.test.mjs`.
 
 ## Skill matrix (14 déc 2026, branche test)
 - Tables additives `skm_elements` (groupe, unite nullable, type machine|competence, code unique par groupe, niveau_requis 0–4, ordre, actif), `skm_evaluations` (PK effectif_id+element_id, niveau 0–4), `skm_historique`. RLS sans policy. Migration `supabase/migrations/20261214113000_skill_matrix.sql`.

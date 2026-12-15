@@ -1525,7 +1525,7 @@ app.post("/api/pm/:id/realiser", requireAuth, requirePermission("pm","edit"), as
     }
     const technician = req.user.role === "admin" ? String(req.body.technicien || "").trim() : [req.user.nom, req.user.prenom].filter(Boolean).join(" ").trim();
     if (!technician) return res.status(400).json({ error: "Technicien obligatoire" });
-    const stockProblem=await stock.checkPMConsumption(req.user,req.body.stock_conso);
+    const stockProblem=await stock.checkPMConsumption(req.user,req.body.stock_conso,pm.id);
     if(stockProblem)return res.status(409).json({error:stockProblem});
     const now = localTimestamp();
     const payload = {
@@ -1567,6 +1567,8 @@ app.post("/api/pm/supprimer", requireAuth, async (req, res) => {
   if(ids.length>500)return res.status(400).json({error:"500 PM maximum par suppression."});
   try{
     const list="in.("+ids.join(",")+")";
+    // Les réservations de kit des PM supprimées retournent au stock disponible.
+    await stock.releaseForPM(req.user,ids).catch(()=>{});
     await supabaseRequest(HISTORY_TABLE,{method:"DELETE",query:"?pm_programmee_id="+list});
     const deleted=await supabaseRequest("pm_programmees",{method:"DELETE",query:"?id="+list+"&select=id",prefer:"return=representation"});
     return res.json({ok:true,supprimees:Array.isArray(deleted)?deleted.length:ids.length});
@@ -2228,7 +2230,8 @@ registerExcelRoutes(app,{requireAuth,supabaseRequest,remoteEffectifWithUnits,loc
 const machineParts=registerMachinePartsRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll,visibleMachineRows,remoteModuleRows,isAdmin,isLead,permittedModule,permissionAllowed,localTimestamp});
 const notifications=registerNotificationRoutes(app,{requireAuth,supabaseRequest,remoteModuleRows,canValidatePM,permittedModule,accessManager,localTimestamp,
   todayLocal:()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Algiers",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())});
-const stock=registerStockRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll,permissionAllowed,isAdmin,allowedUnitsForUser,visibleMachineRows,localTimestamp});
+const stock=registerStockRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll,permissionAllowed,isAdmin,allowedUnitsForUser,visibleMachineRows,localTimestamp,
+  pmUnitsForUser:async user=>pmLocationsForUser(user,await allowedUnitsForUser(user))});
 registerSkillRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll,permissionAllowed,isAdmin,sameDepartment,allowedUnitsForUser});
 accessManager.register(app,requireAuth);
 const desktopSettings=createSettingsHandlers({supabaseRequest,remoteEffectifWithUnits});

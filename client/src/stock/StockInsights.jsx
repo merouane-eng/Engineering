@@ -1,6 +1,6 @@
 // Alertes intelligentes, rapports (Excel / PDF via impression) et paramètres du stock (catégories, unités, journal).
 import React,{useEffect,useState} from "react";
-import {BellRing,FileSpreadsheet,Printer,Plus,Tags,Ruler,ScrollText,AlertTriangle} from "lucide-react";
+import {BellRing,FileSpreadsheet,Printer,Plus,Tags,Ruler,ScrollText,AlertTriangle,Gauge} from "lucide-react";
 import {fmt,dateTime,Badge,Notice,Field,download} from "./stockShared.jsx";
 
 export function Alerts({api,openPiece}){
@@ -8,11 +8,11 @@ export function Alerts({api,openPiece}){
   useEffect(()=>{api("/api/stock/alertes").then(setRows).catch(e=>setErr(e.message));},[]);
   if(err)return <Notice message={{err}}/>;
   if(!rows)return <div className="stk-skel tall"/>;
-  const codes=[["rupture","Ruptures"],["securite","Sous sécurité"],["minimum","Sous minimum"],["point_commande","Point de commande"],["consommation","Consommation inhabituelle"]];
+  const codes=[["rupture","Ruptures"],["securite","Sous sécurité"],["minimum","Sous minimum"],["point_commande","Point de commande"],["consommation","Consommation inhabituelle"],["besoin_pm","Besoins PM non couverts"],["rupture_prevue","Rupture prévue < 15 j"],["surstock","Surstock"],["dormant","Dormantes"]];
   const list=rows.filter(a=>!code||a.code===code);
   return <section className="stk-panel">
     <div className="stk-alertSummary">{codes.map(([k,l])=>{const n=rows.filter(a=>a.code===k).length;return <button type="button" key={k} className={"a-"+k+(code===k?" active":"")} onClick={()=>setCode(code===k?"":k)}><strong>{n}</strong><span>{l}</span></button>;})}</div>
-    <p className="stk-meta">Les alertes sont calculées sur le stock disponible (physique − réservé) et la consommation réelle WO/PM : consommation des 30 derniers jours comparée à la moyenne mensuelle des 6 mois précédents.</p>
+    <p className="stk-meta">Les alertes sont calculées sur le stock disponible (physique − réservé), la consommation réelle WO/PM (30 derniers jours comparés à la moyenne des 6 mois précédents) et les kits des PM planifiées.</p>
     {!list.length?<div className="stk-empty"><BellRing/>Aucune alerte.</div>:
     <div className="stk-alertList">{list.map((a,i)=><button type="button" key={i} className={"stk-alert lvl"+a.niveau} onClick={()=>openPiece(a.piece_id)}>
       <AlertTriangle/><div><strong>{a.reference} — {a.designation}</strong><span>{a.label}</span></div>
@@ -61,10 +61,22 @@ export function StockSettings({api,ctx,reloadCtx}){
         <div className="stk-chips">{ctx.unites_mesure.map(u=><span key={u.code} className="stk-chip">{u.libelle}</span>)}</div>
         <form className="stk-inline" onSubmit={e=>{e.preventDefault();if(unit.code.trim())post("/api/stock/unites-mesure",unit,"Unité ajoutée.").then(()=>setUnit({code:"",libelle:""}));}}>
           <input value={unit.code} onChange={e=>setUnit({...unit,code:e.target.value})} placeholder="Code (ex. Rouleau)"/><input value={unit.libelle} onChange={e=>setUnit({...unit,libelle:e.target.value})} placeholder="Libellé"/><button type="submit" className="primary"><Plus/> Ajouter</button></form></article>}
+      {ctx.droits.stock_magasins.edit&&<AnalysisSettings api={api} onSaved={t=>setMsg({ok:t})} onError={e=>setMsg({err:e})}/>}
       <article className="stk-box"><h3>Droits du module Stock</h3><p className="stk-meta">Les droits se règlent dans Paramètres › Autorisations, lignes « Stock — … » (par rôle, poste ou personne). Les opérations sur un magasin demandent en plus qu'il soit affecté à une de vos unités (ou que vous en soyez responsable).</p></article>
     </div>
     {audit&&<><h3 className="stk-formTitle"><ScrollText/> Journal des opérations sensibles</h3>
       {!audit.length?<div className="stk-empty">Aucune opération.</div>:<div className="tableWrap stk-table compact"><table><thead><tr><th>Date</th><th>Action</th><th>Objet</th><th>Utilisateur</th></tr></thead>
         <tbody>{audit.map(a=><tr key={a.id}><td className="nowrap">{dateTime(a.cree_le)}</td><td>{a.action.replace(/_/g," ")}</td><td>{a.entite} #{a.entite_id}</td><td>{a.utilisateur_nom}</td></tr>)}</tbody></table></div>}</>}
   </section>;
+}
+
+function AnalysisSettings({api,onSaved,onError}){
+  const [d,setD]=useState(null);
+  useEffect(()=>{api("/api/stock/analyse").then(x=>setD(x.parametres)).catch(()=>{});},[]);
+  if(!d)return null;
+  const F=[["horizon_pm_jours","Horizon des besoins PM (jours)"],["reservation_pm_jours","Réserver les kits PM (jours avant)"],["couverture_cible_jours","Couverture cible (jours)"],["jours_dormant","Pièce dormante après (jours sans sortie)"]];
+  return <article className="stk-box"><h3><Gauge/> Analyse intelligente</h3>
+    <form className="stk-paramGrid" onSubmit={async e=>{e.preventDefault();try{setD(await api("/api/stock/parametres/analyse",{method:"PUT",body:JSON.stringify(d)}));onSaved("Paramètres d'analyse enregistrés.");}catch(x){onError(x.message);}}}>
+      {F.map(([k,l])=><label key={k}><span>{l}</span><input type="number" min="0" value={d[k]} onChange={e=>setD({...d,[k]:e.target.value})}/></label>)}
+      <button type="submit" className="primary">Enregistrer</button></form></article>;
 }

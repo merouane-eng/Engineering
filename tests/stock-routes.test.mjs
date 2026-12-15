@@ -167,3 +167,45 @@ test("Vue d'ensemble de l'Accueil et rapports à partir des données réelles", 
     assert.ok(Array.isArray(r.body.lignes),type);
   }
 });
+
+test("PM : kit, réservation anticipée, réalisation = libération + consommation, historique machine", async()=>{
+  const d=new Date(Date.now()+3*864e5).toISOString().slice(0,10);
+  const {call,f,stock}=harness({...seed,stk_kits_pm:[],pieces_historique:[],
+    pm_programmees:[{id:7,machine_tag:"M1",machine_designation:"Machine 1",unite:"U1",frequence:"Mensuelle",date_prevue:d,statut:"Planifiée"}]});
+  assert.equal((await call("post","/api/stock/kits",tech,{body:{machine_tag:"M1",piece_id:1,quantite:2}})).status,403,"un technicien ne gère pas les kits");
+  const k=await call("post","/api/stock/kits",admin,{body:{machine_tag:"M1",piece_id:1,quantite:2}});
+  assert.equal(k.status,201,JSON.stringify(k.body));
+  const needs=await call("get","/api/stock/pm-besoins",sup);
+  assert.equal(needs.status,200,JSON.stringify(needs.body));
+  assert.equal(needs.body.besoins[0].statut,"Couverte");
+  const r=await call("post","/api/stock/pm/:id/reserver",sup,{params:{id:7},body:{}});
+  assert.equal(r.status,201,JSON.stringify(r.body));
+  assert.equal(f.db.stk_soldes[0].qte_reservee,2);
+  assert.equal((await call("post","/api/stock/pm/:id/reserver",sup,{params:{id:7},body:{}})).status,409,"pas de double réservation");
+  const info=await call("get","/api/stock/pm/:id",tech,{params:{id:7}});
+  assert.equal(info.body.reservation.statut,"Validée");
+  // Disponible hors réservation = 3 ; avec la réservation de cette PM, 5 sont utilisables.
+  assert.equal(await stock.checkPMConsumption(sup,[{piece_id:1,magasin_id:1,quantite:5}],7),null);
+  await stock.consumeForPM(sup,{id:7,machine_tag:"M1"},{id:70,date_fin:"2026-12-16 10:00"},[{piece_id:1,magasin_id:1,quantite:1}],"k");
+  assert.equal(f.db.stk_soldes[0].qte_reservee,0,"la réservation est libérée");
+  assert.equal(f.db.stk_soldes[0].qte_physique,4,"seule la quantité réellement utilisée est déduite");
+  assert.equal(f.db.stk_demandes[0].statut,"Clôturée");
+  assert.equal(f.db.pieces_historique[0].source,"PM");assert.equal(f.db.pieces_historique[0].reference,"BRG-1");
+  const a=await call("get","/api/stock/analyse",sup);
+  assert.equal(a.status,200,JSON.stringify(a.body));
+  assert.equal(a.body.pieces[0].reference,"BRG-1");
+  const act=await call("get","/api/stock/actions",sup);
+  assert.equal(act.status,200,JSON.stringify(act.body));
+});
+
+test("WO : panneau stock du WO et historique machine à la sortie", async()=>{
+  const {call,f}=harness({...seed,pieces_historique:[]});
+  const c=await call("post","/api/stock/demandes",tech,{body:{panne_id:50,lignes:[{piece_id:1,quantite:1}]}});
+  await call("post","/api/stock/demandes/:id/valider",sup,{params:{id:c.body.id},body:{}});
+  const line=f.db.stk_demande_lignes[0];
+  await call("post","/api/stock/demandes/:id/sortie",sup,{params:{id:c.body.id},body:{cle:"z",lignes:[{id:line.id,quantite:1}]}});
+  assert.equal(f.db.pieces_historique[0].source,"Panne");assert.equal(f.db.pieces_historique[0].wo,"WO-50");
+  const w=await call("get","/api/stock/wo/:id",tech,{params:{id:50}});
+  assert.equal(w.status,200,JSON.stringify(w.body));
+  assert.equal(w.body.demandes.length,1);assert.equal(w.body.mouvements.length,2);
+});
