@@ -1,7 +1,7 @@
 // Module Stock intelligent (pièces de rechange) intégré à Engineering : une seule entrée de navigation,
 // une navigation interne regroupée (Pilotage, Stock, Opérations, Configuration).
 import React,{useEffect,useMemo,useState} from "react";
-import {Boxes,Package,Warehouse,ArrowLeftRight,ClipboardList,ClipboardCheck,BellRing,FileBarChart,Settings2,History,Plus,Search,RotateCcw,MapPin,Pencil,LayoutDashboard,BrainCircuit,CalendarClock,PackagePlus} from "lucide-react";
+import {PanelLeftClose,PanelLeftOpen,ChevronDown,Boxes,Package,Warehouse,ArrowLeftRight,ClipboardList,ClipboardCheck,BellRing,FileBarChart,Settings2,History,Plus,Search,RotateCcw,MapPin,Pencil,LayoutDashboard,BrainCircuit,CalendarClock,PackagePlus} from "lucide-react";
 import "./stock.css";
 import {fmt,dateTime,matches,Modal,Badge,Notice,Field,PieceSelect,MagasinSelect} from "./stockShared.jsx";
 import {PartsCatalogue,PartDetail} from "./StockParts.jsx";
@@ -24,7 +24,12 @@ export default function StockModule({api,user,preset,onNavigate}){
   const [ctx,setCtx]=useState(null),[error,setError]=useState("");
   const [tab,setTab]=useState(preset?.tab||"tableau");
   const [pieces,setPieces]=useState([]),[detail,setDetail]=useState(preset?.piece||null),[find,setFind]=useState(""),[moving,setMoving]=useState(null),[msg,setMsg]=useState(null);
+  const [reqKey,setReqKey]=useState(0),[counts,setCounts]=useState({}),[collapsed,setCollapsed]=useState(()=>localStorage.getItem("stk_nav_collapsed")==="1"),[drawer,setDrawer]=useState(false);
   const loadCtx=()=>api("/api/stock/context").then(setCtx).catch(e=>setError(e.message));
+  const loadCounts=()=>api("/api/stock/actions").then(setCounts).catch(()=>{});
+  useEffect(()=>{loadCounts();},[tab]);
+  const toggleNav=()=>{const v=!collapsed;setCollapsed(v);localStorage.setItem("stk_nav_collapsed",v?"1":"0");};
+  const pick=id=>{setTab(id);setDrawer(false);};
   const loadPieces=()=>api("/api/stock/pieces").then(setPieces).catch(e=>setError(e.message));
   useEffect(()=>{loadCtx();loadPieces();},[]);
   const hits=useMemo(()=>find.trim().length<2?[]:pieces.filter(p=>matches(find,p.reference,p.designation,p.fabricant,p.ref_fabricant,p.categorie,(p.machines||[]).join(" "))).slice(0,8),[find,pieces]);
@@ -36,6 +41,12 @@ export default function StockModule({api,user,preset,onNavigate}){
   const label=flat.find(t=>t[0]===current)?.[1];
   const shared={api,ctx,user,pieces,reloadPieces:loadPieces,reloadCtx:loadCtx,openPiece:id=>setDetail(id),onNavigate};
   const active=pieces.filter(p=>p.actif!==false);
+  // Pastilles : ce qui attend l'utilisateur dans chaque section (données du centre d'actions).
+  const badge={tableau:0,demandes:(counts.demandes_a_valider||0)+(counts.demandes_a_servir||0),pm:counts.pm_a_reserver||0,
+    transferts:(counts.transferts_a_approuver||0)+(counts.transferts_a_expedier||0)+(counts.transferts_a_recevoir||0),
+    inventaires:(counts.inventaires_a_valider||0),alertes:counts.ruptures||0,analyse:counts.a_reapprovisionner||0};
+  const tone={alertes:"bad",analyse:"warn"};
+  const CurrentIcon=flat.find(t=>t[0]===current)?.[2]||Boxes;
   return <div className="stk">
     <header className="stk-top">
       <div className="stk-topTitle"><span className="stk-logo"><Boxes/></span><div><span className="stk-eyebrow">STOCK PIÈCES DE RECHANGE</span><h1>{label}</h1></div></div>
@@ -44,21 +55,26 @@ export default function StockModule({api,user,preset,onNavigate}){
           <span><strong>{p.reference}</strong> {p.designation}<small>{p.categorie}{p.machines?.length?" · "+p.machines.slice(0,3).join(", "):""}</small></span><b className={p.disponible>0?"pos":"neg"}>{fmt(p.disponible)}</b></button>)}</div>}</div>
       <div className="stk-topStats"><span><b>{fmt(active.length)}</b> pièces</span><span><b>{fmt(ctx.magasins.filter(m=>m.statut==="Actif").length)}</b> magasins</span><span><b>{fmt(active.reduce((a,p)=>a+Number(p.disponible||0),0))}</b> disponible</span></div>
       <div className="stk-topActions">
-        {ctx.droits.stock.create&&<button type="button" className="stk-ghost" onClick={()=>setTab("demandes")}><ClipboardList/> Demande WO</button>}
+        {ctx.droits.stock.create&&<button type="button" className="stk-ghost" onClick={()=>{setReqKey(k=>k+1);pick("demandes");}}><ClipboardList/> Demande WO</button>}
         {ctx.droits.stock_mouvements.create&&<button type="button" className="primary" onClick={()=>setMoving({type:"ENTREE"})}><PackagePlus/> Mouvement</button>}
       </div>
     </header>
-    <div className="stk-layout">
-      <nav className="stk-nav" aria-label="Sections du stock">{groups.map(([g,items])=><div key={g} className="stk-navGroup"><span>{g}</span>
-        {items.map(([id,l,Icon])=><button key={id} type="button" aria-current={current===id?"page":undefined} className={current===id?"active":""} onClick={()=>setTab(id)}><Icon/>{l}</button>)}</div>)}</nav>
+    <div className={"stk-layout"+(collapsed?" collapsed":"")}>
+      <button type="button" className="stk-navToggle" aria-expanded={drawer} aria-controls="stk-nav" onClick={()=>setDrawer(!drawer)}><CurrentIcon/><span>{label}</span>{badge[current]>0&&<em>{badge[current]}</em>}<ChevronDown className={drawer?"up":""}/></button>
+      <nav id="stk-nav" className={"stk-nav"+(drawer?" open":"")} aria-label="Sections du stock">
+        {groups.map(([g,items])=><div key={g} className="stk-navGroup"><span>{g}</span>
+          {items.map(([id,l,Icon])=><button key={id} type="button" title={collapsed?l:undefined} aria-current={current===id?"page":undefined} className={current===id?"active":""} onClick={()=>pick(id)}>
+            <Icon/><span className="stk-navLabel">{l}</span>{badge[id]>0&&<em className={tone[id]||""}>{badge[id]}</em>}</button>)}</div>)}
+        <button type="button" className="stk-collapse" onClick={toggleNav} aria-label={collapsed?"Déplier le menu":"Replier le menu"}>{collapsed?<PanelLeftOpen/>:<><PanelLeftClose/><span className="stk-navLabel">Replier le menu</span></>}</button>
+      </nav>
       <main className="stk-main">
         {error&&<Notice message={{err:error}} onClose={()=>setError("")}/>}
         <Notice message={msg} onClose={()=>setMsg(null)}/>
-        {current==="tableau"&&<StockDashboard {...shared} go={setTab}/>}
+        {current==="tableau"&&<StockDashboard {...shared} go={pick}/>}
         {current==="analyse"&&<StockAnalysis {...shared}/>}
         {current==="stock"&&<Balances {...shared}/>}
         {current==="pieces"&&<PartsCatalogue {...shared}/>}
-        {current==="demandes"&&<Requests {...shared} preset={preset}/>}
+        {current==="demandes"&&<Requests key={reqKey} {...shared} preset={reqKey?{nouvelle:true}:preset} onChange={loadCounts}/>}
         {current==="pm"&&<PmNeeds {...shared}/>}
         {current==="mouvements"&&<Movements {...shared}/>}
         {current==="transferts"&&<Transfers {...shared}/>}

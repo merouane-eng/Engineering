@@ -87,6 +87,14 @@ export function stockErrorMessage(message,pieces=new Map(),magasins=new Map()){
   return null;
 }
 
+// Les quantités demandées (clé "pièce:magasin") sont-elles toutes couvertes par les lignes réservées ?
+export function coveredByReservation(need,lines){
+  for(const [k,q] of need){const [p,m]=k.split(":").map(Number);
+    const r=lines.filter(l=>Number(l.piece_id)===p&&Number(l.magasin_id)===m).reduce((a,l)=>a+num(l.qte_reservee),0);
+    if(q>r)return false;}
+  return need.size>0;
+}
+
 export function registerStockRoutes(app,deps){
   const {requireAuth,supabaseRequest,supabaseReadAll,permissionAllowed,isAdmin,allowedUnitsForUser,visibleMachineRows,localTimestamp}=deps;
   const get=(table,query)=>supabaseRequest(table,{query});
@@ -393,24 +401,46 @@ export function registerStockRoutes(app,deps){
       res.json(rows);
     }catch(e){fail(res,e,"Chargement des demandes impossible");}
   });
+  // Création d'une demande de pièces pour un WO (module Stock, panneau du WO, ou directement depuis la Saisie panne).
+  // mode "demande" : en attente du responsable ; "reserver" : validée et réservée tout de suite (droit de validation) ;
+  // "sortie" : validée, réservée puis sortie immédiatement (droits de validation et de sortie).
+  async function createDemandeForPanne(user,panne,b){
+    const lignes=(Array.isArray(b.lignes)?b.lignes:[]).map(l=>({piece_id:Number(l.piece_id),magasin_id:Number(l.magasin_id)||null,qte_demandee:num(l.quantite)}))
+      .filter(l=>l.piece_id&&l.qte_demandee>0).slice(0,40);
+    if(!lignes.length)throw Object.assign(new Error("Ajoutez au moins une pièce avec une quantité."),{status:400});
+    if(!isAdmin(user)&&!(await allowedUnitsForUser(user)).includes(panne.unite))throw Object.assign(new Error("Work order hors de vos localisations."),{status:403});
+    let mode=["reserver","sortie"].includes(b.mode)?b.mode:"demande";
+    if(mode!=="demande"&&!can(user,"stock_mouvements","edit"))mode="demande";
+    if(mode==="sortie"&&!can(user,"stock_mouvements","create"))mode="reserver";
+    const me=who(user);
+    const d=(await post("stk_demandes",[{numero:numero("DEM"),statut:"En attente",panne_id:panne.id,wo:panne.wo||null,machine_tag:panne.machine||null,demandeur_id:me.id,demandeur_nom:me.nom,commentaire:txt(b.commentaire,500)||null,
+      origine:"WO",priorite:["Urgente","Normale","Basse"].includes(b.priorite)?b.priorite:"Normale"}]))[0];
+    const rows=await post("stk_demande_lignes",lignes.map(l=>({...l,demande_id:d.id,qte_reservee:0,qte_sortie:0,qte_liberee:0})));
+    audit(user,"demande_creee","stk_demandes",d.id,{panne_id:panne.id,lignes:lignes.length,mode});
+    const out={demande:d,mode,statut:"En attente"};
+    if(mode==="demande")return out;
+    await reserveDemande(user,{...d,lignes:rows});out.statut="Validée";
+    const [fresh]=await demandesWithLines("&id=eq."+d.id);
+    out.reserve=fresh.lignes.reduce((a,l)=>a+num(l.qte_reservee),0);
+    out.demande_qte=fresh.lignes.reduce((a,l)=>a+num(l.qte_demandee),0);
+    if(mode==="sortie"){
+      const ops=fresh.lignes.filter(l=>num(l.qte_reservee)>0&&l.magasin_id).map(l=>({type:"CONSO_WO",piece_id:l.piece_id,magasin_id:l.magasin_id,quantite:num(l.qte_reservee),
+        demande_id:d.id,demande_ligne_id:l.id,panne_id:panne.id,wo:panne.wo||null,machine_tag:panne.machine||null,motif:"Sortie directe à la saisie du WO",cle:"dem:"+d.id+":sortie:"+l.id+":direct"}));
+      if(ops.length){await apply(user,ops);await recordHistory(user,ops,{source:"Panne",panne_id:panne.id,wo:panne.wo||null,machine:panne.machine,commentaire:"Sortie stock "+d.numero});}
+      out.sorti=ops.reduce((a,o)=>a+o.quantite,0);
+      if(isClosedPanne(panne.statut)){const [again]=await demandesWithLines("&id=eq."+d.id);await closeDemande(user,again,"WO clôturé : quantités non consommées libérées");out.statut="Clôturée";}
+    }
+    return out;
+  }
   app.post("/api/stock/demandes",requireAuth,need("stock","create"),async(req,res)=>{
     try{
       const b=req.body||{},panneId=Number(b.panne_id);
-      const lignes=(Array.isArray(b.lignes)?b.lignes:[]).map(l=>({piece_id:Number(l.piece_id),magasin_id:Number(l.magasin_id)||null,qte_demandee:num(l.quantite)}))
-        .filter(l=>l.piece_id&&l.qte_demandee>0).slice(0,40);
       if(!panneId)return res.status(400).json({error:"Choisissez le work order concerné."});
-      if(!lignes.length)return res.status(400).json({error:"Ajoutez au moins une pièce avec une quantité."});
       const panne=(await get("pannes","?select=id,wo,machine,unite,statut&id=eq."+panneId))[0];
       if(!panne)return res.status(404).json({error:"Work order introuvable."});
-      const units=await allowedUnitsForUser(req.user);
-      if(!isAdmin(req.user)&&!units.includes(panne.unite))return res.status(403).json({error:"Work order hors de vos localisations."});
-      const me=who(req.user);
-      const d=(await post("stk_demandes",[{numero:numero("DEM"),statut:"En attente",panne_id:panne.id,wo:panne.wo||null,machine_tag:panne.machine||null,demandeur_id:me.id,demandeur_nom:me.nom,commentaire:txt(b.commentaire,500)||null,
-        origine:"WO",priorite:["Urgente","Normale","Basse"].includes(b.priorite)?b.priorite:"Normale"}]))[0];
-      await post("stk_demande_lignes",lignes.map(l=>({...l,demande_id:d.id,qte_reservee:0,qte_sortie:0,qte_liberee:0})),"id");
-      audit(req.user,"demande_creee","stk_demandes",d.id,{panne_id:panne.id,lignes:lignes.length});
-      res.status(201).json(d);
-    }catch(e){fail(res,e,"Création de la demande impossible");}
+      const r=await createDemandeForPanne(req.user,panne,b);
+      res.status(201).json({...r.demande,resultat:r});
+    }catch(e){e.status?res.status(e.status).json({error:e.message}):sendError(res,e,"Création de la demande impossible");}
   });
   // Réservation des lignes d'une demande : magasin choisi, sinon le magasin de ses unités le mieux fourni.
   // La disponibilité partielle est gérée (mode "max" : seule la partie disponible est réservée).
@@ -997,7 +1027,8 @@ export function registerStockRoutes(app,deps){
     const conso=(Array.isArray(items)?items:[]).slice(0,30).map((x,i)=>({type:"CONSO_PM",piece_id:Number(x.piece_id),magasin_id:Number(x.magasin_id),quantite:num(x.quantite),
       pm_programmee_id:pm.id,pm_realisee_id:realisee?.id||null,machine_tag:pm.machine_tag,motif:"PM "+(pm.code_pm||pm.id),cle:"pm:"+pm.id+":"+(token||realisee?.id||"x")+":"+i}))
       .filter(o=>o.piece_id&&o.magasin_id&&o.quantite>0);
-    if(conso.some(o=>!s.ids.has(o.magasin_id)))throw Object.assign(new Error("Un magasin choisi n'est pas affecté à vos unités."),{stock:true});
+    const needMap=new Map();for(const o of conso){const k=o.piece_id+":"+o.magasin_id;needMap.set(k,(needMap.get(k)||0)+o.quantite);}
+    if(!coveredByReservation(needMap,res?.lignes||[])&&conso.some(o=>!s.ids.has(o.magasin_id)))throw Object.assign(new Error("Un magasin choisi n'est pas affecté à vos unités."),{stock:true});
     const release=res?res.lignes.filter(l=>num(l.qte_reservee)>0&&l.magasin_id).map(l=>({type:"LIBERATION",piece_id:l.piece_id,magasin_id:l.magasin_id,quantite:num(l.qte_reservee),
       demande_id:res.id,demande_ligne_id:l.id,pm_programmee_id:pm.id,machine_tag:pm.machine_tag,motif:"PM réalisée : réservation convertie en consommation",cle:"dem:"+res.id+":liberation:"+l.id})):[];
     if(!conso.length&&!res)return [];
@@ -1015,16 +1046,19 @@ export function registerStockRoutes(app,deps){
   async function checkPMConsumption(user,items,pmId=null){
     const list=(Array.isArray(items)?items:[]).filter(x=>Number(x.piece_id)&&Number(x.magasin_id)&&num(x.quantite)>0);
     if(!list.length)return null;
-    if(!can(user,"stock_mouvements","create"))return "Vous n'avez pas le droit d'enregistrer une consommation de stock.";
-    const s=await scope(user);if(list.some(x=>!s.ids.has(Number(x.magasin_id))))return "Un magasin choisi n'est pas affecté à vos unités.";
     const [soldes,res]=await Promise.all([get("stk_soldes","?select=*&piece_id="+inList(ids(list.map(x=>x.piece_id)))),pmId?pmReservations([Number(pmId)]):new Map()]);
     const mine=res.get(Number(pmId))?.lignes||[];
     const need=new Map();for(const x of list){const k=x.piece_id+":"+x.magasin_id;need.set(k,(need.get(k)||0)+num(x.quantite));}
+    // Un technicien peut consommer le kit réservé pour sa PM ; au-delà, le droit de sortie est nécessaire.
+    if(!coveredByReservation(need,mine)){
+      if(!can(user,"stock_mouvements","create"))return "Vous pouvez consommer uniquement les pièces réservées pour cette PM. Pour d'autres pièces, demandez à votre responsable.";
+      const s=await scope(user);if(list.some(x=>!s.ids.has(Number(x.magasin_id))))return "Un magasin choisi n'est pas affecté à vos unités.";
+    }
     for(const [k,q] of need){const [p,m]=k.split(":").map(Number);
       const d=soldes.filter(s=>s.piece_id===p&&s.magasin_id===m).reduce((a,s)=>a+num(s.qte_physique)-num(s.qte_reservee),0)
         +mine.filter(l=>l.piece_id===p&&l.magasin_id===m).reduce((a,l)=>a+num(l.qte_reservee),0);
       if(q>d)return "Stock insuffisant pour une pièce consommée (disponible : "+d+").";}
     return null;
   }
-  return {releaseForPanne,releaseForPM,consumeForPM,checkPMConsumption,overview:async()=>buildOverview(await overview())};
+  return {createDemandeForPanne,releaseForPanne,releaseForPM,consumeForPM,checkPMConsumption,overview:async()=>buildOverview(await overview())};
 }

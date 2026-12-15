@@ -306,3 +306,82 @@ p.stk-count{width:auto;text-align:left}
   .stk-pmList{grid-template-columns:1fr}
   .stk-paramGrid{grid-template-columns:1fr}
 }
+
+/* ===== Stock v3 : navigation repliable avec pastilles, tiroir mobile, demande depuis la saisie, PM ===== */
+.stk{--s-teal:#0f766e;--s-teal-soft:color-mix(in srgb,#14b8a6 13%,transparent);--s-ring:0 0 0 3px color-mix(in srgb,#14b8a6 30%,transparent);--s-radius:14px;--s-ease:cubic-bezier(.2,.7,.2,1)}
+:root[data-theme="dark"] .stk{--s-teal:#5eead4}
+.stk button:focus-visible,.stk input:focus-visible,.stk select:focus-visible,.stk a:focus-visible{outline:none;box-shadow:var(--s-ring)}
+.stk-layout{transition:grid-template-columns .2s var(--s-ease)}
+.stk-layout.collapsed{grid-template-columns:64px minmax(0,1fr)}
+.stk-nav{padding:10px;gap:10px;box-shadow:0 1px 0 #0f2f4f08}
+.stk-navGroup+.stk-navGroup{padding-top:10px;border-top:1px solid var(--s-line)}
+.stk-navGroup button{position:relative;height:38px;transition:background .15s,color .15s}
+.stk-navGroup button svg{color:var(--s-muted);transition:color .15s}
+.stk-navGroup button.active{background:var(--s-teal-soft);color:var(--s-teal);box-shadow:none}
+.stk-navGroup button.active::before{content:"";position:absolute;left:-10px;top:8px;bottom:8px;width:3px;border-radius:0 3px 3px 0;background:#14b8a6}
+.stk-navGroup button.active svg{color:var(--s-teal)}
+.stk-navLabel{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stk-navGroup em,.stk-navToggle em{min-width:20px;height:20px;padding:0 6px;display:inline-grid;place-items:center;border-radius:999px;background:#2563eb;color:#fff;font-style:normal;font-size:10.5px;font-weight:800}
+.stk-navGroup em.bad{background:#dc2626}.stk-navGroup em.warn{background:#d97706}
+.stk-collapse{display:flex;align-items:center;gap:9px;height:34px;padding:0 10px;border:1px dashed var(--s-line);border-radius:10px;background:transparent;color:var(--s-muted);font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+.stk-collapse:hover{color:var(--s-text);background:var(--s-soft)}
+.stk-layout.collapsed .stk-navGroup>span,.stk-layout.collapsed .stk-navLabel{display:none}
+.stk-layout.collapsed .stk-navGroup button,.stk-layout.collapsed .stk-collapse{justify-content:center;padding:0}
+.stk-layout.collapsed .stk-navGroup em{position:absolute;top:2px;right:2px;min-width:16px;height:16px;font-size:9px;padding:0 4px}
+.stk-layout.collapsed .stk-nav{padding:8px 6px}
+.stk-layout.collapsed .stk-navGroup button.active::before{left:-6px}
+.stk-navToggle{display:none}
+.stk-star{width:13px!important;height:13px!important;color:#f59e0b;margin-right:4px;vertical-align:-2px}
+/* Demande de pièces depuis la Saisie panne */
+.stk.stk-reqPicker{gap:10px;padding:0}
+.stk-reqLines{display:grid;gap:6px}
+.stk-reqLine{display:grid;grid-template-columns:minmax(0,1fr) auto 90px 46px auto;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--s-line);border-radius:12px;background:var(--s-card)}
+.stk-reqLine>div{display:grid;min-width:0}.stk-reqLine small{font-size:11px;color:var(--s-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stk-reqLine input{height:34px;border-radius:9px;text-align:right;font:inherit}
+.stk-reqOptions{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.stk-reqOptions .stk-meta{flex-basis:100%}
+.stk-inlineField{display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:700;color:var(--s-muted)}
+.stk-inlineField select{height:34px;border-radius:9px;font:inherit;font-size:12.5px}
+.stk-reqFoot{display:flex;align-items:center;gap:6px}
+.pf-sub{display:grid;gap:10px;padding:12px 14px;border:1px solid var(--skin-line,#dce5ef);border-radius:14px;background:var(--skin-elevated,#f8fafd)}
+.pf-sub h4{display:flex;align-items:center;gap:7px;margin:0;font-size:13.5px}
+.pf-sub+.pf-sub{margin-top:10px}
+.pf-outStock>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px}
+.pf-outStock>summary::-webkit-details-marker{display:none}
+.pf-outStock>summary::before{content:"▸";color:var(--skin-muted,#637991);transition:transform .15s}
+.pf-outStock[open]>summary::before{transform:rotate(90deg)}
+.pf-outStock>summary h4,.pf-outStock>summary .pmPartsTitle{margin:0}
+.stk-pmConso .pmPartsTitle{display:inline-flex;align-items:center;gap:6px}
+.stk-pmConso .pmPartsTitle svg{width:15px;height:15px}
+@media(max-width:980px){
+  .stk-layout,.stk-layout.collapsed{grid-template-columns:1fr;gap:10px}
+  .stk-navToggle{display:flex;align-items:center;gap:10px;height:44px;padding:0 14px;border:1px solid var(--s-line);border-radius:12px;background:var(--s-card);color:var(--s-text);font:inherit;font-size:14px;font-weight:800;cursor:pointer}
+  .stk-navToggle span{flex:1;text-align:left}.stk-navToggle svg.up{transform:rotate(180deg)}
+  .stk-nav,.stk-layout.collapsed .stk-nav{display:none;position:static;padding:10px}
+  .stk-nav.open{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;overflow:visible;animation:stkDrop .16s var(--s-ease)}
+  .stk-nav.open .stk-navGroup{display:grid}.stk-nav.open .stk-navGroup>span{display:block}
+  .stk-layout.collapsed .stk-nav.open .stk-navLabel{display:inline}
+  .stk-layout.collapsed .stk-nav.open .stk-navGroup button{justify-content:flex-start;padding:0 10px}
+  .stk-collapse{display:none}
+  .stk-navGroup+.stk-navGroup{padding-top:0;border-top:0}
+}
+@media(max-width:560px){.stk-nav.open{grid-template-columns:1fr}.stk-reqLine{grid-template-columns:minmax(0,1fr) 80px auto}.stk-reqLine .stk-badge{grid-column:1}.stk-reqLine>.stk-meta{display:none}}
+@keyframes stkDrop{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.stk *{animation:none!important;transition:none!important}}
+
+.stk-health{grid-template-columns:repeat(6,minmax(0,1fr))}
+.stk-topActions .primary,.stk-topActions .stk-ghost{font-size:13px;font-weight:750;padding:0 14px;border-radius:11px}
+@media(max-width:1400px){.stk-health{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:620px){.stk-health{grid-template-columns:repeat(2,minmax(0,1fr))}.stk-hCard{padding:11px}.stk-hCard strong{font-size:19px}.stk-hIcon{display:none}}
+.stk button.primary{font-size:13px;font-weight:750;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.stk-pmCard footer .primary{height:36px;padding:0 14px;border-radius:10px}
+@media(min-width:1401px) and (max-width:1699px){.stk-health{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:560px){.stk-flow{display:none}}
+.stk-pmConso{border:1px solid color-mix(in srgb,#14b8a6 40%,var(--skin-line,#cbd5e1));background:color-mix(in srgb,#14b8a6 4%,transparent);font-weight:500}
+.stk-pmConso .stk-line{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) 90px auto;gap:7px}
+.stk-pmConso .stk-line>input{width:auto}
+.stk-pmConso .stk-meta{font-weight:500}
+.stk-kitBanner span{font-weight:600;color:var(--skin-text,#203953)}
+@media(max-width:620px){.stk-pmConso .stk-line{grid-template-columns:minmax(0,1fr) 80px auto}.stk-pmConso .stk-line>select:first-child{grid-column:1/-1}}
+.stk-table table{width:100%}
+.stk-modal .stk-toolbar>select,.stk-modal .stk-toolbar>input{width:auto}

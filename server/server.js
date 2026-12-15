@@ -1978,8 +1978,15 @@ app.post("/api/pannes", requireAuth, requirePermission("saisie","create"), async
             wo:row.wo,reference:row.reference,nom:row.nom,quantite:row.quantite,date_utilisation:row.date_utilisation,technicien:row.technicien,commentaire:null,cree_par:row.technicien}))});
       }catch(error){console.warn("Copie historique pièces impossible :",error.message);}
     }
+    // Demande de pièces du stock faite directement depuis la saisie (demande, réservation ou sortie directe).
+    let stockResult=null,stockWarning="";
+    const stockLines=Array.isArray(body.stock_demande?.lignes)?body.stock_demande.lignes:[];
+    if(stockLines.length&&permissionAllowed(req.user,"stock","create")){
+      try{stockResult=await stock.createDemandeForPanne(req.user,created,body.stock_demande);}
+      catch(error){stockWarning="Panne enregistrée, mais la demande de pièces du stock a échoué : "+error.message;}
+    }
     await notifications.sweep({force:true}).catch(()=>{});
-    return res.status(201).json(created);
+    return res.status(201).json({...created,...(stockResult?{stock:stockResult}:{}),...(stockWarning?{avertissement:stockWarning}:{})});
   } catch (error) {
     return res.status(502).json({ error: `Enregistrement panne Supabase impossible: ${error.message}` });
   }

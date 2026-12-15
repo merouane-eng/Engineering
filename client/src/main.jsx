@@ -23,6 +23,7 @@ const QrScanner = React.lazy(() => import("./qr/QrScanner.jsx"));
 import MachineCombo from "./failure/MachineCombo.jsx";
 import MachinePartsPanel from "./parts/MachinePartsPanel.jsx";
 import PmStockConsumption from "./stock/PmStockConsumption.jsx";
+import StockRequestPicker from "./stock/StockRequestPicker.jsx";
 // Module Stock chargé à la demande.
 const StockModule = React.lazy(() => import("./stock/StockModule.jsx"));
 const SkillMatrix = React.lazy(() => import("./skills/SkillMatrix.jsx"));
@@ -461,6 +462,8 @@ function FailureEntry({ user, preset }) {
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState("");
+  const [stockReq, setStockReq] = useState({ mode: "demande", priorite: "Normale", lignes: [] });
+  const [savedInfo, setSavedInfo] = useState("");
   useEffect(() => {
     api("/api/saisie/context").then(data => {
       setContext(data);
@@ -532,7 +535,7 @@ function FailureEntry({ user, preset }) {
         return date && time ? `${date} ${time}` : date;
       };
       const panneDateTime = splitDateTime(draft.date_panne);
-      await api("/api/pannes", {
+      const created = await api("/api/pannes", {
         method: "POST",
         body: JSON.stringify({
           ...draft,
@@ -544,11 +547,15 @@ function FailureEntry({ user, preset }) {
           service: user.role === "admin" ? draft.service : context.service,
           technicien: user.role === "admin" ? draft.technicien : context.technician,
           downtime: downtime !== "" ? Number(downtime) : Number(draft.downtime || 0),
-          pieces
+          pieces,
+          ...(stockReq.lignes.length ? { stock_demande: { ...stockReq, lignes: stockReq.lignes.map(l => ({ piece_id: l.piece_id, quantite: Number(l.quantite) || 0 })) } } : {})
         })
       });
+      const st = created?.stock;
+      setSavedInfo(created?.avertissement || (st ? (st.mode === "sortie" ? `Pièces sorties du stock : ${st.sorti}.` : st.mode === "reserver" ? `Pièces réservées : ${st.reserve} sur ${st.demande_qte}.` : `Demande de pièces ${st.demande?.numero} envoyée au responsable.`) : ""));
       setSaved(true);
       setPieces([]);
+      setStockReq({ mode: stockReq.mode, priorite: "Normale", lignes: [] });
       setPieceDraft({ selected: "", nom_piece: "", reference_piece: "", quantite: 1 });
       setDraft({ ...empty, unite: context.units[0] || "", technicien: context.technician, service: context.service });
     } catch (err) { setError(err.message); }
@@ -557,7 +564,7 @@ function FailureEntry({ user, preset }) {
     {n:"01",t:"Identification",d:"WO · Machine · Zone",done:Boolean(draft.wo&&draft.date_panne&&draft.unite&&draft.machine&&draft.area)},
     {n:"02",t:"Description",d:"Symptômes · Commentaire",done:Boolean(draft.probleme&&draft.commentaire)},
     {n:"03",t:"Intervention",d:"Équipe · Downtime",done:Boolean(draft.date_debut&&draft.date_fin&&(user.role==="admin"?draft.technicien&&draft.service:context.technician))},
-    {n:"04",t:"Pièces & validation",d:"Consommation · Historique",done:pieces.length>0}
+    {n:"04",t:"Pièces & validation",d:"Stock · Historique",done:pieces.length>0||stockReq.lignes.length>0}
   ];
   const progress=Math.round(steps.slice(0,3).filter(x=>x.done).length/3*100);
   const selectedMachine=machines.find(item=>item.tag===draft.machine);
@@ -568,7 +575,7 @@ function FailureEntry({ user, preset }) {
       <div className="pf-progress" aria-label="Progression"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.5" className="pf-ringBg"/><circle cx="18" cy="18" r="15.5" className="pf-ring" style={{strokeDasharray:(progress*0.974)+" 100"}}/></svg><b>{progress}%</b><small>Complété</small></div>
     </header>
     <nav className="pf-steps">{steps.map(x=><a key={x.n} href={"#pf-step-"+x.n} className={x.done?"pf-step done":"pf-step"}><b>{x.done?<CheckCircle2/>:x.n}</b><span><strong>{x.t}</strong><small>{x.d}</small></span></a>)}</nav>
-    {saved&&<div className="pf-alert ok"><CheckCircle2/> Panne enregistrée avec succès.</div>}{error&&<div className="pf-alert err"><CircleAlert/> {error}</div>}
+    {saved&&<div className="pf-alert ok"><CheckCircle2/> Panne enregistrée avec succès.{savedInfo?" "+savedInfo:""}</div>}{error&&<div className="pf-alert err"><CircleAlert/> {error}</div>}
     <form className="pf-layout" onSubmit={submit}>
       <div className="pf-main">
       <section className="pf-card" id="pf-step-01"><div className="pf-head"><span className="pf-num">01</span><div><h3>Identification de la panne</h3><p>Informations essentielles sur l'équipement concerné.</p></div><span className="pf-icon pf-blue"><ClipboardList/></span></div>
@@ -592,9 +599,11 @@ function FailureEntry({ user, preset }) {
         <label>Downtime <span className="pf-hint">Calcul automatique en minutes</span><input type="number" min="0" readOnly value={draft.downtime||downtime} placeholder="Calcul automatique"/></label>
         <label>Statut {draft.date_fin&&<span className="pf-hint">Clôturé automatiquement avec la date de fin</span>}<select value={canonicalPanneStatus(draft.statut)} onChange={e=>{const value=e.target.value;if(draft.date_fin&&!isClosedPanne(value))setConfirmOpen(value);else setDraft({...draft,statut:value});}}>{[...new Set([...(context.statuses||["Open","Close"]),draft.statut].filter(Boolean).map(canonicalPanneStatus))].map(s=><option key={s} value={s}>{panneStatusLabel(s,languageForUI())}</option>)}</select></label>
       </div></section>
-      <section className="pf-card" id="pf-step-04"><div className="pf-head"><span className="pf-num">04</span><div><h3>Pièces de rechange</h3><p>Sélectionnez les pièces consommées ou ajoutez une nouvelle référence.</p></div><span className="pf-icon pf-teal"><Wrench/></span></div>
-        <p className="pf-note">Choisissez une pièce dans l’historique ou le référentiel de la machine, ou saisissez une nouvelle pièce : elle sera ajoutée automatiquement à l’historique et au référentiel après l’enregistrement de la panne.</p>
-        <PartsPicker api={api} machine={draft.machine} value={pieces} onChange={setPieces}/>
+      <section className="pf-card" id="pf-step-04"><div className="pf-head"><span className="pf-num">04</span><div><h3>Pièces de rechange</h3><p>Demandez des pièces du stock pour ce WO, ou déclarez une pièce hors stock.</p></div><span className="pf-icon pf-teal"><Wrench/></span></div>
+        {permissionAllowed(user,"stock","view")&&<div className="pf-sub"><h4><Boxes size={16}/> Pièces du stock</h4><StockRequestPicker api={api} machine={draft.machine} value={stockReq} onChange={setStockReq}/></div>}
+        <details className="pf-sub pf-outStock" open={pieces.length>0||!permissionAllowed(user,"stock","view")}><summary><h4>Pièces hors stock (historique et référentiel machine)</h4></summary>
+          <p className="pf-note">Choisissez une pièce dans l’historique ou le référentiel de la machine, ou saisissez une nouvelle pièce : elle sera ajoutée automatiquement à l’historique et au référentiel après l’enregistrement de la panne.</p>
+          <PartsPicker api={api} machine={draft.machine} value={pieces} onChange={setPieces}/></details>
       </section>
       <section className="pf-card"><div className="pf-head"><span className="pf-num pf-numGhost"><ClipboardCheck/></span><div><h3>Historique des pièces utilisées</h3><p>Traçabilité des consommations précédentes pour cette machine.</p></div></div>
         {draft.machine&&pieceContext.history.length>0&&<div className="pf-history"><table><thead><tr><th>Date</th><th>Origine</th><th>WO</th><th>Machine</th><th>Pièce</th><th>Référence</th><th>Quantité</th><th>Action</th></tr></thead><tbody>{pieceContext.history.slice(0,50).map(piece=><tr key={(piece.source||"")+piece.id}><td>{piece.date_utilisation||"—"}</td><td><span className={"pf-src pf-src-"+String(piece.source||"Panne").toLowerCase()}>{piece.source||"Panne"}</span></td><td>{piece.wo||"—"}</td><td>{piece.machine}</td><td>{piece.nom}</td><td>{piece.reference||"—"}</td><td>{piece.quantite}</td><td><button type="button" className="pf-reuse" onClick={()=>setPieces(current=>[...current,{piece_id:piece.piece_id||null,nom_piece:piece.nom,reference_piece:piece.reference||"",quantite:1}])}>Réutiliser</button></td></tr>)}</tbody></table></div>}
@@ -985,9 +994,9 @@ function PreventiveMaintenance({ user, preset }) {
         <label>Date début<input required type="datetime-local" value={realizationDraft.date_debut} onChange={e => setRealizationDraft({ ...realizationDraft, date_debut: e.target.value })} /></label>
         <label>Date fin<input required type="datetime-local" value={realizationDraft.date_fin} onChange={e => setRealizationDraft({ ...realizationDraft, date_fin: e.target.value })} /></label>
         <label className="fullField">Commentaire<textarea value={realizationDraft.commentaire} onChange={e => setRealizationDraft({ ...realizationDraft, commentaire: e.target.value })} /></label>
-        <div className="fullField pmPartsField"><span className="pmPartsTitle">Pièces de rechange utilisées</span>
-          <PartsPicker api={api} machine={realization.machine_tag} compact value={realizationDraft.pieces || []} onChange={pieces => setRealizationDraft(current => ({ ...current, pieces }))} /></div>
-        {permissionAllowed(user,"stock_mouvements","create")&&<div className="fullField"><PmStockConsumption api={api} pmId={realization.id} machine={realization.machine_tag} value={realizationDraft.stock_conso || []} onChange={stock_conso => setRealizationDraft(current => ({ ...current, stock_conso }))} /></div>}
+        {permissionAllowed(user,"stock","view")&&<div className="fullField"><PmStockConsumption api={api} pmId={realization.id} machine={realization.machine_tag} value={realizationDraft.stock_conso || []} onChange={stock_conso => setRealizationDraft(current => ({ ...current, stock_conso }))} /></div>}
+        <details className="fullField pmPartsField pf-outStock" open={(realizationDraft.pieces||[]).length>0||!permissionAllowed(user,"stock","view")}><summary><span className="pmPartsTitle">Pièces hors stock (historique et référentiel machine)</span></summary>
+          <PartsPicker api={api} machine={realization.machine_tag} compact value={realizationDraft.pieces || []} onChange={pieces => setRealizationDraft(current => ({ ...current, pieces }))} /></details>
       </div>
       <div className="modalActions"><button type="button" onClick={() => setRealization(null)}>Annuler</button><button className="primary" type="submit"><Save /> Valider la réalisation</button></div>
     </form></div>}

@@ -1,12 +1,13 @@
 // Consommation réelle de pièces du stock lors de la réalisation d'une PM.
 // Si un kit est défini (ou réservé) pour la PM, il peut être repris en un clic ; seule la quantité réellement utilisée est déduite,
 // et la réservation éventuelle est libérée dans la même opération.
-import React,{useEffect,useState} from "react";
+import React,{useEffect,useRef,useState} from "react";
 import {Plus,Trash2,Boxes,Lock,Wand2} from "lucide-react";
 import {fmt} from "./stockShared.jsx";
 
 export default function PmStockConsumption({api,pmId,machine,value,onChange}){
-  const [open,setOpen]=useState(value.length>0),[ctx,setCtx]=useState(null),[pieces,setPieces]=useState([]),[compat,setCompat]=useState([]),[stock,setStock]=useState({}),[err,setErr]=useState(""),[pmInfo,setPmInfo]=useState(null);
+  const auto=useRef(false);
+  const [open,setOpen]=useState(true),[ctx,setCtx]=useState(null),[pieces,setPieces]=useState([]),[compat,setCompat]=useState([]),[stock,setStock]=useState({}),[err,setErr]=useState(""),[pmInfo,setPmInfo]=useState(null);
   useEffect(()=>{if(pmId)api("/api/stock/pm/"+pmId).then(x=>{setPmInfo(x);if(x.reservation||x.kit.length)setOpen(true);}).catch(()=>{});},[pmId]);
   useEffect(()=>{if(!open||ctx)return;
     Promise.all([api("/api/stock/context"),api("/api/stock/pieces"),machine?api("/api/stock/machine/"+encodeURIComponent(machine)).catch(()=>[]):[]])
@@ -23,12 +24,16 @@ export default function PmStockConsumption({api,pmId,machine,value,onChange}){
         return {piece_id:String(k.piece_id),magasin_id:best?String(best.magasin_id):"",quantite:k.quantite};}));
     onChange(lines);
   };
+  // Le kit (réservé ou prévu) est repris automatiquement à l'ouverture de la réalisation.
+  useEffect(()=>{if(auto.current||!ctx||!pmInfo||value.length)return;if(pmInfo.reservation||(pmInfo.kit.length&&ctx.droits?.stock_mouvements?.create)){auto.current=true;takeKit();}},[ctx,pmInfo]);
   if(!open)return <button type="button" className="stk-ghost" onClick={()=>setOpen(true)}><Boxes/> Déduire des pièces du stock</button>;
   const compatIds=new Set(compat.map(p=>p.id));
   const reservedFor=(pid,mid)=>res?.lignes.filter(l=>String(l.piece_id)===String(pid)&&String(l.magasin_id)===String(mid)).reduce((a,l)=>a+Number(l.qte_reservee||0),0)||0;
-  const sorted=[...pieces].sort((a,b)=>Number(compatIds.has(b.id))-Number(compatIds.has(a.id))||a.reference.localeCompare(b.reference));
+  const free=ctx?.droits?.stock_mouvements?.create;
+  const reservedIds=new Set((res?.lignes||[]).map(l=>l.piece_id));
+  const sorted=[...pieces].filter(p=>free||reservedIds.has(p.id)).sort((a,b)=>Number(compatIds.has(b.id))-Number(compatIds.has(a.id))||a.reference.localeCompare(b.reference));
   return <div className="stk-pmConso">
-    <span className="pmPartsTitle">Consommation réelle du stock</span>
+    <span className="pmPartsTitle"><Boxes/> Pièces du stock utilisées</span>
     {(res||kit.length>0)&&<div className="stk-kitBanner">{res?<Lock/>:<Boxes/>}<span>{res?<>Kit réservé ({res.numero}) : {res.lignes.length} pièce(s). Les quantités non utilisées retournent au disponible.</>
       :<>Kit prévu pour cette PM : {kit.map(k=>k.reference+" × "+fmt(k.quantite)).join(", ")}</>}</span>
       {ctx&&<button type="button" className="stk-mini" onClick={takeKit}><Wand2/> Reprendre le kit</button>}</div>}
@@ -43,7 +48,8 @@ export default function PmStockConsumption({api,pmId,machine,value,onChange}){
         <input type="number" min="0.01" step="any" value={l.quantite||""} onChange={e=>set(i,{quantite:e.target.value})} aria-label="Quantité consommée" required/>
         <button type="button" className="stk-icon" aria-label="Retirer" onClick={()=>onChange(value.filter((_,j)=>j!==i))}><Trash2/></button></div>;})}
       {compat.length>0&&<small className="stk-meta">★ pièce compatible avec {machine}</small>}
-      <button type="button" className="stk-ghost" onClick={()=>onChange([...value,{piece_id:"",magasin_id:"",quantite:1}])}><Plus/> Ajouter une pièce du stock</button>
+      {!free&&!res&&<p className="stk-meta">Aucun kit réservé pour cette PM. Seul un responsable peut déduire d'autres pièces du stock : demandez-lui de réserver le kit avant l'intervention.</p>}
+      {(free||res)&&<button type="button" className="stk-ghost" onClick={()=>onChange([...value,{piece_id:"",magasin_id:"",quantite:1}])}><Plus/> Ajouter une pièce du stock</button>}
     </>}
   </div>;
 }

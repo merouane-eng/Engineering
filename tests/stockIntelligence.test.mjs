@@ -52,3 +52,7 @@ test("analyse : rupture et quantité à réapprovisionner", () => {
 test("paramètres d'analyse bornés", () => {
   assert.deepEqual(settingsFrom({horizon_pm_jours:1000,reservation_pm_jours:3,couverture_cible_jours:"90",jours_dormant:1}),{horizon_pm_jours:30,reservation_pm_jours:3,couverture_cible_jours:90,jours_dormant:180});
 });
+
+test("paramètres d'analyse absents : valeurs par défaut", () => {
+  assert.deepEqual(settingsFrom(null),DEFAULT_SETTINGS);
+});

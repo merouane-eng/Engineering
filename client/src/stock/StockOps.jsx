@@ -17,9 +17,9 @@ export function Requests({api,ctx,pieces,preset,openPiece,panneId=null,locked=fa
   const canValidate=ctx.droits.stock_mouvements.edit,canIssue=ctx.droits.stock_mouvements.create;
   return <section className="stk-panel">
     <div className="stk-toolbar">
-      <div className="stk-search"><Search/><input placeholder="N°, WO, machine, pièce, demandeur…" value={q} onChange={e=>setQ(e.target.value)}/></div>
+      {!panneId&&<div className="stk-search"><Search/><input placeholder="N°, WO, machine, pièce, demandeur…" value={q} onChange={e=>setQ(e.target.value)}/></div>}
       {!panneId&&<select value={origine} onChange={e=>setOrigine(e.target.value)}><option value="">WO et PM</option><option value="WO">Demandes WO</option><option value="PM">Réservations PM</option></select>}
-      <select value={statut} onChange={e=>setStatut(e.target.value)}><option value="">Tous les statuts</option>{["En attente","Validée","Rejetée","Clôturée","Annulée"].map(s=><option key={s}>{s}</option>)}</select>
+      {!panneId&&<select value={statut} onChange={e=>setStatut(e.target.value)}><option value="">Tous les statuts</option>{["En attente","Validée","Rejetée","Clôturée","Annulée"].map(s=><option key={s}>{s}</option>)}</select>}
       {ctx.droits.stock.create&&!locked&&<button type="button" className="primary" onClick={()=>setCreating(panneId?{panne_id:panneId}:{})}><Plus/> {panneId?"Demander des pièces":"Nouvelle demande"}</button>}
     </div>
     {!panneId&&<div className="stk-flow"><span>1. Le technicien demande</span><span>2. Le responsable valide : le stock disponible est réservé</span><span>3. Sortie réelle</span><span>4. À la clôture du WO, le reste est libéré</span></div>}

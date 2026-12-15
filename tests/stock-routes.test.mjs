@@ -149,7 +149,7 @@ test("Inventaire : comptage, motif obligatoire pour un écart, validation = ajus
 
 test("PM : vérification de la consommation réelle avant enregistrement", async()=>{
   const {stock}=harness(seed);
-  assert.match(await stock.checkPMConsumption(tech,[{piece_id:1,magasin_id:1,quantite:1}]),/droit/);
+  assert.match(await stock.checkPMConsumption(tech,[{piece_id:1,magasin_id:1,quantite:1}]),/réservées/);
   assert.match(await stock.checkPMConsumption(sup,[{piece_id:1,magasin_id:1,quantite:9}]),/insuffisant/);
   assert.equal(await stock.checkPMConsumption(sup,[{piece_id:1,magasin_id:1,quantite:2}]),null);
   const out=await stock.consumeForPM(sup,{id:7,machine_tag:"M1"},{id:70},[{piece_id:1,magasin_id:1,quantite:2}],"k");
@@ -186,6 +186,8 @@ test("PM : kit, réservation anticipée, réalisation = libération + consommati
   assert.equal(info.body.reservation.statut,"Validée");
   // Disponible hors réservation = 3 ; avec la réservation de cette PM, 5 sont utilisables.
   assert.equal(await stock.checkPMConsumption(sup,[{piece_id:1,magasin_id:1,quantite:5}],7),null);
+  assert.equal(await stock.checkPMConsumption(tech,[{piece_id:1,magasin_id:1,quantite:2}],7),null,"le technicien consomme le kit réservé");
+  assert.match(await stock.checkPMConsumption(tech,[{piece_id:1,magasin_id:1,quantite:3}],7),/réservées/);
   await stock.consumeForPM(sup,{id:7,machine_tag:"M1"},{id:70,date_fin:"2026-12-16 10:00"},[{piece_id:1,magasin_id:1,quantite:1}],"k");
   assert.equal(f.db.stk_soldes[0].qte_reservee,0,"la réservation est libérée");
   assert.equal(f.db.stk_soldes[0].qte_physique,4,"seule la quantité réellement utilisée est déduite");
@@ -208,4 +210,18 @@ test("WO : panneau stock du WO et historique machine à la sortie", async()=>{
   const w=await call("get","/api/stock/wo/:id",tech,{params:{id:50}});
   assert.equal(w.status,200,JSON.stringify(w.body));
   assert.equal(w.body.demandes.length,1);assert.equal(w.body.mouvements.length,2);
+});
+
+test("Saisie panne : demande directe, réservation et sortie directe selon les droits", async()=>{
+  const {f,stock}=harness({...seed,pieces_historique:[]});
+  const panne=f.db.pannes[0];
+  const t=await stock.createDemandeForPanne(tech,panne,{mode:"sortie",lignes:[{piece_id:1,quantite:2}]});
+  assert.equal(t.mode,"demande","un technicien ne peut que demander");
+  assert.equal(f.db.stk_soldes[0].qte_physique,5);
+  const s=await stock.createDemandeForPanne(sup,panne,{mode:"sortie",lignes:[{piece_id:1,quantite:2}]});
+  assert.equal(s.mode,"sortie");assert.equal(s.sorti,2);
+  assert.equal(f.db.stk_soldes[0].qte_physique,3);assert.equal(f.db.stk_soldes[0].qte_reservee,0);
+  assert.equal(f.db.pieces_historique.length,1);
+  const r=await stock.createDemandeForPanne(sup,panne,{mode:"reserver",lignes:[{piece_id:1,quantite:9}]});
+  assert.equal(r.statut,"Validée");assert.equal(r.reserve,3,"réservation partielle");
 });

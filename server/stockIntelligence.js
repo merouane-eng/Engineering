@@ -12,7 +12,7 @@ const round1=v=>Math.round(v*10)/10;
 
 export function settingsFrom(row){
   const v=row&&typeof row==="object"?row:{};
-  const pick=(k,min,max)=>{const n=Math.round(num(v[k]));return n>=min&&n<=max?n:DEFAULT_SETTINGS[k];};
+  const pick=(k,min,max)=>{if(v[k]==null||v[k]==="")return DEFAULT_SETTINGS[k];const n=Math.round(num(v[k]));return n>=min&&n<=max?n:DEFAULT_SETTINGS[k];};
   return {horizon_pm_jours:pick("horizon_pm_jours",1,365),reservation_pm_jours:pick("reservation_pm_jours",0,90),
     couverture_cible_jours:pick("couverture_cible_jours",7,365),jours_dormant:pick("jours_dormant",30,730)};
 }
