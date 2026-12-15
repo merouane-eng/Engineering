@@ -1798,7 +1798,7 @@ app.post("/api/stock/requests", requireAuth, requireModule("stock"), async (req,
     if (!assignments.some(row => row.unite === unite)) return res.status(400).json({ error: "Cet entrepôt n'est pas associé à l'unité sélectionnée." });
     let panne = null, pm = null;
     if (body.panne_id) {
-      const rows = await supabaseRequest("pannes", { query: "?select=id,wo,machine,unite,service,statut&id=eq." + Number(body.panne_id) + "&limit=1" });
+      const rows = await supabaseRequest("pannes", { query: "?select=*&id=eq." + Number(body.panne_id) + "&limit=1" });
       panne = rows[0];
       if (!panne || panne.unite !== unite || (body.wo && panne.wo !== body.wo) ||
           !panneInDepartment(req.user, panne) || !(await panneCanBeEdited(req.user, panne)))
