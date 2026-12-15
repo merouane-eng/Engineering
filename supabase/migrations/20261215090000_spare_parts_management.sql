@@ -90,6 +90,8 @@ declare
   v_bon_id bigint;
   v_total numeric(14,2) := 0;
   v_qte numeric(14,3);
+  v_reste numeric(14,3);
+  v_part numeric(14,3);
   v_ops jsonb := '[]'::jsonb;
 begin
   select * into d
@@ -125,21 +127,41 @@ begin
     select * into p from public.stk_pieces where id = l.piece_id and actif = true;
     if not found then raise exception 'piece_introuvable_ou_inactive'; end if;
 
-    v_ops := v_ops || jsonb_build_array(jsonb_build_object(
-      'type', 'SORTIE',
-      'piece_id', l.piece_id,
-      'magasin_id', l.magasin_id,
-      'quantite', v_qte,
-      'reference', v_numero,
-      'machine_tag', d.machine_tag,
-      'panne_id', d.panne_id,
-      'wo', d.wo,
-      'pm_programmee_id', d.pm_programmee_id,
-      'demande_id', d.id,
-      'demande_ligne_id', l.id,
-      'motif', 'Bon de sortie ' || v_numero,
-      'cle', 'BS:' || d.id::text || ':' || l.id::text
-    ));
+    -- Lock the piece/warehouse pair before allocating exact storage locations.
+    perform pg_advisory_xact_lock(l.piece_id::int, l.magasin_id::int);
+    v_reste := v_qte;
+    for r in
+      select emplacement_id, (qte_physique - qte_reservee) as disponible
+      from public.stk_soldes
+      where piece_id=l.piece_id and magasin_id=l.magasin_id
+        and qte_physique > qte_reservee
+      order by emplacement_id asc
+    loop
+      exit when v_reste <= 0;
+      v_part := least(v_reste, r.disponible);
+      if v_part > 0 then
+        v_ops := v_ops || jsonb_build_array(jsonb_build_object(
+          'type', 'SORTIE',
+          'piece_id', l.piece_id,
+          'magasin_id', l.magasin_id,
+          'emplacement_id', r.emplacement_id,
+          'quantite', v_part,
+          'reference', v_numero,
+          'machine_tag', d.machine_tag,
+          'panne_id', d.panne_id,
+          'wo', d.wo,
+          'pm_programmee_id', d.pm_programmee_id,
+          'demande_id', d.id,
+          'demande_ligne_id', l.id,
+          'motif', 'Bon de sortie ' || v_numero,
+          'cle', 'BS:' || d.id::text || ':' || l.id::text || ':' || r.emplacement_id::text
+        ));
+        v_reste := v_reste - v_part;
+      end if;
+    end loop;
+    if v_reste > 0 then
+      raise exception 'stock_insuffisant:%:%:%', l.piece_id, l.magasin_id, v_qte - v_reste;
+    end if;
 
     v_total := v_total + (v_qte * coalesce(p.prix_vente, 0));
   end loop;
