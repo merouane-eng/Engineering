@@ -273,7 +273,7 @@ begin
     if v_piece is null or v_qte is null or v_qte <= 0 then
       raise exception 'ligne_demande_invalide';
     end if;
-    if (v_ligne->>'magasin_id')::bigint <> v_magasin then
+    if (v_ligne->>'magasin_id')::bigint is distinct from v_magasin then
       raise exception 'un_seul_entrepot_par_demande';
     end if;
     if not exists (select 1 from public.stk_pieces where id=v_piece and actif=true) then
