@@ -440,6 +440,8 @@ function FailureEntry({ user }) {
   const [context, setContext] = useState({ units: [], machines: [], services: [], zones: [], technicians: [], technician: "", service: "" });
   const [pieceContext, setPieceContext] = useState({ catalog: [], machineParts: [], history: [] });
   const [pieces, setPieces] = useState([]);
+  const [stockRequest, setStockRequest] = useState({ magasin_id: "", items: [] });
+  const [stockNotice, setStockNotice] = useState("");
   const [pieceDraft, setPieceDraft] = useState({ selected: "", nom_piece: "", reference_piece: "", quantite: 1 });
   const [pieceFormOpen, setPieceFormOpen] = useState(false);
   const [newPiece, setNewPiece] = useState({ reference: "", nom: "", description: "" });
@@ -515,7 +517,7 @@ function FailureEntry({ user }) {
         return date && time ? `${date} ${time}` : date;
       };
       const panneDateTime = splitDateTime(draft.date_panne);
-      await api("/api/pannes", {
+      const createdPanne = await api("/api/pannes", {
         method: "POST",
         body: JSON.stringify({
           ...draft,
@@ -531,7 +533,21 @@ function FailureEntry({ user }) {
         })
       });
       setSaved(true);
+      setStockNotice("");
+      if (stockRequest.items.length) {
+        try {
+          await api("/api/stock/requests", { method: "POST", body: JSON.stringify({
+            unite: draft.unite, machine_tag: draft.machine, wo: draft.wo.trim(),
+            panne_id: createdPanne.id, magasin_id: Number(stockRequest.magasin_id),
+            items: stockRequest.items.map(item => ({ piece_id: item.piece_id, quantite: item.quantite }))
+          })});
+          setStockNotice("Demande de pièces envoyée au superviseur pour approbation.");
+        } catch (stockError) {
+          setStockNotice("WO enregistré, mais la demande de pièces n'a pas pu être créée : " + stockError.message);
+        }
+      }
       setPieces([]);
+      setStockRequest({ magasin_id: "", items: [] });
       setPieceDraft({ selected: "", nom_piece: "", reference_piece: "", quantite: 1 });
       setDraft({ ...empty, unite: context.units[0] || "", technicien: context.technician, service: context.service });
     } catch (err) { setError(err.message); }
@@ -737,6 +753,7 @@ function PreventiveMaintenance({ user }) {
   const [pmView,setPmView] = useState("planning");
   const [serviceDrafts, setServiceDrafts] = useState({});
   const [form, setForm] = useState(null);
+  const [stockRequest, setStockRequest] = useState({ magasin_id: "", items: [] });
   const [realization, setRealization] = useState(null);
   const [editingRealization, setEditingRealization] = useState(false);
   const [error, setError] = useState("");
@@ -775,7 +792,7 @@ function PreventiveMaintenance({ user }) {
     } catch(err){setError(err.message);}
   };
 
-  const openForm = () => setForm({
+  const openForm = () => { setStockRequest({ magasin_id: "", items: [] }); setForm({
     unite: context.units[0] || "",
     machine_tag: "",
     frequence: context.frequencies[0] || "",
@@ -784,15 +801,30 @@ function PreventiveMaintenance({ user }) {
     responsable: [user.nom, user.prenom].filter(Boolean).join(" ").trim(),
     service_intervenant: user.role==="admin"?"":(user.service||""),
     commentaire: ""
-  });
+  }); };
 
   const save = async event => {
     event.preventEvent?.();
     event.preventDefault();
     setError("");
     try {
-      await api("/api/pm", { method: "POST", body: JSON.stringify(form) });
+      const createdPM = await api("/api/pm", { method: "POST", body: JSON.stringify(form) });
+      let stockMessage = "";
+      if (stockRequest.items.length) {
+        try {
+          await api("/api/stock/requests", { method: "POST", body: JSON.stringify({
+            unite: form.unite, machine_tag: form.machine_tag, pm_programmee_id: createdPM.id,
+            magasin_id: Number(stockRequest.magasin_id),
+            items: stockRequest.items.map(item => ({ piece_id: item.piece_id, quantite: item.quantite }))
+          })});
+          stockMessage = " Demande de pièces envoyée au superviseur.";
+        } catch (stockError) {
+          stockMessage = " La PM est enregistrée, mais la demande de pièces a échoué : " + stockError.message;
+        }
+      }
       setForm(null);
+      setStockRequest({ magasin_id: "", items: [] });
+      if (stockMessage) setError(stockMessage);
       load();
     } catch (err) { setError(err.message); }
   };
