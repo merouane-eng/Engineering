@@ -53,8 +53,9 @@ export function StockRequestPicker({ unit, machine, api, onChange, label = "Dema
   const availablePieces = (data.pieces || []).map(piece => {
     const balance = balances.filter(row => String(row.piece_id) === String(piece.id) && String(row.magasin_id) === String(warehouseId))
       .reduce((sum, row) => sum + Number(row.qte_physique || 0) - Number(row.qte_reservee || 0), 0);
-    return { ...piece, available: balance };
-  }).filter(piece => piece.available > 0);
+    const compatible = !machine || (data.compatibility || []).some(row => String(row.piece_id) === String(piece.id) && String(row.machine_tag) === String(machine));
+    return { ...piece, available: balance, compatible };
+  }).filter(piece => piece.available > 0).sort((a,b) => Number(b.compatible) - Number(a.compatible) || String(a.reference).localeCompare(String(b.reference)));
   const selected = availablePieces.find(piece => String(piece.id) === String(pieceId));
   const isCompatible = !machine || (data.compatibility || []).some(row =>
     String(row.piece_id) === String(pieceId) && String(row.machine_tag) === String(machine));
@@ -79,7 +80,7 @@ export function StockRequestPicker({ unit, machine, api, onChange, label = "Dema
         <option value="">Choisir l'entrepôt</option>{warehouses.map(w => <option key={w.id} value={w.id}>{w.nom} · {w.code}</option>)}
       </select></label>
       <label>Pièce disponible<select value={pieceId} onChange={e => setPieceId(e.target.value)} disabled={!warehouseId}>
-        <option value="">Choisir une pièce</option>{availablePieces.map(p => <option key={p.id} value={p.id}>{p.reference} — {p.designation} · dispo {qty(p.available)}</option>)}
+        <option value="">Choisir une pièce</option>{availablePieces.map(p => <option key={p.id} value={p.id}>{p.reference} — {p.designation} · dispo {qty(p.available)} · {p.compatible ? "compatible" : "non déclarée"}</option>)}
       </select></label>
       <label>Quantité<input type="number" min="0.001" step="0.001" value={quantity} onChange={e => setQuantity(e.target.value)} /></label>
       <button type="button" className="sp-primary" onClick={add} disabled={!selected || Number(quantity) <= 0}><Plus size={15}/> Ajouter</button>
