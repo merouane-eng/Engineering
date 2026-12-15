@@ -83,6 +83,21 @@ const remoteResources = new Map([
   ["pieces_rechange", "GET"],
   ["pieces_machines", "GET"],
   ["pieces_utilisees", "GET"],
+  ["stk_categories", "GET POST PATCH"],
+  ["stk_magasins", "GET POST PATCH"],
+  ["stk_magasin_unites", "GET POST DELETE"],
+  ["stk_emplacements", "GET POST PATCH"],
+  ["stk_pieces", "GET POST PATCH"],
+  ["stk_piece_machines", "GET POST DELETE"],
+  ["stk_soldes", "GET"],
+  ["stk_demandes", "GET POST PATCH"],
+  ["stk_demande_lignes", "GET POST PATCH"],
+  ["stk_mouvements", "GET POST"],
+  ["stk_bons_sortie", "GET"],
+  ["stk_bon_sortie_lignes", "GET"],
+  ["stk_audit", "GET POST"],
+  ["rpc/stk_appliquer", "POST"],
+  ["rpc/stk_confirmer_sortie", "POST"],
   ["rpc/engineering_permissions_rpc", "POST"],
   ["rpc/engineering_references_rpc", "POST"]
 ]);
@@ -204,6 +219,7 @@ const modules = {
   pm: ["admin", "superviseur", "technicien"],
   operating: ["admin", "superviseur", "technicien"],
   stats: ["admin", "superviseur", "technicien"],
+  stock: ["admin", "superviseur", "technicien"],
   sop: [], // SOP désactivé pour tous les comptes.
   parametres: ["admin"]
 };
@@ -1503,6 +1519,299 @@ app.post("/api/notifications/read",requireAuth,async(req,res)=>{
     });
     return res.json({ok:true,lu_at:now});
   }catch(error){return res.status(502).json({error:"Mise à jour des notifications impossible : "+error.message});}
+});
+
+
+const isStockKeeper = user => user?.role === "magasinier" ||
+  /magasinier|gestionnaire[\\s-]*stock|storekeeper/i.test(String(user?.fonction || ""));
+
+async function stockAccessibleWarehouses(user) {
+  const [warehouses, assignments] = await Promise.all([
+    supabaseReadAll("stk_magasins", "?select=*&order=nom.asc"),
+    supabaseReadAll("stk_magasin_unites", "?select=magasin_id,unite")
+  ]);
+  if (isAdmin(user)) return { warehouses, assignments };
+  const units = new Set(await allowedUnitsForUser(user));
+  const userId = String(user.supabase_id || user.id || "");
+  const ids = new Set(assignments.filter(row => units.has(row.unite)).map(row => String(row.magasin_id)));
+  return {
+    warehouses: warehouses.filter(row => ids.has(String(row.id)) || String(row.responsable_id || "") === userId),
+    assignments
+  };
+}
+
+async function stockCanAccessWarehouse(user, warehouseId) {
+  const { warehouses } = await stockAccessibleWarehouses(user);
+  return warehouses.find(row => String(row.id) === String(warehouseId)) || null;
+}
+
+function stockActor(user) {
+  return {
+    id: String(user.supabase_id || user.id || ""),
+    nom: [user.prenom, user.nom].filter(Boolean).join(" ").trim() || user.username || "Utilisateur"
+  };
+}
+
+app.get("/api/stock/context", requireAuth, requireModule("stock"), async (req, res) => {
+  try {
+    const { warehouses: allWarehouses, assignments } = await stockAccessibleWarehouses(req.user);
+    const warehouseIds = allWarehouses.map(row => String(row.id));
+    const inWarehouses = warehouseIds.length ? "&magasin_id=in.(" + warehouseIds.map(encodeURIComponent).join(",") + ")" : "&id=eq.-1";
+    const [allPieces, categories, allLocations, allBalances, allDemands, allMachines] = await Promise.all([
+      supabaseReadAll("stk_pieces", "?select=*&actif=eq.true&order=reference.asc"),
+      supabaseReadAll("stk_categories", "?select=*&actif=eq.true&order=nom.asc"),
+      supabaseReadAll("stk_emplacements", "?select=*&actif=eq.true&order=code.asc"),
+      warehouseIds.length ? supabaseReadAll("stk_soldes", "?select=*" + inWarehouses + "&order=piece_id.asc") : Promise.resolve([]),
+      supabaseReadAll("stk_demandes", "?select=*&order=cree_le.desc"),
+      visibleMachineRows(req.user)
+    ]);
+    const locations = allLocations.filter(row => warehouseIds.includes(String(row.magasin_id)));
+    const balances = allBalances;
+    const visiblePieceIds = new Set(balances.map(row => String(row.piece_id)));
+    const pieces = isAdmin(req.user) || isStockKeeper(req.user)
+      ? allPieces : allPieces.filter(row => visiblePieceIds.has(String(row.id)));
+    const pieceIds = pieces.map(row => String(row.id));
+    const [allCompatibility, allLines] = await Promise.all([
+      supabaseReadAll("stk_piece_machines", "?select=*&order=machine_tag.asc"),
+      supabaseReadAll("stk_demande_lignes", "?select=*&order=id.asc")
+    ]);
+    const compatibility = allCompatibility.filter(row => pieceIds.includes(String(row.piece_id)) &&
+      allMachines.some(machine => String(machine.tag) === String(row.machine_tag)));
+    const demands = allDemands.filter(d => {
+      if (isAdmin(req.user)) return true;
+      if (isLead(req.user) && (awaitUnitsForStock(req.user)).includes(d.unite)) return true;
+      if (String(d.demandeur_id || "") === String(req.user.supabase_id || req.user.id || "")) return true;
+      const demandWarehouseIds = allLines.filter(line => String(line.demande_id) === String(d.id)).map(line => String(line.magasin_id));
+      return isStockKeeper(req.user) && demandWarehouseIds.some(id => warehouseIds.includes(id));
+    });
+    const demandIds = new Set(demands.map(row => String(row.id)));
+    const demandLines = allLines.filter(row => demandIds.has(String(row.demande_id)));
+    const voucherIds = demands.map(row => String(row.id));
+    const allVouchers = voucherIds.length
+      ? await supabaseReadAll("stk_bons_sortie", "?select=*&demande_id=in.(" + voucherIds.map(encodeURIComponent).join(",") + ")&order=date_sortie.desc")
+      : [];
+    const voucherIdsFound = allVouchers.map(row => String(row.id));
+    const voucherLines = voucherIdsFound.length
+      ? await supabaseReadAll("stk_bon_sortie_lignes", "?select=*&bon_sortie_id=in.(" + voucherIdsFound.map(encodeURIComponent).join(",") + ")&order=id.asc")
+      : [];
+    const movements = warehouseIds.length
+      ? await supabaseReadAll("stk_mouvements", "?select=*&magasin_id=in.(" + warehouseIds.map(encodeURIComponent).join(",") + ")&order=cree_le.desc")
+      : [];
+    const units = await allowedUnitsForUser(req.user);
+    const safePieces = pieces.map(({ image_url, documents, ...piece }) => piece);
+    return res.json({
+      units, pieces: safePieces, categories,
+      warehouses: allWarehouses.map(w => ({ ...w, units: assignments.filter(a => String(a.magasin_id) === String(w.id)).map(a => a.unite) })),
+      locations, balances, compatibility, machines: allMachines,
+      demands, demandLines, vouchers: allVouchers, voucherLines, movements,
+      permissions: {
+        manageCatalog: isAdmin(req.user) || isStockKeeper(req.user),
+        manageWarehouses: isAdmin(req.user),
+        canApprove: isAdmin(req.user) || isLead(req.user),
+        canIssue: isAdmin(req.user) || isStockKeeper(req.user)
+      }
+    });
+  } catch (error) {
+    return res.status(502).json({ error: "Chargement du stock impossible : " + error.message });
+  }
+});
+
+async function awaitUnitsForStock(user) {
+  return allowedUnitsForUser(user);
+}
+
+app.post("/api/stock/pieces", requireAuth, requireModule("stock"), async (req, res) => {
+  try {
+    if (!isAdmin(req.user) && !isStockKeeper(req.user)) return res.status(403).json({ error: "Gestion du catalogue réservée à l'administrateur et au magasinier." });
+    const body = req.body || {};
+    const reference = String(body.reference || "").trim();
+    const designation = String(body.designation || "").trim();
+    if (!reference || !designation) return res.status(400).json({ error: "Code pièce et désignation obligatoires." });
+    const duplicate = await supabaseRequest("stk_pieces", { query: "?select=id&reference=eq." + encodeURIComponent(reference) + "&limit=1" });
+    if (duplicate.length) return res.status(409).json({ error: "Cette référence existe déjà." });
+    const code_qr = "PR-" + crypto.randomUUID().replace(/-/g, "").slice(0, 14).toUpperCase();
+    const payload = {
+      reference, designation, code_qr,
+      categorie_id: body.categorie_id ? Number(body.categorie_id) : null,
+      fabricant: String(body.fabricant || "").trim() || null,
+      ref_fabricant: String(body.ref_fabricant || "").trim() || null,
+      modele: String(body.modele || "").trim() || null,
+      unite: String(body.unite || "Pièce"),
+      stock_min: Math.max(0, Number(body.stock_min || 0)),
+      prix_vente: Math.max(0, Number(body.prix_vente || 0)),
+      criticite: ["Haute", "Moyenne", "Basse"].includes(body.criticite) ? body.criticite : "Moyenne",
+      actif: true, cree_par: String(req.user.supabase_id || req.user.id || "")
+    };
+    const created = await supabaseRequest("stk_pieces", { method: "POST", query: "?select=*", prefer: "return=representation", body: [payload] });
+    const piece = created?.[0];
+    if (!piece) throw new Error("Pièce non retournée par Supabase.");
+    const tags = [...new Set((Array.isArray(body.machine_tags) ? body.machine_tags : []).map(String))].slice(0, 100);
+    if (tags.length) {
+      const machines = await visibleMachineRows(req.user);
+      const allowedTags = new Set(machines.map(row => row.tag));
+      const rows = tags.filter(tag => allowedTags.has(tag)).map(machine_tag => ({ piece_id: piece.id, machine_tag, quantite_par_machine: 1, critique: false }));
+      if (rows.length) await supabaseRequest("stk_piece_machines", { method: "POST", query: "?on_conflict=piece_id,machine_tag", prefer: "resolution=merge-duplicates,return=minimal", body: rows });
+    }
+    return res.status(201).json(piece);
+  } catch (error) { return res.status(502).json({ error: "Création pièce impossible : " + error.message }); }
+});
+
+app.post("/api/stock/categories", requireAuth, requireModule("stock"), async (req, res) => {
+  try {
+    if (!isAdmin(req.user)) return res.status(403).json({ error: "Seul l'administrateur peut gérer les catégories." });
+    const nom = String(req.body?.nom || "").trim();
+    if (!nom) return res.status(400).json({ error: "Nom de catégorie obligatoire." });
+    const rows = await supabaseRequest("stk_categories", { method: "POST", query: "?select=*", prefer: "return=representation", body: [{ nom, parent_id: req.body.parent_id ? Number(req.body.parent_id) : null, actif: true }] });
+    return res.status(201).json(rows?.[0] || {});
+  } catch (error) { return res.status(502).json({ error: "Création catégorie impossible : " + error.message }); }
+});
+
+app.post("/api/stock/warehouses", requireAuth, requireModule("stock"), async (req, res) => {
+  try {
+    if (!isAdmin(req.user)) return res.status(403).json({ error: "Gestion des entrepôts réservée à l'administrateur." });
+    const code = String(req.body?.code || "").trim().toUpperCase();
+    const nom = String(req.body?.nom || "").trim();
+    const units = [...new Set((Array.isArray(req.body?.units) ? req.body.units : []).map(String).filter(Boolean))];
+    if (!code || !nom || !units.length) return res.status(400).json({ error: "Code, nom et au moins une unité sont obligatoires." });
+    const rows = await supabaseRequest("stk_magasins", { method: "POST", query: "?select=*", prefer: "return=representation", body: [{ code, nom, description: String(req.body.description || "").trim() || null, responsable_nom: String(req.body.responsable_nom || "").trim() || null, statut: "Actif", cree_par: String(req.user.supabase_id || req.user.id || "") }] });
+    const warehouse = rows?.[0];
+    if (!warehouse) throw new Error("Entrepôt non retourné.");
+    await supabaseRequest("stk_magasin_unites", { method: "POST", query: "?on_conflict=magasin_id,unite", prefer: "resolution=merge-duplicates,return=minimal", body: units.map(unite => ({ magasin_id: warehouse.id, unite })) });
+    return res.status(201).json(warehouse);
+  } catch (error) { return res.status(502).json({ error: "Création entrepôt impossible : " + error.message }); }
+});
+
+app.post("/api/stock/locations", requireAuth, requireModule("stock"), async (req, res) => {
+  try {
+    if (!isAdmin(req.user) && !isStockKeeper(req.user)) return res.status(403).json({ error: "Action réservée au magasinier." });
+    const magasin_id = Number(req.body?.magasin_id);
+    const code = String(req.body?.code || "").trim().toUpperCase();
+    const nom = String(req.body?.nom || "").trim();
+    if (!magasin_id || !code || !nom) return res.status(400).json({ error: "Entrepôt, code et nom obligatoires." });
+    if (!await stockCanAccessWarehouse(req.user, magasin_id)) return res.status(403).json({ error: "Entrepôt hors de votre périmètre." });
+    const rows = await supabaseRequest("stk_emplacements", { method: "POST", query: "?select=*", prefer: "return=representation", body: [{ magasin_id, code, nom, actif: true }] });
+    return res.status(201).json(rows?.[0] || {});
+  } catch (error) { return res.status(502).json({ error: "Création emplacement impossible : " + error.message }); }
+});
+
+app.post("/api/stock/entries", requireAuth, requireModule("stock"), async (req, res) => {
+  try {
+    if (!isAdmin(req.user) && !isStockKeeper(req.user)) return res.status(403).json({ error: "Entrée de stock réservée au magasinier." });
+    const piece_id = Number(req.body?.piece_id), magasin_id = Number(req.body?.magasin_id);
+    const quantite = Number(req.body?.quantite), emplacement_id = Number(req.body?.emplacement_id || 0);
+    if (!piece_id || !magasin_id || !Number.isFinite(quantite) || quantite <= 0) return res.status(400).json({ error: "Pièce, entrepôt et quantité valide obligatoires." });
+    if (!await stockCanAccessWarehouse(req.user, magasin_id)) return res.status(403).json({ error: "Entrepôt hors de votre périmètre." });
+    if (req.body.prix_vente !== undefined) await supabaseRequest("stk_pieces", { method: "PATCH", query: "?id=eq." + piece_id, prefer: "return=minimal", body: { prix_vente: Math.max(0, Number(req.body.prix_vente || 0)) } });
+    const actor = stockActor(req.user);
+    const result = await supabaseRequest("rpc/stk_appliquer", { method: "POST", body: {
+      p_ops: [{ type: "ENTREE", piece_id, magasin_id, emplacement_id, quantite, motif: String(req.body.motif || "Entrée de stock"), cle: "ENTREE:" + crypto.randomUUID() }],
+      p_utilisateur: actor
+    }});
+    return res.status(201).json({ ok: true, result });
+  } catch (error) { return res.status(502).json({ error: "Entrée de stock impossible : " + error.message }); }
+});
+
+app.post("/api/stock/requests", requireAuth, requireModule("stock"), async (req, res) => {
+  try {
+    const body = req.body || {};
+    const unite = String(body.unite || "").trim();
+    const magasin_id = Number(body.magasin_id);
+    const items = Array.isArray(body.items) ? body.items : [];
+    if (!unite || !magasin_id || !items.length) return res.status(400).json({ error: "Unité, entrepôt et au moins une pièce sont obligatoires." });
+    const allowed = await allowedUnitsForUser(req.user);
+    if (!isAdmin(req.user) && !allowed.includes(unite)) return res.status(403).json({ error: "Unité hors de votre périmètre." });
+    const warehouse = await stockCanAccessWarehouse(req.user, magasin_id);
+    if (!warehouse) return res.status(403).json({ error: "Entrepôt non autorisé." });
+    const assignments = await supabaseRequest("stk_magasin_unites", { query: "?select=unite&magasin_id=eq." + magasin_id });
+    if (!assignments.some(row => row.unite === unite)) return res.status(400).json({ error: "Cet entrepôt n'est pas associé à l'unité sélectionnée." });
+    let panne = null, pm = null;
+    if (body.panne_id) {
+      const rows = await supabaseRequest("pannes", { query: "?select=id,wo,machine,unite,service,statut&id=eq." + Number(body.panne_id) + "&limit=1" });
+      panne = rows[0];
+      if (!panne || panne.unite !== unite || (body.wo && panne.wo !== body.wo)) return res.status(403).json({ error: "WO hors du périmètre ou introuvable." });
+    }
+    if (body.pm_programmee_id) {
+      const rows = await supabaseRequest("pm_programmees", { query: "?select=id,machine_tag,unite,service_intervenant&id=eq." + Number(body.pm_programmee_id) + "&limit=1" });
+      pm = rows[0];
+      if (!pm || pm.unite !== unite || !pmInDepartment(req.user, pm)) return res.status(403).json({ error: "PM hors du périmètre ou introuvable." });
+    }
+    const machine_tag = String(body.machine_tag || panne?.machine || pm?.machine_tag || "").trim() || null;
+    if (machine_tag) {
+      const machines = await supabaseRequest("machines", { query: "?select=tag,unite,departement&tag=eq." + encodeURIComponent(machine_tag) + "&limit=1" });
+      if (!machines[0] || machines[0].unite !== unite || !machineInDepartment(req.user, machines[0])) return res.status(403).json({ error: "Machine hors de votre périmètre." });
+    }
+    const pieceIds = [...new Set(items.map(item => Number(item.piece_id)).filter(Number.isFinite))];
+    if (pieceIds.length !== items.length) return res.status(400).json({ error: "Liste de pièces invalide." });
+    const pieces = await supabaseRequest("stk_pieces", { query: "?select=id,reference,designation,actif&id=in.(" + pieceIds.join(",") + ")" });
+    if (pieces.length !== pieceIds.length || pieces.some(piece => piece.actif !== true)) return res.status(400).json({ error: "Une pièce est introuvable ou inactive." });
+    const actor = stockActor(req.user);
+    const numero = "DP-" + new Date().toISOString().slice(0,10).replace(/-/g,"") + "-" + crypto.randomUUID().slice(0,6).toUpperCase();
+    const created = await supabaseRequest("stk_demandes", { method: "POST", query: "?select=*", prefer: "return=representation", body: [{
+      numero, panne_id: panne?.id || null, wo: panne?.wo || String(body.wo || "") || null,
+      pm_programmee_id: pm?.id || null, machine_tag, unite, statut: "En attente",
+      demandeur_id: actor.id, demandeur_nom: actor.nom,
+      commentaire: String(body.commentaire || "").trim() || null
+    }]});
+    const demand = created?.[0];
+    if (!demand) throw new Error("Demande non retournée par Supabase.");
+    const lineRows = items.map(item => ({
+      demande_id: demand.id, piece_id: Number(item.piece_id), magasin_id,
+      qte_demandee: Number(item.quantite), qte_reservee: 0, qte_sortie: 0, qte_liberee: 0
+    }));
+    if (lineRows.some(row => !Number.isFinite(row.qte_demandee) || row.qte_demandee <= 0)) throw new Error("Quantité invalide.");
+    await supabaseRequest("stk_demande_lignes", { method: "POST", query: "?select=*", prefer: "return=representation", body: lineRows });
+    return res.status(201).json({ ok: true, demande });
+  } catch (error) { return res.status(502).json({ error: "Création demande impossible : " + error.message }); }
+});
+
+app.post("/api/stock/requests/:id/approve", requireAuth, requireModule("stock"), async (req, res) => {
+  try {
+    if (!isAdmin(req.user) && !isLead(req.user)) return res.status(403).json({ error: "Approbation réservée au superviseur." });
+    const rows = await supabaseRequest("stk_demandes", { query: "?select=*&id=eq." + Number(req.params.id) + "&limit=1" });
+    const demand = rows[0];
+    if (!demand || demand.statut !== "En attente") return res.status(404).json({ error: "Demande introuvable ou déjà traitée." });
+    const units = await allowedUnitsForUser(req.user);
+    if (!isAdmin(req.user) && !units.includes(demand.unite)) return res.status(403).json({ error: "Demande d'une autre unité." });
+    const actor = stockActor(req.user);
+    const updated = await supabaseRequest("stk_demandes", { method: "PATCH", query: "?id=eq." + demand.id + "&select=*", prefer: "return=representation", body: {
+      statut: "Validée", valide_par: actor.id, valide_par_nom: actor.nom, date_validation: new Date().toISOString()
+    }});
+    return res.json(updated?.[0] || {});
+  } catch (error) { return res.status(502).json({ error: "Approbation impossible : " + error.message }); }
+});
+
+app.post("/api/stock/requests/:id/reject", requireAuth, requireModule("stock"), async (req, res) => {
+  try {
+    if (!isAdmin(req.user) && !isLead(req.user)) return res.status(403).json({ error: "Rejet réservé au superviseur." });
+    const rows = await supabaseRequest("stk_demandes", { query: "?select=*&id=eq." + Number(req.params.id) + "&limit=1" });
+    const demand = rows[0];
+    if (!demand || demand.statut !== "En attente") return res.status(404).json({ error: "Demande introuvable ou déjà traitée." });
+    const units = await allowedUnitsForUser(req.user);
+    if (!isAdmin(req.user) && !units.includes(demand.unite)) return res.status(403).json({ error: "Demande d'une autre unité." });
+    const actor = stockActor(req.user);
+    const updated = await supabaseRequest("stk_demandes", { method: "PATCH", query: "?id=eq." + demand.id + "&select=*", prefer: "return=representation", body: {
+      statut: "Rejetée", valide_par: actor.id, valide_par_nom: actor.nom,
+      date_validation: new Date().toISOString(), motif_rejet: String(req.body?.motif || "Non précisé").slice(0,1000)
+    }});
+    return res.json(updated?.[0] || {});
+  } catch (error) { return res.status(502).json({ error: "Rejet impossible : " + error.message }); }
+});
+
+app.post("/api/stock/requests/:id/issue", requireAuth, requireModule("stock"), async (req, res) => {
+  try {
+    if (!isAdmin(req.user) && !isStockKeeper(req.user)) return res.status(403).json({ error: "Sortie réservée au magasinier." });
+    const demandRows = await supabaseRequest("stk_demandes", { query: "?select=*&id=eq." + Number(req.params.id) + "&limit=1" });
+    const demand = demandRows[0];
+    if (!demand || demand.statut !== "Validée") return res.status(400).json({ error: "La demande doit être validée par le superviseur." });
+    const lines = await supabaseRequest("stk_demande_lignes", { query: "?select=magasin_id&demande_id=eq." + demand.id });
+    const warehouseIds = [...new Set(lines.map(row => String(row.magasin_id)))];
+    if (warehouseIds.length !== 1 || !await stockCanAccessWarehouse(req.user, warehouseIds[0])) return res.status(403).json({ error: "Entrepôt hors de votre périmètre ou demande multi-entrepôts non prise en charge." });
+    const actor = stockActor(req.user);
+    const result = await supabaseRequest("rpc/stk_confirmer_sortie", { method: "POST", body: {
+      p_demande_id: Number(demand.id), p_utilisateur: actor
+    }});
+    return res.status(201).json(result);
+  } catch (error) { return res.status(502).json({ error: "Sortie magasin impossible : " + error.message }); }
 });
 
 app.get("/api/modules/:module", requireAuth, (req, res, next) => requireModule(req.params.module)(req, res, next), async (req, res) => {
