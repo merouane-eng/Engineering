@@ -97,6 +97,7 @@ const remoteResources = new Map([
   ["stk_bon_sortie_lignes", "GET"],
   ["stk_audit", "GET POST"],
   ["rpc/stk_appliquer", "POST"],
+  ["rpc/stk_creer_demande", "POST"],
   ["rpc/stk_confirmer_sortie", "POST"],
   ["rpc/engineering_permissions_rpc", "POST"],
   ["rpc/engineering_references_rpc", "POST"]
@@ -1821,20 +1822,20 @@ app.post("/api/stock/requests", requireAuth, requireModule("stock"), async (req,
     if (pieces.length !== pieceIds.length || pieces.some(piece => piece.actif !== true)) return res.status(400).json({ error: "Une pièce est introuvable ou inactive." });
     const actor = stockActor(req.user);
     const numero = "DP-" + new Date().toISOString().slice(0,10).replace(/-/g,"") + "-" + crypto.randomUUID().slice(0,6).toUpperCase();
-    const created = await supabaseRequest("stk_demandes", { method: "POST", query: "?select=*", prefer: "return=representation", body: [{
-      numero, panne_id: panne?.id || null, wo: panne?.wo || String(body.wo || "") || null,
-      pm_programmee_id: pm?.id || null, machine_tag, unite, statut: "En attente",
-      demandeur_id: actor.id, demandeur_nom: actor.nom,
-      commentaire: String(body.commentaire || "").trim() || null
-    }]});
-    const demand = created?.[0];
-    if (!demand) throw new Error("Demande non retournée par Supabase.");
     const lineRows = items.map(item => ({
-      demande_id: demand.id, piece_id: Number(item.piece_id), magasin_id,
-      qte_demandee: Number(item.quantite), qte_reservee: 0, qte_sortie: 0, qte_liberee: 0
+      piece_id: Number(item.piece_id), magasin_id,
+      quantite: Number(item.quantite)
     }));
-    if (lineRows.some(row => !Number.isFinite(row.qte_demandee) || row.qte_demandee <= 0)) throw new Error("Quantité invalide.");
-    await supabaseRequest("stk_demande_lignes", { method: "POST", query: "?select=*", prefer: "return=representation", body: lineRows });
+    const demand = await supabaseRequest("rpc/stk_creer_demande", { method: "POST", body: {
+      p_demande: {
+        numero, panne_id: panne?.id || null, wo: panne?.wo || String(body.wo || "") || null,
+        pm_programmee_id: pm?.id || null, machine_tag, unite,
+        demandeur_id: actor.id, demandeur_nom: actor.nom,
+        commentaire: String(body.commentaire || "").trim() || null
+      },
+      p_lignes: lineRows
+    }});
+    if (!demand?.id) throw new Error("Demande non retournée par Supabase.");
     return res.status(201).json({ ok: true, demande });
   } catch (error) { return res.status(502).json({ error: "Création demande impossible : " + error.message }); }
 });
