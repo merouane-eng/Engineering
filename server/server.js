@@ -1542,7 +1542,7 @@ app.get("/api/notifications",requireAuth,async(req,res)=>{
 
 app.post("/api/notifications/read",requireAuth,async(req,res)=>{
   try{
-    const keys=[...new Set((Array.isArray(req.body?.keys)?req.body.keys:[]).map(v=>String(v)).filter(v=>/^(pm|wo|stock):/.test(v)))].slice(0,100);
+    const keys=[...new Set((Array.isArray(req.body?.keys)?req.body.keys:[]).map(v=>String(v)).filter(v=>/^(pm|wo|stock|stock):/.test(v)))].slice(0,100);
     if(!keys.length)return res.json({ok:true});
     const now=new Date().toISOString();
     const rows=keys.map(cle=>({effectif_id:String(req.user.supabase_id||req.user.id),cle,lu_at:now}));
@@ -1640,6 +1640,7 @@ app.get("/api/stock/context", requireAuth, requireModule("stock"), async (req, r
       demands, demandLines, vouchers: allVouchers, voucherLines, movements,
       permissions: {
         manageCatalog: isAdmin(req.user) || isStockKeeper(req.user),
+        manageCategories: isAdmin(req.user),
         manageWarehouses: isAdmin(req.user),
         canApprove: isAdmin(req.user) || isLead(req.user),
         canIssue: isAdmin(req.user) || isStockKeeper(req.user)
