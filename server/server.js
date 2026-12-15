@@ -1603,16 +1603,10 @@ app.get("/api/stock/context", requireAuth, requireModule("stock"), async (req, r
     ]);
     const locations = allLocations.filter(row => warehouseIds.includes(String(row.magasin_id)));
     const balances = allBalances;
-    const visiblePieceIds = new Set(balances.map(row => String(row.piece_id)));
-    const pieces = isAdmin(req.user) || isStockKeeper(req.user)
-      ? allPieces : allPieces.filter(row => visiblePieceIds.has(String(row.id)));
-    const pieceIds = pieces.map(row => String(row.id));
     const [allCompatibility, allLines] = await Promise.all([
       supabaseReadAll("stk_piece_machines", "?select=*&order=machine_tag.asc"),
       supabaseReadAll("stk_demande_lignes", "?select=*&order=id.asc")
     ]);
-    const compatibility = allCompatibility.filter(row => pieceIds.includes(String(row.piece_id)) &&
-      allMachines.some(machine => String(machine.tag) === String(row.machine_tag)));
     const userUnits = await allowedUnitsForUser(req.user);
     const demands = allDemands.filter(d => {
       if (isAdmin(req.user)) return true;
@@ -1634,6 +1628,17 @@ app.get("/api/stock/context", requireAuth, requireModule("stock"), async (req, r
     const movements = warehouseIds.length
       ? await supabaseReadAll("stk_mouvements", "?select=*&magasin_id=in.(" + warehouseIds.map(encodeURIComponent).join(",") + ")&order=cree_le.desc")
       : [];
+    const visiblePieceIds = new Set([
+      ...balances.map(row => String(row.piece_id)),
+      ...demandLines.map(row => String(row.piece_id)),
+      ...voucherLines.map(row => String(row.piece_id)),
+      ...movements.map(row => String(row.piece_id))
+    ]);
+    const pieces = isAdmin(req.user) || isStockKeeper(req.user)
+      ? allPieces : allPieces.filter(row => visiblePieceIds.has(String(row.id)));
+    const pieceIds = pieces.map(row => String(row.id));
+    const compatibility = allCompatibility.filter(row => pieceIds.includes(String(row.piece_id)) &&
+      allMachines.some(machine => String(machine.tag) === String(row.machine_tag)));
     const units = userUnits;
     const categoryNames = new Map(categories.map(category => [String(category.id), category.nom]));
     const safePieces = pieces.map(({ image_url, documents, ...piece }) => ({
