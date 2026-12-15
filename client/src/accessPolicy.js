@@ -13,6 +13,8 @@ export const pmLocationsForUser=(user,locations)=>isInstrumentation(user)
 // Skill matrix : réservée aux superviseurs, managers et administrateurs (pas aux shift leaders ni techniciens).
 export const isSkillsManager=user=>isAdmin(user)||/(?:^|\b)(?:superviseur|supervisor|manager)(?:\b|$)/.test(normAccess(user?.fonction))||
  (user?.role==="superviseur"&&!/shift[\s-]*leader/.test(normAccess(user?.fonction)));
+// Magasinier : rôle dédié (ou poste « Magasinier ») qui gère les sorties, entrées, transferts et comptages du stock.
+export const isMagasinier=user=>!isAdmin(user)&&(user?.role==="magasinier"||/(?:^|\b)(?:magasinier|storekeeper)(?:\b|$)/.test(normAccess(user?.fonction)));
 export const isLead=user=>isAdmin(user)||user?.role==="superviseur"||
  /(?:^|\b)(?:superviseur|supervisor|manager)(?:\b|$)|shift[\s-]*leader/.test(normAccess(user?.fonction));
 
@@ -62,6 +64,14 @@ function stockDefault(module,action,lead){
   return lead;
 }
 
+// Droits Stock par défaut du magasinier : sorties des bons approuvés, entrées / sorties / consommations,
+// transferts et comptages. La création de magasins et la validation des ajustements d'inventaire restent à l'admin.
+function magasinierDefault(module,action){
+  if(module==="stock")return true; // y compris la gestion du catalogue
+  if(module==="stock_magasins")return action==="view";
+  if(module==="stock_inventaire")return action!=="edit";
+  return true; // stock_mouvements, stock_transferts, stock_bons
+}
 export function defaultPermission(user,module,action="view"){
   if(!CATALOG.get(module)?.has(action))return false;
   // Les paramètres et la gestion des comptes restent strictement réservés aux admins.
@@ -71,6 +81,7 @@ export function defaultPermission(user,module,action="view"){
   if(module==="operating"&&isInstrumentation(user))return false;
   if(isAdmin(user))return true;
   const lead=isLead(user);
+  if(module.startsWith("stock")&&isMagasinier(user))return magasinierDefault(module,action);
   if(module.startsWith("stock"))return stockDefault(module,action,lead);
   if(module==="skills")return action==="edit"?false:isSkillsManager(user);
   if(action==="view")return ["effectif","stats"].includes(module)?lead:true;

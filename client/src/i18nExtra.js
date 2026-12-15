@@ -526,6 +526,8 @@ export const EXTRA_EN = {
   "admin": "Administrator",
   "superviseur": "Supervisor",
   "technicien": "Technician",
+  "magasinier": "Storekeeper",
+  "Magasinier": "Storekeeper",
   "GMAO": "CMMS",
   "RH": "HR",
   "SOP": "SOP",

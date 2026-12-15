@@ -4,7 +4,7 @@ import {ACCESS_MODULES,ACCESS_ACTIONS,normAccess,resolvePermissions} from "../cl
 
 const ALLOWED_SCOPES=new Set(["role","fonction","personne"]);
 const CATALOG=new Map(ACCESS_MODULES.map(([id,,actions])=>[id,new Set(actions)]));
-const ROLES=["technicien","superviseur"];
+const ROLES=["technicien","superviseur","magasinier"];
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const fail=(res,error,status=400)=>res.status(status).json({error});
 
@@ -29,11 +29,14 @@ export function createAccessManager({supabaseRequest}){
   async function rpc(action,params={}){
     const secret=process.env.ENGINEERING_REFERENCES_SECRET;
     if(!secret)throw new Error("Droits personnalisés indisponibles : secret serveur manquant.");
-    return supabaseRequest("rpc/engineering_permissions_rpc",{
+    // v2 : rôle magasinier et modules Stock / Skill matrix ; repli sur l'ancienne fonction si absente.
+    const call=name=>supabaseRequest("rpc/"+name,{
       method:"POST",
       body:{p_secret:secret,p_action:action,p_scope:null,p_subject:null,p_rules:null,
         p_role:null,p_fonction:null,p_personne:null,...params}
     });
+    try{return await call("engineering_permissions_rpc_v2");}
+    catch(e){if(/engineering_permissions_rpc_v2|PGRST202|404/.test(String(e?.message||"")))return call("engineering_permissions_rpc");throw e;}
   }
   async function resolve(user){
     if(!process.env.ENGINEERING_REFERENCES_SECRET)return resolvePermissions(user);

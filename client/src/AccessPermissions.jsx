@@ -24,7 +24,7 @@ export default function AccessPermissions({api}){
     .map(label=>({label,subject:norm(label)}))
     .filter(({subject},i,arr)=>subject&&arr.findIndex(x=>x.subject===subject)===i):
     people.map(p=>({subject:p.id,label:[p.prenom,p.nom].filter(Boolean).join(" ")+" · "+(p.fonction||"Poste non indiqué")+" · "+(p.matricule||"")}));
-  const options=scope==="role"?subjects.map(x=>({subject:x,label:x==="superviseur"?"Superviseur": "Technicien"})):subjects;
+  const options=scope==="role"?subjects.map(x=>({subject:x,label:x==="superviseur"?"Superviseur":x==="magasinier"?"Magasinier":"Technicien"})):subjects;
   const visibleOptions=options.filter(x=>x.label.toLocaleLowerCase("fr").includes(filter.toLocaleLowerCase("fr")));
   useEffect(()=>{
     const chosen=options.some(x=>x.subject===subject)?subject:(options[0]?.subject||"");
@@ -34,7 +34,7 @@ export default function AccessPermissions({api}){
   useEffect(()=>{setDraft(record?.rules?JSON.parse(JSON.stringify(record.rules)):{});setError("");setNotice("");},[scope,subject,data]);
   const person=people.find(p=>p.id===subject);
   const functionPerson=people.find(p=>norm(p.fonction)===subject);
-  const example=scope==="role"?{role:subject,fonction:subject==="superviseur"?"Superviseur":"Technicien"}:
+  const example=scope==="role"?{role:subject,fonction:subject==="superviseur"?"Superviseur":subject==="magasinier"?"Magasinier":"Technicien"}:
     scope==="fonction"?{role:functionPerson?.role||"technicien",fonction:functionPerson?.fonction}:
       {role:person?.role||"technicien",fonction:person?.fonction,id:person?.id,supabase_id:person?.id};
   const effective=useMemo(()=>resolvePermissions(example,[

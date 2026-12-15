@@ -403,3 +403,15 @@ test("Saisie de panne : une simple demande crée un bon dans Demandes de pièces
   await call("post","/api/stock/bons/:id/servir",mag,{params:{id:bon.id}});
   const out=f.db.stk_mouvements.find(m=>m.type==="SORTIE");assert.equal(out.panne_id,50);assert.equal(out.wo,"WO-50");
 });
+
+test("Rôle magasinier : sert les bons, fait les mouvements, ne crée pas de magasin ni ne valide d'ajustement", ()=>{
+  const m={id:"m",role:"magasinier",fonction:"Magasinier"};
+  assert.equal(permissionAllowed(m,"stock_bons","edit"),true);
+  assert.equal(permissionAllowed(m,"stock_mouvements","create"),true);
+  assert.equal(permissionAllowed(m,"stock_mouvements","edit"),true);
+  assert.equal(permissionAllowed(m,"stock_transferts","edit"),true);
+  assert.equal(permissionAllowed(m,"stock_magasins","create"),false);
+  assert.equal(permissionAllowed(m,"stock_inventaire","edit"),false);
+  assert.equal(permissionAllowed({role:"technicien",fonction:"Magasinier"},"stock_bons","edit"),true,"poste Magasinier");
+  assert.equal(permissionAllowed({role:"technicien",fonction:"Technicien"},"stock_bons","edit"),false);
+});

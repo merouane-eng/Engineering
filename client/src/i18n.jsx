@@ -224,7 +224,7 @@ const DISPLAY_FR = {
   "WEEKLY":"Hebdomadaire", "MONTHLY":"Mensuelle",
   "QUARTERLY":"Trimestrielle", "HALF YEARLY":"Semestrielle",
   "YEARLY":"Annuelle",
-  "admin":"Administrateur", "superviseur":"Superviseur", "technicien":"Technicien",
+  "admin":"Administrateur", "superviseur":"Superviseur", "technicien":"Technicien", "magasinier":"Magasinier",
   "Active":"Actif", "Inactive":"Inactif",
   "ENGINEERING ANALYTICS":"ANALYSES ENGINEERING",
   "COMMAND CENTER":"CENTRE DE PILOTAGE",

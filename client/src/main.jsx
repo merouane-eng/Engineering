@@ -667,10 +667,10 @@ function AccessSettings({ user }) {
     <PageTitle title="Paramètres & accès" subtitle="Gestion des rôles et comptes" />
     <div className="tableWrap"><table><thead><tr><th>Nom</th><th>Utilisateur</th><th>Fonction</th><th>Rôle</th><th /></tr></thead><tbody>
       {users.map(row => {
-        const role = row.role || (row.is_admin ? "admin" : /superviseur|supervisor/i.test(row.fonction || "") ? "superviseur" : "technicien");
+        const role = row.role || (row.is_admin ? "admin" : /superviseur|supervisor/i.test(row.fonction || "") ? "superviseur" : /magasinier|storekeeper/i.test(row.fonction || "") ? "magasinier" : "technicien");
         return <tr key={row.id}><td>{row.nom} {row.prenom || ""}</td><td>{row.username}</td><td>{row.fonction}</td>
           <td><select value={role} disabled={row.id === user.id} onChange={e => changeRole(row.id, e.target.value)}>
-            <option value="technicien">Technicien</option><option value="superviseur">Superviseur</option><option value="admin">Administrateur</option>
+            <option value="technicien">Technicien</option><option value="magasinier">Magasinier</option><option value="superviseur">Superviseur</option><option value="admin">Administrateur</option>
           </select></td><td><button onClick={() => changePassword(row.id)}>Mot de passe</button></td></tr>;
       })}
     </tbody></table></div>

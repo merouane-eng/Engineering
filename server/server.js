@@ -187,16 +187,16 @@ function readSessionToken(token) {
   }
 }
 const modules = {
-  accueil: ["admin", "superviseur", "technicien"],
-  machines: ["admin", "superviseur", "technicien"],
-  effectif: ["admin", "superviseur", "technicien"],
-  saisie: ["admin", "superviseur", "technicien"],
-  liste: ["admin", "superviseur", "technicien"],
-  pm: ["admin", "superviseur", "technicien"],
-  operating: ["admin", "superviseur", "technicien"],
-  stats: ["admin", "superviseur", "technicien"],
-  stock: ["admin", "superviseur", "technicien"],
-  skills: ["admin", "superviseur", "technicien"],
+  accueil: ["admin", "superviseur", "technicien", "magasinier"],
+  machines: ["admin", "superviseur", "technicien", "magasinier"],
+  effectif: ["admin", "superviseur", "technicien", "magasinier"],
+  saisie: ["admin", "superviseur", "technicien", "magasinier"],
+  liste: ["admin", "superviseur", "technicien", "magasinier"],
+  pm: ["admin", "superviseur", "technicien", "magasinier"],
+  operating: ["admin", "superviseur", "technicien", "magasinier"],
+  stats: ["admin", "superviseur", "technicien", "magasinier"],
+  stock: ["admin", "superviseur", "technicien", "magasinier"],
+  skills: ["admin", "superviseur", "technicien", "magasinier"],
   sop: [], // SOP désactivé pour tous les comptes.
   parametres: ["admin"]
 };
@@ -648,10 +648,10 @@ const dbRun = (sql, params = []) => {
 };
 
 function roleFor(user) {
-  if (user.role && ["admin", "superviseur", "technicien"].includes(user.role)) return user.role;
+  if (user.role && ["admin", "superviseur", "technicien", "magasinier"].includes(user.role)) return user.role;
   if (user.is_admin) return "admin";
   const fonction = String(user.fonction || "").toLowerCase();
-  return fonction.includes("superviseur") || fonction.includes("supervisor") ? "superviseur" : "technicien";
+  return fonction.includes("superviseur") || fonction.includes("supervisor") ? "superviseur" : /magasinier|storekeeper/.test(fonction) ? "magasinier" : "technicien";
 }
 
 async function userUnits(user){return allowedUnitsForUser(user);}
@@ -1641,13 +1641,13 @@ app.put("/api/users/:id/password", requireAuth, requireModule("parametres"), asy
 
 app.put("/api/users/:id/role", requireAuth, requireModule("parametres"), async (req, res) => {
   const role = String(req.body.role || "");
-  if (!["admin", "superviseur", "technicien"].includes(role)) return res.status(400).json({ error: "Rôle invalide" });
+  if (!["admin", "superviseur", "technicien", "magasinier"].includes(role)) return res.status(400).json({ error: "Rôle invalide" });
   try {
     const current = await supabaseRequest("effectif", {
       query: `?select=fonction&id=eq.${encodeURIComponent(req.params.id)}&limit=1`
     });
     if (!current.length) return res.status(404).json({ error: "Employé introuvable" });
-    const fonction = role === "superviseur" ? "Superviseur" :
+    const fonction = role === "superviseur" ? "Superviseur" : role === "magasinier" ? "Magasinier" :
       role === "admin" && current[0].fonction ? current[0].fonction : "Technicien";
     await supabaseRequest("effectif", {
       method: "PATCH",
@@ -1793,7 +1793,7 @@ app.post("/api/effectif", requireAuth, requirePermission("effectif","create"), (
     const username=await availableUsername(nom,prenom,matricule,supabaseRequest);
 
     const role = req.body.is_admin ? "admin" :
-      (/superviseur|supervisor/i.test(fonction) ? "superviseur" : "technicien");
+      (/superviseur|supervisor/i.test(fonction) ? "superviseur" : /magasinier|storekeeper/i.test(fonction) ? "magasinier" : "technicien");
     const { rh, units } = effectifRHPayload(req.body);
     const payload = {
       matricule, nom, prenom, service, fonction, role, ...rh,
@@ -1881,7 +1881,7 @@ app.put("/api/effectif/:id", requireAuth, requirePermission("effectif","edit"), 
     });
     if (duplicate.length) return res.status(409).json({ error: "Ce matricule existe déjà" });
     const role = req.body.is_admin ? "admin" :
-      (/superviseur|supervisor/i.test(fonction) ? "superviseur" : "technicien");
+      (/superviseur|supervisor/i.test(fonction) ? "superviseur" : /magasinier|storekeeper/i.test(fonction) ? "magasinier" : "technicien");
     const { rh, units } = effectifRHPayload(req.body);
     const payload = {
       matricule, nom, prenom, service, fonction, role, ...rh,
