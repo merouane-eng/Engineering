@@ -33,7 +33,7 @@ const PartScan = React.lazy(() => import("./stock/StockParts.jsx").then(m => ({ 
 const StatsMaster = React.lazy(() => import("./StatsMaster.jsx"));
 import MachineForm from "./MachineForm.jsx";
 import {SITES, localisationSite, localisationLabel, localisationName, localisationsForSite, sortLocalisations} from "./locationModel.js";
-import {isAdmin,isLead,canManageMachines,canPlanPM,permittedModule,permissionAllowed,pmInDepartment} from "./accessPolicy.js";
+import {isAdmin,isLead,canManageMachines,canPlanPM,permittedModule,permissionAllowed} from "./accessPolicy.js";
 import DesktopSettings from "./DesktopSettings.jsx";
 import AccessPermissions from "./AccessPermissions.jsx";
 import AdminExcelBar from "./AdminExcelBar.jsx";
@@ -833,10 +833,9 @@ function PreventiveMaintenance({ user, preset }) {
   const [cardLimit, setCardLimit] = useState(30);
   const canDeletePM = isAdmin(user);
   const isDoneRow = r => done(r) || String(r.statut || "").trim() === "Réalisée";
-  // Modifier la planification : admin, ou planificateur sur une PM encore planifiée de son département.
-  const canEditPlan = r => isAdmin(user) || (canPlan && String(r.statut || "").trim() === "Planifiée" && !r.consultation_seule && pmInDepartment(user, r));
-  // Modifier la réalisation : admin ; sinon responsable ou technicien auteur, tant que la PM n'est pas validée.
-  const canEditReal = r => isDoneRow(r) && permissionAllowed(user, "pm", "edit") && (isAdmin(user) || (!r.date_validation && !r.consultation_seule && (isLead(user) || (personKey(r.realisation_technicien) && personKey(r.realisation_technicien) === meKey))));
+  // Modifier / supprimer : réservé aux administrateurs.
+  const canEditPlan = () => isAdmin(user);
+  const canEditReal = r => isAdmin(user) && isDoneRow(r);
   const canDeleteReal = r => isAdmin(user) && isDoneRow(r);
   const [realDeleteAsk, setRealDeleteAsk] = useState(null);
   const [realDeleteBusy, setRealDeleteBusy] = useState(false);

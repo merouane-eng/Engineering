@@ -1563,8 +1563,9 @@ app.post("/api/pm/:id/realiser", requireAuth, requirePermission("pm","edit"), as
 
 
 // Modification d'une PM planifiée (date, fréquence, tolérance, responsable, service, commentaire, machine).
-// Admin : toute PM. Responsable autorisé à planifier : PM encore planifiée, dans ses localisations et son département.
-app.put("/api/pm/:id", requireAuth, requirePermission("pm","create"), async (req, res) => {
+// Réservé aux administrateurs (demande de Merouane, 16 déc 2026).
+app.put("/api/pm/:id", requireAuth, async (req, res) => {
+  if (!isAdmin(req.user)) return res.status(403).json({ error: "Modification réservée aux administrateurs." });
   try {
     const found = await supabaseRequest("pm_programmees", { query: `?select=*&id=eq.${encodeURIComponent(req.params.id)}&limit=1` });
     const pm = found[0];
@@ -1629,16 +1630,16 @@ async function pmRealizationFor(user,id){
   const rows = await supabaseRequest("pm_realisees", { query: `?select=*&id_pm_prog=eq.${pm.id}&order=date_fin.desc,id.desc` });
   return { pm, rows: rows || [], last: rows?.[0] || null };
 }
-// Admin, responsable (lead) du département, ou technicien auteur de la réalisation ; jamais après validation (sauf admin).
-const canEditRealization=(user,pm,real)=>isAdmin(user)||(!pm.date_validation&&
-  (isLead(user)||normPerson(real?.technicien)===normPerson(userFullName(user))));
+// Modification d'une réalisation : réservée aux administrateurs (demande de Merouane, 16 déc 2026).
+const canEditRealization=user=>isAdmin(user);
 
-app.put("/api/pm/:id/realisation", requireAuth, requirePermission("pm","edit"), async (req, res) => {
+app.put("/api/pm/:id/realisation", requireAuth, async (req, res) => {
+  if (!isAdmin(req.user)) return res.status(403).json({ error: "Modification réservée aux administrateurs." });
   try {
     const { pm, last, error } = await pmRealizationFor(req.user, req.params.id);
     if (error) return res.status(error[0]).json({ error: error[1] });
     if (!last) return res.status(404).json({ error: "Aucune réalisation enregistrée pour cette PM." });
-    if (!canEditRealization(req.user,pm,last)) return res.status(403).json({ error: pm.date_validation ? "PM déjà validée : seul un administrateur peut modifier sa réalisation." : "Seul le technicien de la réalisation, un responsable ou un administrateur peut la modifier." });
+    if (!canEditRealization(req.user)) return res.status(403).json({ error: "Modification réservée aux administrateurs." });
     const startText = String(req.body.date_debut ?? last.date_debut ?? "").replace("T", " ").slice(0,16);
     const endText = String(req.body.date_fin ?? last.date_fin ?? "").replace("T", " ").slice(0,16);
     const start = new Date(startText.replace(" ","T")), end = new Date(endText.replace(" ","T"));
