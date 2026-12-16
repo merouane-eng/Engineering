@@ -4,7 +4,7 @@
 import crypto from "crypto";
 import {prepare,applyFilters,dashboard,repeatedFailures,rootCause,recommendations,riskAssessment,buildIndex,search,categoriesPresent,reliabilityByMachine,validDate,iso} from "./engines.js";
 import {buildContext,ASSISTANT_SCHEMA,assistantSystem,deterministicAnswer,sanitizeAnswer,RCA_SCHEMA,rcaPrompt} from "./assistant.js";
-import {mergeConfig,sanitizeConfig,encryptKey,maskKey,resolveCredentials,estimateCost,callStructured,aiErrorMessage,PROVIDERS,DEFAULT_PRICES} from "./llm.js";
+import {mergeConfig,sanitizeConfig,encryptKey,maskKey,resolveCredentials,estimateCost,callStructured,aiErrorMessage,PROVIDERS,DEFAULT_PRICES,estimateNeurons,CLOUDFLARE_FREE_NEURONS} from "./llm.js";
 import {buildReport,reportSheets,REPORT_TYPES} from "./reports.js";
 import {makeMultiSheetXlsx} from "../excel.js";
 import {SITES} from "../../client/src/locationModel.js";
@@ -86,9 +86,13 @@ export function registerAiRoutes(app,{requireAuth,supabaseRequest,supabaseReadAl
   const langOf=(req,config)=>{const l=req.query?.lang||req.body?.lang;return l==="en"?"en":l==="fr"?"fr":config?.langue==="en"?"en":"fr";};
 
   /** Quotas : requêtes IA du jour et coût du mois (vérifiés dans la base, valables sur toutes les instances). */
-  async function checkQuota(config){
+  // Neurones Cloudflare consommés depuis 00:00 UTC (heure de remise à zéro de l'offre gratuite).
+  const neuronsToday=rows=>{const utcDay=new Date().toISOString().slice(0,10);
+    return rows.filter(r=>r.fournisseur==="cloudflare"&&!r.depuis_cache&&String(r.cree_le).slice(0,10)>=utcDay).reduce((a,r)=>a+estimateNeurons(r.modele,r.tokens_entree,r.tokens_sortie),0);};
+  async function checkQuota(config,creds){
     const day=today(),month=day.slice(0,8)+"01";
-    const rows=await supabaseRequest("ai_usage",{query:"?select=cree_le,cout_estime,depuis_cache,statut&cree_le=gte."+enc(month+"T00:00:00Z")+"&limit=10000"});
+    const rows=await supabaseRequest("ai_usage",{query:"?select=cree_le,cout_estime,depuis_cache,statut,fournisseur,modele,tokens_entree,tokens_sortie&cree_le=gte."+enc(month+"T00:00:00Z")+"&limit=10000"});
+    if(creds?.provider==="cloudflare"&&neuronsToday(rows)>=CLOUDFLARE_FREE_NEURONS*0.97)return "Quota gratuit Cloudflare du jour presque épuisé : il revient à 1 h (heure d'Algérie). Les moteurs statistiques restent disponibles.";
     const todayCount=rows.filter(r=>!r.depuis_cache&&String(r.cree_le).slice(0,10)>=day).length;
     const cost=rows.reduce((a,r)=>a+Number(r.cout_estime||0),0);
     if(config.limites.requetesJour>=0&&todayCount>=config.limites.requetesJour)return "Limite journalière de requêtes IA atteinte ("+config.limites.requetesJour+"). Modifiable dans AI Settings.";
@@ -108,7 +112,7 @@ export function registerAiRoutes(app,{requireAuth,supabaseRequest,supabaseReadAl
       if(hit[0]){logUsage(req.user,{operation,fournisseur:creds.provider,modele:creds.model,tokens_entree:0,tokens_sortie:0,cout_estime:0,statut:"ok",depuis_cache:true,duree_ms:0});return {cached:true,analyse:hit[0],json:hit[0].resultat?.ia};}
     }
     if(!llmBurst(req.user))return {error:"Trop d'appels IA rapprochés : patientez une minute.",status:429};
-    const quota=await checkQuota(config);if(quota)return {error:quota,status:429};
+    const quota=await checkQuota(config,creds);if(quota)return {error:quota,status:429};
     const started=Date.now();
     try{
       const out=await callStructured(creds,config,{system,messages,schema});
@@ -375,7 +379,8 @@ export function registerAiRoutes(app,{requireAuth,supabaseRequest,supabaseReadAl
       res.json({aujourdhui:{requetes:d.filter(r=>!r.depuis_cache).length,cache:d.filter(r=>r.depuis_cache).length},
         mois:{requetes:m.filter(r=>!r.depuis_cache).length,cache:m.filter(r=>r.depuis_cache).length,erreurs:m.filter(r=>r.statut!=="ok").length,tokensEntree:sum(m,"tokens_entree"),tokensSortie:sum(m,"tokens_sortie"),cout:Math.round(sum(m,"cout_estime")*10000)/10000},
         analyses:{total:analyses.length,ia:analyses.filter(a=>a.fournisseur&&a.fournisseur!=="moteur").length},
-        limites:config.limites,modele:creds.model||null,fournisseur:creds.provider||null,parJour:[...byDay.values()].sort((a,b)=>a.date<b.date?-1:1).slice(-30),historique:rows.slice(0,100)});
+        limites:config.limites,modele:creds.model||null,fournisseur:creds.provider||null,
+        neurones:creds.provider==="cloudflare"?{aujourdhui:neuronsToday(rows),gratuitParJour:CLOUDFLARE_FREE_NEURONS}:null,parJour:[...byDay.values()].sort((a,b)=>a.date<b.date?-1:1).slice(-30),historique:rows.slice(0,100)});
     }catch(e){res.status(502).json({error:aiErrorMessage(e)});}
   });
 
@@ -405,7 +410,7 @@ export function registerAiRoutes(app,{requireAuth,supabaseRequest,supabaseReadAl
   app.post("/api/ai/parametres/test",...base,async(req,res)=>{
     try{const {config,storedKey}=await readConfig();const creds=resolveCredentials(config,storedKey);
       if(!creds.configured)return res.json({ok:false,message:"Moteur IA non configuré."});
-      const quota=await checkQuota(config);if(quota)return res.json({ok:false,message:quota});
+      const quota=await checkQuota(config,creds);if(quota)return res.json({ok:false,message:quota});
       const started=Date.now();
       try{const out=await callStructured(creds,{...config,effort:"low"},{system:"Reply with the requested JSON only.",messages:[{role:"user",content:"Réponds ok=true et indique ton nom de modèle."}],
           schema:{type:"object",additionalProperties:false,required:["ok","modele"],properties:{ok:{type:"boolean"},modele:{type:"string"}}},maxTokens:2000});

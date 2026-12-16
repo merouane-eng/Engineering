@@ -19,6 +19,7 @@ function Usage(){
       <Kpi label={t("Jetons ce mois (entrée / sortie)","Tokens this month (in / out)")} value={fmtNum(d.mois.tokensEntree,0)+" / "+fmtNum(d.mois.tokensSortie,0)}/>
       <Kpi icon={Coins} label={t("Coût estimé ce mois","Estimated cost this month")} value={"$"+fmtNum(d.mois.cout,4)} sub={t(`${pctCost} % de la limite ($${l.coutMoisUsd??"—"})`,`${pctCost}% of limit ($${l.coutMoisUsd??"—"})`)} tone={pctCost>=90?"crit":pctCost>=70?"warn":"ok"}/>
       <Kpi label={t("Analyses enregistrées (90 j)","Saved analyses (90 d)")} value={d.analyses.total} sub={t(`${d.analyses.ia} avec IA`,`${d.analyses.ia} with AI`)}/>
+      {d.neurones&&<Kpi label={t("Quota gratuit Cloudflare aujourd'hui","Cloudflare free quota today")} value={fmtNum(d.neurones.aujourdhui,0)+" / "+fmtNum(d.neurones.gratuitParJour,0)} sub={t("neurones estimés, remis à zéro à 1 h","estimated neurons, reset at 1 AM")} tone={d.neurones.aujourdhui>=d.neurones.gratuitParJour*0.8?"warn":"ok"}/>}
       <Kpi label={t("Modèle utilisé","Model in use")} value={d.modele||t("non configuré","not configured")} tone="text"/>
     </div>
     <div className="aimi-grid2">
@@ -39,9 +40,9 @@ function Settings({reloadStatus}){
   const t=useT();const {api}=useAi();
   const {data,loading,error,reload}=useFetch("/api/ai/parametres");
   const [cfg,setCfg]=useState(null);
-  const [key,setKey]=useState("");const [keyProvider,setKeyProvider]=useState("anthropic");
+  const [key,setKey]=useState("");const [account,setAccount]=useState("");const [keyProvider,setKeyProvider]=useState("cloudflare");
   const [msg,setMsg]=useState({});const [busy,setBusy]=useState("");
-  useEffect(()=>{if(data){setCfg(JSON.parse(JSON.stringify(data.config)));setKeyProvider(data.cle.fournisseur||data.config.fournisseur||"anthropic");}},[data]);
+  useEffect(()=>{if(data){setCfg(JSON.parse(JSON.stringify(data.config)));setKeyProvider(data.config.fournisseur||data.cle.fournisseur||"cloudflare");}},[data]);
   if(loading&&!data)return <Loading label={t("Lecture des paramètres…","Loading settings…")}/>;
   if(error)return <ErrorBox error={error} onRetry={reload}/>;
   if(!cfg)return null;
@@ -52,7 +53,10 @@ function Settings({reloadStatus}){
   const setPrice=(i,v)=>{const p=[...price];p[i]=v===""?"":Number(v);setCfg({...cfg,prix:{...(cfg.prix||{}),[model]:p}});};
   async function run(name,fn){setBusy(name);setMsg({});try{const m=await fn();setMsg({[name]:{ok:true,text:m}});}catch(e){setMsg({[name]:{ok:false,text:e.message}});}finally{setBusy("");}}
   const saveConfig=()=>run("config",async()=>{await api("/api/ai/parametres",{method:"PUT",body:JSON.stringify(cfg)});reload();reloadStatus?.();return t("Paramètres enregistrés.","Settings saved.");});
-  const saveKey=()=>run("cle",async()=>{const r=await api("/api/ai/parametres/cle",{method:"PUT",body:JSON.stringify({fournisseur:keyProvider,cle:key})});setKey("");reload();reloadStatus?.();return t("Clé enregistrée côté serveur : ","Key stored server-side: ")+r.apercu;});
+  const cf=keyProvider==="cloudflare";
+  const fullKey=cf?account.trim()+":"+key.trim():key;
+  const keyReady=cf?/^[0-9a-f]{32}$/i.test(account.trim())&&key.trim().length>=20:Boolean(key);
+  const saveKey=()=>run("cle",async()=>{const r=await api("/api/ai/parametres/cle",{method:"PUT",body:JSON.stringify({fournisseur:keyProvider,cle:fullKey})});setKey("");setAccount("");reload();reloadStatus?.();return t("Clé enregistrée côté serveur : ","Key stored server-side: ")+r.apercu;});
   const deleteKey=()=>{if(!window.confirm(t("Retirer la clé API enregistrée ?","Remove the stored API key?")))return;run("cle",async()=>{await api("/api/ai/parametres/cle/supprimer",{method:"POST"});reload();reloadStatus?.();return t("Clé retirée.","Key removed.");});};
   const testKey=()=>run("test",async()=>{const r=await api("/api/ai/parametres/test",{method:"POST"});if(!r.ok)throw new Error(r.message);reloadStatus?.();return r.message;});
   const Msg=({k})=>msg[k]?<span className={"aimi-chip "+(msg[k].ok?"ok":"crit")}>{msg[k].text}</span>:null;
@@ -64,15 +68,21 @@ function Settings({reloadStatus}){
       {data.cle.modifieeLe&&<p className="aimi-note">{t("Dernière modification","Last change")} : {fmtDate(data.cle.modifieeLe)} — {data.cle.modifieePar}</p>}
       <div className="aimi-filters">
         <label><span>{t("Fournisseur","Provider")}</span><select value={keyProvider} onChange={e=>setKeyProvider(e.target.value)}>{data.fournisseurs.map(f=><option key={f.id} value={f.id}>{f.label}</option>)}</select></label>
-        <label className="wide"><span>{t("Nouvelle clé API","New API key")}</span><input type="password" autoComplete="off" spellCheck={false} value={key} onChange={e=>setKey(e.target.value)} placeholder={keyProvider==="anthropic"?"sk-ant-…":"sk-…"}/></label>
+        {cf&&<label className="wide"><span>{t("ID de compte Cloudflare","Cloudflare account ID")}</span><input autoComplete="off" spellCheck={false} value={account} onChange={e=>setAccount(e.target.value)} placeholder={t("32 caractères","32 characters")}/></label>}
+        <label className="wide"><span>{cf?t("Jeton API Workers AI","Workers AI API token"):t("Nouvelle clé API","New API key")}</span><input type="password" autoComplete="off" spellCheck={false} value={key} onChange={e=>setKey(e.target.value)} placeholder={cf?"":keyProvider==="anthropic"?"sk-ant-…":"sk-…"}/></label>
       </div>
       <div className="aimi-actions-row">
-        <button type="button" className="aimi-btn primary" disabled={!key||busy==="cle"} onClick={saveKey}><Save/>{t("Enregistrer la clé","Save key")}</button>
+        <button type="button" className="aimi-btn primary" disabled={!keyReady||busy==="cle"} onClick={saveKey}><Save/>{t("Enregistrer la clé","Save key")}</button>
         {data.cle.source==="parametres"&&<button type="button" className="aimi-btn" disabled={busy==="cle"} onClick={deleteKey}><Trash2/>{t("Retirer","Remove")}</button>}
         <button type="button" className="aimi-btn" disabled={!data.cle.presente||busy==="test"} onClick={testKey}><PlugZap/>{busy==="test"?t("Test…","Testing…"):t("Tester la connexion","Test connection")}</button>
       </div>
       <Msg k="cle"/><Msg k="test"/>
-      <p className="aimi-note">{t("La clé est envoyée une seule fois au serveur, chiffrée (AES-256-GCM) puis jamais renvoyée au navigateur. Seul un aperçu masqué est affiché. Une variable d'environnement ANTHROPIC_API_KEY sur le serveur est prioritaire.","The key is sent once to the server, encrypted (AES-256-GCM) and never sent back to the browser. Only a masked preview is shown. An ANTHROPIC_API_KEY server environment variable takes precedence.")}</p>
+      {cf&&<ol className="aimi-ul aimi-note">
+        <li>{t("Sur dash.cloudflare.com, ouvrez Workers AI : l'ID de compte s'affiche (bouton « Use REST API »).","On dash.cloudflare.com open Workers AI: the account ID is shown (\"Use REST API\" button).")}</li>
+        <li>{t("Créez un jeton API avec le modèle « Workers AI » (permission Workers AI : lecture), puis copiez-le ici.","Create an API token from the \"Workers AI\" template (Workers AI: read), then paste it here.")}</li>
+        <li>{t("Offre gratuite : 10 000 neurones par jour, environ 25 à 30 questions avec Llama 3.3 70B. Aucune carte bancaire n'est nécessaire.","Free plan: 10,000 neurons per day, about 25 to 30 questions with Llama 3.3 70B. No credit card needed.")}</li>
+      </ol>}
+      <p className="aimi-note">{t("La clé est envoyée une seule fois au serveur, chiffrée (AES-256-GCM) puis jamais renvoyée au navigateur. Seul un aperçu masqué est affiché. Des variables d'environnement du serveur (CLOUDFLARE_ACCOUNT_ID et CLOUDFLARE_AI_TOKEN, ou ANTHROPIC_API_KEY) sont prioritaires.","The key is sent once to the server, encrypted (AES-256-GCM) and never sent back to the browser. Only a masked preview is shown. Server environment variables (CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_AI_TOKEN, or ANTHROPIC_API_KEY) take precedence.")}</p>
     </Card>
     <Card title={t("Moteur et limites","Engine and limits")} icon={Settings2}>
       <div className="aimi-filters">
@@ -85,8 +95,8 @@ function Settings({reloadStatus}){
         <label><span>{t("Coût max / mois (USD)","Max cost / month (USD)")}</span><input type="number" min="0" step="1" value={cfg.limites.coutMoisUsd} onChange={e=>set("limites.coutMoisUsd",Number(e.target.value))}/></label>
         <label><span>{t("Sources max envoyées","Max sources sent")}</span><input type="number" min="5" max="120" value={cfg.limites.maxSources} onChange={e=>set("limites.maxSources",Number(e.target.value))}/></label>
         <label><span>{t("Seuil panne répétitive (occurrences)","Repeated failure threshold (occurrences)")}</span><input type="number" min="2" max="20" value={cfg.seuils.minOccurrences} onChange={e=>set("seuils.minOccurrences",Number(e.target.value))}/></label>
-        <label><span>{t("Prix entrée $/M jetons","Input price $/M tokens")}</span><input type="number" min="0" step="0.01" value={price[0]} onChange={e=>setPrice(0,e.target.value)}/></label>
-        <label><span>{t("Prix sortie $/M jetons","Output price $/M tokens")}</span><input type="number" min="0" step="0.01" value={price[1]} onChange={e=>setPrice(1,e.target.value)}/></label>
+        {cfg.fournisseur!=="cloudflare"&&<><label><span>{t("Prix entrée $/M jetons","Input price $/M tokens")}</span><input type="number" min="0" step="0.01" value={price[0]} onChange={e=>setPrice(0,e.target.value)}/></label>
+        <label><span>{t("Prix sortie $/M jetons","Output price $/M tokens")}</span><input type="number" min="0" step="0.01" value={price[1]} onChange={e=>setPrice(1,e.target.value)}/></label></>}
       </div>
       <div className="aimi-actions-row"><button type="button" className="aimi-btn primary" disabled={busy==="config"} onClick={saveConfig}><Save/>{t("Enregistrer les paramètres","Save settings")}</button><Msg k="config"/></div>
       <div className="aimi-banner muted"><Info/><span>{t("Aucune analyse IA automatique : chaque appel au modèle est déclenché par un administrateur. Les réponses identiques sont réutilisées depuis le cache pendant 7 jours. Une fois la limite atteinte, seuls les moteurs statistiques restent disponibles.","No automatic AI analysis: every model call is triggered by an administrator. Identical answers are reused from cache for 7 days. Once a limit is reached, only statistical engines remain available.")}</span></div>

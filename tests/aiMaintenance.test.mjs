@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import express from "express";
 import {analysePanne,conceptsOf} from "../server/ai/text.js";
 import {prepare,applyFilters,repeatedFailures,riskAssessment,buildIndex,search,rootCause} from "../server/ai/engines.js";
-import {sanitizeConfig,mergeConfig,encryptKey,decryptKey,maskKey,resolveCredentials,estimateCost} from "../server/ai/llm.js";
+import {sanitizeConfig,mergeConfig,encryptKey,decryptKey,maskKey,resolveCredentials,estimateCost,callStructured,estimateNeurons,aiErrorMessage} from "../server/ai/llm.js";
 import {registerAiRoutes,isAiAdmin,DEFAULT_AI_ADMIN_IDS} from "../server/ai/routes.js";
 
 const TODAY="2026-12-16";
@@ -85,7 +85,7 @@ test("accès : seuls Admin et Admin2 (rôle admin + identifiant) sont autorisés
 
 test("paramètres : valeurs bornées, clé chiffrée et masquée",()=>{
   const c=sanitizeConfig({fournisseur:"evil",effort:"ultra",modele:"claude-opus-5-5;drop",limites:{requetesJour:-5,coutMoisUsd:1e9,maxSources:1}},mergeConfig({}));
-  assert.equal(c.fournisseur,"anthropic");assert.equal(c.effort,"medium");
+  assert.equal(c.fournisseur,"cloudflare","gratuit par défaut");assert.equal(c.effort,"medium");
   assert.equal(c.modele,"claude-opus-5-5drop");
   assert.equal(c.limites.requetesJour,0);assert.equal(c.limites.coutMoisUsd,10000);assert.equal(c.limites.maxSources,5);
   const key="sk-ant-api03-ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
@@ -99,7 +99,7 @@ test("paramètres : valeurs bornées, clé chiffrée et masquée",()=>{
   delete process.env.ANTHROPIC_API_KEY;delete process.env.AI_API_KEY;
   try{
     assert.equal(resolveCredentials(mergeConfig({}),null).configured,false);
-    const r=resolveCredentials(mergeConfig({}),{fournisseur:"anthropic",chiffre:blob});
+    const r=resolveCredentials(mergeConfig({fournisseur:"anthropic"}),{fournisseur:"anthropic",chiffre:blob});
     assert.equal(r.configured,true);assert.equal(r.model,"claude-opus-5-5");assert.equal(r.source,"parametres");
   }finally{for(const [k,v] of Object.entries(saved))if(v!==undefined)process.env[k]=v;}
   assert.equal(estimateCost(mergeConfig({}),"claude-opus-5-5",1e6,1e6),24);
@@ -180,4 +180,24 @@ test("routes : tous les moteurs répondent sur des données réelles simulées, 
       assert.equal(rp.status,200,type+" "+JSON.stringify(rp.body).slice(0,200));assert.ok(rp.body.report||rp.body.sections||rp.body.titre);
     }
   }finally{for(const [k,v] of Object.entries(saved))if(v!==undefined)process.env[k]=v;}
+});
+
+test("Cloudflare Workers AI : appel gratuit, JSON, quota et clé masquée",async()=>{
+  const account="0123456789abcdef0123456789abcdef",token="cf_"+"t".repeat(37);
+  const saved={id:process.env.CLOUDFLARE_ACCOUNT_ID,tk:process.env.CLOUDFLARE_AI_TOKEN};delete process.env.CLOUDFLARE_ACCOUNT_ID;delete process.env.CLOUDFLARE_AI_TOKEN;
+  const creds=resolveCredentials(mergeConfig({modele:"claude-opus-5-5"}),{fournisseur:"cloudflare",chiffre:encryptKey(account+":"+token)});
+  assert.equal(creds.configured,true);assert.equal(creds.model,"@cf/meta/llama-3.3-70b-instruct-fp8-fast","un modèle Claude est ignoré avec Cloudflare");
+  const realFetch=globalThis.fetch;let seen;
+  try{
+    globalThis.fetch=async(url,opt)=>{seen={url,opt};return new Response(JSON.stringify({success:true,result:{response:{ok:true},usage:{prompt_tokens:6000,completion_tokens:1500}}}),{status:200});};
+    const out=await callStructured(creds,mergeConfig({}),{system:"s",messages:[{role:"user",content:"q"}],schema:{type:"object"}});
+    assert.deepEqual(out.json,{ok:true});assert.equal(out.usage.in,6000);
+    assert.equal(seen.url,`https://api.cloudflare.com/client/v4/accounts/${account}/ai/run/@cf/meta/llama-3.3-70b-instruct-fp8-fast`);
+    assert.equal(seen.opt.headers.Authorization,"Bearer "+token);
+    const body=JSON.parse(seen.opt.body);assert.equal(body.response_format.type,"json_schema");assert.ok(body.max_tokens<=4096);
+    globalThis.fetch=async()=>new Response(JSON.stringify({success:false,errors:[{code:4006,message:"you have used up your daily free allocation of 10,000 neurons"}]}),{status:429});
+    await assert.rejects(callStructured(creds,mergeConfig({}),{system:"s",messages:[],schema:{type:"object"}}),/Quota gratuit Cloudflare/);
+  }finally{globalThis.fetch=realFetch;if(saved.id)process.env.CLOUDFLARE_ACCOUNT_ID=saved.id;if(saved.tk)process.env.CLOUDFLARE_AI_TOKEN=saved.tk;}
+  assert.equal(estimateNeurons("@cf/meta/llama-3.3-70b-instruct-fp8-fast",6000,1500),468);
+  assert.ok(!aiErrorMessage(new Error("bad "+account+":"+token)).includes(token));
 });
