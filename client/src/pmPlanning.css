@@ -137,3 +137,11 @@
   .pmcal-calendarScroll{display:none}
   .pmcal-heroMain p{display:none}
 }
+/* Modifier / supprimer depuis le détail d'une PM */
+.pmcal-dialogActions{flex-wrap:wrap}
+.pmcal-dialogActions .pmcal-edit,.pmcal-dialogActions .pmcal-delete{display:flex;align-items:center;gap:6px;cursor:pointer}
+.pmcal-dialogActions .pmcal-edit{border-color:#277ac1;color:#277ac1}
+.pmcal-dialogActions .pmcal-delete{border-color:#f0c4c7;color:#d64545}
+:root[data-theme="dark"] .pmcal-dialogActions .pmcal-edit{background:transparent;border-color:#3d7fc0;color:#8cc4ff}
+:root[data-theme="dark"] .pmcal-dialogActions .pmcal-delete{background:transparent;border-color:#6e2e31;color:#ff9f99}
+@media(max-width:560px){.pmcal-dialogActions button{flex:1 1 calc(50% - 9px);justify-content:center}}

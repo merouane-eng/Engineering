@@ -953,3 +953,11 @@ button{touch-action:manipulation}
 .sidebar nav button.moduleNav .moduleNavBadge{margin-left:auto;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#ef4444;color:#fff;font-style:normal;font-size:11px;font-weight:800;line-height:20px;text-align:center;box-shadow:0 0 0 2px #0b1a2b;animation:navBadgePulse 2s ease-in-out infinite}
 @keyframes navBadgePulse{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
 @media (prefers-reduced-motion:reduce){.sidebar nav button.moduleNav .moduleNavBadge{animation:none}}
+/* PM : boutons Modifier (liste, cartes, formulaires) */
+.pm-editBtn{display:inline-flex;align-items:center;gap:5px;cursor:pointer;font-weight:700}
+td .pm-editBtn{color:#277ac1!important}
+td .pm-editBtn svg{width:14px;height:14px}
+.pm-card footer .pm-editBtn{border:1px solid color-mix(in srgb,#277ac1 40%,transparent);background:transparent;color:#277ac1}
+:root[data-theme="dark"] td .pm-editBtn,:root[data-theme="dark"] .pm-card footer .pm-editBtn{color:#8cc4ff!important}
+.modalActions .pm-formDelete{margin-right:auto;display:inline-flex;align-items:center;gap:6px;border:1px solid color-mix(in srgb,#d64545 40%,transparent)!important;background:transparent!important;border-radius:9px;padding:8px 12px;cursor:pointer}
+.modalActions .pm-formDelete svg{width:15px;height:15px}

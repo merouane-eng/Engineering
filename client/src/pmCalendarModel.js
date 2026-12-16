@@ -63,7 +63,8 @@ export const realizationIndex=items=>{
     const id=String(r?.id_pm_prog??"");if(!id)continue;
     const last=map.get(id);
     const stamp=String(r.date_fin||r.date_debut||r.date_creation||"");
-    if(!last||stamp>last.stamp)map.set(id,{name:String(r.technicien||"").trim(),date:validDay(r.date_fin)||validDay(r.date_debut)||validDay(r.date_creation),stamp});
+    if(!last||stamp>last.stamp)map.set(id,{name:String(r.technicien||"").trim(),date:validDay(r.date_fin)||validDay(r.date_debut)||validDay(r.date_creation),stamp,
+      id:r.id,debut:String(r.date_debut||""),fin:String(r.date_fin||""),commentaire:String(r.commentaire||"")});
   }
   return map;
 };
@@ -71,7 +72,8 @@ export const mergeRealizations=(items,realizations)=>{
   const index=realizationIndex(realizations);
   return (items||[]).map(pm=>{
     const realized=index.get(String(pm.id));
-    return {...pm,realisation_technicien:realized?.name||"",realisation_date:realized?.date||""};
+    return {...pm,realisation_technicien:realized?.name||"",realisation_date:realized?.date||"",
+      realisation_id:realized?.id??null,realisation_debut:realized?.debut||"",realisation_fin:realized?.fin||"",realisation_commentaire:realized?.commentaire||""};
   });
 };
 

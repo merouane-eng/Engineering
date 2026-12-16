@@ -1,6 +1,6 @@
 import React,{useMemo,useState} from "react";
 import LocalisationOptions from "./LocalisationOptions.jsx";
-import {CalendarDays,ChevronLeft,ChevronRight,CheckCircle2,Clock3,AlertTriangle,MapPin,UserRound,Wrench,CalendarCheck,Layers,ArrowUpRight,Search,SlidersHorizontal,X,RotateCcw} from "lucide-react";
+import {CalendarDays,ChevronLeft,ChevronRight,CheckCircle2,Clock3,AlertTriangle,MapPin,UserRound,Wrench,CalendarCheck,Layers,ArrowUpRight,Search,SlidersHorizontal,X,RotateCcw,Pencil,Trash2} from "lucide-react";
 import {gridDays,monthKey,moveMonth,monthFromKey,validDay,pmStatus,initials,isPMDone,pmNeedsValidation,isPMAlert,pmToleranceEnd} from "./pmCalendarModel.js";
 import {localisationName} from "./locationModel.js";
 import "./pmPlanning.css";
@@ -15,7 +15,7 @@ const todayLocal=()=>{
  return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");
 };
 
-export default function PMPlanning({items=[],user,canRealize=false,onRealize,canPlan=false,onPlan,canAssign=false,onAssign,canValidate=()=>false,onValidate}){
+export default function PMPlanning({items=[],user,canRealize=false,onRealize,canPlan=false,onPlan,canAssign=false,onAssign,canValidate=()=>false,onValidate,canEdit=()=>false,onEdit,canEditRealization=()=>false,onEditRealization,canDelete=()=>false,onDelete,canDeleteRealization=()=>false,onDeleteRealization}){
   const [month,setMonth]=useState(()=>monthKey(new Date()));
   const [selected,setSelected]=useState(null);
   const [search,setSearch]=useState("");
@@ -187,6 +187,10 @@ export default function PMPlanning({items=[],user,canRealize=false,onRealize,can
           {canRealize&&["planned","tolerance","urgent","late"].includes(selectedStatus)&&String(selected.statut||"").trim()==="Planifiée"&&!selected.consultation_seule&&
             <button className="pmcal-go" type="button" onClick={()=>{onRealize?.(selected);setSelected(null)}}><CheckCircle2 size={16}/> Marquer réalisée</button>}
           {canValidate(selected)&&<button className="pmcal-go" type="button" onClick={()=>{onValidate?.(selected);setSelected(null)}}><CheckCircle2 size={16}/> Valider la PM</button>}
+          {canEdit(selected)&&<button className="pmcal-edit" type="button" onClick={()=>{onEdit?.(selected);setSelected(null)}}><Pencil size={15}/> Modifier</button>}
+          {canEditRealization(selected)&&<button className="pmcal-edit" type="button" onClick={()=>{onEditRealization?.(selected);setSelected(null)}}><Pencil size={15}/> Modifier la réalisation</button>}
+          {canDeleteRealization(selected)&&<button className="pmcal-delete" type="button" onClick={()=>{onDeleteRealization?.(selected);setSelected(null)}}><Trash2 size={15}/> Supprimer la réalisation</button>}
+          {canDelete(selected)&&<button className="pmcal-delete" type="button" onClick={()=>{onDelete?.(selected);setSelected(null)}}><Trash2 size={15}/> Supprimer</button>}
           {canAssign&&selected.attribution_requise&&<button className="pmcal-go" type="button" onClick={()=>{onAssign?.(selected);setSelected(null)}}>Voir dans la liste <ArrowUpRight size={15}/></button>}
         </div>
       </section>

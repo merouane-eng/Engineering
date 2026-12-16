@@ -5,7 +5,7 @@ import {
   Activity, CalendarClock, Gauge, LayoutDashboard, LogOut, Menu,
   Settings, Siren, Users, Wrench, ClipboardPlus, ClipboardList, Search, Plus, Save, X,
   ArrowUpRight, CalendarDays, CheckCircle2, CircleAlert, Clock3, PlusCircle, ClipboardCheck,
-  Filter, TrendingUp, Trash2, ScanLine, BarChart3, PieChart, Layers, MapPin, Boxes, RotateCcw, Sun, Moon, ShieldAlert, GraduationCap
+  Filter, TrendingUp, Trash2, Pencil, ScanLine, BarChart3, PieChart, Layers, MapPin, Boxes, RotateCcw, Sun, Moon, ShieldAlert, GraduationCap
 } from "lucide-react";
 import "./styles.css";
 import Effectif from "./EffectifRH.jsx";
@@ -33,7 +33,7 @@ const PartScan = React.lazy(() => import("./stock/StockParts.jsx").then(m => ({ 
 const StatsMaster = React.lazy(() => import("./StatsMaster.jsx"));
 import MachineForm from "./MachineForm.jsx";
 import {SITES, localisationSite, localisationLabel, localisationName, localisationsForSite, sortLocalisations} from "./locationModel.js";
-import {isAdmin,isLead,canManageMachines,canPlanPM,permittedModule,permissionAllowed} from "./accessPolicy.js";
+import {isAdmin,isLead,canManageMachines,canPlanPM,permittedModule,permissionAllowed,pmInDepartment} from "./accessPolicy.js";
 import DesktopSettings from "./DesktopSettings.jsx";
 import AccessPermissions from "./AccessPermissions.jsx";
 import AdminExcelBar from "./AdminExcelBar.jsx";
@@ -832,6 +832,20 @@ function PreventiveMaintenance({ user, preset }) {
   const [pmMessage, setPmMessage] = useState(null);
   const [cardLimit, setCardLimit] = useState(30);
   const canDeletePM = isAdmin(user);
+  const isDoneRow = r => done(r) || String(r.statut || "").trim() === "Réalisée";
+  // Modifier la planification : admin, ou planificateur sur une PM encore planifiée de son département.
+  const canEditPlan = r => isAdmin(user) || (canPlan && String(r.statut || "").trim() === "Planifiée" && !r.consultation_seule && pmInDepartment(user, r));
+  // Modifier la réalisation : admin ; sinon responsable ou technicien auteur, tant que la PM n'est pas validée.
+  const canEditReal = r => isDoneRow(r) && permissionAllowed(user, "pm", "edit") && (isAdmin(user) || (!r.date_validation && !r.consultation_seule && (isLead(user) || (personKey(r.realisation_technicien) && personKey(r.realisation_technicien) === meKey))));
+  const canDeleteReal = r => isAdmin(user) && isDoneRow(r);
+  const [realDeleteAsk, setRealDeleteAsk] = useState(null);
+  const [realDeleteBusy, setRealDeleteBusy] = useState(false);
+  const confirmRealDelete = async () => {
+    const row = realDeleteAsk; if (!row) return; setRealDeleteBusy(true); setError("");
+    try { await api("/api/pm/" + row.id + "/realisation/supprimer", { method: "POST", body: "{}" }); setRealDeleteAsk(null); setRealization(null); await load(); }
+    catch (err) { setRealDeleteAsk(null); setError(err.message); }
+    finally { setRealDeleteBusy(false); }
+  };
   const togglePm = id => setPmSelected(current => { const next = new Set(current); next.has(id) ? next.delete(id) : next.add(id); return next; });
   const confirmPmDelete = async () => {
     const ids = pmDeleteAsk || []; setPmDeleteBusy(true);
@@ -865,12 +879,30 @@ function PreventiveMaintenance({ user, preset }) {
     commentaire: ""
   });
 
+  const openEdit = row => {
+    if (!canEditPlan(row)) return;
+    setError("");
+    setForm({
+      id: row.id,
+      unite: row.unite || "",
+      machine_tag: row.machine_tag || "",
+      frequence: row.frequence || "",
+      tolerance_jours: Number(row.tolerance_jours ?? 7),
+      date_prevue: String(row.date_prevue || "").slice(0,10),
+      responsable: row.responsable || "",
+      service_intervenant: row.service_intervenant || "",
+      commentaire: row.commentaire || "",
+      statut: row.statut || ""
+    });
+  };
+
   const save = async event => {
     event.preventEvent?.();
     event.preventDefault();
     setError("");
     try {
-      await api("/api/pm", { method: "POST", body: JSON.stringify(form) });
+      if (form.id) await api("/api/pm/" + form.id, { method: "PUT", body: JSON.stringify(form) });
+      else await api("/api/pm", { method: "POST", body: JSON.stringify(form) });
       setForm(null);
       load();
     } catch (err) { setError(err.message); }
@@ -882,10 +914,26 @@ function PreventiveMaintenance({ user, preset }) {
     setRealizationDraft({ date_debut: "", date_fin: "", commentaire: "", technicien: context.technician, pieces: [] });
   };
 
+  const toLocalInput = value => String(value || "").replace(" ", "T").slice(0,16);
+  const openRealizationEdit = row => {
+    if (!canEditReal(row)) return;
+    setError("");
+    setRealization({ ...row, editing: true });
+    setRealizationDraft({ date_debut: toLocalInput(row.realisation_debut), date_fin: toLocalInput(row.realisation_fin), commentaire: row.realisation_commentaire || "", technicien: row.realisation_technicien || "", pieces: [] });
+  };
+
   const realize = async event => {
     event.preventEvent?.();
     event.preventDefault();
     setError("");
+    if (realization.editing) {
+      try {
+        await api("/api/pm/" + realization.id + "/realisation", { method: "PUT", body: JSON.stringify({ date_debut: realizationDraft.date_debut, date_fin: realizationDraft.date_fin, commentaire: realizationDraft.commentaire, technicien: realizationDraft.technicien }) });
+        setRealization(null);
+        load();
+      } catch (err) { setError(err.message); }
+      return;
+    }
     try {
       // Clé d'idempotence : un double envoi ne déduit jamais deux fois le stock.
       const stock_cle = realizationDraft.stock_cle || (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()));
@@ -929,7 +977,7 @@ function PreventiveMaintenance({ user, preset }) {
     {canDeletePM&&pmSelected.size>0&&<div className="bl-selectionBar"><span><strong>{pmSelected.size}</strong> <span>PM sélectionnée(s)</span></span><button type="button" onClick={()=>setPmSelected(new Set())}>Désélectionner</button><button type="button" className="bl-deleteMany" onClick={()=>setPmDeleteAsk([...pmSelected])}><Trash2/> Supprimer la sélection</button></div>}
     <div className="operationsActions">{canPlan && <button className="primary" onClick={openForm}><Plus /> Ajouter une PM</button>}</div>
     </>}
-    {pmView==="planning"&&<PMPlanning items={rows} user={user} canPlan={canPlan} onPlan={openForm} canRealize={permissionAllowed(user,"pm","edit")} onRealize={openRealization} canAssign={isAdmin(user)} onAssign={()=>setPmView("liste")} canValidate={canValidate} onValidate={validatePM}/>}
+    {pmView==="planning"&&<PMPlanning items={rows} user={user} canPlan={canPlan} onPlan={openForm} canRealize={permissionAllowed(user,"pm","edit")} onRealize={openRealization} canAssign={isAdmin(user)} onAssign={()=>setPmView("liste")} canValidate={canValidate} onValidate={validatePM} canEdit={canEditPlan} onEdit={openEdit} canEditRealization={canEditReal} onEditRealization={openRealizationEdit} canDelete={()=>canDeletePM} onDelete={row=>setPmDeleteAsk([row.id])} canDeleteRealization={canDeleteReal} onDeleteRealization={row=>setRealDeleteAsk(row)}/>}
     {pmView==="liste"&&<div className="tableWrap pm-tableDesktop">
       <table>
         <thead><tr>{canDeletePM&&<th className="bl-check"><input type="checkbox" aria-label="Tout sélectionner" checked={filtered.length>0&&filtered.every(row=>pmSelected.has(row.id))} onChange={e=>setPmSelected(e.target.checked?new Set(filtered.map(row=>row.id)):new Set())}/></th>}<th>Date prévue</th><th>Localisation</th><th>Machine</th><th>Fréquence</th><th>Responsable</th><th>Service intervenant</th><th>Statut</th><th /></tr></thead>
@@ -940,7 +988,7 @@ function PreventiveMaintenance({ user, preset }) {
           <td>{row.responsable || "—"}</td>
           <td>{user.role==="admin" ? <div className="pm-serviceAssign"><select aria-label={"Service de la PM "+row.id} value={serviceDrafts[row.id] ?? row.service_intervenant ?? ""} onChange={e=>setServiceDrafts(old=>({...old,[row.id]:e.target.value}))}><option value="">Non attribuée</option>{[...new Set([...servicesPM,row.service_intervenant].filter(Boolean))].map(s=><option key={s} value={s}>{s}</option>)}</select><button type="button" onClick={()=>assignService(row)} title="Enregistrer le service intervenant">Valider</button></div> : (row.attribution_requise?<span title="Affectation par un administrateur requise">Non attribuée · consultation seule</span>:(row.service_intervenant||"—"))}</td><td><PmValidationStatus row={row}/></td>
           <td className="actions">{row.statut === "Planifiée" && !row.consultation_seule && permissionAllowed(user,"pm","edit") &&
-            <button className="primary" onClick={() => openRealization(row)}>Réaliser</button>}{row.attribution_requise&&<small title="Un administrateur doit renseigner le service intervenant">Affectation requise</small>}{canValidate(row)&&<button className="pm-validateBtn" disabled={validating===row.id} onClick={()=>validatePM(row)}><CheckCircle2/> Valider la PM</button>}{canDeletePM&&<button className="dangerText" onClick={()=>setPmDeleteAsk([row.id])}>Supprimer</button>}</td>
+            <button className="primary" onClick={() => openRealization(row)}>Réaliser</button>}{row.attribution_requise&&<small title="Un administrateur doit renseigner le service intervenant">Affectation requise</small>}{canValidate(row)&&<button className="pm-validateBtn" disabled={validating===row.id} onClick={()=>validatePM(row)}><CheckCircle2/> Valider la PM</button>}{canEditPlan(row)&&<button className="pm-editBtn" onClick={()=>openEdit(row)} title="Modifier la planification"><Pencil/> Modifier</button>}{canEditReal(row)&&<button className="pm-editBtn" onClick={()=>openRealizationEdit(row)} title="Modifier la réalisation"><Pencil/> Réalisation</button>}{canDeleteReal(row)&&<button className="dangerText" onClick={()=>setRealDeleteAsk(row)} title="Supprimer la réalisation (la PM redevient planifiée)">Suppr. réalisation</button>}{canDeletePM&&<button className="dangerText" onClick={()=>setPmDeleteAsk([row.id])}>Supprimer</button>}</td>
         </tr>)}</tbody>
       </table>
       {!filtered.length && <div className="empty">Aucune maintenance préventive</div>}
@@ -959,6 +1007,9 @@ function PreventiveMaintenance({ user, preset }) {
         <footer>
           {row.statut === "Planifiée" && !row.consultation_seule && permissionAllowed(user,"pm","edit") && <button className="primary" onClick={() => openRealization(row)}>Réaliser</button>}
           {canValidate(row)&&<button className="pm-validateBtn" disabled={validating===row.id} onClick={()=>validatePM(row)}><CheckCircle2/> Valider la PM</button>}
+          {canEditPlan(row)&&<button className="pm-editBtn" onClick={()=>openEdit(row)}><Pencil/> Modifier</button>}
+          {canEditReal(row)&&<button className="pm-editBtn" onClick={()=>openRealizationEdit(row)}><Pencil/> Modifier la réalisation</button>}
+          {canDeleteReal(row)&&<button className="pm-cardDelete" onClick={()=>setRealDeleteAsk(row)}><Trash2/> Supprimer la réalisation</button>}
           {canDeletePM&&<button className="pm-cardDelete" onClick={()=>setPmDeleteAsk([row.id])}><Trash2/> Supprimer</button>}
         </footer>
       </article>)}
@@ -966,8 +1017,9 @@ function PreventiveMaintenance({ user, preset }) {
       {!filtered.length && <div className="empty">Aucune maintenance préventive</div>}
     </div>}
     {pmDeleteAsk&&<div className="modalBack" role="dialog" aria-modal="true"><div className="modal bl-confirm"><div className="bl-confirmIcon"><Trash2/></div><h3>{pmDeleteAsk.length>1?"Supprimer les PM sélectionnées ?":"Supprimer cette PM ?"}</h3><p><strong>{pmDeleteAsk.length}</strong> <span>PM seront supprimées définitivement, avec leur réalisation.</span></p><p>Les pièces de rechange saisies avec ces PM seront aussi supprimées de l'historique. Le référentiel des machines est conservé.</p><div className="modalActions"><button type="button" disabled={pmDeleteBusy} onClick={()=>setPmDeleteAsk(null)}>Annuler</button><button type="button" className="bl-deleteMany" disabled={pmDeleteBusy} onClick={confirmPmDelete}><Trash2/> {pmDeleteBusy?"Suppression...":"Supprimer définitivement"}</button></div></div></div>}
+    {realDeleteAsk&&<div className="modalBack" role="dialog" aria-modal="true"><div className="modal bl-confirm"><div className="bl-confirmIcon"><Trash2/></div><h3>Supprimer la réalisation de cette PM ?</h3><p><strong>{realDeleteAsk.machine_tag}</strong> — {realDeleteAsk.date_prevue}. <span>La PM redevient « Planifiée » et sa validation est effacée.</span></p><p>Les pièces hors stock saisies avec la réalisation sont retirées de l'historique. Les sorties de stock déjà enregistrées ne sont pas annulées : faire un retour en stock si nécessaire.</p><div className="modalActions"><button type="button" disabled={realDeleteBusy} onClick={()=>setRealDeleteAsk(null)}>Annuler</button><button type="button" className="bl-deleteMany" disabled={realDeleteBusy} onClick={confirmRealDelete}><Trash2/> {realDeleteBusy?"Suppression...":"Supprimer la réalisation"}</button></div></div></div>}
     {form && <div className="modalBack"><form className="modal" onSubmit={save}>
-      <div className="modalHead"><h3>Programmer une PM</h3><button type="button" className="iconButton" onClick={() => setForm(null)}><X /></button></div>
+      <div className="modalHead"><h3>{form.id?"Modifier la PM":"Programmer une PM"}</h3><button type="button" className="iconButton" onClick={() => setForm(null)}><X /></button></div>
       <div className="formGrid">
         <label>Localisation<select required value={form.unite} onChange={e => setForm({ ...form, unite: e.target.value, machine_tag: "" })}><option value="">Sélectionner...</option><LocalisationOptions codes={context.units}/></select></label>
         <label>Machine<select required value={form.machine_tag} onChange={e => {
@@ -981,24 +1033,24 @@ function PreventiveMaintenance({ user, preset }) {
         {user.role==="admin"?<label>Service intervenant<select required value={form.service_intervenant||""} onChange={e=>setForm({...form,service_intervenant:e.target.value})}><option value="">Sélectionner...</option>{servicesPM.map(s=><option key={s} value={s}>{s}</option>)}</select></label>:<label>Service intervenant<input value={user.service||"Non affecté"} disabled /></label>}
         <label className="fullField">Commentaire<textarea value={form.commentaire} onChange={e => setForm({ ...form, commentaire: e.target.value })} /></label>
       </div>
-      <div className="modalActions"><button type="button" onClick={() => setForm(null)}>Annuler</button><button className="primary" type="submit"><Save /> Enregistrer</button></div>
+      <div className="modalActions">{form.id&&canDeletePM&&<button type="button" className="dangerText pm-formDelete" onClick={()=>{setPmDeleteAsk([form.id]);setForm(null);}}><Trash2/> Supprimer la PM</button>}<button type="button" onClick={() => setForm(null)}>Annuler</button><button className="primary" type="submit"><Save /> Enregistrer</button></div>
     </form></div>}
     {realization && <div className="modalBack"><form className="modal" onSubmit={realize}>
-      <div className="modalHead"><h3>Réaliser la PM — {realization.machine_tag}</h3><button type="button" className="iconButton" onClick={() => setRealization(null)}><X /></button></div>
+      <div className="modalHead"><h3>{realization.editing?"Modifier la réalisation":"Réaliser la PM"} — {realization.machine_tag}</h3><button type="button" className="iconButton" onClick={() => setRealization(null)}><X /></button></div>
       <div className="formGrid">
         <label>Localisation<input value={localisationName(realization.unite,{withSite:true})} disabled /></label>
         <label>Machine<input value={`${realization.machine_tag} — ${realization.machine_designation || ""}`} disabled /></label>
         <label>Technicien{user.role === "admin"
-          ? <select required value={realizationDraft.technicien} onChange={e => setRealizationDraft({ ...realizationDraft, technicien: e.target.value })}><option value="">Sélectionner...</option>{context.technicians.map(technician => <option key={technician.id} value={technician.name}>{technician.name}</option>)}</select>
-          : <input value={context.technician} disabled />}</label>
+          ? <select required value={realizationDraft.technicien} onChange={e => setRealizationDraft({ ...realizationDraft, technicien: e.target.value })}><option value="">Sélectionner...</option>{realizationDraft.technicien&&!context.technicians.some(t=>t.name===realizationDraft.technicien)&&<option value={realizationDraft.technicien}>{realizationDraft.technicien}</option>}{context.technicians.map(technician => <option key={technician.id} value={technician.name}>{technician.name}</option>)}</select>
+          : <input value={realization.editing ? realizationDraft.technicien : context.technician} disabled />}</label>
         <label>Date début<input required type="datetime-local" value={realizationDraft.date_debut} onChange={e => setRealizationDraft({ ...realizationDraft, date_debut: e.target.value })} /></label>
         <label>Date fin<input required type="datetime-local" value={realizationDraft.date_fin} onChange={e => setRealizationDraft({ ...realizationDraft, date_fin: e.target.value })} /></label>
         <label className="fullField">Commentaire<textarea value={realizationDraft.commentaire} onChange={e => setRealizationDraft({ ...realizationDraft, commentaire: e.target.value })} /></label>
-        {permissionAllowed(user,"stock","view")&&<div className="fullField"><PmStockConsumption api={api} pmId={realization.id} machine={realization.machine_tag} value={realizationDraft.stock_conso || []} onChange={stock_conso => setRealizationDraft(current => ({ ...current, stock_conso }))} /></div>}
-        <details className="fullField pmPartsField pf-outStock" open={(realizationDraft.pieces||[]).length>0||!permissionAllowed(user,"stock","view")}><summary><span className="pmPartsTitle">Pièces hors stock (historique et référentiel machine)</span></summary>
-          <PartsPicker api={api} machine={realization.machine_tag} compact value={realizationDraft.pieces || []} onChange={pieces => setRealizationDraft(current => ({ ...current, pieces }))} /></details>
+        {!realization.editing&&permissionAllowed(user,"stock","view")&&<div className="fullField"><PmStockConsumption api={api} pmId={realization.id} machine={realization.machine_tag} value={realizationDraft.stock_conso || []} onChange={stock_conso => setRealizationDraft(current => ({ ...current, stock_conso }))} /></div>}
+        {!realization.editing&&<details className="fullField pmPartsField pf-outStock" open={(realizationDraft.pieces||[]).length>0||!permissionAllowed(user,"stock","view")}><summary><span className="pmPartsTitle">Pièces hors stock (historique et référentiel machine)</span></summary>
+          <PartsPicker api={api} machine={realization.machine_tag} compact value={realizationDraft.pieces || []} onChange={pieces => setRealizationDraft(current => ({ ...current, pieces }))} /></details>}
       </div>
-      <div className="modalActions"><button type="button" onClick={() => setRealization(null)}>Annuler</button><button className="primary" type="submit"><Save /> Valider la réalisation</button></div>
+      <div className="modalActions">{realization.editing&&canDeleteReal(realization)&&<button type="button" className="dangerText pm-formDelete" onClick={()=>setRealDeleteAsk(realization)}><Trash2/> Supprimer la réalisation</button>}<button type="button" onClick={() => setRealization(null)}>Annuler</button><button className="primary" type="submit"><Save /> {realization.editing?"Enregistrer les modifications":"Valider la réalisation"}</button></div>
     </form></div>}
   </div>;
 }

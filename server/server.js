@@ -1562,6 +1562,122 @@ app.post("/api/pm/:id/realiser", requireAuth, requirePermission("pm","edit"), as
 
 
 
+// Modification d'une PM planifiée (date, fréquence, tolérance, responsable, service, commentaire, machine).
+// Admin : toute PM. Responsable autorisé à planifier : PM encore planifiée, dans ses localisations et son département.
+app.put("/api/pm/:id", requireAuth, requirePermission("pm","create"), async (req, res) => {
+  try {
+    const found = await supabaseRequest("pm_programmees", { query: `?select=*&id=eq.${encodeURIComponent(req.params.id)}&limit=1` });
+    const pm = found[0];
+    if (!pm) return res.status(404).json({ error: "PM introuvable" });
+    const admin = isAdmin(req.user);
+    const allowed = pmLocationsForUser(req.user,await allowedUnitsForUser(req.user));
+    if (!admin) {
+      if (String(pm.statut||"").trim() !== "Planifiée") return res.status(400).json({ error: "Seule une PM encore planifiée peut être modifiée." });
+      if (!allowed.includes(pm.unite) || !pmInDepartment(req.user,pm)) return res.status(403).json({ error: "PM hors de votre périmètre." });
+    }
+    const unit = String(req.body.unite ?? pm.unite ?? "");
+    const tag = String(req.body.machine_tag ?? pm.machine_tag ?? "");
+    if (!admin && !allowed.includes(unit)) return res.status(403).json({ error: "Localisation non autorisée" });
+    let designation = pm.machine_designation || "";
+    if (tag !== pm.machine_tag || unit !== pm.unite) {
+      const machines = await supabaseRequest("machines", { query: `?select=tag,designation,unite,departement&tag=eq.${encodeURIComponent(tag)}&actif=eq.1&limit=1` });
+      const machine = machines[0];
+      if (!machine || machine.unite !== unit || !machineInDepartment(req.user,machine)) return res.status(403).json({ error: "Machine ou département non autorisé" });
+      designation = machine.designation || "";
+    }
+    const date = String(req.body.date_prevue ?? pm.date_prevue ?? "");
+    const match = date.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    const frequence = String(req.body.frequence ?? pm.frequence ?? "").trim();
+    if (!match || !frequence) return res.status(400).json({ error: "Date et fréquence obligatoires" });
+    const sameDay = await supabaseRequest("pm_programmees", { query: `?select=id,frequence&machine_tag=eq.${encodeURIComponent(tag)}&date_prevue=eq.${date}&id=neq.${pm.id}` });
+    if (sameDay.some(row => samePmFrequency(row.frequence, frequence))) return res.status(409).json({ error: "Une autre PM existe déjà pour cette machine, cette date et cette fréquence" });
+    const service = admin ? String(req.body.service_intervenant ?? pm.service_intervenant ?? "").trim() : String(pm.service_intervenant || "").trim();
+    if (!service) return res.status(400).json({ error: "Service intervenant obligatoire" });
+    let responsable = String(pm.responsable || "").trim();
+    if (req.body.responsable !== undefined && normPerson(req.body.responsable) !== normPerson(responsable)) {
+      const leads=pmResponsables(await supabaseRequest("effectif",{query:"?select=nom,prenom,service,actif,role,fonction,date_depart&actif=eq.true"}));
+      const chosen=leads.find(row=>normPerson(row.name)===normPerson(req.body.responsable));
+      if (!chosen) return res.status(400).json({ error: "Responsable de validation obligatoire (superviseur ou admin actif)." });
+      responsable = chosen.name;
+    }
+    if (!responsable) return res.status(400).json({ error: "Responsable de validation obligatoire (superviseur ou admin actif)." });
+    const months = ["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
+    const tolerance = Number(req.body.tolerance_jours ?? pm.tolerance_jours ?? 7);
+    const body = {
+      machine_tag: tag, machine_designation: designation, unite: unit, frequence,
+      tolerance_jours: Number.isFinite(tolerance) && tolerance >= 0 ? Math.round(tolerance) : 7,
+      date_prevue: date, mois: months[Number(match[2])-1] || "", annee: Number(match[1]),
+      responsable, service_intervenant: service,
+      commentaire: String(req.body.commentaire ?? pm.commentaire ?? ""),
+      date_modification: localTimestamp()
+    };
+    const updated = await supabaseRequest("pm_programmees", { method: "PATCH", query: `?id=eq.${pm.id}&select=*`, prefer: "return=representation", body });
+    if (!updated?.length) return res.status(404).json({ error: "PM introuvable" });
+    return res.json(updated[0]);
+  } catch (error) { return res.status(502).json({ error: `Modification PM impossible : ${error.message}` }); }
+});
+
+// Réalisation d'une PM : lecture, modification et suppression.
+async function pmRealizationFor(user,id){
+  const found = await supabaseRequest("pm_programmees", { query: `?select=*&id=eq.${encodeURIComponent(id)}&limit=1` });
+  const pm = found[0];
+  if (!pm) return { error: [404,"PM introuvable"] };
+  if (!isAdmin(user)) {
+    const allowed = pmLocationsForUser(user,await allowedUnitsForUser(user));
+    if (!allowed.includes(pm.unite) || !pmInDepartment(user,pm)) return { error: [403,"PM hors de votre périmètre."] };
+  }
+  const rows = await supabaseRequest("pm_realisees", { query: `?select=*&id_pm_prog=eq.${pm.id}&order=date_fin.desc,id.desc` });
+  return { pm, rows: rows || [], last: rows?.[0] || null };
+}
+// Admin, responsable (lead) du département, ou technicien auteur de la réalisation ; jamais après validation (sauf admin).
+const canEditRealization=(user,pm,real)=>isAdmin(user)||(!pm.date_validation&&
+  (isLead(user)||normPerson(real?.technicien)===normPerson(userFullName(user))));
+
+app.put("/api/pm/:id/realisation", requireAuth, requirePermission("pm","edit"), async (req, res) => {
+  try {
+    const { pm, last, error } = await pmRealizationFor(req.user, req.params.id);
+    if (error) return res.status(error[0]).json({ error: error[1] });
+    if (!last) return res.status(404).json({ error: "Aucune réalisation enregistrée pour cette PM." });
+    if (!canEditRealization(req.user,pm,last)) return res.status(403).json({ error: pm.date_validation ? "PM déjà validée : seul un administrateur peut modifier sa réalisation." : "Seul le technicien de la réalisation, un responsable ou un administrateur peut la modifier." });
+    const startText = String(req.body.date_debut ?? last.date_debut ?? "").replace("T", " ").slice(0,16);
+    const endText = String(req.body.date_fin ?? last.date_fin ?? "").replace("T", " ").slice(0,16);
+    const start = new Date(startText.replace(" ","T")), end = new Date(endText.replace(" ","T"));
+    if (!startText || !endText || !Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end < start)
+      return res.status(400).json({ error: "Les dates de début et de fin sont invalides" });
+    const technician = isAdmin(req.user) ? String(req.body.technicien ?? last.technicien ?? "").trim() : String(last.technicien || "").trim();
+    if (!technician) return res.status(400).json({ error: "Technicien obligatoire" });
+    const body = { date_debut: startText, date_fin: endText, downtime: Math.max(0, Math.round((end-start)/60000)),
+      technicien: technician, commentaire: String(req.body.commentaire ?? last.commentaire ?? ""), date_modification: localTimestamp() };
+    const updated = await supabaseRequest("pm_realisees", { method: "PATCH", query: `?id=eq.${last.id}&select=*`, prefer: "return=representation", body });
+    await supabaseRequest("pm_programmees", { method: "PATCH", query: `?id=eq.${pm.id}`, prefer: "return=minimal", body: { date_modification: localTimestamp() } }).catch(()=>{});
+    return res.json(updated?.[0] || { ...last, ...body });
+  } catch (error) { return res.status(502).json({ error: `Modification de la réalisation impossible : ${error.message}` }); }
+});
+
+// Suppression de la réalisation (admins) : la PM redevient « Planifiée » et sa validation est effacée.
+// Les pièces hors stock saisies avec la réalisation sont retirées de l'historique.
+// Les sorties de stock déjà passées ne sont PAS annulées (mouvements tracés) : faire un retour en stock si besoin.
+app.post("/api/pm/:id/realisation/supprimer", requireAuth, async (req, res) => {
+  if (!isAdmin(req.user)) return res.status(403).json({ error: "Suppression réservée aux administrateurs." });
+  try {
+    const { pm, rows, error } = await pmRealizationFor(req.user, req.params.id);
+    if (error) return res.status(error[0]).json({ error: error[1] });
+    if (!rows.length && String(pm.statut||"").trim() !== "Réalisée") return res.status(404).json({ error: "Aucune réalisation enregistrée pour cette PM." });
+    const ids = rows.map(r => Number(r.id)).filter(Boolean);
+    if (ids.length) {
+      const list = "in.(" + ids.join(",") + ")";
+      // Les lignes issues d'une sortie de stock restent dans l'historique (le mouvement de stock existe toujours) :
+      // elles sont détachées de la réalisation avant suppression (la clé étrangère est en ON DELETE CASCADE).
+      await supabaseRequest(HISTORY_TABLE,{method:"PATCH",query:"?pm_realisee_id="+list+"&commentaire=eq."+encodeURIComponent("Sortie stock PM"),prefer:"return=minimal",body:{pm_realisee_id:null}});
+      await supabaseRequest("pm_realisees",{method:"DELETE",query:"?id="+list});
+    }
+    const updated = await supabaseRequest("pm_programmees", { method: "PATCH", query: `?id=eq.${pm.id}&select=*`, prefer: "return=representation",
+      body: { statut: "Planifiée", validation_requise: false, valide_par: null, date_validation: null, date_modification: localTimestamp() } });
+    await notifications.sweep({force:true}).catch(()=>{});
+    return res.json({ ok: true, supprimees: ids.length, pm: updated?.[0] || null });
+  } catch (error) { return res.status(502).json({ error: `Suppression de la réalisation impossible : ${error.message}` }); }
+});
+
 // Suppression de PM (admins uniquement) : la réalisation et les pièces saisies
 // avec la PM sont supprimées avec elle ; le référentiel machine est conservé.
 app.post("/api/pm/supprimer", requireAuth, async (req, res) => {
