@@ -5,6 +5,7 @@ import {localisationName} from "../locationModel.js";
 import {UnitPicker} from "./UnitPicker.jsx";
 import {fmt,money,dateTime,matches,Modal,Badge,Notice,Field,ExcelTools} from "./stockShared.jsx";
 import {partQrDataUrl,partUrl} from "../qr/qrModel.js";
+import {printQrLabels,LABEL_SIZES,sizeHint} from "../qr/qrLabels.js";
 import "../qr/qr.css";
 
 const status=p=>Number(p.disponible)<=0?["Rupture","bad"]:Number(p.stock_min)>0&&p.disponible<p.stock_min?["Sous le minimum","warn"]:["Disponible","ok"];
@@ -27,24 +28,17 @@ function usePartQrs(refs){
   return r=>qrCache.get(r);
 }
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-export const PART_LABEL_SIZES={small:"Petite · 24 par page",medium:"Moyenne · 12 par page",large:"Grande · 6 par page"};
-// Planche A4 d'étiquettes QR (même mécanisme d'impression que les QR machines).
-export async function printPartLabels(list,ctx,size="small"){
-  const codes=await Promise.all(list.map(p=>qrCache.get(p.reference)||partQrDataUrl(p.reference)));
-  document.getElementById("qr-print-root")?.remove();
-  const root=document.createElement("div");root.id="qr-print-root";root.className="qr-sheet qr-"+size;
-  root.innerHTML=list.map((p,i)=>`<div class="qr-label"><img src="${codes[i]}" alt=""/><div class="qr-tag">${esc(p.reference)}</div><div class="qr-name">${esc(p.designation)}</div><div class="qr-loc">${esc([p.categorie,placeLabel(p,ctx)].filter(Boolean).join(" · "))}</div></div>`).join("");
-  document.body.appendChild(root);document.body.classList.add("qr-printing");
-  await Promise.all([...root.querySelectorAll("img")].map(img=>img.decode().catch(()=>{})));
-  const cleanup=()=>{document.body.classList.remove("qr-printing");root.remove();window.removeEventListener("afterprint",cleanup);};
-  window.addEventListener("afterprint",cleanup);window.print();
-  setTimeout(()=>{if(!window.matchMedia("print").matches)cleanup();},1500);
+// Étiquettes QR des pièces : cadre avec référence et nom, sans logo (planche A4 dans une fenêtre dédiée).
+export function printPartLabels(list,ctx,size="small",options={}){
+  return printQrLabels({kind:"piece",title:"Étiquettes QR pièces",size,...options,
+    items:list.map(p=>({code:p.reference,name:p.designation,meta:[p.categorie,placeLabel(p,ctx)].filter(Boolean).join(" · ")})),
+    qrFor:it=>qrCache.get(it.code)||partQrDataUrl(it.code)});
 }
 const TONE={Rupture:"bad","Sous le minimum":"warn",Disponible:"ok"};
 
 export function PartsCatalogue({api,ctx,pieces,reloadPieces,openPiece}){
   const [q,setQ]=useState(""),[cat,setCat]=useState(""),[crit,setCrit]=useState(""),[etat,setEtat]=useState(""),[actifs,setActifs]=useState("1"),[unit,setUnit]=useState(""),[mag,setMag]=useState(""),[edit,setEdit]=useState(null),[msg,setMsg]=useState(null);
-  const [sel,setSel]=useState(()=>new Set()),[size,setSize]=useState("small"),[busy,setBusy]=useState(false),[grouped,setGrouped]=useState(()=>localStorage.getItem("stk_cat_group")!=="0");
+  const [sel,setSel]=useState(()=>new Set()),[size,setSize]=useState(()=>localStorage.getItem("qr_piece_size")||"small"),[copies,setCopies]=useState(1),[busy,setBusy]=useState(false),[grouped,setGrouped]=useState(()=>localStorage.getItem("stk_cat_group")!=="0");
   const units=[...new Set(pieces.flatMap(unitsOf))].sort();
   const topOf=p=>{const c=ctx.categories.find(x=>x.id===p.categorie_id);return c?.parent_id?ctx.categories.find(x=>x.id===c.parent_id):c;};
   const list=pieces.filter(p=>matches(q,p.reference,p.designation,p.fabricant,p.ref_fabricant,p.modele,p.sous_categorie,p.machines.join(" "))&&(!cat||String(p.categorie_id)===cat||String(ctx.categories.find(c=>c.id===p.categorie_id)?.parent_id)===cat)&&(!crit||p.criticite===crit)
@@ -56,7 +50,7 @@ export function PartsCatalogue({api,ctx,pieces,reloadPieces,openPiece}){
   const toggle=id=>setSel(s=>{const n=new Set(s);n.has(id)?n.delete(id):n.add(id);return n;});
   const setMany=(items,on)=>setSel(s=>{const n=new Set(s);for(const p of items)on?n.add(p.id):n.delete(p.id);return n;});
   const chosen=pieces.filter(p=>sel.has(p.id)).sort((a,b)=>a.reference.localeCompare(b.reference));
-  const print=async()=>{setBusy(true);try{await printPartLabels(chosen,ctx,size);}finally{setBusy(false);}};
+  const print=async()=>{setBusy(true);try{await printPartLabels(chosen,ctx,size,{copies});}finally{setBusy(false);}};
   const pickCategory=id=>{if(!id)return;const items=pieces.filter(p=>(p.actif!==false)&&(String(p.categorie_id)===id||String(ctx.categories.find(c=>c.id===p.categorie_id)?.parent_id)===id));setMany(items,true);
     setMsg({ok:items.length+" pièce(s) de « "+(ctx.categories.find(c=>String(c.id)===id)?.nom||"")+" » ajoutée(s) à la sélection."});};
   const allOn=list.length>0&&list.every(p=>sel.has(p.id));
@@ -81,7 +75,8 @@ export function PartsCatalogue({api,ctx,pieces,reloadPieces,openPiece}){
       <span className="stk-qrCount"><QrCode/><b>{sel.size}</b> pièce(s) sélectionnée(s)</span>
       {sel.size>0&&<button type="button" className="stk-mini" onClick={()=>setSel(new Set())}>Vider</button>}
       <label className="stk-qrGroup"><input type="checkbox" checked={grouped} onChange={e=>{setGrouped(e.target.checked);localStorage.setItem("stk_cat_group",e.target.checked?"1":"0");}}/> Regrouper par catégorie</label>
-      <select value={size} onChange={e=>setSize(e.target.value)} aria-label="Taille des étiquettes">{Object.entries(PART_LABEL_SIZES).map(([k,l])=><option key={k} value={k}>{l}</option>)}</select>
+      <select value={size} onChange={e=>{setSize(e.target.value);localStorage.setItem("qr_piece_size",e.target.value);}} aria-label="Taille des étiquettes">{Object.entries(LABEL_SIZES).map(([k,l])=><option key={k} value={k}>{l.label} ({sizeHint(k,"piece")})</option>)}</select>
+      <label className="stk-qrCopies" title="Exemplaires par pièce">× <input type="number" min="1" max="20" value={copies} onChange={e=>setCopies(e.target.value)} aria-label="Exemplaires par pièce"/></label>
       <button type="button" className="primary" disabled={!sel.size||busy} onClick={print}><Printer/> {busy?"Préparation…":"Imprimer les QR"}</button>
     </div>
     <Notice message={msg} onClose={()=>setMsg(null)}/>
@@ -219,8 +214,7 @@ export function PartDetail({api,ctx,id,reference,onClose,reloadPieces,onNavigate
   useEffect(()=>{if(p?.reference)partQrDataUrl(p.reference).then(setQr).catch(()=>{});},[p?.reference]);
   const addLink=async()=>{try{await api("/api/stock/pieces/"+p.id+"/machines",{method:"POST",body:JSON.stringify(link)});setLink({machine_tag:"",quantite_par_machine:1,critique:false});setMsg({ok:"Machine associée."});load();reloadPieces?.();}catch(e){setMsg({err:e.message});}};
   const removeLink=async l=>{if(!window.confirm("Retirer "+l.machine_tag+" des machines compatibles ?"))return;try{await api("/api/stock/piece-machines/"+l.id,{method:"DELETE"});load();reloadPieces?.();}catch(e){setMsg({err:e.message});}};
-  const printQr=()=>{const w=window.open("","_blank","width=420,height=560");if(!w)return;
-    w.document.write(`<html><head><title>QR ${p.reference}</title><style>body{font-family:Arial;text-align:center;margin:24px}img{width:62mm;height:62mm}h2{margin:8px 0 2px;font-size:18px}p{margin:0;font-size:12px}</style></head><body><img src="${qr}"/><h2>${p.reference.replace(/</g,"&lt;")}</h2><p>${String(p.designation).replace(/</g,"&lt;")}</p><script>window.onload=()=>{window.print();}</`+`script></body></html>`);w.document.close();};
+  const printQr=()=>printQrLabels({kind:"piece",title:"QR "+p.reference,size:"large",items:[{code:p.reference,name:p.designation,qr}]});
   if(err)return <Modal title="Pièce" onClose={onClose}><Notice message={{err}}/></Modal>;
   if(!p)return <Modal title="Chargement…" onClose={onClose}><div className="stk-skel"/></Modal>;
   if(edit)return <PartForm api={api} ctx={ctx} initial={p} onClose={()=>setEdit(false)} onDone={m=>{setEdit(false);setMsg(m);load();reloadPieces?.();}}/>;

@@ -520,6 +520,7 @@ button.stk-chip{cursor:pointer;font:inherit;font-size:11.5px;font-weight:700}
 .stk-qrBar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:9px 12px;border:1px solid var(--s-line);border-radius:12px;background:var(--s-card)}
 .stk-qrBar.active{border-color:#14b8a6;background:linear-gradient(0deg,var(--s-teal-soft),var(--s-teal-soft)),var(--s-card)}
 .stk-qrBar select{height:34px;border-radius:9px;padding:0 8px;font:inherit;font-size:12.5px}
+.stk-qrCopies{display:inline-flex;align-items:center;gap:4px;font-size:12.5px;font-weight:700;color:var(--s-muted)}.stk-qrCopies input{width:56px;height:34px;border-radius:9px;padding:0 6px;font:inherit;font-size:12.5px}
 .stk-qrBar .primary{margin-left:auto;height:36px}
 .stk-qrAll,.stk-qrGroup{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap}
 .stk-qrAll input,.stk-qrGroup input{width:16px;height:16px;margin:0;accent-color:#0f766e}
