@@ -23,6 +23,7 @@ import {pmVisibility} from "../client/src/pmVisibility.js";
 import { createSettingsHandlers } from "./desktopSettings.js";
 import { registerCompanyRoutes } from "./companySettings.js";
 import { machineAllowedForEntry, postgrestInList } from "./operatingCritical.js";
+import { registerAiRoutes } from "./ai/routes.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -100,7 +101,13 @@ const remoteResources = new Map([
   ["skm_elements", "GET POST PATCH DELETE"],
   ["skm_evaluations", "GET POST PATCH DELETE"],
   ["skm_historique", "GET POST"],
-  ["skm_exclusions", "GET POST DELETE"]
+  ["skm_exclusions", "GET POST DELETE"],
+  // AI Maintenance Intelligence : aucune suppression (archivage des analyses), accès Admin/Admin2 vérifié dans server/ai/routes.js.
+  ["ai_parametres", "GET POST PATCH"],
+  ["ai_analyses", "GET POST PATCH"],
+  ["ai_recommandations", "GET POST PATCH"],
+  ["ai_usage", "GET POST"],
+  ["ai_journal", "GET POST"]
 ]);
 
 function localTimestamp() {
@@ -2366,6 +2373,7 @@ const stock=registerStockRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll
   pmUnitsForUser:async user=>pmLocationsForUser(user,await allowedUnitsForUser(user))});
 registerSkillRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll,permissionAllowed,isAdmin,sameDepartment,allowedUnitsForUser});
 accessManager.register(app,requireAuth);
+registerAiRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll});
 const desktopSettings=createSettingsHandlers({supabaseRequest,remoteEffectifWithUnits});
 desktopSettings.register(app,requireAuth);
 registerCompanyRoutes(app,{requireAuth,requireModule,supabaseRequest,remoteModuleRows,userName:userFullName});

@@ -42,3 +42,11 @@
 - Groupes : Stérile, OSD, Électricité, Instrumentation (`client/src/skills/skillModel.js`, basé sur LOCALISATION_GROUPS). Personnes = effectif actif affecté (effectif_unites) aux unités du groupe ; non-admin : ses unités et son service.
 - API `server/skills.js` (/api/skills/*). Droits `skills` : voir/évaluer = responsables, configurer = admin. Éléments jamais supprimés (masqués).
 - Excel : `makeStyledXlsx` (server/excel.js). Feuille « Matrice » en premier (relue à l'import, clé = matricule × code), puis Éléments, Synthèse, Instructions. Import en 2 temps (aperçu puis apply).
+
+## AI Maintenance Intelligence (16 déc 2026, branche test)
+
+- Module privé : seuls les comptes `admin` et `admin2` (identifiants effectif dans `server/ai/routes.js`, surchargeables par `AI_ADMIN_EFFECTIF_IDS`) y ont accès. Ouverture par Ctrl+Shift+M (ignoré dans les champs de saisie) ou « AI Intelligence » dans le menu profil (clic sur le nom en bas du menu). Les autres comptes reçoivent 404 sur `/api/ai/*`.
+- Serveur : `server/ai/` (text = dictionnaire FR/EN, knowledge = causes 6M, engines = moteurs statistiques, llm = fournisseur Claude/OpenAI, assistant, reports, routes). Client : `client/src/ai/` (thème isolé `.aimi`).
+- Tables additives : `ai_parametres`, `ai_analyses`, `ai_recommandations`, `ai_usage`, `ai_journal` (RLS sans policy, accès serveur uniquement). Pas de suppression : archivage.
+- Sans clé API, les moteurs statistiques fonctionnent et l'IA affiche « non configuré ». Clé : AI Settings (chiffrée AES-256-GCM avec SESSION_SECRET ou AI_KEY_SECRET) ou variable `ANTHROPIC_API_KEY`. Une clé saisie en test devra être ressaisie en production (secret différent).
+- L'IA ne crée, ne modifie ni ne clôture aucun WO ni PM : elle lit et propose, l'admin valide.

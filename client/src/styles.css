@@ -28,6 +28,19 @@ nav button.active { background:#16304f; color:#57c7ff; }
 .userBlock strong { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:13px; }
 .userBlock small { color:#71839a; text-transform:capitalize; }
 .userBlock button svg { width:18px; }
+.userBlockMenu { position:relative; grid-template-columns:1fr 28px; }
+.userBlockMenu .userBlockProfile { display:grid; grid-template-columns:36px 1fr; align-items:center; gap:9px; min-width:0; padding:2px; border-radius:9px; text-align:left; color:inherit; cursor:pointer; }
+.userBlockMenu .userBlockProfile:hover { background:#111f32; }
+.userBlockText { min-width:0; display:flex; flex-direction:column; }
+.profileMenu { position:absolute; left:0; right:0; bottom:calc(100% + 6px); z-index:30; padding:6px; border-radius:10px; border:1px solid #23395a; background:#0d1a2c; box-shadow:0 14px 34px rgba(0,0,0,.45); }
+.profileMenu button { width:100%; display:flex; align-items:center; gap:8px; padding:8px 9px; border-radius:7px; color:#dceafa; font-size:13px; text-align:left; cursor:pointer; }
+.profileMenu button:hover { background:#16304f; }
+.profileMenu button svg { width:16px; color:#60a5fa; }
+.profileMenu button span { flex:1; }
+.profileMenu kbd { font:10px/1 system-ui; color:#71839a; border:1px solid #23395a; border-radius:4px; padding:3px 4px; }
+:root[data-theme="light"] .profileMenu { background:#fff; border-color:#dce5ef; }
+:root[data-theme="light"] .profileMenu button { color:#203953; }
+:root[data-theme="light"] .profileMenu button:hover, :root[data-theme="light"] .userBlockMenu .userBlockProfile:hover { background:#eef4fa; }
 .main { min-width:0; padding:28px 32px; background:radial-gradient(circle at 80% 0%, #102440 0, transparent 28%), #07111f; }
 .pageTitle, .hero { display:flex; justify-content:space-between; align-items:center; margin-bottom:22px; }
 .pageTitle h2, .hero h2 { margin:2px 0 3px; font-size:28px; color:#f3f8ff; }
