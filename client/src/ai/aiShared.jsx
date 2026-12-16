@@ -55,6 +55,8 @@ export function SourceModal({source,onClose}){
   useEffect(()=>{let alive=true;
     (async()=>{try{
       let id=source.id,type=source.type==="PM"?"PM":"WO";
+      // Copilot : lecture limitée au périmètre de l'utilisateur.
+      if(source.copilot){const d=await api("/api/ai/copilot/source?"+qs({id,wo:source.wo}));if(alive)setState({data:d});return;}
       if(!id&&source.wo){const r=await api("/api/ai/source-wo/"+encodeURIComponent(source.wo));id=r.id;}
       const d=await api(`/api/ai/source/${type}/${id}`);if(alive)setState({data:d});
     }catch(e){if(alive)setState({error:e.message});}})();return ()=>{alive=false;};},[source]);

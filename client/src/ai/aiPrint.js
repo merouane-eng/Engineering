@@ -44,3 +44,38 @@ export async function printRecommendations({sujet,rows,lang="fr",saved=false}){
     graphiques:[],analyse:[],sections:[{titre:L(lang,"Tableau des actions","Action table"),colonnes:["Action",L(lang,"Priorité","Priority"),"Justification",L(lang,"Résultat attendu","Expected result"),L(lang,"Statut","Status")],
       lignes:rows.map(r=>[r.action,r.priorite,r.justification,r.resultat??r.resultat_attendu,status[r.statut||"proposee"]])}],recommandations:[]},lang);
 }
+
+// ---------------------------------------------------------------- AI Technician Copilot : rapport d'intervention
+const box=(text,empty)=>text&&String(text).trim()?`<div class="box">${esc(text)}</div>`:`<div class="box empty">${esc(empty)}</div>`;
+const card=(label,value,cls="")=>`<div class="card ${cls}"><i>${esc(label)}</i><b>${esc(value||"—")}</b></div>`;
+const sig=(label,name="",sub="")=>`<div class="sig"><i>${esc(label)}</i><b>${esc(name)}</b><small>${esc(sub)}</small><em>Date et signature</em></div>`;
+const RES_TONE={"Réussie":"ok","Partiellement réussie":"warn","Échec":"bad","En attente de vérification":"info"};
+export async function printInterventionReport(d,{panne=null,lang="fr"}={}){
+  const title=L(lang,"Rapport d'intervention","Intervention report")+" "+d.reference;
+  const w=openPrintWindow(title);if(!w)return false;
+  const company=await loadCompany();
+  const a=d.etat?.analyse||{};const v=d.verification||{};const obs=d.etat?.observations||[];const list=d.checklist||[];
+  const body=`<section class="sheet">${companyHeader(company,{kind:L(lang,"Rapport d'intervention · AI Copilot","Intervention report · AI Copilot"),number:d.reference,
+      badge:d.resultat?{text:d.resultat,tone:RES_TONE[d.resultat]||"mut"}:{text:d.statut,tone:"mut"},meta:[[L(lang,"Créé le","Created"),fmtDate(d.cree_le)],[L(lang,"Imprimé le","Printed"),fmtDate(new Date().toISOString())]]})}
+    ${CSS}
+    <div class="cards">${card(L(lang,"Équipement","Equipment"),d.machine_tag,"wide")}${card(L(lang,"Unité","Unit"),d.unite)}${card("WO",panne?.wo||"")}
+      ${card(L(lang,"Technicien","Technician"),d.technicien_nom)}${card(L(lang,"Statut","Status"),d.statut)}${card(L(lang,"Date panne WO","WO date"),panne?.date?fmtDate(panne.date)+(panne.heure?" "+panne.heure:""):"")}${card(L(lang,"Arrêt WO (min)","WO downtime (min)"),panne?.arret_min??"")}</div>
+    <div class="sec"><h2>${L(lang,"Problème signalé","Reported problem")}</h2>${box([d.probleme,d.symptomes&&(L(lang,"Symptômes : ","Symptoms: ")+d.symptomes),d.alarmes&&(L(lang,"Alarmes : ","Alarms: ")+d.alarmes)].filter(Boolean).join("\n"),"—")}</div>
+    <div class="sec"><h2>${L(lang,"Diagnostic (hypothèses IA, non confirmées)","Diagnosis (AI hypotheses, unconfirmed)")}</h2>
+      ${a.resume?`<p class="ai-note">${esc(a.resume)}</p>`:""}
+      ${(a.hypotheses||[]).length?table([L(lang,"Hypothèse","Hypothesis"),L(lang,"Confiance","Confidence"),L(lang,"Vérification","Check"),L(lang,"Preuves","Evidence")],a.hypotheses.map(h=>[h.cause,h.confiance,h.verification,(h.preuves||[]).join(", ")])):`<p class="ai-note">—</p>`}</div>
+    ${obs.length?`<div class="sec"><h2>${L(lang,"Observations du technicien","Technician observations")}</h2>${table([L(lang,"Date","Date"),L(lang,"Question","Question"),L(lang,"Observation","Observation")],obs.map(o=>[fmtDate(o.date),o.question||"",o.reponse]))}</div>`:""}
+    ${list.length?`<div class="sec"><h2>${L(lang,"Checklist de dépannage","Troubleshooting checklist")} · ${d.checklist_approuvee_par?L(lang,"approuvée par ","approved by ")+esc(d.checklist_approuvee_par):L(lang,"suggestion IA non approuvée","AI suggestion, not approved")}</h2>
+      ${table(["#",L(lang,"Contrôle","Check"),L(lang,"Statut","Status"),L(lang,"Note","Note")],list.map(x=>[x.id,x.texte,x.statut,x.note||""]))}</div>`:""}
+    <div class="sec"><h2>${L(lang,"Cause confirmée par le technicien","Cause confirmed by the technician")}</h2>${box(v.cause_confirmee,L(lang,"Non établie","Not established"))}</div>
+    <div class="sec"><h2>${L(lang,"Actions correctives réalisées","Corrective actions performed")}</h2>${box(v.actions,"—")}</div>
+    <div class="cards">${card(L(lang,"Composants inspectés","Components inspected"),v.composants_inspectes,"wide")}${card(L(lang,"Pièces remplacées","Parts replaced"),v.pieces_remplacees,"wide")}
+      ${card(L(lang,"Tests réalisés","Tests performed"),v.tests,"wide")}${card(L(lang,"Résultats des tests","Test results"),v.resultats_tests,"wide")}
+      ${card(L(lang,"Anomalies restantes","Remaining anomalies"),v.anomalies_restantes,"wide")}${card(L(lang,"État de l'équipement (déclaré)","Equipment state (declared)"),v.etat_equipement)}${card(L(lang,"Résultat","Result"),d.resultat)}</div>
+    ${v.suivi?`<div class="sec"><h2>${L(lang,"Suivi recommandé","Recommended follow-up")}</h2>${box(v.suivi)}</div>`:""}
+    <div class="ai-warn">${L(lang,"Les hypothèses proviennent de l'analyse IA et de l'historique Engineering ; seule la cause et le résultat déclarés et validés par le technicien et le superviseur font foi. L'IA ne déclare jamais un équipement opérationnel.","Hypotheses come from AI analysis and Engineering history; only the cause and result declared and validated by the technician and supervisor are authoritative. The AI never declares equipment operational.")}</div>
+    <div class="sigs">${sig(L(lang,"Technicien","Technician"),d.technicien_nom||"",d.valide_par_technicien_le?L(lang,"Validé le ","Validated ")+fmtDate(d.valide_par_technicien_le):"")}${sig(L(lang,"Superviseur","Supervisor"),d.superviseur_nom||"",d.superviseur_valide_le?L(lang,"Validé le ","Validated ")+fmtDate(d.superviseur_valide_le):"")}${sig(L(lang,"Réception production","Production acceptance"))}</div>
+    <div class="grow"></div>${companyFooter(company,"AI Technician Copilot · "+d.reference)}</section>`;
+  writeDocument(w,{title,company,body});
+  return true;
+}

@@ -1283,13 +1283,15 @@ function App() {
     tick();const t=setInterval(tick,60000);window.addEventListener("focus",tick);
     return ()=>{alive=false;clearInterval(t);window.removeEventListener("focus",tick);};
   },[user?.id,module]);
-  // AI Maintenance Intelligence : le serveur dit si ce compte y a accès (Admin / Admin2 seulement).
-  const [aiAllowed,setAiAllowed]=useState(false);
+  // AI Maintenance Intelligence : le serveur dit si ce compte y a accès (Admin / Admin2 : tout le module ;
+  // comptes avec le droit « AI Copilot » donné dans Paramètres : Copilot technicien seulement).
+  const [aiAccess,setAiAccess]=useState({allowed:false,copilot:false});
+  const aiAllowed=aiAccess.allowed||aiAccess.copilot;
   const [aiOpen,setAiOpen]=useState(null);
   const [profileOpen,setProfileOpen]=useState(false);
   useEffect(()=>{
-    if(!user?.id||user.role!=="admin"){setAiAllowed(false);return;}
-    let alive=true;api("/api/ai/access").then(r=>{if(alive)setAiAllowed(Boolean(r?.allowed));}).catch(()=>{if(alive)setAiAllowed(false);});
+    if(!user?.id){setAiAccess({allowed:false,copilot:false});return;}
+    let alive=true;api("/api/ai/access").then(r=>{if(alive)setAiAccess({allowed:Boolean(r?.allowed),copilot:Boolean(r?.copilot)});}).catch(()=>{if(alive)setAiAccess({allowed:false,copilot:false});});
     return ()=>{alive=false;};
   },[user?.id,user?.role]);
   useEffect(()=>{
@@ -1316,11 +1318,11 @@ function App() {
       <div className="brand"><img src="/engineering-logo.svg" alt="" /><span><strong>Engineering</strong><small>GMAO · Maintenance</small></span></div>
       <nav>{modules.filter(([id]) => allowed(id)).map(([id, label, Icon]) => <button key={id} className={`moduleNav module-${id} ${module === id ? "active" : ""}`} onClick={() => { if (scanTag) closeScan(); if (scanPart) closePart(); navigate(id); setMenuOpen(false); }}><span className="moduleNavIcon"><Icon /></span><span>{label}</span>{id === "stock" && stockTodo > 0 && <em className="moduleNavBadge" title={stockTodo + " demande(s) de pièces à traiter"}>{stockTodo > 99 ? "99+" : stockTodo}</em>}</button>)}</nav>
       <div className="themePicker" role="group" aria-label="Thème de l’application"><span className="themePickerLabel">APPARENCE</span><div className="themePickerOptions"><button type="button" className={theme === "dark" ? "selected" : ""} aria-pressed={theme === "dark"} onClick={() => setTheme("dark")}><Moon /> Sombre</button><button type="button" className={theme === "light" ? "selected" : ""} aria-pressed={theme === "light"} onClick={() => setTheme("light")}><Sun /> Clair</button></div></div>
-      {aiAllowed ? <div className="userBlock userBlockMenu"><button type="button" className="userBlockProfile" aria-haspopup="menu" aria-expanded={profileOpen} onClick={() => setProfileOpen(v => !v)}><span className="avatar">{user.nom?.[0]}{user.prenom?.[0]}</span><span className="userBlockText"><strong>{user.nom} {user.prenom || ""}</strong><small>{user.role}</small></span></button><button title="Déconnexion" onClick={logout}><LogOut /></button>{profileOpen && <div className="profileMenu" role="menu"><button type="button" role="menuitem" onClick={() => { setProfileOpen(false); setMenuOpen(false); setAiOpen("menu_profil"); }}><Sparkles /><span>AI Intelligence</span><kbd>Ctrl+Shift+M</kbd></button></div>}</div> : <div className="userBlock"><div className="avatar">{user.nom?.[0]}{user.prenom?.[0]}</div><div><strong>{user.nom} {user.prenom || ""}</strong><small>{user.role}</small></div><button title="Déconnexion" onClick={logout}><LogOut /></button></div>}
+      {aiAllowed ? <div className="userBlock userBlockMenu"><button type="button" className="userBlockProfile" aria-haspopup="menu" aria-expanded={profileOpen} onClick={() => setProfileOpen(v => !v)}><span className="avatar">{user.nom?.[0]}{user.prenom?.[0]}</span><span className="userBlockText"><strong>{user.nom} {user.prenom || ""}</strong><small>{user.role}</small></span></button><button title="Déconnexion" onClick={logout}><LogOut /></button>{profileOpen && <div className="profileMenu" role="menu"><button type="button" role="menuitem" onClick={() => { setProfileOpen(false); setMenuOpen(false); setAiOpen("menu_profil"); }}><Sparkles /><span>{aiAccess.allowed ? "AI Intelligence" : "AI Copilot"}</span><kbd>Ctrl+Shift+M</kbd></button></div>}</div> : <div className="userBlock"><div className="avatar">{user.nom?.[0]}{user.prenom?.[0]}</div><div><strong>{user.nom} {user.prenom || ""}</strong><small>{user.role}</small></div><button title="Déconnexion" onClick={logout}><LogOut /></button></div>}
     </aside>
     {menuOpen && <button className="backdrop" aria-label="Fermer" onClick={() => setMenuOpen(false)} />}
     <main className="main"><CompanyPrintBand/><header className="mobileTopbar"><button type="button" className="mobileMenu" aria-label="Ouvrir le menu" aria-expanded={menuOpen} aria-controls="engineering-sidebar" onClick={() => setMenuOpen(true)}><Menu /></button><div className="mobileTopbarBrand"><img src="/engineering-logo.svg" alt="" /><span><strong>Engineering</strong><small>{modules.find(item => item[0] === visibleModule)?.[1] || "GMAO"}</small></span></div><NotificationBell api={api} onNavigate={(id, next) => { if (!id) return; if (scanTag) closeScan(); setMenuOpen(false); navigate(id, next); }} /><button type="button" className="topScan" title="Scanner un QR code (machine ou pièce)" aria-label="Scanner un QR code (machine ou pièce)" onClick={() => setScannerOpen(true)}><ScanLine /><span>Scanner</span></button><LanguageSwitch language={language} setLanguage={setLanguage} className="appLanguage" /></header>{scannerOpen && <React.Suspense fallback={null}><QrScanner onClose={() => setScannerOpen(false)} onResult={tag => { setScannerOpen(false); setMenuOpen(false); if (String(tag).startsWith("p:")) { closeScan(); setScanPart(String(tag).slice(2)); } else { closePart(); setScanTag(tag); } }} /></React.Suspense>}<div className="mainContent">{user.role === "admin" && !["stats","stock","skills"].includes(module) && !scanTag && !scanPart && <AdminExcelBar module={module} onSuccess={()=>setExcelRefreshKey(x=>x+1)} />}<div key={excelRefreshKey}>{content}</div></div></main>
-    {aiOpen && aiAllowed && <React.Suspense fallback={null}><AIIntelligence api={api} language={language} via={aiOpen} onClose={() => setAiOpen(null)} /></React.Suspense>}
+    {aiOpen && aiAllowed && <React.Suspense fallback={null}><AIIntelligence api={api} language={language} via={aiOpen} access={aiAccess} onClose={() => setAiOpen(null)} /></React.Suspense>}
   </div>;
 }
 

@@ -108,7 +108,12 @@ const remoteResources = new Map([
   ["ai_analyses", "GET POST PATCH"],
   ["ai_recommandations", "GET POST PATCH"],
   ["ai_usage", "GET POST"],
-  ["ai_journal", "GET POST"]
+  ["ai_journal", "GET POST"],
+  // AI Technician Copilot : conversations, diagnostics guidés, base de connaissances validée (archivage, pas de suppression).
+  ["ai_conversations", "GET POST PATCH"],
+  ["ai_messages", "GET POST"],
+  ["ai_diagnostics", "GET POST PATCH"],
+  ["ai_connaissances", "GET POST PATCH"]
 ]);
 
 function localTimestamp() {
@@ -2376,7 +2381,7 @@ registerMachineDossierRoutes(app,{requireAuth,supabaseRequest,visibleMachineRows
   todayLocal:()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Algiers",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())});
 registerSkillRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll,permissionAllowed,isAdmin,sameDepartment,allowedUnitsForUser});
 accessManager.register(app,requireAuth);
-registerAiRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll});
+registerAiRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll,scope:{allowedUnitsForUser,visibleMachineRows,panneInDepartment,permissionAllowed,isLead}});
 const desktopSettings=createSettingsHandlers({supabaseRequest,remoteEffectifWithUnits});
 desktopSettings.register(app,requireAuth);
 registerCompanyRoutes(app,{requireAuth,requireModule,supabaseRequest,remoteModuleRows,userName:userFullName});

@@ -129,11 +129,11 @@ test("routes : 401 sans session, 404 pour les autres comptes, accès pour Admin 
     assert.equal((await call(a,"/api/ai/status",who)).status,404,who);
     assert.equal((await call(a,"/api/ai/parametres",who)).status,404,who);
     assert.equal((await call(a,"/api/ai/parametres/cle",who,{method:"PUT",body:JSON.stringify({fournisseur:"anthropic",cle:"x".repeat(30)})})).status,404,who);
-    assert.deepEqual((await call(a,"/api/ai/access",who)).body,{allowed:false});
+    assert.deepEqual((await call(a,"/api/ai/access",who)).body,{allowed:false,copilot:false});
   }
   assert.equal(writes.length,0,"aucune écriture pour un compte refusé");
   for(const who of ["admin","admin2"]){
-    assert.deepEqual((await call(a,"/api/ai/access",who)).body,{allowed:true});
+    assert.deepEqual((await call(a,"/api/ai/access",who)).body,{allowed:true,copilot:true});
     const p=await call(a,"/api/ai/parametres",who);
     assert.equal(p.status,200);assert.equal(typeof p.body.cle.presente,"boolean");
     assert.ok(!("chiffre" in p.body.cle),"la clé chiffrée n'est jamais renvoyée");

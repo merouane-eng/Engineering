@@ -22,7 +22,7 @@ const FALLBACK_MODELS=new Set(["claude-opus-5-5","claude-sonnet-5-5","claude-fab
 
 export const DEFAULT_CONFIG={
   fournisseur:"cloudflare",modele:"",effort:"medium",langue:"auto",
-  limites:{requetesJour:60,coutMoisUsd:25,maxSources:40},
+  limites:{requetesJour:60,coutMoisUsd:25,maxSources:40,copilotParJour:15},
   seuils:{minOccurrences:3,similarity:0.4},
   prix:{}
 };
@@ -41,7 +41,7 @@ export function sanitizeConfig(body,current){
   if(body.effort!==undefined)out.effort=["low","medium","high","xhigh","max"].includes(body.effort)?body.effort:c.effort;
   if(body.langue!==undefined)out.langue=["auto","fr","en"].includes(body.langue)?body.langue:c.langue;
   const n=(v,min,max,d)=>{const x=Number(v);return Number.isFinite(x)?Math.min(max,Math.max(min,x)):d;};
-  if(body.limites)out.limites={requetesJour:n(body.limites.requetesJour,0,2000,c.limites.requetesJour),coutMoisUsd:n(body.limites.coutMoisUsd,0,10000,c.limites.coutMoisUsd),maxSources:n(body.limites.maxSources,5,120,c.limites.maxSources)};
+  if(body.limites)out.limites={requetesJour:n(body.limites.requetesJour,0,2000,c.limites.requetesJour),coutMoisUsd:n(body.limites.coutMoisUsd,0,10000,c.limites.coutMoisUsd),maxSources:n(body.limites.maxSources,5,120,c.limites.maxSources),copilotParJour:n(body.limites.copilotParJour,0,500,c.limites.copilotParJour??15)};
   if(body.seuils)out.seuils={minOccurrences:Math.round(n(body.seuils.minOccurrences,2,20,c.seuils.minOccurrences)),similarity:n(body.seuils.similarity,0.2,0.9,c.seuils.similarity)};
   if(body.prix&&typeof body.prix==="object"){const p={};for(const [k,v] of Object.entries(body.prix).slice(0,20)){if(Array.isArray(v)&&v.length===2)p[String(k).slice(0,80)]=[n(v[0],0,1000,0),n(v[1],0,1000,0)];}out.prix=p;}
   return out;

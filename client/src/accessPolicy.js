@@ -38,6 +38,8 @@ export const ACCESS_MODULES=[
   ["stock_couts","Stock — prix des pièces et coûts de maintenance",["view","edit"]],
   // Skill matrix : Voir = consulter, Ajouter = évaluer les niveaux, Modifier = configurer machines/compétences.
   ["skills","Skill matrix",["view","create","edit"]],
+  // AI Technician Copilot : donné compte par compte par l'admin (Admin et Admin2 y ont toujours accès).
+  ["ai_copilot","AI Copilot technicien",["view"]],
   ["parametres","Paramètres",["view"]]
 ];
 export const ACCESS_ACTIONS=["view","create","edit"];
@@ -82,6 +84,7 @@ export function defaultPermission(user,module,action="view"){
   if(module==="parametres")return isAdmin(user);
   if(module==="effectif")return isAdmin(user)||(action==="view"&&isLead(user));
   if(module==="operating"&&isInstrumentation(user))return false;
+  if(module==="ai_copilot")return false; // jamais par défaut : droit donné par l'admin (Admin et Admin2 vérifiés côté serveur)
   if(isAdmin(user))return true;
   const lead=isLead(user);
   if(module.startsWith("stock")&&isMagasinier(user))return magasinierDefault(module,action);
@@ -134,6 +137,7 @@ export function permissionAllowed(user,module,action="view"){
   if(module==="sop")return false; // SOP désactivé pour tous, administrateurs compris.
   if(module==="parametres")return isAdmin(user);
   if(module==="effectif")return isAdmin(user)||(action==="view"&&isLead(user));
+  if(module==="ai_copilot"&&isAdmin(user))return false; // Admin et Admin2 : liste dédiée côté serveur (server/ai/routes.js)
   if(isAdmin(user))return true;
   const stored=user?.permissions?.[module]?.[action];
   const allow=typeof stored==="boolean"?stored:defaultPermission(user,module,action);

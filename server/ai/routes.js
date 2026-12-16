@@ -8,6 +8,7 @@ import {mergeConfig,sanitizeConfig,encryptKey,maskKey,resolveCredentials,estimat
 import {buildReport,reportSheets,REPORT_TYPES} from "./reports.js";
 import {makeMultiSheetXlsx} from "../excel.js";
 import {SITES} from "../../client/src/locationModel.js";
+import {registerCopilotRoutes} from "./copilot.js";
 
 // Comptes autorisés : « admin » (RACHEDI Merouane) et « admin2 » (GOUNANI Messaoud), par identifiant effectif.
 export const DEFAULT_AI_ADMIN_IDS=["1c382549-c76e-41af-ad90-9727b8f46257","7f46358c-0b01-4947-ae47-738100dc6e72"];
@@ -24,7 +25,7 @@ const txt=(v,max=500)=>String(v??"").replace(/[\u0000-\u0008\u000b\u000c\u000e-\
 const algiersToday=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Algiers",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 const author=u=>[u?.nom,u?.prenom].filter(Boolean).join(" ")||u?.username||"Admin";
 
-export function registerAiRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll,today=algiersToday}){
+export function registerAiRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll,today=algiersToday,scope={}}){
   const ids=()=>aiAdminIds();
   // --- Protection : 404 pour tout compte non autorisé, limitation de fréquence par compte.
   const hits=new Map();
@@ -55,10 +56,11 @@ export function registerAiRoutes(app,{requireAuth,supabaseRequest,supabaseReadAl
         supabaseReadAll("pieces_historique","?select=id,machine,wo,reference,nom,quantite,date_utilisation,source,created_at&order=id.asc").catch(()=>[]),
         supabaseRequest("operating_machines_critiques",{query:"?select=machine_tag"}).catch(()=>[])
       ]);
-      const data=prepare({pannes,machines,operating,pm,pmReal,parts,critical});
+      const raw={pannes,machines,operating,pm,pmReal,parts,critical};
+      const data=prepare(raw);
       const index=buildIndex(data);
       const signature=crypto.createHash("sha1").update(String(pannes.length)+"|"+(pannes.at(-1)?.id||"")+"|"+operating.length+"|"+pmReal.length).digest("hex").slice(0,12);
-      cache={data,index,at:Date.now(),signature,loadedAt:new Date().toISOString()};
+      cache={data,index,raw,at:Date.now(),signature,loadedAt:new Date().toISOString()};
       return cache;
     })().finally(()=>{loading=null;});
     return loading;
@@ -101,7 +103,7 @@ export function registerAiRoutes(app,{requireAuth,supabaseRequest,supabaseReadAl
   }
 
   /** Appel IA avec cache, quotas, journal de consommation et enregistrement de l'analyse. */
-  async function runAi(req,{operation,cacheParts,system,messages,schema,saveAs}){
+  async function runAi(req,{operation,cacheParts,system,messages,schema,saveAs,beforeCall}){
     const {config,storedKey}=await readConfig();
     const creds=resolveCredentials(config,storedKey);
     if(!creds.configured)return {notConfigured:true};
@@ -111,6 +113,7 @@ export function registerAiRoutes(app,{requireAuth,supabaseRequest,supabaseReadAl
       const hit=await supabaseRequest("ai_analyses",{query:"?select=*&cle_cache=eq."+cacheKey+"&archive=eq.false&cree_le=gte."+enc(since)+"&order=cree_le.desc&limit=1"}).catch(()=>[]);
       if(hit[0]){logUsage(req.user,{operation,fournisseur:creds.provider,modele:creds.model,tokens_entree:0,tokens_sortie:0,cout_estime:0,statut:"ok",depuis_cache:true,duree_ms:0});return {cached:true,analyse:hit[0],json:hit[0].resultat?.ia};}
     }
+    if(beforeCall){const limit=await beforeCall(config);if(limit)return {error:limit,status:429};}
     if(!llmBurst(req.user))return {error:"Trop d'appels IA rapprochés : patientez une minute.",status:429};
     const quota=await checkQuota(config,creds);if(quota)return {error:quota,status:429};
     const started=Date.now();
@@ -124,7 +127,7 @@ export function registerAiRoutes(app,{requireAuth,supabaseRequest,supabaseReadAl
           resultat:{...(saveAs.resultat||{}),ia:out.json},fournisseur:creds.provider,modele:out.model,tokens_entree:out.usage.in,tokens_sortie:out.usage.out,cout_estime:cost,cle_cache:cacheKey,duree_ms:Date.now()-started}}).catch(()=>[]);
         analyse=rows[0]||null;
       }
-      return {json:out.json,analyse,usage:{...out.usage,cost,model:out.model}};
+      return {json:out.json,analyse,usage:{...out.usage,cost,model:out.model,provider:creds.provider}};
     }catch(error){
       const message=aiErrorMessage(error);
       logUsage(req.user,{operation,fournisseur:creds.provider,modele:creds.model,statut:"erreur",erreur:message,duree_ms:Date.now()-started});
@@ -133,7 +136,8 @@ export function registerAiRoutes(app,{requireAuth,supabaseRequest,supabaseReadAl
   }
 
   // ------------------------------------------------------------------ accès
-  app.get("/api/ai/access",requireAuth,(req,res)=>{res.set("Cache-Control","no-store");res.json({allowed:isAiAdmin(req.user,ids())});});
+  const copilot=registerCopilotRoutes(app,{requireAuth,supabaseRequest,load,runAi,readConfig,journal,today,isAiAdmin:u=>isAiAdmin(u,ids()),...scope});
+  app.get("/api/ai/access",requireAuth,(req,res)=>{res.set("Cache-Control","no-store");res.json({allowed:isAiAdmin(req.user,ids()),copilot:copilot.allowed(req.user)});});
   app.post("/api/ai/ouverture",...base,async(req,res)=>{await journal(req.user,"ouverture_module",txt(req.body?.via,40));res.json({ok:true});});
 
   app.get("/api/ai/status",...base,async(req,res)=>{

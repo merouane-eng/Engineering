@@ -1,6 +1,6 @@
 import React, {useMemo, useState} from "react";
 import {ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, ComposedChart, Line, Area, AreaChart, ScatterChart, Scatter, ZAxis, Cell, LabelList, ReferenceLine} from "recharts";
-import {Activity, Repeat, AlertOctagon, Lightbulb, ListChecks, Siren, Radar, ChevronRight, TrendingUp, Factory, Crosshair, Map as MapIcon, Gauge, BarChart3} from "lucide-react";
+import {Bot, Stethoscope, BookOpenCheck, Activity, Repeat, AlertOctagon, Lightbulb, ListChecks, Siren, Radar, ChevronRight, TrendingUp, Factory, Crosshair, Map as MapIcon, Gauge, BarChart3} from "lucide-react";
 import {useT, useFetch, Kpi, Card, Loading, ErrorBox, Filters, Level, fmtNum, qs, Empty, CHART, chartDefs, Legend2} from "../aiShared.jsx";
 
 const median=xs=>{const a=xs.filter(v=>Number.isFinite(v)).sort((x,y)=>x-y);if(!a.length)return null;const m=Math.floor(a.length/2);return a.length%2?a[m]:(a[m-1]+a[m])/2;};
@@ -107,7 +107,36 @@ export default function Dashboard({options,go}){
           {d.anomalies.length?<div className="aimi-scroll"><table className="aimi-table"><thead><tr><th>{t("Équipement","Equipment")}</th><th className="num">90 j</th><th className="num">{t("Moy. avant","Prior avg")}</th><th className="num">Ratio</th></tr></thead>
             <tbody>{d.anomalies.map(a=><tr key={a.machine} className="click" onClick={()=>go("predictive",{machine:a.machine})}><td><b>{a.machine}</b><small>{a.designation}</small></td><td className="num">{a.dernier90}</td><td className="num">{a.moyenne90}</td><td className="num"><span className="aimi-chip high">{a.ratio?"×"+a.ratio:t("nouveau","new")}</span></td></tr>)}</tbody></table></div>:<Empty>{t("Aucune hausse anormale sur 90 jours.","No abnormal increase over 90 days.")}</Empty>}
         </Card>
+        <CopilotCard go={go}/>
       </div>
     </>}
   </div>;
+}
+
+/** Indicateurs AI Technician Copilot (tables ai_diagnostics, ai_connaissances, ai_conversations). */
+function CopilotCard({go}){
+  const t=useT();const {data:s,error}=useFetch("/api/ai/copilot/stats");
+  const RES=[["Réussie",CHART.green],["Partiellement réussie",CHART.amber],["Échec",CHART.red],["En attente de vérification",CHART.blue]];
+  const KB=[["Proposée",CHART.blue],["Approuvée",CHART.green],["Informations demandées",CHART.amber],["Rejetée",CHART.red]];
+  const res=s?RES.map(([k,c])=>({k,n:s.resultats?.[k]||0,c})):[];const kb=s?KB.map(([k,c])=>({k,n:s.connaissances?.[k]||0,c})):[];
+  const TT=CHART.tooltip,AX=CHART.axis;
+  const bars=(rows,label)=>rows.some(r=>r.n)?<ResponsiveContainer width="100%" height={150}><BarChart data={rows} layout="vertical" margin={{top:0,right:24,left:0,bottom:0}}>
+    <CartesianGrid stroke={CHART.grid} horizontal={false}/><XAxis type="number" tick={AX} axisLine={false} tickLine={false} allowDecimals={false}/><YAxis type="category" dataKey="k" width={150} tick={AX} axisLine={false} tickLine={false}/>
+    <Tooltip {...TT}/><Bar dataKey="n" name={label} radius={[0,5,5,0]} maxBarSize={18} isAnimationActive={false}>{rows.map(r=><Cell key={r.k} fill={r.c}/>)}<LabelList dataKey="n" position="right" fill="#c9d3e6" fontSize={11}/></Bar></BarChart></ResponsiveContainer>
+    :<Empty>{t("Données insuffisantes","Insufficient data")}</Empty>;
+  return <Card span={12} icon={Bot} title="AI Technician Copilot" sub={t("Diagnostics guidés, vérifications de réparation et mémoire de réparation","Guided diagnoses, repair verification and repair knowledge")}
+    actions={<button type="button" className="aimi-btn xs" onClick={()=>go("diagnostic")}>{t("Ouvrir","Open")}<ChevronRight/></button>}>
+    {error?<ErrorBox error={error}/>:!s?<Loading/>:<>
+      <div className="aimi-kpis small">
+        <Kpi icon={Stethoscope} label={t("Diagnostics","Diagnoses")} value={s.diagnostics} sub={t(`${s.rapports} rapports générés`,`${s.rapports} reports generated`)}/>
+        <Kpi icon={ListChecks} tone={s.a_verifier?"warn":""} label={t("À vérifier","To verify")} value={s.a_verifier}/>
+        <Kpi icon={BookOpenCheck} tone="ok" label={t("Connaissances confirmées","Confirmed knowledge")} value={s.connaissances?.["Approuvée"]||0} sub={t(`${s.connaissances?.["Proposée"]||0} à revoir`,`${s.connaissances?.["Proposée"]||0} to review`)} onClick={()=>go("knowledge")}/>
+        <Kpi icon={Bot} label={t("Conversations","Conversations")} value={s.conversations} sub={t(`${s.appels_ia} appels IA`,`${s.appels_ia} AI calls`)}/>
+      </div>
+      <div className="aimi-grid2">
+        <div><h4 className="cop-h4">{t("Résultat des interventions (déclaré par le technicien)","Intervention results (declared by technician)")}</h4>{bars(res,t("Interventions","Interventions"))}</div>
+        <div><h4 className="cop-h4">{t("Mémoire de réparation","Repair knowledge")}</h4>{bars(kb,t("Entrées","Entries"))}</div>
+      </div>
+    </>}
+  </Card>;
 }
