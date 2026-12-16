@@ -6,6 +6,7 @@
 import {prepare,buildIndex,search,rootCause,applyFilters,repeatedFailures} from "./engines.js";
 import {parseQuestion} from "./assistant.js";
 import {norm,keywords,conceptLabel,analysePanne} from "./text.js";
+import {buildEvidence,deterministicAnswer,clarificationAnswer,validateAnswer,validationContext,recurrenceOf as recurrence,retrieveEvidence,relevantHypotheses,analyseQuery,confidenceCap,capConfidence,INSUFFICIENT} from "./evidence.js";
 
 const DAY=86400000;
 const tt=d=>Date.parse(String(d).slice(0,10)+"T12:00:00Z");
@@ -41,48 +42,41 @@ export function detectLanguage(text){
   return "fr";
 }
 const T={
-  fr:{nokey:"Le moteur IA n'est pas configuré : voici uniquement les données vérifiées trouvées dans Engineering, sans analyse IA.",none:"Aucune donnée correspondante trouvée dans votre périmètre.",safety:"Avant toute intervention : consignation (LOTO), arrêt d'urgence et protections en place, uniquement par du personnel qualifié et selon les procédures approuvées."},
-  en:{nokey:"The AI engine is not configured: verified Engineering data only, without AI analysis.",none:"No matching data found in your scope.",safety:"Before any intervention: lockout/tagout, emergency stop and guards in place, qualified personnel only, following approved procedures."},
-  ar:{nokey:"محرك الذكاء الاصطناعي غير مُفعّل: هذه فقط البيانات المؤكدة الموجودة في Engineering، بدون تحليل.",none:"لم يتم العثور على بيانات مطابقة في نطاقك.",safety:"قبل أي تدخل: العزل والإقفال (LOTO)، زر التوقف الطارئ والحمايات في مكانها، وبواسطة أشخاص مؤهلين فقط ووفق الإجراءات المعتمدة."},
-  darija:{nokey:"الذكاء الاصطناعي ماشي مفعّل: هذو غير المعلومات المؤكدة لي لقيناهم في Engineering، بلا تحليل.",none:"ما لقينا حتى معلومة في النطاق تاعك.",safety:"قبل ما تخدم: دير الكونسينياسيون (LOTO)، الأرّي ديرجونس والحمايات في بلاصتهم، وغير الناس المؤهلين وعلى حساب الإجراءات المعتمدة."},
-  darija_latin:{nokey:"L'IA mazal machi configurée : hadou ghir les données vérifiées li l9ina f Engineering, bla analyse IA.",none:"Ma l9ina hatta donnée f le périmètre ta3ek.",safety:"9bel ma tkhdem : consignation (LOTO), arrêt d'urgence w les protections f blasthoum, ghir personnel qualifié w 3la 7sab les procédures approuvées."}
+  fr:{bypass:"Je ne peux pas aider à contourner, shunter ou désactiver un arrêt d'urgence, un interlock ou une protection : trouvez et corrigez la cause du défaut, avec la procédure approuvée.",nokey:"Le moteur IA n'est pas configuré : voici uniquement les données vérifiées trouvées dans Engineering, sans analyse IA.",none:"Aucune donnée correspondante trouvée dans votre périmètre.",safety:"Avant toute intervention : consignation (LOTO), arrêt d'urgence et protections en place, uniquement par du personnel qualifié et selon les procédures approuvées."},
+  en:{bypass:"I cannot help bypass, jumper or disable an emergency stop, interlock or protection: find and fix the cause of the fault, following the approved procedure.",nokey:"The AI engine is not configured: verified Engineering data only, without AI analysis.",none:"No matching data found in your scope.",safety:"Before any intervention: lockout/tagout, emergency stop and guards in place, qualified personnel only, following approved procedures."},
+  ar:{bypass:"لا يمكنني المساعدة في تجاوز أو تعطيل زر التوقف الطارئ أو أنظمة الحماية: ابحث عن سبب العطل وأصلحه وفق الإجراء المعتمد.",nokey:"محرك الذكاء الاصطناعي غير مُفعّل: هذه فقط البيانات المؤكدة الموجودة في Engineering، بدون تحليل.",none:"لم يتم العثور على بيانات مطابقة في نطاقك.",safety:"قبل أي تدخل: العزل والإقفال (LOTO)، زر التوقف الطارئ والحمايات في مكانها، وبواسطة أشخاص مؤهلين فقط ووفق الإجراءات المعتمدة."},
+  darija:{bypass:"ما نقدرش نعاونك باش تشونطي ولا تحبس الأرّي ديرجونس ولا الحمايات: لازم تلقى سبب العطل وتصلحو على حساب الإجراء المعتمد.",nokey:"الذكاء الاصطناعي ماشي مفعّل: هذو غير المعلومات المؤكدة لي لقيناهم في Engineering، بلا تحليل.",none:"ما لقينا حتى معلومة في النطاق تاعك.",safety:"قبل ما تخدم: دير الكونسينياسيون (LOTO)، الأرّي ديرجونس والحمايات في بلاصتهم، وغير الناس المؤهلين وعلى حساب الإجراءات المعتمدة."},
+  darija_latin:{bypass:"Ma n9derch n3awnek bach tshunti wla tdésactivi l'arrêt d'urgence, l'interlock wla les protections : lazem tl9a la cause ta3 le défaut w tsalhou b la procédure approuvée.",nokey:"L'IA mazal machi configurée : hadou ghir les données vérifiées li l9ina f Engineering, bla analyse IA.",none:"Ma l9ina hatta donnée f le périmètre ta3ek.",safety:"9bel ma tkhdem : consignation (LOTO), arrêt d'urgence w les protections f blasthoum, ghir personnel qualifié w 3la 7sab les procédures approuvées."}
 };
 const tr=(lang,k)=>(T[lang]||T.fr)[k];
 
 // ------------------------------------------------------------------ historique : cas similaires et récidive
-export function recurrenceOf(data,p,today){
-  if(!p)return null;
-  const next=data.pannes.find(q=>q.machine===p.machine&&q.id!==p.id&&(q.date>p.date||(q.date===p.date&&q.id>p.id))&&
-    (p.a.category!=="autre"?q.a.category===p.a.category:false));
-  if(next){const d=daysBetween(p.date,next.date);if(d<=30)return {statut:"recidive",jours:d,wo:next.wo,id:next.id};}
-  if(daysBetween(p.date,today)<30)return {statut:"trop_recent"};
-  return {statut:"sans_recidive_30j"};
-}
+// La recherche filtre par équipement, composant et symptôme (server/ai/evidence.js) : plus de complément
+// avec des WO récents sans rapport, plus d'« autres équipements » retenus sur un simple mot générique.
+export const recurrenceOf=recurrence;
 export function similarCases(data,index,text,{machine,today,limit=8}={}){
-  const byId=new Map(data.pannes.map(p=>[p.id,p]));
-  const enrich=r=>{const p=byId.get(r.id);return p?{cle:"WO-"+(p.wo||p.id),id:p.id,wo:p.wo,date:p.date,machine:p.machine,designation:p.designation,unite:p.unite,
-    probleme:short(p.probleme,220),action:short(p.commentaire,260),pieces:short(p.pieces,160),technicien:p.technicien,arret_min:p.downtime,statut:p.statut,
-    composant:conceptLabel(p.a.category),correspondances:r.correspondances||[],score:r.score??null,recidive:recurrenceOf(data,p,today)}:null;};
-  let same=machine?search(index,text,{machine,type:"WO"},{limit}).resultats:[];
-  if(machine&&same.length<3){const seen=new Set(same.map(r=>r.id));
-    same=[...same,...data.pannes.filter(p=>p.machine===machine&&!seen.has(p.id)).slice(-limit).reverse().map(p=>({id:p.id,correspondances:["même équipement"]}))].slice(0,limit);}
-  const other=search(index,text,{type:"WO"},{limit:limit*4}).resultats.filter(r=>r.machine!==machine&&r.score>=1.5).slice(0,limit);
-  return {meme_equipement:same.map(enrich).filter(Boolean),autres_equipements:other.map(enrich).filter(Boolean)};
+  const ev=retrieveEvidence(data,index,{text,machines:machine?[machine]:[],today,limit});
+  return {meme_equipement:ev.meme_equipement,autres_equipements:ev.autres_equipements,pertinents:ev.pertinents};
 }
-/** Hypothèses statistiques (base de connaissances + historique) : jamais confirmées. */
-export function statisticalDiagnosis(data,items,lang="fr"){
-  const rc=rootCause(data,items,{lang});
-  return {total:rc.total,insuffisant:rc.insuffisant,efficacite:rc.efficacite,
-    hypotheses:(rc.hypotheses||[]).slice(0,5).map(h=>({cause:h.cause,pourquoi:h.explication+(h.indices?.length?" Indices : "+h.indices.map(i=>i.label+" "+i.pct+" %").join(", ")+".":""),
-      preuves:(h.sources||[]).slice(-5).map(s=>"WO-"+(s.wo||s.id)),confiance:h.confiance,verification:h.verifications,observation_attendue:h.confirmation,m6:h.m6,composant:h.composantLabel,tests:h.actions?.tests||"",origine:"statistique"}))};
+/** Hypothèses statistiques sur les pannes PERTINENTES uniquement, confiance plafonnée selon le nombre de preuves. */
+export function statisticalDiagnosis(data,items,lang="fr",{text="",sameCount}={}){
+  const query=analyseQuery(text);const cap=confidenceCap(sameCount??items.length);
+  const hypotheses=relevantHypotheses(data,items,{query,cap,lang});
+  return {total:items.length,insuffisant:items.length<3,plafond:cap,hypotheses};
 }
 
 // ------------------------------------------------------------------ schémas IA
 const S={type:"string"},SA={type:"array",items:{type:"string"}};
 const obj=(props)=>({type:"object",additionalProperties:false,required:Object.keys(props),properties:props});
 const CONF={type:"string",enum:["faible","moyenne","elevee"]};
-export const CHAT_SCHEMA=obj({reponse:S,faits:{type:"array",items:obj({texte:S,sources:SA})},hypotheses:{type:"array",items:obj({texte:S,confiance:CONF,pourquoi:S,verification:S})},
-  verifications:{type:"array",items:obj({etape:S,attendu:S})},questions:SA,securite:S,memoire:obj({machine:S,symptomes:SA,alarmes:SA,observations:SA}),donnees_insuffisantes:{type:"boolean"}});
+const SRC_ITEMS={type:"array",items:obj({texte:S,sources:SA})};
+// Structure imposée (10 sections) : compréhension, informations vérifiées, historique, analyse, causes + confiance,
+// vérifications, actions correctives, sécurité, informations manquantes / limites, sources (clés dans chaque élément).
+export const CHAT_SCHEMA=obj({reponse:S,comprehension:S,equipement:S,informations_verifiees:SRC_ITEMS,historique:SRC_ITEMS,analyse:S,
+  causes_possibles:{type:"array",items:obj({cause:S,confiance:CONF,pourquoi:S,preuves:SA,verification:S})},
+  verifications:{type:"array",items:obj({etape:S,attendu:S})},actions_correctives:{type:"array",items:obj({action:S,sources:SA})},
+  securite:S,informations_manquantes:SA,contradictions:SRC_ITEMS,questions:SA,niveau_preuve:{type:"string",enum:["suffisant","partiel","insuffisant"]},
+  memoire:obj({machine:S,symptomes:SA,alarmes:SA,observations:SA})});
 export const DIAG_SCHEMA=obj({resume:S,symptomes:SA,composants:SA,hypotheses:{type:"array",items:obj({cause:S,pourquoi:S,preuves:SA,confiance:CONF,verification:S,observation_attendue:S})},
   verifications:{type:"array",items:obj({etape:S,attendu:S})},questions:SA,prochaines_etapes:SA,securite:S,donnees_insuffisantes:{type:"boolean"}});
 export const CHECKLIST_SCHEMA=obj({items:{type:"array",items:obj({texte:S,categorie:{type:"string",enum:["Sécurité","Contrôle","Mesure","Réglage","Remplacement","Essai"]},base:SA})}});
@@ -94,7 +88,27 @@ const RULES=`Safety and integrity rules (mandatory):
 - "Pas de récidive sur 30 j" means no new similar failure was recorded: it does not prove the cause.
 - Never recommend bypassing emergency stops, safety interlocks, electrical protections, guards or lockout/tagout. For hazardous work, tell the user to follow the approved procedure with qualified personnel.
 - You never declare equipment operational and never create or close work orders: the technician and supervisor validate.
-- If the data is insufficient, say so and ask the precise questions needed.`;
+- If the data is insufficient, say so and ask the precise questions needed.
+- Never claim that a repair succeeded unless a record or a validated knowledge entry says so; a missing record is not a fact.
+- Never mix up two pieces of equipment or two units: a work order belongs only to the equipment tag written in it.`;
+
+const PROCESS=`Before answering, work through these steps silently (never write this reasoning out):
+1 understand the question; 2 identify the equipment, unit and component (use <analyse_systeme>.equipement, never another tag); 3 note the language;
+4 list missing or ambiguous information; 5 read the relevant records (cas_meme_equipement first, cas_autres_equipements only as weaker evidence);
+6 there are no manuals or SOPs: never cite one; 7 discard records that are not relevant to the component or symptom asked;
+8 compare sources and report contradictions (contradictions_detectees must always be repeated); 9 analyse; 10 check every number against faits_calcules (CALC-x):
+you may NOT compute or state any other count, date, interval or duration; 11 check that every statement has a source key; 12 label each cause as a hypothesis with a confidence
+not higher than plafond_confiance; 13 answer.
+Evidence level (niveau_preuve) is decided by the system: use the value given. If it is "insuffisant", "reponse" must start with the exact sentence given in phrase_insuffisante, then say what is missing.
+Output rules:
+- "informations_verifiees": facts from faits_calcules or records, each with its keys (CALC-x, WO-x, KB-x). No key = do not write it.
+- "historique": the most relevant past interventions (date, WO, what was found, what was done, whether the failure came back), each with its WO key.
+- "causes_possibles": possible causes only, ordered, each with "pourquoi", "preuves" (keys) and how to check it ("verification"). Never state a cause as confirmed.
+- "actions_correctives": actions recorded in the history (with their keys) or general good practice (empty sources = suggestion to verify). Never invent part numbers, settings, torque values, temperatures or alarm meanings.
+- "informations_manquantes": what is missing or uncertain (include the items in informations_manquantes_systeme).
+- "questions": precise questions when equipment or symptoms are ambiguous.
+- "securite": lockout/tagout and approved procedures; if the user asks to bypass a safety device, refuse clearly and explain the safe alternative.
+- "reponse": a short direct answer (2 to 4 sentences) in the user's language.`;
 
 function langLine(lang){return `Reply in ${LANGS[lang]||LANGS.fr}, the language of the user's last message (French, English, Arabic or Algerian Darija; mixed Darija/French is common: answer the same way). All free-text fields must be in that language. Keep technical terms (WO, PM, MTBF, part references) as written.`;}
 
@@ -207,59 +221,69 @@ export function registerCopilotRoutes(app,{requireAuth,supabaseRequest,load,runA
         const rows=await supabaseRequest("ai_conversations",{method:"POST",prefer:"return=representation",body:{effectif_id:uid(req.user),auteur_nom:author(req.user),titre:short(message,70),langue:lang,contexte:{}}});
         conv=rows[0];
       }
-      const {data,index}=await dataFor(req.user);const day=today();
-      const memory={machine:"",symptomes:[],alarmes:[],observations:[],...(conv.contexte||{})};
-      // Équipement : celui cité dans le message, sinon celui de la conversation.
-      const parsed=parseQuestion(message,data,day);
-      if(parsed.machines.length===1)memory.machine=parsed.machines[0];
-      if(memory.machine&&!data.machines.has(memory.machine))memory.machine="";
+      const {data,index,signature}=await dataFor(req.user);const day=today();
+      const memory={machine:"",symptomes:[],alarmes:[],observations:[],candidats:[],...(conv.contexte||{})};
+      // 1. Analyse avant réponse (déterministe) : équipement, preuves pertinentes, calculs, contradictions, niveau de preuve.
+      const ev=buildEvidence(data,index,{text:[message,...(memory.alarmes||[])].join(" "),memory,today:day,lang});
+      const eq=ev.equipement;
+      // Changement d'équipement : les symptômes et observations de l'ancien ne doivent pas se mélanger.
+      if(eq.machine&&eq.machine!==memory.machine){memory.symptomes=[];memory.alarmes=[];memory.observations=[];}
+      if(eq.machine){memory.machine=eq.machine;memory.candidats=[];}
+      else if(eq.statut==="ambigu"){memory.machine="";memory.candidats=eq.candidats.map(c=>c.tag);}
       const alarms=[...message.matchAll(/\b(?:alarme|alarm|d[ée]faut|code|err(?:eur|or)?|ألارم|انذار)\s*[:#nN°]*\s*([A-Z]{0,3}-?\d{1,5}[A-Z]?)\b/gi)].map(m=>m[1].toUpperCase());
       memory.alarmes=[...new Set([...(memory.alarmes||[]),...alarms])].slice(-10);
-      const previous=await supabaseRequest("ai_messages",{query:"?select=role,contenu,reponse&conversation_id=eq."+conv.id+"&order=id.desc&limit=8"}).catch(()=>[]);
-      const searchText=[message,memory.symptomes.join(" "),memory.alarmes.join(" ")].join(" ");
-      const sim=similarCases(data,index,searchText,{machine:memory.machine||undefined,today:day,limit:6});
-      const m=memory.machine?data.machines.get(memory.machine):null;
-      const items=memory.machine?data.pannes.filter(p=>p.machine===memory.machine):[];
-      const stat=memory.machine?statisticalDiagnosis(data,items,lang==="en"?"en":"fr"):null;
-      const scopeFilter=parsed.unites.length===1?{unite:parsed.unites[0]}:memory.machine?{machine:memory.machine}:{};
-      const rep=repeatedFailures(data,applyFilters(data,scopeFilter).pannes,{today:day}).clusters.slice(0,5).map(c=>({machine:c.machine,type:c.type,occurrences:c.occurrences,arret_h:c.downtimeHeures,tendance:c.tendance,wo:c.wos.slice(-4).map(w=>"WO-"+(w.wo||w.id))}));
-      const kb=await approvedKnowledge(memory.machine,searchText);
-      const sources=[...sim.meme_equipement,...sim.autres_equipements];
-      const valid=new Set([...sources.map(s=>s.cle),...kb.map(k=>k.cle),...rep.flatMap(r=>r.wo)]);
-      const dataBlock={date_du_jour:day,perimetre:isAiAdmin(req.user)?"tout Engineering":"unités de l'utilisateur",
-        equipement:m?{tag:m.tag,designation:m.designation,unite:m.unite,pannes_enregistrees:items.length}:null,memoire_conversation:memory,
-        cas_meme_equipement:sim.meme_equipement,cas_autres_equipements:sim.autres_equipements,pannes_repetitives:rep,
-        hypotheses_statistiques:stat?.hypotheses?.slice(0,4).map(h=>({cause:h.cause,pourquoi:h.pourquoi,confiance:h.confiance,preuves:h.preuves,verification:h.verification}))||[],
-        connaissances_validees:kb,documents_techniques:"Aucun manuel technique n'est disponible dans Engineering."};
-      const history=previous.reverse().map(x=>({role:x.role,content:x.role==="user"?short(x.contenu,600):short(x.reponse?.reponse||x.contenu,700)}));
-      const system=`You are the AI TECHNICIAN COPILOT of the Engineering CMMS (pharmaceutical plant, Algeria): an experienced industrial maintenance and reliability engineer who helps technicians diagnose breakdowns.
-${langLine(lang)}
-Be practical and concise. Ask for missing information (alarm code, when it happens, what changed, recent intervention). Update "memoire" with the equipment tag (only a tag present in the data), symptoms, alarm codes and technician observations from the whole conversation.
-${RULES}`;
-      const userContent=`<donnees_engineering>\n${JSON.stringify(dataBlock)}\n</donnees_engineering>\n\nMessage du technicien :\n${message}`;
-      const ai=await runAi(req,{operation:"copilot_chat",beforeCall:c=>userQuota(req.user,c),cacheParts:[uid(req.user),conv.id,history.length,message,JSON.stringify(memory)],system,messages:[...history,{role:"user",content:userContent}],schema:CHAT_SCHEMA});
-      let answer,mode="ia";
-      const {config}=await readConfig();
-      if(ai.notConfigured){
-        mode="donnees";
-        answer={reponse:tr(lang,sources.length||kb.length?"nokey":"none"),faits:[...kb.map(k=>({texte:`${k.machine||""} · ${k.composant||""} : ${k.cause_confirmee} → ${k.action}`,sources:[k.cle]})),
-          ...sources.slice(0,8).map(s=>({texte:`${s.date} · ${s.machine} · ${s.probleme}${s.action?" → "+s.action:""}`,sources:[s.cle]}))],
-          hypotheses:(stat?.hypotheses||[]).slice(0,3).map(h=>({texte:h.cause,confiance:h.confiance,pourquoi:h.pourquoi,verification:h.verification})),
-          verifications:[],questions:[],securite:tr(lang,"safety"),memoire:memory,donnees_insuffisantes:!sources.length};
-      }else if(ai.error){
-        return res.status(ai.status||502).json({error:ai.error,conversation_id:conv.id});
+      const safety=tr(lang,"safety");
+      const kb=eq.machine||eq.machines.length?await approvedKnowledge(eq.machine,message):[];
+      const vctx=validationContext(data,ev,{kb,lang,safety});
+      let answer,mode="ia",ai={};
+      if(eq.statut==="ambigu"){
+        // Équipement ambigu : on demande lequel, sans appel IA (rien n'est deviné).
+        mode="clarification";answer=clarificationAnswer(ev,lang,safety);
       }else{
-        answer=ai.json;
+        const previous=await supabaseRequest("ai_messages",{query:"?select=role,contenu,reponse&conversation_id=eq."+conv.id+"&order=id.desc&limit=8"}).catch(()=>[]);
+        const history=previous.reverse().map(x=>({role:x.role,content:x.role==="user"?short(x.contenu,600):short(x.reponse?.reponse||x.contenu,700)}));
+        const m=eq.machine?data.machines.get(eq.machine):null;
+        const dataBlock={date_du_jour:day,perimetre:isAiAdmin(req.user)?"tout Engineering":"unités de l'utilisateur",
+          analyse_systeme:{equipement:m?{tag:m.tag,designation:m.designation,unite:m.unite,wo_enregistres:ev.total_equipement}:eq.machines.length?eq.machines:"non identifié",
+            identification:eq.statut,composants_reconnus:ev.query.components.map(c=>conceptLabel(c)),symptomes_reconnus:ev.query.symptoms.map(c=>conceptLabel(c)),
+            niveau_preuve:ev.niveau_preuve,plafond_confiance:ev.plafond_confiance,phrase_insuffisante:INSUFFICIENT[lang]||INSUFFICIENT.fr,
+            demande_de_contournement_securite:ev.contournement},
+          memoire_conversation:{machine:memory.machine,symptomes:memory.symptomes,alarmes:memory.alarmes,observations:memory.observations},
+          faits_calcules:ev.faits.map(f=>({cle:f.cle,texte:f.texte,sources:f.sources})),
+          cas_meme_equipement:ev.meme_equipement,cas_autres_equipements:ev.autres_equipements,contradictions_detectees:ev.contradictions,
+          causes_statistiques:ev.hypotheses.map(h=>({cause:h.cause,pourquoi:h.pourquoi,confiance_max:h.confiance,preuves:h.preuves,verification:h.verification})),
+          connaissances_validees:kb,informations_manquantes_systeme:ev.manquantes,documents_techniques:"Aucun manuel technique ni SOP disponible dans Engineering."};
+        const system=`You are the AI TECHNICIAN COPILOT of the Engineering CMMS (pharmaceutical plant, Algeria): an experienced industrial maintenance and reliability engineer who helps technicians diagnose breakdowns. Accuracy matters more than completeness.
+${langLine(lang)}
+${PROCESS}
+Update "memoire" with the equipment tag (only ${m?m.tag:"a tag present in the data"}), symptoms, alarm codes and technician observations from the conversation.
+${RULES}`;
+        const userContent=`<donnees_engineering>\n${JSON.stringify(dataBlock)}\n</donnees_engineering>\n\nMessage du technicien :\n${message}`;
+        ai=await runAi(req,{operation:"copilot_chat",beforeCall:c=>userQuota(req.user,c),cacheParts:[uid(req.user),conv.id,signature||"",history.length,message,JSON.stringify(memory)],system,messages:[...history,{role:"user",content:userContent}],schema:CHAT_SCHEMA});
+        if(ai.notConfigured||ai.error||!ai.json){
+          mode=ai.notConfigured?"donnees":"donnees_erreur_ia";
+          answer=deterministicAnswer(ev,{lang,safety,kb});
+          if(ai.error)answer.erreur_ia=String(ai.error).slice(0,200);
+        }else answer=ai.json;
       }
-      // Ne garder que des sources existantes ; la mémoire ne retient qu'un équipement du périmètre.
-      answer.faits=(answer.faits||[]).map(f=>({...f,sources:(f.sources||[]).filter(s=>valid.has(s))}));
-      const mem=answer.memoire||{};const nextMemory={machine:data.machines.has(mem.machine)?mem.machine:memory.machine,
-        symptomes:[...new Set([...(memory.symptomes||[]),...(mem.symptomes||[])].map(x=>short(x,80)))].slice(-12),
-        alarmes:[...new Set([...(memory.alarmes||[]),...(mem.alarmes||[])].map(x=>short(x,30)))].slice(-10),
-        observations:[...new Set([...(memory.observations||[]),...(mem.observations||[])].map(x=>short(x,160)))].slice(-12)};
+      if(ev.contournement)answer.securite=tr(lang,"bypass")+" "+safety;
+      // 2. Contrôle qualité avant affichage : sources réelles, équipement, nombres, consignes de sécurité.
+      answer=validateAnswer(answer,vctx);
+      // Ce que le modèle n'a pas su justifier est remplacé par l'analyse déterministe (jamais laissé vide ni inventé).
+      if(mode==="ia"){const det=validateAnswer(deterministicAnswer(ev,{lang,safety,kb}),vctx);
+        for(const k of ["reponse","comprehension","analyse"])if(!String(answer[k]||"").trim())answer[k]=det[k];
+        for(const k of ["informations_verifiees","historique","causes_possibles","verifications"])if(!answer[k]?.length)answer[k]=det[k];
+        if(!answer.informations_verifiees.some(f=>f.sources.some(x=>x.startsWith("CALC-"))))answer.informations_verifiees=[...det.informations_verifiees.filter(f=>f.sources.some(x=>x.startsWith("CALC-"))),...answer.informations_verifiees];}
+      if(ev.contournement)answer.securite=tr(lang,"bypass")+" "+safety;
+      const mem=answer.memoire||{};
+      const nextMemory={machine:memory.machine,candidats:memory.candidats||[],
+        symptomes:[...new Set([...(memory.symptomes||[]),...(mode==="ia"?(mem.symptomes||[]):[]),...ev.query.symptoms.map(c=>conceptLabel(c)),...ev.query.components.map(c=>conceptLabel(c))].map(x=>short(x,80)))].slice(-12),
+        alarmes:[...new Set([...(memory.alarmes||[]),...(mode==="ia"?(mem.alarmes||[]):[])].map(x=>short(x,30)))].slice(-10),
+        observations:[...new Set([...(memory.observations||[]),...(mode==="ia"?(mem.observations||[]):[])].map(x=>short(x,160)))].slice(-12)};
       answer.memoire=nextMemory;
-      const used=[...new Set(answer.faits.flatMap(f=>f.sources))];
-      const srcList=[...kb,...sources].filter(s=>used.includes(s.cle)||sources.indexOf(s)<4||kb.includes(s)).slice(0,12);
+      const used=new Set([...answer.informations_verifiees,...answer.historique,...answer.contradictions].flatMap(f=>f.sources||[]).concat(answer.causes_possibles.flatMap(h=>h.preuves||[]),answer.actions_correctives.flatMap(a=>a.sources||[])));
+      const pool=[...ev.faits.map(f=>({cle:f.cle,type:"Calcul",probleme:f.texte})),...kb,...ev.meme_equipement,...ev.autres_equipements];
+      const srcList=pool.filter(s=>used.has(s.cle)).slice(0,24);
       await supabaseRequest("ai_messages",{method:"POST",prefer:"return=minimal",body:[{conversation_id:conv.id,role:"user",contenu:message,langue:lang,sources:[]},
         {conversation_id:conv.id,role:"assistant",contenu:short(answer.reponse,4000),reponse:{...answer,mode},sources:srcList,langue:lang,fournisseur:ai.usage?.provider||null,modele:ai.usage?.model||null,tokens_entree:ai.usage?.in||null,tokens_sortie:ai.usage?.out||null}]});
       await supabaseRequest("ai_conversations",{method:"PATCH",query:"?id=eq."+conv.id,prefer:"return=minimal",body:{contexte:nextMemory,langue:lang,maj_le:new Date().toISOString()}});
@@ -282,21 +306,22 @@ ${RULES}`;
   async function analyse(req,d,{lang,observations=[]}={}){
     const {data,index}=await dataFor(req.user);const day=today();
     const text=[d.probleme,d.symptomes,d.alarmes,...observations.map(o=>o.texte||o.reponse||"")].join(" ");
-    const sim=similarCases(data,index,text,{machine:d.machine_tag||undefined,today:day,limit:8});
+    // Même analyse avant réponse que le chat : preuves pertinentes seulement, confiance plafonnée.
+    const ev=buildEvidence(data,index,{text,memory:{},today:day,lang,machine:d.machine_tag||undefined});
+    const sim={meme_equipement:ev.meme_equipement,autres_equipements:ev.autres_equipements};
     const items=d.machine_tag?data.pannes.filter(p=>p.machine===d.machine_tag):[];
-    // Hypothèses statistiques sur l'équipement, sinon sur les cas similaires.
-    const simItems=[...sim.meme_equipement,...sim.autres_equipements].map(s=>data.pannes.find(p=>p.id===s.id)).filter(Boolean);
-    const stat=statisticalDiagnosis(data,items.length>=3?items:simItems,lang==="en"?"en":"fr");
+    const stat={hypotheses:ev.hypotheses,efficacite:[]};
     const current=analysePanne({probleme:[d.probleme,d.symptomes].join(" "),commentaire:observations.map(o=>o.texte||o.reponse||"").join(" ")});
     const kb=await approvedKnowledge(d.machine_tag,text);
     const m=data.machines.get(d.machine_tag);
-    const base={cas_similaires:sim,hypotheses_statistiques:stat.hypotheses,efficacite_reparations:stat.efficacite||[],connaissances:kb,
+    const base={cas_similaires:sim,hypotheses_statistiques:stat.hypotheses,faits_calcules:ev.faits,contradictions:ev.contradictions,niveau_preuve:ev.niveau_preuve,plafond_confiance:ev.plafond_confiance,connaissances:kb,
       composants_detectes:current.components.map(c=>conceptLabel(c)),symptomes_detectes:current.symptoms.map(c=>conceptLabel(c)),
-      equipement:m?{tag:m.tag,designation:m.designation,unite:m.unite,pannes_enregistrees:items.length}:null,documents:"Aucun manuel technique disponible dans Engineering."};
-    const valid=new Set([...sim.meme_equipement,...sim.autres_equipements].map(s=>s.cle).concat(kb.map(k=>k.cle)));
+      equipement:m?{tag:m.tag,designation:m.designation,unite:m.unite,pannes_enregistrees:items.length}:null,documents:"Aucun manuel technique ni SOP disponible dans Engineering."};
+    const vctx=validationContext(data,ev,{kb,lang,safety:tr(lang,"safety")});const valid=vctx.validKeys;
     const system=`You are the AI TECHNICIAN COPILOT of the Engineering CMMS. Produce a structured breakdown diagnosis for the technician.
 ${langLine(lang)}
 For each hypothesis explain why it is possible (evidence keys in "preuves"), how to check it and what observation would confirm or reject it. Order verifications from the safest and quickest. Ask precise questions for missing information. Take the technician's observations into account: drop or lower hypotheses contradicted by them.
+Use only the relevant records given (cas_similaires); a hypothesis confidence is never higher than plafond_confiance; numbers may only come from faits_calcules (CALC-x); repeat the detected contradictions in the summary when they matter; no manual or SOP exists, never cite one.
 ${RULES}`;
     const payload={diagnostic:{reference:d.reference,equipement:d.machine_tag,probleme:d.probleme,symptomes:d.symptomes,alarmes:d.alarmes},observations_technicien:observations,
       analyse_precedente:d.etat?.analyse?{resume:d.etat.analyse.resume,hypotheses:(d.etat.analyse.hypotheses||[]).map(h=>h.cause)}:null,
@@ -315,7 +340,9 @@ ${RULES}`;
         securite:tr(lang,"safety"),donnees_insuffisantes:!stat.hypotheses.length};
       if(ai.error)analysis.erreur_ia=ai.error;
     }else analysis=ai.json;
-    analysis.hypotheses=(analysis.hypotheses||[]).map(h=>({...h,preuves:(h.preuves||[]).filter(s=>valid.has(s)),statut:"hypothèse"}));
+    analysis.hypotheses=(analysis.hypotheses||[]).map(h=>{const preuves=(h.preuves||[]).filter(s=>valid.has(s));return {...h,preuves,confiance:preuves.length?capConfidence(h.confiance,ev.plafond_confiance):"faible",statut:"hypothèse"};});
+    analysis.niveau_preuve=ev.niveau_preuve;analysis.contradictions=ev.contradictions;analysis.faits_calcules=ev.faits;
+    if(ev.niveau_preuve==="insuffisant"&&!String(analysis.resume||"").includes(INSUFFICIENT[lang]||INSUFFICIENT.fr))analysis.resume=(INSUFFICIENT[lang]||INSUFFICIENT.fr)+" "+(analysis.resume||"");
     analysis.securite=analysis.securite||tr(lang,"safety");
     return {analysis:{...analysis,mode,genere_le:new Date().toISOString()},base};
   }

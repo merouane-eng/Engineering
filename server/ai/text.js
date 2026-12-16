@@ -22,7 +22,7 @@ export const CONCEPTS=[
  {id:"roulement",fr:"Roulements / paliers",en:"Bearings",kind:"component",m:["roulement","bearing","palier","=nutr","=6230/2z"]},
  {id:"transmission",fr:"Courroies / chaînes / poulies",en:"Belts / chains / pulleys",kind:"component",m:["courroie","belt","poulie","pulley","tendeur","tensioner","tondeur","chaine","chain","pignon","sprocket","engrenage","=gear","accouplement","coupling"]},
  {id:"chauffage",fr:"Chauffage / température",en:"Heating / temperature",kind:"component",m:["chauffage","chauffe","heating","heater","resistance chauff","resistance de chauff","=resistance","thermocouple","=pt100","sonde de temp","sonde temp","temperature","thermostat","regulateur de temp","=ssr","chauffant","thermique"]},
- {id:"scellage",fr:"Scellage / soudure",en:"Sealing",kind:"component",m:["scell","soudure","sealing","=seal","thermoscell","=scelle"]},
+ {id:"scellage",fr:"Scellage / soudure",en:"Sealing",kind:"component",m:["scell","soudure","sealing","=seal","thermoscell","=scelle","selling","seliling","sellage","schellage","schelage","=scelage"]},
  {id:"pneumatique",fr:"Pneumatique (vérins, électrovannes, air)",en:"Pneumatics",kind:"component",m:["verin","cylinder","cylindre","pneumat","electrovanne","solenoid","distributeur","air comprime","compressed air","pression d air","air pressure","=fesse","regulateur d air"]},
  {id:"vanne",fr:"Vannes",en:"Valves",kind:"component",m:["vanne","valve","clapet"]},
  {id:"pompe",fr:"Pompes",en:"Pumps",kind:"component",m:["pompe","=pump","pumps"]},
@@ -34,13 +34,14 @@ export const CONCEPTS=[
  {id:"notice",fr:"Notices / plieuse",en:"Leaflets / folder",kind:"component",m:["notice","leaflet","plieuse","folder","pliage","folding","insert"]},
  {id:"etui",fr:"Étuis / cartons / fermeture",en:"Cartons / closing",kind:"component",m:["=etui","=etuis","cartonn","=carton","cartons","fermeture","=closing","=rabat","rabats","=flap","flaps","=colle","glue","=tuck"]},
  {id:"vision",fr:"Caméra / vision / contrôle",en:"Camera / vision inspection",kind:"component",m:["camera","vision","cognex","inspection","=controle","checkweigh","trieuse","=rejet systeme"]},
- {id:"mecanique",fr:"Pièces mécaniques (axes, goupilles, ressorts)",en:"Mechanical parts (shafts, pins, springs)",kind:"component",m:["goupille","=pin","ressort","spring","=arbre","=shaft","=axe","=axis","=came","=cam","levier","lever","mecanisme","mechanism","clavette","=key"]},
- {id:"joint",fr:"Joints / étanchéité",en:"Gaskets / seals",kind:"component",m:["=joint","joints","gasket","o ring","oring","etancheite","sealing ring"]},
+ {id:"mecanique",fr:"Pièces mécaniques (axes, goupilles, ressorts)",en:"Mechanical parts (shafts, pins, springs)",kind:"component",m:["goupille","goupie","goupil","=guppy","=pin","ressort","spring","=arbre","=shaft","=axe","=axis","=came","=cam","levier","lever","mecanisme","mechanism","clavette","=key"]},
+ {id:"visserie",fr:"Visserie / boulonnerie",en:"Bolts / screws",kind:"component",m:["boulon","=bolt","bolts","bolon","=screw","screws","=scrow","=screu","=vis","filetage","=thread","threads","rondelle","washer","=ecrou","ecrous","=nut","nuts"]},
+ {id:"joint",fr:"Joints / étanchéité",en:"Gaskets / seals",kind:"component",m:["=joint","joints","gasket","o ring","oring","etancheite","etanchei","etenchit","sealing ring"]},
  {id:"sterilisation",fr:"Stérilisation (autoclave, tunnel)",en:"Sterilisation (autoclave, tunnel)",kind:"component",m:["autoclave","=tunnel","sterilis","depyrog","lyophil"]},
- {id:"formage",fr:"Formage / outillage / découpe",en:"Forming / tooling / cutting",kind:"component",m:["formage","forming","thermoform","=formeuse","=moule","mould","=mold","outillage","tooling","poincon","punch","decoupe","=coupe","cutting","=cut","couteau","knife","=lame","blade","=male forme","plaque de formage","matrice"]},
- {id:"convoyage",fr:"Convoyage / transfert / guidage",en:"Conveying / transfer",kind:"component",m:["convoy","conveyor","tapis","=guide","guides","=rail","transfert","transfer","etoile","starwheel","=vis","=screw","=scrow","pousseur","pouseur","pusher","chargeur","infeed","outfeed","bras","=arm","trajectoire","chariot","carriage","pince","gripper","=goulotte","=chute"]},
+ {id:"formage",fr:"Formage / outillage / découpe",en:"Forming / tooling / cutting",kind:"component",m:["formage","forming","thermoform","=formeuse","=moule","mould","=mold","outillage","tooling","poincon","punch","decoupe","=coupe","cutting","=cut","couteau","knife","=lame","blade","=male forme","plaque de formage","matrice","guillotine","embossing"]},
+ {id:"convoyage",fr:"Convoyage / transfert / guidage",en:"Conveying / transfer",kind:"component",m:["convoy","conveyor","tapis","=guide","guides","=rail","transfert","transfer","etoile","starwheel","vis sans fin","pousseur","pouseur","pusher","chargeur","infeed","outfeed","bras","=arm","trajectoire","chariot","carriage","pince","gripper","=goulotte","=chute"]},
  {id:"vide",fr:"Vide / ventouses",en:"Vacuum / suction cups",kind:"component",m:["=vide","vacuum","vaccum","ventouse","suction","aspiration","venturi"]},
- {id:"dosage",fr:"Remplissage / dosage / pesée",en:"Filling / dosing / weighing",kind:"component",m:["remplissage","filling","=dosage","dosing","doseur","pesee","weigh","balance","=buse","nozzle","tremie","hopper","racleur","scraper","brosse","brush","vibreur","=poudre","powder","=goutin","=guiting","=goutte","alimentateur","feeder"]},
+ {id:"dosage",fr:"Remplissage / dosage / pesée",en:"Filling / dosing / weighing",kind:"component",m:["remplissage","filling","=dosage","dosing","doseur","pesee","weigh","balance","=buse","nozzle","tremie","hopper","racleur","scraper","brosse","brush","vibreur","=poudre","powder","=goutin","=guiting","=goutte","alimentateur","feeder","=fider","hooper"]},
  {id:"bouchage",fr:"Bouchage / capsulage",en:"Capping",kind:"component",m:["bouch","capsul","capping","capper","visseuse","=bouchon","bouchons","stopper","sertiss","crimp"]},
  {id:"hvac",fr:"Climatisation / ventilation / filtration",en:"HVAC / filtration",kind:"component",m:["climati","=clim","=hvac","=ahu","=cta","ventilat","=fan","compresseur","compressor","=filtre","filtres","=filter","filters","refrigera","=gaz","=hepa","humidi","deshumid"]},
  {id:"eau_vapeur",fr:"Eau / vapeur / fluides",en:"Water / steam / utilities",kind:"component",m:["=eau","=water","vapeur","=steam","osmose","osmosis","chaudiere","boiler","=wfi","=pw","purge","condensat","canalisation","pipe","tuyau","=hose","flexible"]},
@@ -60,7 +61,7 @@ export const CONCEPTS=[
  {id:"a_remplacement",fr:"Remplacement de pièce",en:"Part replacement",kind:"action",m:["remplac","replac","changement","=change","=changed","=changer","=chnage","install","monte","=new"]},
  {id:"a_nettoyage",fr:"Nettoyage",en:"Cleaning",kind:"action",m:["nettoy","=clean","cleaned","cleaning","soufl","blow","=vidange","vider","emptying","purg"]},
  {id:"a_lubrification",fr:"Graissage / lubrification",en:"Lubrication",kind:"action",m:["graiss","grease","lubrif","huil","=oil","oiled"]},
- {id:"a_serrage",fr:"Serrage / fixation",en:"Tightening",kind:"action",m:["serr","tighten","fixat","=fixe","=fixed","=vis serree","resserr","=bolt","boulon"]},
+ {id:"a_serrage",fr:"Serrage / fixation",en:"Tightening",kind:"action",m:["serr","tighten","fixat","=fixe","=fixed","vis serree","resserr"]},
  {id:"a_reparation",fr:"Réparation",en:"Repair",kind:"action",m:["repar","repair","soud","=weld","rebobin","rewind","modifi","modified"]},
  {id:"a_reset",fr:"Réinitialisation / redémarrage",en:"Reset / restart",kind:"action",m:["reset","rearm","redemar","restart","acquit","reinitial","=reboot"]}
 ];
@@ -82,7 +83,7 @@ export function conceptsOf(text){
   return found;
 }
 
-const GENERIC_COMPONENTS=new Set(["moteur","mecanique","electrique","commande"]);
+export const GENERIC_COMPONENTS=new Set(["moteur","mecanique","electrique","commande","visserie"]);
 
 /** Analyse d'une panne : concepts du problème (symptôme/composant) et de l'action (commentaire). */
 export function analysePanne(p){

@@ -1,7 +1,7 @@
 // AI Technician Copilot — chat conversationnel multilingue (français, anglais, arabe, darija) avec mémoire,
 // historique des conversations et sources vérifiées. Les données sont limitées au périmètre du compte (serveur).
 import React, {useEffect, useRef, useState} from "react";
-import {Send, Bot, User, ExternalLink, Database, HelpCircle, ListChecks, ShieldAlert, AlertTriangle, Loader2, Plus, Archive, MessageSquareText, PanelLeftOpen, X, Languages, Wrench, MessageCircleQuestion} from "lucide-react";
+import {Send, Bot, User, ExternalLink, Database, HelpCircle, ListChecks, ShieldAlert, AlertTriangle, Loader2, Plus, Archive, MessageSquareText, PanelLeftOpen, X, Languages, Wrench, MessageCircleQuestion, Sigma, Gauge, Eye, History, Activity, CircleHelp, ShieldCheck} from "lucide-react";
 import {useT, useAi, Confidence, SourceModal, fmtDate, ErrorBox} from "../aiShared.jsx";
 
 export const LANG_LABEL={fr:"Français",en:"English",ar:"العربية",darija:"الدارجة",darija_latin:"Darija"};
@@ -17,23 +17,41 @@ const PROMPTS=[
   ["English","What checks should I do first for a motor overload alarm?"]
 ];
 
+const LEVEL={suffisant:["Preuves suffisantes","Sufficient evidence","ok"],partiel:["Preuves partielles","Partial evidence","warn"],insuffisant:["Preuves insuffisantes","Insufficient evidence","crit"]};
+const ACTION_STATUS={historique:["Déjà réalisée (historique)","Done before (history)"],connaissance_validee:["Connaissance validée","Validated knowledge"],suggestion_a_verifier:["Suggestion à vérifier","Suggestion to verify"]};
+
 function Answer({m,onSource}){
   const t=useT();const r=m.reponse||{};
   const bySrc=new Map((m.sources||[]).map(s=>[s.cle,s]));
-  const open=k=>{const s=bySrc.get(k);if(k.startsWith("KB-"))return;onSource(s?{id:s.id,wo:s.wo,copilot:true}:{wo:k.replace(/^WO-/,""),copilot:true});};
-  const Src=({keys})=>keys?.length?<span className="aimi-srcs">{keys.map(k=><button type="button" key={k} className={"aimi-src"+(k.startsWith("KB-")?" kb":"")} onClick={()=>open(k)} title={k.startsWith("KB-")?t("Connaissance validée par Admin / Admin2","Knowledge validated by Admin / Admin2"):undefined}>{k.startsWith("KB-")?<ListChecks/>:<ExternalLink/>}{k}</button>)}</span>:null;
+  const open=k=>{const s=bySrc.get(k);if(k.startsWith("KB-")||k.startsWith("CALC-"))return;onSource(s?{id:s.id,wo:s.wo,copilot:true}:{wo:k.replace(/^WO-/,""),copilot:true});};
+  const Src=({keys})=>keys?.length?<span className="aimi-srcs">{keys.map(k=>{const calc=k.startsWith("CALC-"),kb=k.startsWith("KB-");
+    return <button type="button" key={k} className={"aimi-src"+(kb?" kb":"")+(calc?" calc":"")} onClick={()=>open(k)} disabled={calc}
+      title={kb?t("Connaissance validée par Admin / Admin2","Knowledge validated by Admin / Admin2"):calc?t("Calcul sur les WO réels","Computed from real work orders"):undefined}>{kb?<ListChecks/>:calc?<Sigma/>:<ExternalLink/>}{k}</button>;})}</span>:null;
   const dir=RTL.has(m.langue)?"rtl":"auto";
+  const lv=LEVEL[r.niveau_preuve];
+  // Anciennes réponses (avant la structure en 10 parties) : faits / hypothèses.
+  const facts=r.informations_verifiees||r.faits||[];
+  const causes=r.causes_possibles||(r.hypotheses||[]).map(h=>({cause:h.texte,confiance:h.confiance,pourquoi:h.pourquoi,verification:h.verification,preuves:[]}));
   return <div className="aimi-answer cop-answer" dir={dir}>
-    {m.mode==="donnees"&&<div className="aimi-banner muted"><AlertTriangle/><span>{t("Moteur IA non configuré : seules les données vérifiées sont affichées.","AI engine not configured: verified data only.")}</span></div>}
+    {m.mode==="donnees"&&<div className="aimi-banner muted"><AlertTriangle/><span>{t("Moteur IA non configuré : réponse construite uniquement à partir des données vérifiées et des calculs.","AI engine not configured: answer built only from verified data and calculations.")}</span></div>}
+    {m.mode==="donnees_erreur_ia"&&<div className="aimi-banner muted"><AlertTriangle/><span>{t("IA indisponible pour le moment : réponse construite à partir des données vérifiées.","AI unavailable right now: answer built from verified data.")}{r.erreur_ia?" ("+r.erreur_ia+")":""}</span></div>}
     {m.error&&<div className="aimi-banner crit"><AlertTriangle/><span>{m.error}</span></div>}
+    {(lv||r.equipement)&&<div className="cop-head">{lv&&<span className={"aimi-chip "+lv[2]}><Gauge/>{t(lv[0],lv[1])}</span>}{r.equipement&&<span className="aimi-chip muted" dir="auto"><Wrench/>{r.equipement}</span>}</div>}
     {r.reponse&&<p className="aimi-lead cop-text">{r.reponse}</p>}
-    {r.donnees_insuffisantes&&<div className="aimi-banner muted"><AlertTriangle/>{t("Données insuffisantes dans votre périmètre pour conclure.","Insufficient data in your scope to conclude.")}</div>}
-    {r.faits?.length>0&&<section className="cop-facts"><h4><Database/>{t("Faits vérifiés (historique Engineering)","Verified facts (Engineering history)")}</h4><ul>{r.faits.map((x,i)=><li key={i}>{x.texte} <Src keys={x.sources}/></li>)}</ul></section>}
-    {r.hypotheses?.length>0&&<section className="cop-hyps"><h4><HelpCircle/>{t("Hypothèses (non confirmées)","Hypotheses (unconfirmed)")}</h4><ul>{r.hypotheses.map((x,i)=><li key={i}><span className="cop-tag">{t("Hypothèse IA","AI hypothesis")}</span> {x.texte} <Confidence value={x.confiance}/>{x.pourquoi&&<small className="aimi-note"> — {x.pourquoi}</small>}{x.verification&&<small className="cop-check">{t("Vérifier","Check")} : {x.verification}</small>}</li>)}</ul></section>}
-    {r.verifications?.length>0&&<section className="cop-steps"><h4><ListChecks/>{t("Vérifications proposées","Suggested checks")}</h4><ol>{r.verifications.map((x,i)=><li key={i}>{x.etape}{x.attendu&&<small className="aimi-note"> → {x.attendu}</small>}</li>)}</ol></section>}
-    {r.questions?.length>0&&<section className="cop-questions"><h4><MessageCircleQuestion/>{t("Questions pour affiner","Questions to refine")}</h4><ul>{r.questions.map((x,i)=><li key={i}>{x}</li>)}</ul></section>}
+    {r.donnees_insuffisantes&&!lv&&<div className="aimi-banner muted"><AlertTriangle/>{t("Données insuffisantes dans votre périmètre pour conclure.","Insufficient data in your scope to conclude.")}</div>}
+    {r.comprehension&&<section className="cop-understand"><h4><Eye/>{t("Compréhension de la demande","Understanding of the request")}</h4><p>{r.comprehension}</p></section>}
+    {facts.length>0&&<section className="cop-facts"><h4><Database/>{t("Informations vérifiées","Verified information")}</h4><ul>{facts.map((x,i)=><li key={i}>{x.texte} <Src keys={x.sources}/></li>)}</ul></section>}
+    {r.historique?.length>0&&<section className="cop-history"><h4><History/>{t("Historique pertinent","Relevant history")}</h4><ul>{r.historique.map((x,i)=><li key={i}>{x.texte} <Src keys={x.sources}/></li>)}</ul></section>}
+    {r.contradictions?.length>0&&<section className="cop-contra"><h4><AlertTriangle/>{t("Contradictions et anomalies dans les enregistrements","Contradictions and anomalies in the records")}</h4><ul>{r.contradictions.map((x,i)=><li key={i}>{x.texte} <Src keys={x.sources}/></li>)}</ul></section>}
+    {r.analyse&&<section className="cop-analysis"><h4><Activity/>{t("Analyse technique","Technical analysis")}</h4><p>{r.analyse}</p></section>}
+    {causes.length>0&&<section className="cop-hyps"><h4><HelpCircle/>{t("Causes possibles (hypothèses, non confirmées)","Possible causes (hypotheses, unconfirmed)")}</h4><ul>{causes.map((x,i)=><li key={i}><span className="cop-tag">{t("Hypothèse","Hypothesis")}</span> {x.cause} <Confidence value={x.confiance}/>{x.sans_preuve&&<span className="aimi-chip muted">{t("sans preuve dans l'historique","no evidence in history")}</span>}{x.pourquoi&&<small className="aimi-note"> — {x.pourquoi}</small>}{x.verification&&<small className="aimi-note"> · {t("Vérifier","Check")} : {x.verification}</small>} <Src keys={x.preuves}/></li>)}</ul></section>}
+    {r.verifications?.length>0&&<section className="cop-steps"><h4><ListChecks/>{t("Vérifications de diagnostic","Diagnostic checks")}</h4><ol>{r.verifications.map((x,i)=><li key={i}>{x.etape}{x.attendu&&<small className="aimi-note"> → {x.attendu}</small>}</li>)}</ol></section>}
+    {r.actions_correctives?.length>0&&<section className="cop-actions"><h4><Wrench/>{t("Actions correctives","Corrective actions")}</h4><ul>{r.actions_correctives.map((x,i)=>{const st=ACTION_STATUS[x.statut];return <li key={i}>{st&&<span className={"cop-tag"+(x.statut==="historique"||x.statut==="connaissance_validee"?" ok":"")}>{t(st[0],st[1])}</span>} {x.action} <Src keys={x.sources}/></li>;})}</ul></section>}
     {r.securite&&<div className="cop-safety"><ShieldAlert/><span>{r.securite}</span></div>}
-    {m.sources?.length>0&&<details className="aimi-sources-all"><summary>{t("Sources consultées","Sources consulted")} ({m.sources.length})</summary><div>{m.sources.map(s=><button type="button" key={s.cle} className={"aimi-src"+(s.cle?.startsWith("KB-")?" kb":"")} title={s.probleme||s.cause_confirmee} onClick={()=>!s.cle?.startsWith("KB-")&&onSource({id:s.id,wo:s.wo,copilot:true})}>{s.cle?.startsWith("KB-")?<ListChecks/>:<ExternalLink/>}{s.cle} · {fmtDate(s.date)} · {s.machine||""}</button>)}</div></details>}
+    {r.informations_manquantes?.length>0&&<section className="cop-missing"><h4><CircleHelp/>{t("Informations manquantes et limites","Missing information and limitations")}</h4><ul>{r.informations_manquantes.map((x,i)=><li key={i}>{x}</li>)}</ul></section>}
+    {r.questions?.length>0&&<section className="cop-questions"><h4><MessageCircleQuestion/>{t("Questions pour affiner","Questions to refine")}</h4><ul>{r.questions.map((x,i)=><li key={i}>{x}</li>)}</ul></section>}
+    {r.controle?.retires>0&&<p className="aimi-note cop-check"><ShieldCheck/>{t(`Contrôle qualité : ${r.controle.retires} élément(s) non vérifiable(s) retiré(s) de la réponse.`,`Quality check: ${r.controle.retires} unverifiable item(s) removed from the answer.`)}</p>}
+    {m.sources?.length>0&&<details className="aimi-sources-all"><summary>{t("Sources","Sources")} ({m.sources.length})</summary><div>{m.sources.map(s=>{const calc=s.cle?.startsWith("CALC-"),kb=s.cle?.startsWith("KB-");return <button type="button" key={s.cle} className={"aimi-src"+(kb?" kb":"")+(calc?" calc":"")} disabled={calc} title={s.probleme||s.cause_confirmee} onClick={()=>!kb&&!calc&&onSource({id:s.id,wo:s.wo,copilot:true})}>{s.cle}{s.date?" · "+s.date:""}{s.machine?" · "+s.machine:""}</button>;})}</div></details>}
   </div>;
 }
 

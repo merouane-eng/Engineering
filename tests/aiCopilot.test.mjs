@@ -104,7 +104,9 @@ test("périmètre : un technicien ne voit que les équipements et pannes de ses 
     const c=await call(a,"/api/ai/copilot/chat","ok",{method:"POST",body:JSON.stringify({message:"Rahi M1 t7bes, bruit roulement, wach ndir ?"})});
     assert.equal(c.status,200,JSON.stringify(c.body).slice(0,300));
     assert.equal(c.body.mode,"donnees");assert.equal(c.body.langue,"darija_latin");
-    assert.ok(c.body.reponse.faits.every(f=>f.sources.every(s=>/^(WO|KB)-/.test(s))));
+    assert.ok(c.body.reponse.informations_verifiees.length>0);
+    assert.ok(c.body.reponse.informations_verifiees.every(f=>f.sources.length&&f.sources.every(s=>/^(WO|KB|CALC)-/.test(s))));
+    assert.ok(["suffisant","partiel","insuffisant"].includes(c.body.reponse.niveau_preuve));
     assert.ok(!JSON.stringify(c.body).includes("M9"),"pas de donnée d'une autre unité");
     assert.equal(db.ai_messages.length,2);
     assert.equal(c.body.reponse.memoire.machine,"M1");

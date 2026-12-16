@@ -570,3 +570,23 @@ body.aimi-open{overflow:hidden}
 .cop .aimi-src,.cop-step .aimi-src,.aimi-section .aimi-src{gap:5px}
 .cop-composer{background:#0c1629}
 .cop-disclaimer kbd{font:600 10.5px/1 ui-monospace,monospace;border:1px solid var(--aimi-line2);border-radius:5px;padding:2px 5px;background:var(--aimi-panel2);color:var(--aimi-text2)}
+/* Copilot : réponse structurée (compréhension → sources), niveau de preuve, contradictions, contrôle qualité */
+.cop-head{display:flex;flex-wrap:wrap;gap:6px}
+.cop-head .aimi-chip svg{width:13px;height:13px;margin-inline-end:4px;vertical-align:-2px}
+.cop-answer>section.cop-understand{border-left:3px solid var(--aimi-line)}
+.cop-answer>section.cop-history{border-left:3px solid #38bdf8}
+.cop-answer>section.cop-analysis{border-left:3px solid var(--aimi-ai)}
+.cop-answer>section.cop-actions{border-left:3px solid #34d399}
+.cop-answer>section.cop-missing{border-left:3px solid #94a3b8}
+.cop-answer>section.cop-contra{border-left:3px solid var(--aimi-warn);background:rgba(251,191,36,.06)}
+.cop-answer>section p{margin:0;font-size:13.5px;line-height:1.5}
+.cop-answer[dir=rtl]>section.cop-understand{border-right:3px solid var(--aimi-line)}
+.cop-answer[dir=rtl]>section.cop-history{border-right:3px solid #38bdf8}
+.cop-answer[dir=rtl]>section.cop-analysis{border-right:3px solid var(--aimi-ai)}
+.cop-answer[dir=rtl]>section.cop-actions{border-right:3px solid #34d399}
+.cop-answer[dir=rtl]>section.cop-missing{border-right:3px solid #94a3b8}
+.cop-answer[dir=rtl]>section.cop-contra{border-right:3px solid var(--aimi-warn)}
+.cop-tag.ok{color:#a7f3d0;border-color:rgba(52,211,153,.5)}
+.aimi-src.calc{cursor:default;opacity:.9;border-style:dashed}
+.cop-check{display:flex;align-items:center;gap:6px}
+.cop-check svg{width:14px;height:14px;color:var(--aimi-ok)}
