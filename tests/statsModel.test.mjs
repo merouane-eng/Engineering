@@ -87,3 +87,21 @@ test("scopeData : plusieurs localisations d'un même groupe", async () => {
   assert.equal(scoped.pannes.length, 2);
   assert.deepEqual(scoped.assets.map(m => m.tag), ["A", "B"]);
 });
+
+import {paretoMachines,panneHeatmap,panneHour,median} from "../client/src/stats/statsModel.js";
+
+test("Pareto : tri par temps d'arrêt et cumul en %",()=>{
+ const rows=[{tag:"A",minutes:60,pannes:1},{tag:"B",minutes:180,pannes:2},{tag:"C",minutes:0,pannes:1},{tag:"D",minutes:60,pannes:1}];
+ const p=paretoMachines(rows);
+ assert.deepEqual(p.map(x=>x.name),["B","A","D"]);
+ assert.equal(p[0].hours,3);assert.equal(p[0].cumPct,60);assert.equal(p[2].cumPct,100);
+});
+
+test("Carte de chaleur : jour de la semaine (lundi = 0) et heure",()=>{
+ assert.equal(panneHour("09:30"),9);assert.equal(panneHour("7h"),7);assert.equal(panneHour(""),null);assert.equal(panneHour("25:00"),null);
+ const h=panneHeatmap([{date_panne:"2026-12-14",heure_panne:"09:00"},{date_panne:"2026-12-14",heure_panne:"09:45"},{date_panne:"2026-12-20",heure_panne:"23:10"},{date_panne:"2026-12-15",heure_panne:""}]);
+ assert.equal(h.grid[0][9],2);assert.equal(h.grid[6][23],1);assert.equal(h.counted,3);assert.equal(h.skipped,1);assert.equal(h.max,2);
+ assert.equal(h.byDay[0],2);assert.equal(h.byHour[9],2);
+});
+
+test("Médiane",()=>{assert.equal(median([3,1,2]),2);assert.equal(median([4,1,2,3]),2.5);assert.equal(median([]),null);});

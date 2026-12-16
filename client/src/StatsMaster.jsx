@@ -12,9 +12,9 @@ import {localisationSite,localisationName,localisationLabel,localisationGroup,gr
 import {isClosedPanne} from "./panneStatus.js";
 import {
  PERIODS,resolveRanges,granularityFor,bucketsFor,scopeData,periodMetrics,timeSeries,withPrevious,
- variation,machineTable,technicianTable,overduePM,localToday,iso,punctuality
+ variation,machineTable,technicianTable,overduePM,localToday,iso,punctuality,paretoMachines,panneHeatmap,median
 } from "./stats/statsModel.js";
-import {KpiCard,Panel,TimeChart,GroupedBars,RankBars,Donut,COLORS,fmt} from "./stats/charts.jsx";
+import {KpiCard,Panel,GroupedBars,RankBars,Donut,ParetoChart,MtbfMttrScatter,Heatmap,COLORS,fmt} from "./stats/charts.jsx";
 import DataTable,{downloadCSV} from "./stats/DataTable.jsx";
 
 const empty={pannes:[],pm:[],operating:[],machines:[],realisations:[],units:[],scope:{}};
@@ -52,7 +52,7 @@ export default function StatsMaster({theme="dark",onThemeChange=()=>{},language=
  const [custom,setCustom]=useState({start:"",end:""});
  const [month,setMonth]=useState(()=>safeLocal("engineering_stats_month",""));
  const [site,setSite]=useState(""),[unitChoice,setUnitChoice]=useState(()=>safeLocal("engineering_stats_units",safeLocal("engineering_stats_unit",""))),[machine,setMachine]=useState("");
- const [tab,setTab]=useState("overview"),[relMetric,setRelMetric]=useState("availability");
+ const [tab,setTab]=useState("overview");
  const [palette,setPalette]=useState(()=>safeLocal("engineering_stats_palette","ocean"));
  const [compact,setCompact]=useState(()=>safeLocal("engineering_stats_compact","false")==="true");
  const today=useMemo(()=>localToday(),[]);
@@ -174,7 +174,11 @@ const scopeText=[selectedUnits.length?selectedUnits.map(u=>localisationName(u,{w
   {key:"name",label:"Technicien"},{key:"wo",label:"WO",type:"number",digits:0},{key:"hours",label:"Intervention (h)",type:"number"},
   {key:"avg",label:"Durée moy. (min)",type:"number",digits:0},{key:"pm",label:"PM réalisées",type:"number",digits:0},{key:"punctRate",label:"Ponctualité PM (%)",type:"number"}
  ];
- const relSeries={availability:{key:"availability",name:"Disponibilité",color:COLORS.green,unit:"%"},mtbf:{key:"mtbf",name:"MTBF",color:COLORS.violet,unit:"h"},mttr:{key:"mttr",name:"MTTR",color:COLORS.blue,unit:"min"}}[relMetric];
+ const pareto=useMemo(()=>paretoMachines(machinesT),[machinesT]);
+ const heat=useMemo(()=>panneHeatmap(cur.pannes),[cur.pannes]);
+ const scatterRows=critRows.filter(x=>x.mtbf!==null&&x.mttr!==null);
+ const mtbfRef=median(scatterRows.map(x=>x.mtbf)),mttrRef=median(scatterRows.map(x=>x.mttr));
+ const priority=scatterRows.filter(x=>x.mtbf<mtbfRef&&x.mttr>mttrRef).length;
  const top=(rows,key,dir=-1,n=8)=>rows.filter(x=>x[key]!==null&&x[key]!==undefined).sort((a,b)=>(a[key]-b[key])*dir).slice(0,n).map(x=>({name:x.tag||x.name,value:+Number(x[key]).toFixed(1)}));
  const byLoc=useMemo(()=>{const m=new Map();for(const p of sitePannes){const k=localisationName(p.unite,{withSite:true});m.set(k,(m.get(k)||0)+1);}
   return [...m.entries()].map(([name,value])=>({name,value})).sort((a,b)=>b.value-a.value).slice(0,10);},[sitePannes]);
@@ -242,8 +246,8 @@ const scopeText=[selectedUnits.length?selectedUnits.map(u=>localisationName(u,{w
      hint={cur.done.length+" réalisée(s) / "+cur.pm.length+" planifiée(s)"} loading={L}/>
    </div>
    <div className="sm-dashGrid">
-    <Panel eyebrow={"TENDANCE · "+GRAN_LABEL[gran].toUpperCase()} title="Pannes dans le temps" subtitle="Période sélectionnée et période précédente (pointillés)" icon={TrendingUp} className="sm-span2">
-     <TimeChart data={series} loading={L} series={[{key:"pannes",name:"Pannes",color:COLORS.primary}]} empty="Aucune panne sur la période."/></Panel>
+    <Panel eyebrow="PARETO · TEMPS D'ARRÊT" title="Machines qui coûtent le plus d'arrêt" subtitle="Heures d'intervention par machine et cumul (%). Les machines avant la ligne 80 % concentrent l'essentiel de l'arrêt." icon={TrendingUp} className="sm-span2">
+     <ParetoChart items={pareto} loading={L} empty="Aucune durée de panne sur la période."/></Panel>
     <Panel eyebrow="PONCTUALITÉ" title="Respect du planning PM" subtitle="Réalisations de la période" icon={PieIcon}>
      <Donut parts={punctParts} loading={L} center={cur.punctRate===null?"—":fmt(cur.punctRate,0)+"%"} centerLabel="À L'HEURE OU AVANCE" empty="Aucune réalisation PM sur la période."/></Panel>
     <Panel eyebrow="PRÉVENTIF · PAR MOIS" title="PM planifiées vs réalisées" icon={CalendarClock} className="sm-span2">
@@ -259,10 +263,9 @@ const scopeText=[selectedUnits.length?selectedUnits.map(u=>localisationName(u,{w
    <div className="sm-kpiGrid">{kAvail}{kMtbf}{kMttr}
     <KpiCard label="Heures de marche" value={cur.rel.run} unit="h" delta={variation(cur.rel.run,prev.rel.run)} icon={Activity} tone="cyan" badge={CritBadge} hint={"Sur "+fmt(cur.rel.planned)+" h planifiées"} loading={L}/></div>
    <div className="sm-dashGrid">
-    <Panel eyebrow={"ÉVOLUTION · "+GRAN_LABEL[gran].toUpperCase()} title={relSeries.name+" dans le temps"} subtitle="Machines critiques · période précédente en pointillés" icon={Gauge} className="sm-span3"
-     extra={<div className="sm-miniToggle sm-textToggle" role="group" aria-label="Indicateur">{[["availability","Dispo."],["mtbf","MTBF"],["mttr","MTTR"]].map(([k,l])=>
-      <button type="button" key={k} className={relMetric===k?"selected":""} aria-pressed={relMetric===k} onClick={()=>setRelMetric(k)}>{l}</button>)}</div>}>
-     <TimeChart type="line" data={series} loading={L} unit={relSeries.unit} series={[relSeries]} empty="Pas de relevé Operating Time sur les machines critiques pour cette période."/></Panel>
+    <Panel eyebrow="CARTE MTBF × MTTR · MACHINES CRITIQUES" title="Pannes fréquentes ou réparations longues ?" icon={Gauge} className="sm-span3"
+     subtitle={scatterRows.length?"Lignes pointillées : médianes ("+fmt(mtbfRef)+" h · "+fmt(mttrRef,0)+" min). Taille du point = nombre de pannes. "+priority+" machine(s) en zone prioritaire (rouge).":"Machines critiques avec relevés Operating Time et pannes clôturées"}>
+     <MtbfMttrScatter items={scatterRows} mtbfRef={mtbfRef} mttrRef={mttrRef} loading={L} empty="Il faut des heures de marche (Operating Time) et au moins une panne clôturée sur des machines critiques pour cette période."/></Panel>
     <Panel eyebrow="À SURVEILLER" title="Disponibilité la plus faible" icon={Gauge}>
      <RankBars loading={L} items={top(critRows,"availability",1)} unit="%" color={COLORS.green} valueName="Disponibilité" empty="Aucun relevé sur la période."/></Panel>
     <Panel eyebrow="À SURVEILLER" title="MTBF le plus court" icon={Target}>
@@ -278,8 +281,8 @@ const scopeText=[selectedUnits.length?selectedUnits.map(u=>localisationName(u,{w
   {tab==="pannes"&&<>
    <Section eyebrow="CORRECTIF" title="Analyse des pannes" aside={cur.pannes.length+" WO sur la période"}/>
    <div className="sm-dashGrid">
-    <Panel eyebrow={"TEMPS D'INTERVENTION · "+GRAN_LABEL[gran].toUpperCase()} title="Heures d'intervention dans le temps" subtitle="Période précédente en pointillés" icon={Clock3} className="sm-span2">
-     <TimeChart data={series} loading={L} unit="h" series={[{key:"interventionH",name:"Intervention (h)",color:COLORS.orange}]} empty="Aucune durée déclarée sur la période."/></Panel>
+    <Panel eyebrow="QUAND SURVIENNENT LES PANNES" title="Jour de la semaine × heure de la panne" subtitle={"Nombre de pannes par créneau d'une heure"+(heat.skipped?" · "+heat.skipped+" panne(s) sans heure lisible non comptée(s)":"")} icon={Clock3} className="sm-span2">
+     <Heatmap data={heat} loading={L} empty="Aucune panne avec une heure sur la période."/></Panel>
     <Panel eyebrow="STATUT DES WO" title="Clôturées vs ouvertes" icon={PieIcon}>
      <Donut parts={statusParts} loading={L} center={fmt(cur.pannes.length,0)} centerLabel="PANNES" empty="Aucune panne sur la période."/></Panel>
     <Panel eyebrow="RÉPARTITION" title="Pannes par localisation (comparaison du groupe)" icon={BarChart3} className="sm-span3">

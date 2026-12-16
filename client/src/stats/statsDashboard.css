@@ -115,3 +115,14 @@
 .sf-chip.sf-all{border-style:dashed;color:var(--sm-muted)}
 .sf-chip.sf-all.active{border-style:solid;color:#fff}
 .sf-hint{font-size:10.5px;color:var(--sm-muted);margin-top:2px}
+/* Pareto / MTBF×MTTR / carte de chaleur (16 déc.) */
+.sm-quadLegend{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:center;font-size:11px;color:var(--sm-muted)}
+.sm-quadLegend li{display:flex;align-items:center;gap:6px}
+.sm-quadLegend i{width:9px;height:9px;border-radius:50%}
+.sm-heatWrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.sm-heat{border-collapse:separate;border-spacing:3px;width:100%;min-width:640px;font-size:10px;font-variant-numeric:tabular-nums}
+.sm-heat th{color:var(--sm-subtle);font-weight:750;padding:2px;text-align:center}
+.sm-heat tbody th{text-align:left;color:var(--sm-muted);padding-right:6px}
+.sm-heat td{height:26px;min-width:20px;border-radius:5px;text-align:center;color:var(--sm-text);font-weight:750}
+.sm-heat .sm-heatTot{background:none;color:var(--sm-muted);font-weight:850;padding-left:6px}
+.sm-heatFoot td{background:none;color:var(--sm-muted);height:20px}

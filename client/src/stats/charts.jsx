@@ -2,7 +2,7 @@
 import React from "react";
 import {
  ResponsiveContainer,AreaChart,Area,LineChart,Line,BarChart,Bar,ComposedChart,
- XAxis,YAxis,CartesianGrid,Tooltip,Legend,PieChart,Pie,Cell
+ XAxis,YAxis,ZAxis,CartesianGrid,Tooltip,Legend,PieChart,Pie,Cell,ScatterChart,Scatter,ReferenceLine,ReferenceArea
 } from "recharts";
 import {ArrowDownRight,ArrowUpRight,Minus,Info} from "lucide-react";
 
@@ -130,4 +130,75 @@ export function Donut({parts,center,centerLabel,loading,empty}){
   <ul className="sm-donutLegend2">{parts.map(p=><li key={p.label}><i style={{background:p.color}}/><span>{p.label}</span>
    <strong>{fmt(p.value,0)}</strong><small>{fmt(p.value/total*100)} %</small></li>)}</ul>
  </div>;
+}
+
+/** Pareto : barres (heures d'arrêt) + courbe du pourcentage cumulé, repère 80 %. */
+export function ParetoChart({items,height=300,loading,empty}){
+ if(loading)return <Skeleton height={height}/>;
+ if(!items.length)return <Empty text={empty}/>;
+ const Tip=({active,payload})=>{if(!active||!payload?.length)return null;const r=payload[0].payload;
+  return <div className="sm-tip" role="status"><strong>{r.name}{r.designation?" · "+r.designation:""}</strong>
+   <div><i style={{background:COLORS.orange}}/><span>Temps d'arrêt</span><b>{fmt(r.hours)} h</b></div>
+   <div><i style={{background:COLORS.muted}}/><span>Pannes</span><b>{fmt(r.pannes,0)}</b></div>
+   <div><i style={{background:COLORS.primary}}/><span>Cumul</span><b>{fmt(r.cumPct)} %</b></div></div>;};
+ return <div className="sm-chartBox" style={{height}}><ResponsiveContainer width="100%" height="100%">
+  <ComposedChart data={items} margin={{top:10,right:4,bottom:0,left:-12}}>
+   {grid}<XAxis dataKey="name" {...axis} interval={0} angle={-35} textAnchor="end" height={54} tick={{fill:"var(--sm-subtle)",fontSize:9}}/>
+   <YAxis yAxisId="l" {...axis} width={42} unit=" h"/>
+   <YAxis yAxisId="r" orientation="right" {...axis} width={38} domain={[0,100]} unit="%"/>
+   <Tooltip content={<Tip/>} cursor={{fill:"var(--sm-hover)"}}/>
+   <Legend iconType="circle" iconSize={8} wrapperStyle={{fontSize:11,color:"var(--sm-muted)"}}/>
+   <ReferenceLine yAxisId="r" y={80} stroke={COLORS.red} strokeDasharray="5 5" strokeOpacity={.7} label={{value:"80 %",position:"insideTopRight",fill:COLORS.red,fontSize:10}}/>
+   <Bar yAxisId="l" dataKey="hours" name="Temps d'arrêt (h)" fill={COLORS.orange} radius={[5,5,0,0]} maxBarSize={30} {...anim}/>
+   <Line yAxisId="r" type="monotone" dataKey="cumPct" name="Cumul (%)" stroke={COLORS.primary} strokeWidth={2.4} dot={{r:3}} {...anim}/>
+  </ComposedChart></ResponsiveContainer></div>;
+}
+
+/** Nuage MTBF × MTTR : chaque point est une machine critique, quadrants séparés par les médianes. */
+export function MtbfMttrScatter({items,mtbfRef,mttrRef,height=340,loading,empty}){
+ if(loading)return <Skeleton height={height}/>;
+ if(!items.length)return <Empty text={empty}/>;
+ const color=r=>r.mtbf<mtbfRef&&r.mttr>mttrRef?COLORS.red:r.mtbf<mtbfRef?COLORS.orange:r.mttr>mttrRef?COLORS.blue:COLORS.green;
+ const Tip=({active,payload})=>{if(!active||!payload?.length)return null;const r=payload[0].payload;
+  return <div className="sm-tip" role="status"><strong>{r.tag}{r.designation?" · "+r.designation:""}</strong>
+   <div><i style={{background:COLORS.violet}}/><span>MTBF</span><b>{fmt(r.mtbf)} h</b></div>
+   <div><i style={{background:COLORS.blue}}/><span>MTTR</span><b>{fmt(r.mttr)} min</b></div>
+   <div><i style={{background:COLORS.muted}}/><span>Pannes</span><b>{fmt(r.pannes,0)}</b></div></div>;};
+ const xMax=Math.max(...items.map(r=>r.mtbf))*1.08||1,yMax=Math.max(...items.map(r=>r.mttr))*1.1||1;
+ return <div className="sm-chartBox" style={{height}}><ResponsiveContainer width="100%" height="100%">
+  <ScatterChart margin={{top:14,right:16,bottom:14,left:-4}}>
+   <CartesianGrid stroke="var(--sm-grid)" strokeDasharray="4 6"/>
+   <ReferenceArea x1={0} x2={mtbfRef} y1={mttrRef} y2={yMax} fill={COLORS.red} fillOpacity={.07} stroke="none"/>
+   <XAxis type="number" dataKey="mtbf" name="MTBF" unit=" h" domain={[0,Math.ceil(xMax)]} {...axis}
+    label={{value:"MTBF (h) → plus fiable",position:"insideBottomRight",offset:-8,fill:"var(--sm-muted)",fontSize:10}}/>
+   <YAxis type="number" dataKey="mttr" name="MTTR" unit=" min" domain={[0,Math.ceil(yMax)]} {...axis} width={62}
+    label={{value:"MTTR (min) ↑ réparation longue",angle:-90,position:"insideLeft",offset:14,fill:"var(--sm-muted)",fontSize:10,style:{textAnchor:"middle"}}}/>
+   <ZAxis type="number" dataKey="pannes" range={[50,260]} name="Pannes"/>
+   <ReferenceLine x={mtbfRef} stroke="var(--sm-muted)" strokeDasharray="4 4"/>
+   <ReferenceLine y={mttrRef} stroke="var(--sm-muted)" strokeDasharray="4 4"/>
+   <Tooltip content={<Tip/>} cursor={{strokeDasharray:"3 5"}}/>
+   <Scatter data={items} {...anim}>{items.map(r=><Cell key={r.tag} fill={color(r)} fillOpacity={.85}/>)}</Scatter>
+  </ScatterChart></ResponsiveContainer>
+  <ul className="sm-quadLegend">
+   <li><i style={{background:COLORS.red}}/>Fréquentes et longues : priorité</li>
+   <li><i style={{background:COLORS.orange}}/>Fréquentes mais courtes</li>
+   <li><i style={{background:COLORS.blue}}/>Rares mais longues</li>
+   <li><i style={{background:COLORS.green}}/>Rares et courtes</li>
+  </ul></div>;
+}
+
+const DAYS=["Lun","Mar","Mer","Jeu","Ven","Sam","Dim"];
+/** Carte de chaleur jour de la semaine × heure de la panne. */
+export function Heatmap({data,loading,empty}){
+ if(loading)return <Skeleton height={260}/>;
+ if(!data.counted)return <Empty text={empty}/>;
+ const {grid,max,byDay,byHour}=data;
+ const bg=v=>v?`color-mix(in srgb, ${COLORS.orange} ${Math.round(18+v/max*82)}%, transparent)`:"var(--sm-track)";
+ return <div className="sm-heatWrap"><table className="sm-heat" aria-label="Pannes par jour de la semaine et heure">
+  <thead><tr><th/>{byHour.map((_,h)=><th key={h} scope="col">{h%2===0?String(h).padStart(2,"0"):""}</th>)}<th scope="col" className="sm-heatTot">Total</th></tr></thead>
+  <tbody>{grid.map((row,d)=><tr key={d}><th scope="row">{DAYS[d]}</th>
+   {row.map((v,h)=><td key={h} style={{background:bg(v)}} title={DAYS[d]+" "+String(h).padStart(2,"0")+"h : "+v+" panne(s)"}>{v||""}</td>)}
+   <td className="sm-heatTot">{byDay[d]}</td></tr>)}
+   <tr className="sm-heatFoot"><th scope="row">Total</th>{byHour.map((v,h)=><td key={h}>{v||""}</td>)}<td className="sm-heatTot">{data.counted}</td></tr></tbody>
+ </table></div>;
 }

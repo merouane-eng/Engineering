@@ -1375,7 +1375,7 @@ app.get("/api/stats/overview", requireAuth, requireModule("stats"), async (req,r
     return res.json({
       pannes:pannes.map(p=>({
         id:p.id,wo:p.wo,machine:p.machine,unite:p.unite,service:p.service,
-        date_panne:p.date_panne,statut:p.statut,downtime:p.downtime,
+        date_panne:p.date_panne,heure_panne:p.heure_panne,statut:p.statut,downtime:p.downtime,
         technicien:p.technicien,probleme:p.probleme
       })),
       pm:pm.map(p=>({

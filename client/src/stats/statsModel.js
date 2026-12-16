@@ -195,3 +195,29 @@ export function technicianTable(m){
 /** PM échues non réalisées (indépendant de la période). */
 export const overduePM=(scoped,today)=>scoped.pm.filter(p=>!isPMDone(p)&&!isPMCancelled(p)&&validDate(iso(p.date_prevue))&&iso(p.date_prevue)<today)
  .sort((a,b)=>iso(a.date_prevue).localeCompare(iso(b.date_prevue)));
+
+/** Pareto des machines par temps d'arrêt (heures) avec pourcentage cumulé. */
+export function paretoMachines(rows,n=15){
+ const list=rows.filter(r=>r.minutes>0).sort((a,b)=>b.minutes-a.minutes);
+ const total=list.reduce((a,r)=>a+r.minutes,0);
+ let acc=0;
+ return list.slice(0,n).map(r=>{acc+=r.minutes;return {name:r.tag,designation:r.designation,hours:+(r.minutes/60).toFixed(1),pannes:r.pannes,cumPct:total?+(acc/total*100).toFixed(1):0};});
+}
+
+/** Heure (0-23) d'une panne à partir de "HH:MM" (null si illisible). */
+export const panneHour=v=>{const m=/^\s*(\d{1,2})[:hH.]?/.exec(String(v||""));if(!m)return null;const h=Number(m[1]);return h>=0&&h<24?h:null;};
+
+/** Carte de chaleur : pannes par jour de la semaine (lundi = 0) et heure de la panne. */
+export function panneHeatmap(pannes){
+ const grid=Array.from({length:7},()=>Array(24).fill(0));
+ let counted=0,skipped=0;
+ for(const p of pannes){const d=iso(p.date_panne),h=panneHour(p.heure_panne);
+  if(!validDate(d)||h===null){skipped++;continue;}
+  const wd=(new Date(d+"T12:00:00Z").getUTCDay()+6)%7;grid[wd][h]++;counted++;}
+ const max=Math.max(0,...grid.flat());
+ return {grid,max,counted,skipped,
+  byDay:grid.map(r=>r.reduce((a,b)=>a+b,0)),byHour:Array.from({length:24},(_,h)=>grid.reduce((a,r)=>a+r[h],0))};
+}
+
+/** Médiane (null si vide). */
+export const median=xs=>{const v=xs.filter(x=>Number.isFinite(x)).sort((a,b)=>a-b);if(!v.length)return null;const m=Math.floor(v.length/2);return v.length%2?v[m]:(v[m-1]+v[m])/2;};
