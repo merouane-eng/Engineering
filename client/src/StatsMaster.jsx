@@ -22,6 +22,7 @@ const unique=xs=>[...new Set(xs.filter(Boolean))].sort((a,b)=>String(a).localeCo
 function safeLocal(key,def){try{return localStorage.getItem(key)||def;}catch{return def;}}
 function persist(key,value){try{localStorage.setItem(key,value);}catch{}}
 const dateLabel=(d,lang)=>/^\d{4}-\d{2}-\d{2}$/.test(iso(d))?new Intl.DateTimeFormat(lang==="en"?"en-GB":"fr-FR",{day:"2-digit",month:"short",year:"numeric",timeZone:"UTC"}).format(new Date(iso(d)+"T12:00:00Z")):"—";
+const heureLabel=v=>{const m=/^\s*(\d{1,2})[:hH.]?(\d{2})?/.exec(String(v||""));return m?m[1].padStart(2,"0")+":"+(m[2]||"00"):"";};
 const GRAN_LABEL={day:"par jour",week:"par semaine",month:"par mois"};
 const PUNCT_LABEL={ontime:"À l'heure",early:"En avance",late:"En retard"};
 
@@ -153,11 +154,11 @@ const scopeText=[selectedUnits.length?selectedUnits.map(u=>localisationName(u,{w
  const kMttr=<KpiCard key="c" label="MTTR" value={cur.rel.mttr} unit="min" delta={variation(cur.rel.mttr,prev.rel.mttr)} goodWhenUp={false} spark={spark("mttr")} icon={Timer} tone="blue" badge={CritBadge} hint="Durée moyenne d'intervention" loading={L}/>;
 
  const pannesColumns=[
-  {key:"wo",label:"WO"},{key:"date_panne",label:"Date",render:r=>dateLabel(r.date_panne,language),csv:r=>iso(r.date_panne)},
+  {key:"wo",label:"WO"},{key:"dateHeure",label:"Date et heure",render:r=>dateLabel(r.date_panne,language)+(r.heure?" · "+r.heure:""),csv:r=>r.dateHeure},
   {key:"machine",label:"Machine"},{key:"loc",label:"Localisation"},{key:"technicien",label:"Technicien"},
   {key:"downtime",label:"Durée (min)",type:"number",digits:0},{key:"etat",label:"Statut"},{key:"probleme",label:"Problème",render:r=><span className="sm-clip" title={r.probleme||""}>{r.probleme||"—"}</span>}
  ];
- const pannesRows=useMemo(()=>cur.pannes.map(p=>({...p,loc:localisationName(p.unite,{withSite:true}),etat:isClosedPanne(p.statut)?"Clôturée":"Ouverte",downtime:Number(p.downtime)||0})),[cur.pannes]);
+ const pannesRows=useMemo(()=>cur.pannes.map(p=>({...p,heure:heureLabel(p.heure_panne),dateHeure:(iso(p.date_panne)+" "+heureLabel(p.heure_panne)).trim(),loc:localisationName(p.unite,{withSite:true}),etat:isClosedPanne(p.statut)?"Clôturée":"Ouverte",downtime:Number(p.downtime)||0})),[cur.pannes]);
  const realByPm=useMemo(()=>new Map(scoped.realisations.filter(r=>r.id_pm_prog!=null).map(r=>[String(r.id_pm_prog),r])),[scoped.realisations]);
  const pmColumns=[
   {key:"machine_tag",label:"Machine"},{key:"loc",label:"Localisation"},{key:"date_prevue",label:"Date prévue",render:r=>dateLabel(r.date_prevue,language),csv:r=>iso(r.date_prevue)},
@@ -289,7 +290,7 @@ const scopeText=[selectedUnits.length?selectedUnits.map(u=>localisationName(u,{w
      <RankBars loading={L} items={byLoc} unit="WO" valueName="Pannes" empty="Aucune panne sur la période."/></Panel>
     <Panel eyebrow="DÉTAIL" title="Toutes les pannes de la période" subtitle="Triez, recherchez et exportez" icon={ClipboardList} className="sm-span3">
      <DataTable loading={L} caption="Pannes" fileName={"Engineering_Pannes_"+ranges.current.start+"_"+ranges.current.end+".csv"}
-      columns={pannesColumns} rows={pannesRows} initialSort={{key:"date_panne",dir:"desc"}}/></Panel>
+      columns={pannesColumns} rows={pannesRows} initialSort={{key:"dateHeure",dir:"desc"}}/></Panel>
    </div>
   </>}
 
