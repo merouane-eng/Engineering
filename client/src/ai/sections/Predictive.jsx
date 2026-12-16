@@ -1,7 +1,7 @@
 import React, {useState} from "react";
 import {ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, ReferenceLine} from "recharts";
 import {Radar, AlertTriangle, Info, GitBranch, Save} from "lucide-react";
-import {useT, useAi, useFetch, Card, Loading, ErrorBox, Filters, Level, fmtDate, qs, Empty} from "../aiShared.jsx";
+import {useT, useAi, useFetch, Card, Loading, ErrorBox, Filters, Level, fmtDate, qs, Empty, CHART} from "../aiShared.jsx";
 
 export default function Predictive({options,focus,go}){
   const t=useT();const {api}=useAi();
@@ -35,8 +35,8 @@ export default function Predictive({options,focus,go}){
           <h4>{t("Facteurs de risque","Risk factors")}</h4>
           {current.facteurs.length?<ul className="aimi-factors">{current.facteurs.map(f=><li key={f.key}><span>{f.label}</span><em>{String(f.value)}</em><b>+{f.points}</b></li>)}</ul>:<p className="aimi-note">{t("Aucun facteur significatif.","No significant factor.")}</p>}
           <h4>{t("Évolution du risque (6 mois)","Risk trend (6 months)")}</h4>
-          <ResponsiveContainer width="100%" height={150}><LineChart data={current.historique}><XAxis dataKey="date" tick={{fontSize:10,fill:"var(--aimi-muted)"}} tickFormatter={v=>String(v).slice(0,7)}/><YAxis domain={[0,100]} tick={{fontSize:10,fill:"var(--aimi-muted)"}}/>
-            <ReferenceLine y={60} stroke="#ef4444" strokeDasharray="4 4"/><ReferenceLine y={40} stroke="#f97316" strokeDasharray="4 4"/><Tooltip contentStyle={{background:"#0f1b33",border:"1px solid #24365c",fontSize:12}}/><Line dataKey="score" stroke="#3b82f6" strokeWidth={2} isAnimationActive={false}/></LineChart></ResponsiveContainer>
+          <ResponsiveContainer width="100%" height={150}><LineChart data={current.historique}><XAxis dataKey="date" tick={{fontSize:10,fill:"#8d9ab3"}} tickFormatter={v=>String(v).slice(0,7)}/><YAxis domain={[0,100]} tick={{fontSize:10,fill:"#8d9ab3"}}/>
+            <ReferenceLine y={60} stroke={CHART.red} strokeDasharray="4 4"/><ReferenceLine y={40} stroke={CHART.orange} strokeDasharray="4 4"/><Tooltip {...CHART.tooltip}/><Line dataKey="score" stroke={CHART.blue} strokeWidth={2} isAnimationActive={false}/></LineChart></ResponsiveContainer>
           <h4>{t("Historique utilisé","History used")}</h4>
           <p className="aimi-note">{current.donnees.pannes} WO ({fmtDate(current.donnees.premiere)} → {fmtDate(current.donnees.derniere)}) · {current.donnees.releves} {t("relevés Operating Time","Operating Time readings")} · {current.donnees.pm} PM{current.mtbf!=null?" · MTBF 180 j : "+current.mtbf+" h":""}</p>
           <h4>{t("Inspection recommandée","Recommended inspection")}</h4>{current.inspection.length?<ul className="aimi-ul">{current.inspection.map((x,i)=><li key={i}>{x}</li>)}</ul>:<p className="aimi-note">—</p>}

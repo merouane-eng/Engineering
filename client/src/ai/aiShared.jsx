@@ -1,6 +1,6 @@
 // AI Maintenance Intelligence — éléments partagés (API, traduction, petits composants).
 import React, {createContext, useContext, useEffect, useState} from "react";
-import {X, ExternalLink, Loader2, AlertTriangle} from "lucide-react";
+import {X, ExternalLink, Loader2, AlertTriangle, SlidersHorizontal, ChevronDown} from "lucide-react";
 
 export const AiContext=createContext({lang:"fr",api:null});
 export const useAi=()=>useContext(AiContext);
@@ -27,8 +27,26 @@ export function Confidence({value}){const t=useT();const m={faible:[t("Confiance
 export function Loading({label}){const t=useT();return <div className="aimi-loading"><Loader2 className="spin"/><span>{label||t("Analyse des données réelles…","Analysing real data…")}</span></div>;}
 export function ErrorBox({error,onRetry}){const t=useT();if(!error)return null;return <div className="aimi-error"><AlertTriangle/><span>{error}</span>{onRetry&&<button type="button" onClick={onRetry}>{t("Réessayer","Retry")}</button>}</div>;}
 export function Empty({children}){return <div className="aimi-empty">{children}</div>;}
-export function Card({title,icon:Icon,actions,children,className=""}){return <section className={"aimi-card "+className}>{(title||actions)&&<header>{Icon&&<Icon/>}<h3>{title}</h3><div className="aimi-card-actions">{actions}</div></header>}{children}</section>;}
-export function Kpi({label,value,sub,tone="",icon:Icon}){return <div className={"aimi-kpi "+tone}>{Icon&&<Icon/>}<span>{label}</span><b>{value}</b>{sub&&<small>{sub}</small>}</div>;}
+/** Carte : titre, sous-titre (unité, période, méthode), actions, largeur dans la grille (span = 4 à 12 colonnes). */
+export function Card({title,sub,icon:Icon,actions,children,className="",span}){return <section className={"aimi-card "+className+(span?" span-"+span:"")}>{(title||actions)&&<header>{Icon&&<span className="aimi-card-icon"><Icon/></span>}<div className="aimi-card-title"><h3>{title}</h3>{sub&&<p>{sub}</p>}</div><div className="aimi-card-actions">{actions}</div></header>}{children}</section>;}
+export function Kpi({label,value,sub,tone="",icon:Icon,onClick}){const Tag=onClick?"button":"div";return <Tag type={onClick?"button":undefined} onClick={onClick} className={"aimi-kpi "+tone+(onClick?" link":"")}><div className="aimi-kpi-top"><span>{label}</span>{Icon&&<i className="aimi-kpi-icon"><Icon/></i>}</div><b>{value}</b>{sub&&<small>{sub}</small>}</Tag>;}
+
+/** Thème unique des graphiques (axes, grille, infobulle, couleurs). */
+export const CHART={
+  axis:{fontSize:11,fill:"#8d9ab3"},axisLine:{stroke:"#26324d"},grid:"#1a2540",
+  tooltip:{contentStyle:{background:"#111a2e",border:"1px solid #2a3756",borderRadius:10,color:"#e7ecf5",fontSize:12,boxShadow:"0 12px 30px rgba(0,0,0,.45)",padding:"8px 10px"},labelStyle:{color:"#e7ecf5",fontWeight:600,marginBottom:4},itemStyle:{padding:0},cursor:{fill:"rgba(79,140,255,.08)"}},
+  blue:"#4f8cff",cyan:"#38bdf8",violet:"#8b7cf6",amber:"#fbbf24",orange:"#fb923c",red:"#f87171",green:"#34d399",slate:"#64748b",
+  level:{LOW:"#34d399",MEDIUM:"#fbbf24",HIGH:"#fb923c",CRITICAL:"#f87171",INSUFFICIENT_DATA:"#64748b"}
+};
+/** Dégradés SVG réutilisables par les graphiques Recharts. */
+export function chartDefs(){return <defs>
+  <linearGradient id="aimiBarH" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stopColor="#2f6bff" stopOpacity={.55}/><stop offset="100%" stopColor="#4f8cff"/></linearGradient>
+  <linearGradient id="aimiBarV" x1="0" y1="1" x2="0" y2="0"><stop offset="0%" stopColor="#2f6bff" stopOpacity={.55}/><stop offset="100%" stopColor="#4f8cff"/></linearGradient>
+  <linearGradient id="aimiAreaAmber" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#fbbf24" stopOpacity={.35}/><stop offset="100%" stopColor="#fbbf24" stopOpacity={0}/></linearGradient>
+  <linearGradient id="aimiAreaOrange" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#fb923c" stopOpacity={.3}/><stop offset="100%" stopColor="#fb923c" stopOpacity={0}/></linearGradient>
+  <linearGradient id="aimiAreaRed" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#f87171" stopOpacity={.35}/><stop offset="100%" stopColor="#f87171" stopOpacity={0}/></linearGradient>
+</defs>;}
+export function Legend2({items}){return <div className="aimi-legend">{items.map(([label,color,kind])=><span key={label}><i className={kind||""} style={{background:color}}/>{label}</span>)}</div>;}
 
 /** Fenêtre « VIEW SOURCE » : l'intervention réelle lue dans la base. */
 export function SourceModal({source,onClose}){
@@ -59,7 +77,11 @@ export function Filters({filters,setFilters,options,show=["site","unite","machin
   const set=(k,v)=>setFilters({...f,[k]:v||undefined,...(k==="site"?{unite:undefined,machine:undefined}:k==="unite"?{machine:undefined}:{})});
   const machines=(o.machines||[]).filter(m=>(!f.site||m.site===f.site)&&(!f.unite||m.unite===f.unite));
   const unites=(o.unites||[]).filter(u=>!f.site||(o.machines||[]).some(m=>m.unite===u&&m.site===f.site));
-  return <div className="aimi-filters">
+  const active=Object.values(f).filter(Boolean).length;
+  const [open,setOpen]=useState(false);
+  return <div className={"aimi-filterbar "+(open?"open":"")}>
+    <button type="button" className="aimi-filter-toggle" aria-expanded={open} onClick={()=>setOpen(v=>!v)}><SlidersHorizontal/><span>{t("Filtres","Filters")}</span>{active>0&&<em>{active}</em>}<ChevronDown className="chev"/></button>
+    <div className="aimi-filters">
     {show.includes("site")&&<label><span>Site</span><select value={f.site||""} onChange={e=>set("site",e.target.value)}><option value="">{t("Tous","All")}</option>{(o.sites||[]).map(s=><option key={s}>{s}</option>)}</select></label>}
     {show.includes("unite")&&<label><span>{t("Unité","Unit")}</span><select value={f.unite||""} onChange={e=>set("unite",e.target.value)}><option value="">{t("Toutes","All")}</option>{unites.map(u=><option key={u}>{u}</option>)}</select></label>}
     {show.includes("machine")&&<label className="wide"><span>{t("Équipement","Equipment")}</span><select value={f.machine||""} onChange={e=>set("machine",e.target.value)}><option value="">{t("Tous","All")}</option>{machines.map(m=><option key={m.tag} value={m.tag}>{m.tag} — {m.designation}</option>)}</select></label>}
@@ -67,6 +89,6 @@ export function Filters({filters,setFilters,options,show=["site","unite","machin
     {show.includes("end")&&<label><span>{t("Au","To")}</span><input type="date" value={f.end||""} onChange={e=>set("end",e.target.value)}/></label>}
     {show.includes("type")&&<label><span>{t("Type de panne","Failure type")}</span><select value={f.type||""} onChange={e=>set("type",e.target.value)}><option value="">{t("Tous","All")}</option>{(o.types||[]).map(x=><option key={x.id} value={x.id}>{x.label} ({x.n})</option>)}</select></label>}
     {show.includes("criticite")&&<label><span>{t("Criticité","Criticality")}</span><select value={f.criticite||""} onChange={e=>set("criticite",e.target.value)}><option value="">{t("Toutes","All")}</option>{["LOW","MEDIUM","HIGH","CRITICAL"].map(x=><option key={x}>{x}</option>)}</select></label>}
-    {Object.values(f).some(Boolean)&&<button type="button" className="aimi-link" onClick={()=>setFilters({})}>{t("Effacer","Clear")}</button>}
-  </div>;
+    {active>0&&<button type="button" className="aimi-link" onClick={()=>setFilters({})}>{t("Effacer","Clear")}</button>}
+  </div></div>;
 }

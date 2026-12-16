@@ -1,7 +1,7 @@
 import React, {useState} from "react";
 import {ResponsiveContainer, BarChart, Bar, XAxis, Tooltip} from "recharts";
 import {History, GitBranch, Save, TrendingUp, TrendingDown, Minus, X} from "lucide-react";
-import {useT, useAi, useFetch, Card, Loading, ErrorBox, Filters, Level, Confidence, SourceModal, fmtDate, qs, Empty} from "../aiShared.jsx";
+import {useT, useAi, useFetch, Card, Loading, ErrorBox, Filters, Level, Confidence, SourceModal, fmtDate, qs, Empty, CHART} from "../aiShared.jsx";
 
 export function FailureHistoryModal({cluster,onClose}){
   const t=useT();const [src,setSrc]=useState(null);
@@ -53,7 +53,7 @@ export default function Failures({options,focus,go}){
             <div><h4>{t("Composants concernés","Components involved")}</h4><p className="aimi-tags">{c.composants.length?c.composants.map(x=><span key={x.id}>{x.label} ×{x.n}</span>):"—"}</p>
               <h4>{t("Symptômes","Symptoms")}</h4><p className="aimi-tags">{c.symptomes.length?c.symptomes.map(x=><span key={x.id}>{x.label} ×{x.n}</span>):"—"}</p></div>
             <div><h4>{t("Évolution de la fréquence","Frequency trend")}</h4><Trend v={c.tendance}/>
-              <ResponsiveContainer width="100%" height={90}><BarChart data={c.evolution}><XAxis dataKey="mois" hide/><Tooltip contentStyle={{background:"#0f1b33",border:"1px solid #24365c",fontSize:12}}/><Bar dataKey="n" fill="#3b82f6" isAnimationActive={false}/></BarChart></ResponsiveContainer>
+              <ResponsiveContainer width="100%" height={90}><BarChart data={c.evolution}><XAxis dataKey="mois" hide/><Tooltip {...CHART.tooltip}/><Bar dataKey="n" fill={CHART.blue} isAnimationActive={false}/></BarChart></ResponsiveContainer>
               <p className="aimi-note">{t("Regroupement","Grouping")} : <Confidence value={c.confianceRegroupement}/></p></div>
           </div>
           <h4>{t("Actions précédemment effectuées","Previous actions")}</h4>

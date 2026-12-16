@@ -1,9 +1,9 @@
 import React, {useState} from "react";
 import {ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid} from "recharts";
 import {GitBranch, Sparkles, ListChecks, ExternalLink, AlertTriangle, HelpCircle} from "lucide-react";
-import {useT, useAi, useFetch, Card, Loading, ErrorBox, Confidence, SourceModal, fmtDate, qs, Empty} from "../aiShared.jsx";
+import {useT, useAi, useFetch, Card, Loading, ErrorBox, Confidence, SourceModal, fmtDate, qs, Empty, CHART} from "../aiShared.jsx";
 
-const AX={fontSize:11,fill:"var(--aimi-muted)"};
+const AX={fontSize:11,fill:"#8d9ab3"};
 
 export function SubjectPicker({options,subject,setSubject}){
   const t=useT();
@@ -51,7 +51,7 @@ export default function RootCause({options,focus,go}){
           </div></div>)}
       </Card>
       <div className="aimi-grid2">
-        <Card title={t("Pareto des composants","Component Pareto")}><ResponsiveContainer width="100%" height={240}><BarChart data={rca.pareto.composants.slice(0,8)} layout="vertical" margin={{left:10}}><CartesianGrid stroke="var(--aimi-grid)" horizontal={false}/><XAxis type="number" tick={AX}/><YAxis type="category" dataKey="label" width={150} tick={{...AX,fontSize:10}}/><Tooltip contentStyle={{background:"#0f1b33",border:"1px solid #24365c",fontSize:12}}/><Bar dataKey="n" fill="#6366f1" isAnimationActive={false}/></BarChart></ResponsiveContainer></Card>
+        <Card title={t("Pareto des composants","Component Pareto")}><ResponsiveContainer width="100%" height={240}><BarChart data={rca.pareto.composants.slice(0,8)} layout="vertical" margin={{left:10}}><CartesianGrid stroke="var(--aimi-grid)" horizontal={false}/><XAxis type="number" tick={AX}/><YAxis type="category" dataKey="label" width={150} tick={{...AX,fontSize:10}}/><Tooltip {...CHART.tooltip}/><Bar dataKey="n" fill={CHART.blue} isAnimationActive={false}/></BarChart></ResponsiveContainer></Card>
         <Card title={t("Diagramme d'Ishikawa (6M)","Ishikawa diagram (6M)")}><div className="aimi-ishikawa">{rca.ishikawa.map(b=><div key={b.m6} className={b.indices.length||b.hypotheses.length?"on":""}><h4>{b.m6}</h4>{b.indices.map(i=><span key={i.id}>{i.label}{i.pct!=null?" ("+i.pct+"%)":""}</span>)}{b.hypotheses.map(x=><em key={x}>{x}</em>)}{!b.indices.length&&!b.hypotheses.length&&<small>—</small>}</div>)}<div className="aimi-ishikawa-head">{t("Effet","Effect")} : {focus?.label||subject.machine}</div></div></Card>
         <Card title={t("Efficacité des réparations passées","Effectiveness of past repairs")}>{rca.efficacite.length?<table className="aimi-table"><thead><tr><th>{t("Action","Action")}</th><th>{t("Fois","Times")}</th><th>{t("Récidive < 30 j","Recurrence < 30 d")}</th></tr></thead><tbody>{rca.efficacite.map(e=><tr key={e.id}><td>{e.label}</td><td>{e.fois}</td><td><span className={"aimi-chip "+(e.taux>=50?"crit":e.taux>=25?"warn":"ok")}>{e.recidive30j} ({e.taux??"—"}%)</span></td></tr>)}</tbody></table>:<Empty>—</Empty>}
           <p className="aimi-note">{t("Une action suivie souvent d'une récidive rapide ne traite probablement pas la cause racine.","An action often followed by quick recurrence probably does not address the root cause.")}</p></Card>

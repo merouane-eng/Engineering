@@ -1,7 +1,7 @@
 import React, {useState} from "react";
 import {ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid} from "recharts";
 import {FileText, FileDown, Sheet, Sparkles, Archive, CheckCircle2, XCircle, Eye, ArchiveRestore, GitCompare, X, Download} from "lucide-react";
-import {useT, useAi, useFetch, Card, Loading, ErrorBox, Filters, fmtDate, qs, Empty} from "../aiShared.jsx";
+import {useT, useAi, useFetch, Card, Loading, ErrorBox, Filters, fmtDate, qs, Empty, CHART} from "../aiShared.jsx";
 import {printReport} from "../aiPrint.js";
 
 const VALID={a_valider:["À valider","Pending","muted"],validee:["Validée","Validated","ok"],rejetee:["Rejetée","Rejected","crit"]};
@@ -19,7 +19,7 @@ function ReportPreview({report}){
     <header><h3>{report.titre}</h3><p>{report.sousTitre} · {fmtDate(report.periode.debut)} → {fmtDate(report.periode.fin)} · {report.perimetre} · {t("demandé par","requested by")} {report.demandeur}</p>
       <p className="aimi-note">{t("Sources","Sources")} : {report.sources.map(s=>s.table+" ("+s.lignes+")").join(", ")}{report.iaStatut?" · "+report.iaStatut:""}</p></header>
     {report.indicateurs.length>0&&<div className="aimi-kpis small">{report.indicateurs.map(([k,v])=><div key={k} className="aimi-kpi"><span>{k}</span><b>{String(v)}</b></div>)}</div>}
-    <div className="aimi-grid2">{report.graphiques.filter(g=>g.donnees.length).map(g=><Card key={g.titre} title={g.titre}><ResponsiveContainer width="100%" height={Math.max(160,g.donnees.length*24)}><BarChart data={g.donnees} layout="vertical" margin={{left:10}}><CartesianGrid stroke="var(--aimi-grid)" horizontal={false}/><XAxis type="number" tick={{fontSize:10,fill:"var(--aimi-muted)"}}/><YAxis type="category" dataKey="label" width={150} tick={{fontSize:10,fill:"var(--aimi-muted)"}}/><Tooltip contentStyle={{background:"#0f1b33",border:"1px solid #24365c",fontSize:12}}/><Bar dataKey="valeur" fill="#3b82f6" isAnimationActive={false}/></BarChart></ResponsiveContainer></Card>)}</div>
+    <div className="aimi-grid2">{report.graphiques.filter(g=>g.donnees.length).map(g=><Card key={g.titre} title={g.titre}><ResponsiveContainer width="100%" height={Math.max(160,g.donnees.length*24)}><BarChart data={g.donnees} layout="vertical" margin={{left:10}}><CartesianGrid stroke="var(--aimi-grid)" horizontal={false}/><XAxis type="number" tick={{fontSize:10,fill:"#8d9ab3"}}/><YAxis type="category" dataKey="label" width={150} tick={{fontSize:10,fill:"#8d9ab3"}}/><Tooltip {...CHART.tooltip}/><Bar dataKey="valeur" fill={CHART.blue} isAnimationActive={false}/></BarChart></ResponsiveContainer></Card>)}</div>
     {report.ia&&<Card title={t("Synthèse IA","AI summary")} icon={Sparkles}><p className="aimi-lead">{report.ia.synthese}</p><ul className="aimi-ul">{report.ia.points_cles.map((p,i)=><li key={i}>{p}</li>)}</ul></Card>}
     {report.analyse.length>0&&<Card title={t("Analyse technique","Technical analysis")}><ul className="aimi-ul">{report.analyse.map((a,i)=><li key={i}>{a}</li>)}</ul></Card>}
     {report.sections.map(s=><Card key={s.titre} title={s.titre}>{s.lignes.length?<div className="aimi-scroll"><table className="aimi-table"><thead><tr>{s.colonnes.map(c=><th key={c}>{c}</th>)}</tr></thead><tbody>{s.lignes.slice(0,60).map((l,i)=><tr key={i}>{l.map((v,j)=><td key={j}>{String(v??"")}</td>)}</tr>)}</tbody></table></div>:<Empty>—</Empty>}{s.lignes.length>60&&<p className="aimi-note">{s.lignes.length-60} {t("lignes de plus dans le PDF / Excel","more rows in PDF / Excel")}</p>}</Card>)}

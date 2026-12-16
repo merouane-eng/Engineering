@@ -1,7 +1,7 @@
 import React, {useEffect, useState} from "react";
 import {ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip} from "recharts";
 import {Gauge, KeyRound, Save, Trash2, PlugZap, Settings2, Coins, ShieldCheck, Info} from "lucide-react";
-import {useT, useAi, useFetch, Card, Kpi, Loading, ErrorBox, fmtDate, fmtNum, Empty} from "../aiShared.jsx";
+import {useT, useAi, useFetch, Card, Kpi, Loading, ErrorBox, fmtDate, fmtNum, Empty, CHART} from "../aiShared.jsx";
 
 const OPS={assistant:"AI Assistant",causes_ia:"Root Cause (IA)",rapport:"AI Report",test_connexion:"Test"};
 
@@ -24,8 +24,8 @@ function Usage(){
     </div>
     <div className="aimi-grid2">
       <Card title={t("Consommation par jour (30 derniers jours)","Daily usage (last 30 days)")}>
-        {d.parJour.length?<ResponsiveContainer width="100%" height={200}><BarChart data={d.parJour}><XAxis dataKey="date" tick={{fontSize:10,fill:"var(--aimi-muted)"}} tickFormatter={v=>String(v).slice(5)}/><YAxis allowDecimals={false} tick={{fontSize:10,fill:"var(--aimi-muted)"}}/>
-          <Tooltip contentStyle={{background:"#0f1b33",border:"1px solid #24365c",fontSize:12}} formatter={(v,k)=>k==="cout"?"$"+fmtNum(v,4):v}/><Bar dataKey="requetes" name={t("Requêtes","Requests")} fill="#3b82f6" isAnimationActive={false}/></BarChart></ResponsiveContainer>:<Empty>{t("Aucune requête IA pour le moment.","No AI request yet.")}</Empty>}
+        {d.parJour.length?<ResponsiveContainer width="100%" height={200}><BarChart data={d.parJour}><XAxis dataKey="date" tick={{fontSize:10,fill:"#8d9ab3"}} tickFormatter={v=>String(v).slice(5)}/><YAxis allowDecimals={false} tick={{fontSize:10,fill:"#8d9ab3"}}/>
+          <Tooltip {...CHART.tooltip} formatter={(v,k)=>k==="cout"?"$"+fmtNum(v,4):v}/><Bar dataKey="requetes" name={t("Requêtes","Requests")} fill={CHART.blue} isAnimationActive={false}/></BarChart></ResponsiveContainer>:<Empty>{t("Aucune requête IA pour le moment.","No AI request yet.")}</Empty>}
       </Card>
       <Card title={t("Historique des requêtes","Request history")}>
         {d.historique.length?<div className="aimi-scroll short"><table className="aimi-table"><thead><tr><th>{t("Date","Date")}</th><th>Admin</th><th>{t("Opération","Operation")}</th><th>{t("Modèle","Model")}</th><th>Tokens</th><th>{t("Coût","Cost")}</th><th>{t("Statut","Status")}</th></tr></thead>
