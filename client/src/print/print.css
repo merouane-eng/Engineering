@@ -1,0 +1,68 @@
+/* Impression des WO / PM et informations société */
+.prn-dialog{width:min(560px,100%)}
+.prn-dialog .modalHead h3{display:flex;align-items:center;gap:8px}
+.prn-scope{margin:0 0 10px;color:var(--skin-muted,#637991);font-size:13px}
+.prn-options{display:grid;gap:10px;margin:6px 0 12px}
+.prn-option{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border:1px solid var(--skin-line,#dce5ef);border-radius:12px;cursor:pointer;background:var(--skin-elevated,transparent);transition:border-color .15s,box-shadow .15s}
+.prn-option input{position:absolute;opacity:0;pointer-events:none}
+.prn-option.active{border-color:var(--skin-blue,#256ac2);box-shadow:0 0 0 3px color-mix(in srgb,var(--skin-blue,#256ac2) 18%,transparent)}
+.prn-option:focus-within{outline:2px solid var(--skin-blue,#256ac2);outline-offset:2px}
+.prn-icon{flex:none;width:38px;height:38px;border-radius:10px;display:grid;place-items:center;background:color-mix(in srgb,var(--skin-blue,#256ac2) 14%,transparent);color:var(--skin-blue,#256ac2)}
+.prn-option strong{display:block;font-size:14px;color:var(--skin-text,#203953)}
+.prn-option small{display:block;margin-top:2px;font-size:12.5px;line-height:1.4;color:var(--skin-muted,#637991)}
+.prn-hint{margin:0 0 12px;font-size:12px;color:var(--skin-muted,#637991)}
+.prn-btn{display:inline-flex;align-items:center;gap:6px}
+.prn-rowBtn{display:inline-grid;place-items:center;width:32px;height:32px;padding:0!important;border-radius:8px;border:1px solid var(--skin-line,#dce5ef);background:transparent;color:var(--skin-muted,#637991);cursor:pointer;vertical-align:middle}
+.prn-rowBtn:hover{color:var(--skin-blue,#256ac2);border-color:var(--skin-blue,#256ac2)}
+.prn-rowBtn svg{width:16px;height:16px}
+.breakdownListMaster .bl-selectionBar.prn-bar{border-color:color-mix(in srgb,var(--skin-blue,#256ac2) 35%,transparent);background:color-mix(in srgb,var(--skin-blue,#256ac2) 7%,var(--skin-surface,#fff))}
+.breakdownListMaster .bl-selectionBar button.prn-primary{background:var(--skin-blue,#256ac2);border-color:var(--skin-blue,#256ac2);color:#fff;display:inline-flex;align-items:center;gap:6px}
+.breakdownListMaster .bl-selectionBar button.prn-primary svg{width:15px;height:15px}
+.prn-listBtn{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 12px;border-radius:9px;border:1px solid var(--skin-line,#dce5ef);background:var(--skin-surface,#fff);color:var(--skin-text,#203953);cursor:pointer;font-size:12.5px;font-weight:600}
+.prn-listBtn svg{width:15px;height:15px}
+.prn-listBtn:hover{border-color:var(--skin-blue,#256ac2);color:var(--skin-blue,#256ac2)}
+
+/* Paramètres : informations société */
+.co-settings{margin-top:24px;border:1px solid var(--skin-line,#dce5ef);border-radius:16px;background:var(--skin-surface,#fff);padding:20px;color:var(--skin-text,#203953)}
+.co-head{display:flex;align-items:flex-start;gap:12px;margin-bottom:16px}
+.co-head h3{margin:0;font-size:17px}.co-head p{margin:2px 0 0;color:var(--skin-muted,#637991);font-size:13px}
+.co-head .co-badge{flex:none;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:color-mix(in srgb,var(--skin-blue,#256ac2) 14%,transparent);color:var(--skin-blue,#256ac2)}
+.co-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,380px);gap:20px;align-items:start}
+.co-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.co-grid label{display:flex;flex-direction:column;gap:5px;font-size:12.5px;font-weight:600;color:var(--skin-muted,#637991)}
+.co-grid label.full{grid-column:1/-1}
+.co-grid input,.co-grid textarea{width:100%;min-height:38px;padding:8px 10px;border-radius:9px;border:1px solid var(--skin-line,#dce5ef);background:var(--skin-field,#f6f9fd);color:var(--skin-text,#203953);font:inherit;font-weight:400}
+.co-grid textarea{min-height:60px;resize:vertical}
+.co-grid h4{grid-column:1/-1;margin:8px 0 0;font-size:12px;letter-spacing:1px;text-transform:uppercase;color:var(--skin-blue,#256ac2)}
+.co-color{display:flex;gap:8px;align-items:center}.co-color input[type=color]{width:46px;padding:3px;flex:none}
+.co-logoBox{border:1.5px dashed var(--skin-line,#dce5ef);border-radius:14px;padding:16px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;background:var(--skin-elevated,#f8fafd)}
+.co-logoBox.drag{border-color:var(--skin-blue,#256ac2);background:color-mix(in srgb,var(--skin-blue,#256ac2) 8%,transparent)}
+.co-logoBox img{max-width:100%;max-height:110px;object-fit:contain;background:#fff;border-radius:8px;padding:6px}
+.co-logoBox small{color:var(--skin-muted,#637991);font-size:12px}
+.co-logoActions{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.co-logoActions button,.co-actions button:not(.primary){min-height:36px;padding:0 12px;border-radius:9px;border:1px solid var(--skin-line,#dce5ef);background:var(--skin-surface,#fff);color:var(--skin-text,#203953);cursor:pointer;display:inline-flex;align-items:center;gap:6px;font-size:13px}
+.co-logoActions svg,.co-actions svg{width:15px;height:15px}
+.co-preview{margin-top:14px;border-radius:12px;overflow:hidden;border:1px solid var(--skin-line,#dce5ef);background:#fff;color:#0f1b2d}
+.co-preview .co-pvLabel{display:block;padding:6px 10px;font-size:11px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:#5b6b80;background:#f4f7fa;border-bottom:1px solid #e3e8ee}
+.co-pv{display:flex;justify-content:space-between;gap:10px;padding:12px;border-bottom:2.5px solid var(--co-ac,#0f4c81)}
+.co-pvBrand{display:flex;gap:8px;align-items:center;min-width:0}
+.co-pvBrand img{max-height:40px;max-width:90px;object-fit:contain}
+.co-pvMono{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;background:var(--co-ac,#0f4c81);color:#fff;font-weight:800}
+.co-pvBrand strong{display:block;font-size:13px}.co-pvBrand span{display:block;font-size:10.5px;color:var(--co-ac,#0f4c81);font-weight:600}.co-pvBrand small{display:block;font-size:9.5px;color:#5b6b80}
+.co-pvDoc{text-align:right;flex:none}.co-pvDoc i{display:block;font-style:normal;font-size:8.5px;letter-spacing:1px;font-weight:800;color:#5b6b80;text-transform:uppercase}.co-pvDoc b{font-size:15px;color:var(--co-ac,#0f4c81)}
+.co-pvFoot{padding:6px 12px;font-size:9.5px;color:#5b6b80;display:flex;justify-content:space-between;gap:8px}
+.co-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:16px;flex-wrap:wrap;align-items:center}
+.co-actions .co-meta{margin-right:auto;font-size:12px;color:var(--skin-muted,#637991)}
+.co-msg{margin-top:10px;padding:8px 12px;border-radius:9px;font-size:13px;background:color-mix(in srgb,#14803c 12%,transparent);color:#14803c}
+.co-msg.err{background:color-mix(in srgb,#d64545 12%,transparent);color:#d64545}
+@media(max-width:900px){.co-layout{grid-template-columns:1fr}}
+@media(max-width:560px){.co-grid{grid-template-columns:1fr}.co-settings{padding:14px}}
+
+/* En-tête société sur les pages imprimées avec window.print() (rapports du stock, etc.) */
+.co-printBand{display:none}
+@media print{
+  body:not(.qr-printing) .co-printBand{display:flex!important;justify-content:space-between;align-items:center;gap:12px;padding:0 0 8px;margin:0 0 10px;border-bottom:2px solid var(--co-ac,#0f4c81);color:#0f1b2d;background:#fff;font-family:Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .co-printBand img{max-height:16mm;max-width:40mm;object-fit:contain}
+  .co-printBand .co-pbBrand{display:flex;gap:10px;align-items:center}
+  .co-printBand strong{display:block;font-size:13pt}.co-printBand span,.co-printBand small{display:block;font-size:8pt;color:#5b6b80}
+}

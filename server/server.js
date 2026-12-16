@@ -21,6 +21,7 @@ import {isAdmin,isLead,isInstrumentation,pmLocationsForUser,permittedModule,perm
 import {createAccessManager} from "./accessSettings.js";
 import {pmVisibility} from "../client/src/pmVisibility.js";
 import { createSettingsHandlers } from "./desktopSettings.js";
+import { registerCompanyRoutes } from "./companySettings.js";
 import { machineAllowedForEntry, postgrestInList } from "./operatingCritical.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -85,6 +86,7 @@ const remoteResources = new Map([
   [SUB_TABLE, "GET POST DELETE"],
   ["sop", "GET POST PATCH DELETE"],
   ["ref_listes", "GET"],
+  ["app_societe", "GET POST"],
   ["pieces_rechange", "GET"],
   ["pieces_machines", "GET"],
   ["pieces_utilisees", "GET"],
@@ -2366,6 +2368,7 @@ registerSkillRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll,permissionA
 accessManager.register(app,requireAuth);
 const desktopSettings=createSettingsHandlers({supabaseRequest,remoteEffectifWithUnits});
 desktopSettings.register(app,requireAuth);
+registerCompanyRoutes(app,{requireAuth,requireModule,supabaseRequest,remoteModuleRows,userName:userFullName});
 
 const clientDist = path.resolve(__dirname, "../client/dist");
 app.use(express.static(clientDist));

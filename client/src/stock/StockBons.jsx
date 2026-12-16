@@ -3,30 +3,25 @@ import React,{useEffect,useMemo,useState} from "react";
 import {Plus,Search,Printer,Check,X,PackageMinus,FileText,Trash2,Ban,ClipboardList,UserCheck,Warehouse,Send} from "lucide-react";
 import {fmt,dateTime,dateOnly,matches,Modal,Notice,Field,ExcelTools} from "./stockShared.jsx";
 import {localisationName} from "../locationModel.js";
+import {openPrintWindow,writeDocument,loadCompany,companyHeader,companyFooter,esc} from "../print/printDocs.js";
 
 const TONE={"En attente":"warn","Approuvée":"info","Servie":"ok","Refusée":"bad","Annulée":"muted"};
-const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
-export function printBon(b){
-  const w=window.open("","_blank","width=900,height=1000");if(!w)return;
-  const rows=b.lignes.map((l,i)=>`<tr><td>${i+1}</td><td><b>${esc(l.reference)}</b></td><td>${esc(l.designation)}</td><td>${esc(l.emplacements.join(", "))}</td><td class="n">${fmt(l.qte_demandee)}</td><td class="n">${l.qte_approuvee==null?"":fmt(l.qte_approuvee)}</td><td class="n">${b.statut==="Servie"?fmt(l.qte_servie):""}</td><td>${esc(l.unite_mesure)}</td></tr>`).join("");
-  const sig=(t,n,f,d)=>`<div class="sig"><span>${t}</span><b>${esc(n||"")}</b><small>${esc(f||"")}</small><small>${d?esc(dateTime(d)):""}</small><i>Signature</i></div>`;
-  w.document.write(`<html><head><title>Bon de sortie ${esc(b.numero)}</title><style>
-    body{font-family:Arial,sans-serif;color:#111;margin:22px;font-size:12px}h1{font-size:20px;margin:0}header{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #111;padding-bottom:10px;margin-bottom:12px}
-    .num{text-align:right}.num b{font-size:16px}.st{display:inline-block;margin-top:4px;padding:2px 8px;border:1px solid #111;border-radius:10px;font-size:11px}
-    dl{display:grid;grid-template-columns:130px 1fr 130px 1fr;gap:5px 10px;margin:0 0 14px}dt{color:#555}dd{margin:0;font-weight:bold}
-    table{width:100%;border-collapse:collapse}th,td{border:1px solid #999;padding:6px;text-align:left;vertical-align:top}th{background:#eee;font-size:11px}.n{text-align:right}
-    .sigs{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:28px}.sig{border:1px solid #999;padding:8px;min-height:120px;display:flex;flex-direction:column;gap:3px}.sig span{font-size:10px;text-transform:uppercase;color:#555;font-weight:bold}.sig i{margin-top:auto;color:#999;font-size:10px;border-top:1px dashed #bbb;padding-top:4px}
-    .note{margin-top:10px;color:#444}@media print{body{margin:8mm}}</style></head><body>
-    <header><div><h1>BON DE SORTIE DE PIÈCES</h1><div>Engineering — Gestion de maintenance</div></div><div class="num"><b>${esc(b.numero)}</b><div>${esc(dateTime(b.cree_le))}</div><div class="st">${esc(b.statut)}</div></div></header>
-    <dl><dt>Demandeur</dt><dd>${esc(b.demandeur_nom)}</dd><dt>Unité</dt><dd>${esc(localisationName(b.unite,{withSite:true}))}</dd>
-      <dt>Magasin</dt><dd>${esc(b.magasin_code+" — "+b.magasin_nom)}</dd><dt>Machine</dt><dd>${esc(b.machine_tag||"—")}</dd>
-      <dt>Objet</dt><dd>${esc(b.objet)}</dd><dt>Priorité / besoin</dt><dd>${esc(b.priorite)}${b.date_besoin?" — "+esc(dateOnly(b.date_besoin)):""}</dd></dl>
-    <table><thead><tr><th>#</th><th>Référence</th><th>Désignation</th><th>Emplacement</th><th class="n">Demandée</th><th class="n">Approuvée</th><th class="n">Servie</th><th>Unité</th></tr></thead><tbody>${rows}</tbody></table>
-    ${b.commentaire?`<p class="note">Commentaire : ${esc(b.commentaire)}</p>`:""}${b.motif_refus?`<p class="note">Refusé par ${esc(b.refuse_par)} : ${esc(b.motif_refus)}</p>`:""}
+export async function printBon(b){
+  const w=openPrintWindow("Bon de sortie "+b.numero);if(!w)return;
+  const company=await loadCompany();
+  const rows=b.lignes.map((l,i)=>`<tr><td class="muted">${i+1}</td><td><b>${esc(l.reference)}</b></td><td>${esc(l.designation)}</td><td>${esc(l.emplacements.join(", "))}</td><td class="n">${fmt(l.qte_demandee)}</td><td class="n">${l.qte_approuvee==null?"":fmt(l.qte_approuvee)}</td><td class="n">${b.statut==="Servie"?fmt(l.qte_servie):""}</td><td>${esc(l.unite_mesure)}</td></tr>`).join("");
+  const sig=(t,n,f,d)=>`<div class="sig"><i>${esc(t)}</i><b>${esc(n||"")}</b><small>${esc(f||"")}${d?" · "+esc(dateTime(d)):""}</small><em>Signature</em></div>`;
+  const card=(k,v,cls="")=>`<div class="card ${cls}"><i>${esc(k)}</i><b>${esc(v||"—")}</b></div>`;
+  const tone={"Servie":"ok","Refusée":"bad","Annulée":"mut","Approuvée":"info"}[b.statut]||"warn";
+  const body=`<section class="sheet">${companyHeader(company,{kind:"Bon de sortie de pièces",number:b.numero,badge:{text:b.statut,tone},meta:[["Émis le",dateTime(b.cree_le)]]})}
+    <div class="cards">${card("Demandeur",b.demandeur_nom)}${card("Unité",localisationName(b.unite,{withSite:true}))}${card("Magasin",b.magasin_code+" — "+b.magasin_nom,"wide")}
+      ${card("Machine",b.machine_tag||"—")}${card("Priorité / besoin",b.priorite+(b.date_besoin?" — "+dateOnly(b.date_besoin):""))}${card("Objet",b.objet,"wide")}</div>
+    <div class="sec"><h2>Pièces</h2><table><thead><tr><th>#</th><th>Référence</th><th>Désignation</th><th>Emplacement</th><th class="n">Demandée</th><th class="n">Approuvée</th><th class="n">Servie</th><th>Unité</th></tr></thead><tbody>${rows}</tbody></table></div>
+    ${b.commentaire?`<div class="sec"><h2>Commentaire</h2><div class="box">${esc(b.commentaire)}</div></div>`:""}${b.motif_refus?`<div class="sec"><h2>Refus</h2><div class="box">Refusé par ${esc(b.refuse_par)} : ${esc(b.motif_refus)}</div></div>`:""}
     <div class="sigs">${sig("Demandeur",b.demandeur_nom,b.demandeur_fonction,b.cree_le)}${sig("Approbation (superviseur / shift leader / manager)",b.approbateur_nom,b.approbateur_fonction,b.date_approbation)}${sig("Magasinier",b.magasinier_nom,"",b.date_sortie)}</div>
-    <script>window.onload=()=>{window.print();}</`+`script></body></html>`);
-  w.document.close();
+    <div class="grow"></div>${companyFooter(company,"Bon "+b.numero)}</section>`;
+  writeDocument(w,{title:"Bon de sortie "+b.numero,company,body});
 }
 
 export function StockBons({api,ctx,pieces,preset,onChange,reloadPieces}){
