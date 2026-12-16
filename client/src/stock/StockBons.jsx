@@ -101,17 +101,20 @@ function BonDetail({api,bon,onClose,onDone}){
   </Modal>;
 }
 
-function BonForm({api,ctx,pieces,initial,onClose,onDone}){
+export function BonForm({api,ctx,pieces,initial,onClose,onDone}){
   const mags=ctx.magasins.filter(m=>m.statut==="Actif"&&(ctx.admin||ctx.mes_magasins.includes(m.id)));
   const first=initial.piece_id&&pieces.find(p=>p.id===Number(initial.piece_id));
-  const [d,setD]=useState({magasin_id:first?.magasin_id&&mags.some(m=>m.id===Number(first.magasin_id))?first.magasin_id:(mags.length===1?mags[0].id:""),unite:"",objet:"",machine_tag:"",priorite:"Normale",date_besoin:"",commentaire:"",
+  const [d,setD]=useState({magasin_id:first?.magasin_id&&mags.some(m=>m.id===Number(first.magasin_id))?first.magasin_id:(mags.length===1?mags[0].id:""),unite:initial.unite||"",objet:initial.objet||"",machine_tag:initial.machine_tag||"",priorite:"Normale",date_besoin:"",commentaire:"",
     lignes:first?[{piece_id:first.id,quantite:1}]:[]});
   const [q,setQ]=useState(""),[busy,setBusy]=useState(false),[err,setErr]=useState("");
   const mag=mags.find(m=>m.id===Number(d.magasin_id));
   const units=ctx.unites.filter(u=>!mag||!mag.unites.length||mag.unites.includes(u)||ctx.admin);
   useEffect(()=>{if(!d.unite||!units.includes(d.unite))setD(x=>({...x,unite:units.length===1?units[0]:(mag?.unites.find(u=>ctx.unites.includes(u))||"")}));},[d.magasin_id]);
+  const machineTag=String(d.machine_tag||"").toLowerCase(),compatible=p=>machineTag&&(p.machines||[]).some(t=>String(t).toLowerCase()===machineTag);
   const active=pieces.filter(p=>p.actif!==false);
-  const hits=q.trim().length<1?[]:active.filter(p=>!d.lignes.some(l=>l.piece_id===p.id)&&matches(q,p.reference,p.designation,p.ref_fabricant,(p.machines||[]).join(" "))).slice(0,8);
+  // Sans recherche : les pièces compatibles avec la machine choisie sont proposées d'office.
+  const hits=active.filter(p=>!d.lignes.some(l=>l.piece_id===p.id)&&(q.trim()?matches(q,p.reference,p.designation,p.ref_fabricant,(p.machines||[]).join(" ")):compatible(p)))
+    .sort((a,b)=>Number(compatible(b))-Number(compatible(a))).slice(0,8);
   const setLine=(i,v)=>setD(x=>({...x,lignes:x.lignes.map((l,j)=>j===i?{...l,quantite:v}:l)}));
   const submit=async()=>{setBusy(true);setErr("");try{const b=await api("/api/stock/bons",{method:"POST",body:JSON.stringify(d)});onDone(b);}catch(e){setErr(e.message);}finally{setBusy(false);}};
   return <Modal title="Demande de pièces" onClose={onClose} onSubmit={submit} busy={busy} submitLabel="Envoyer pour approbation" wide>
@@ -129,7 +132,7 @@ function BonForm({api,ctx,pieces,initial,onClose,onDone}){
     <h4 className="stk-formTitle">Pièces demandées</h4>
     <div className="stk-machinePick"><div className="stk-search"><Search/><input placeholder="Chercher une pièce : référence, désignation, machine…" value={q} onChange={e=>setQ(e.target.value)}/></div>
       {hits.length>0&&<div className="stk-hits">{hits.map(p=><button type="button" key={p.id} onClick={()=>{setD(x=>({...x,lignes:[...x.lignes,{piece_id:p.id,quantite:1}]}));setQ("");}}>
-        <strong>{p.reference}</strong> {p.designation}<small>Disponible {fmt(p.disponible)} {p.unite}</small></button>)}</div>}</div>
+        <strong>{p.reference}</strong> {p.designation}<small>{compatible(p)?"★ Compatible "+d.machine_tag+" · ":""}Disponible {fmt(p.disponible)} {p.unite}</small></button>)}</div>}</div>
     {d.lignes.length?<div className="tableWrap stk-table"><table><thead><tr><th>Pièce</th><th className="num">Disponible</th><th className="num">Quantité</th><th/></tr></thead>
       <tbody>{d.lignes.map((l,i)=>{const p=pieces.find(x=>x.id===l.piece_id)||{};return <tr key={l.piece_id}><td><strong>{p.reference}</strong><small>{p.designation}</small></td>
         <td className={"num "+(Number(p.disponible)<Number(l.quantite)?"neg":"")}>{fmt(p.disponible)}</td>

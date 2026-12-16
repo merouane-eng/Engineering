@@ -12,13 +12,13 @@ import Effectif from "./EffectifRH.jsx";
 import {isClosedPanne,isOpenPanne,panneStatusLabel,canonicalPanneStatus} from "./panneStatus.js";
 import HomeDashboard from "./home/HomeDashboard.jsx";
 import LocalisationOptions from "./LocalisationOptions.jsx";
-import MachineScan from "./qr/MachineScan.jsx";
 import QrPrintPanel from "./qr/QrPrintPanel.jsx";
 import MachineQrModal from "./qr/MachineQrModal.jsx";
 import {scannedTag,clearScanFromUrl,scannedPart,clearPartFromUrl} from "./qr/qrModel.js";
 import PartsPicker from "./parts/PartsPicker.jsx";
 import "./failure/panneForm.css";
 import NotificationBell from "./notifications/NotificationBell.jsx";
+const MachineScan = React.lazy(() => import("./qr/MachineScan.jsx"));
 const QrScanner = React.lazy(() => import("./qr/QrScanner.jsx"));
 import MachineCombo from "./failure/MachineCombo.jsx";
 import MachinePartsPanel from "./parts/MachinePartsPanel.jsx";
@@ -390,7 +390,7 @@ function MachinePage({ user, preset }) {
         <div className="mm-machineTop"><span className="mm-tag">{row.tag||"SANS TAG"}</span><span className={active(row.actif)?"mm-status":"mm-status off"}><i/>{active(row.actif)?"En service":"Inactive"}</span></div>
         <h4>{row.designation||"Machine sans désignation"}</h4><div className="mm-machineMeta"><span><MapPin/>{row.site||localisationSite(row.unite)}</span><span><Layers/>{localisationLabel(row.unite)||"Localisation non définie"}</span><span><MapPin/>{row.zone||"Zone non définie"}</span><span><Users/>{row.departement||"Équipement partagé"}</span></div>
         {(row.marque||row.modele)&&<div className="mm-machineMeta"><span>{[row.marque,row.modele].filter(Boolean).join(" · ")}</span></div>}
-        <div className="mm-machineFoot"><button onClick={()=>setQrMachine(row)}>QR code</button><button onClick={()=>{setPartsMachine(row.tag);setView("pieces");}}>Pièces de rechange</button>{permissionAllowed(user,"machines","edit")&&<button onClick={()=>setEditing(row)}>Modifier</button>}{isAdmin(user)&&<button className="dangerText" onClick={()=>remove(row.id)}>Supprimer</button>}</div>
+        <div className="mm-machineFoot"><button onClick={()=>window.dispatchEvent(new CustomEvent("engineering:open-machine",{detail:row.tag}))}>Fiche intelligente</button><button onClick={()=>setQrMachine(row)}>QR code</button><button onClick={()=>{setPartsMachine(row.tag);setView("pieces");}}>Pièces de rechange</button>{permissionAllowed(user,"machines","edit")&&<button onClick={()=>setEditing(row)}>Modifier</button>}{isAdmin(user)&&<button className="dangerText" onClick={()=>remove(row.id)}>Supprimer</button>}</div>
       </article>)}</div>:<div className="mm-empty"><Wrench/>Aucune machine ne correspond à ces filtres.</div>}
     </article><aside className="mm-sidePanel"><h3>Répartition par localisation</h3><p>Nombre d'équipements par localisation et site</p>
       {byUnit.length?byUnit.map(item=><div className="mm-unitRow" key={item.name}><div className="mm-unitLabel"><span>{item.name}</span><strong>{item.count}</strong></div><div className="mm-track"><i style={{width:(item.count/maxUnit*100)+"%"}}/></div></div>):<div className="mm-empty">Aucune donnée</div>}
@@ -1263,6 +1263,8 @@ function App() {
   // QR d'une pièce de rechange : /?p=REF ouvre sa fiche stock.
   const [scanPart, setScanPart] = useState(() => scannedPart());
   const closePart = () => { clearPartFromUrl(); setScanPart(""); };
+  // « Fiche intelligente » depuis le module Machines : même fiche que le scan du QR code.
+  useEffect(()=>{const open=e=>{if(e.detail){closePart();setScanTag(String(e.detail));window.scrollTo(0,0);}};window.addEventListener("engineering:open-machine",open);return()=>window.removeEventListener("engineering:open-machine",open);},[]);
   useEffect(()=>{
     if(!user?.id)return;
     api("/api/me").then(fresh=>{
@@ -1307,7 +1309,7 @@ function App() {
   if(user.must_change_password)return <FirstPasswordChange onComplete={login} onLogout={logout}/>;
   const allowed = item => permittedModule(user,item);
   const visibleModule=allowed(module)?module:modules.find(([id])=>allowed(id))?.[0]||"";
-  const content = scanPart ? <React.Suspense fallback={null}><PartScan key={scanPart} api={api} reference={scanPart} onClose={closePart} onNavigate={(id, next) => { closePart(); navigate(id, next); }} /></React.Suspense> : scanTag ? <MachineScan key={scanTag} tag={scanTag} user={user} api={api} onClose={closeScan} onNavigate={(id, next) => { closeScan(); navigate(id, next); }} /> : !visibleModule?<div className="formError">Aucun module autorisé pour ce compte. Contactez un administrateur.</div>:visibleModule === "accueil" ? <HomeDashboard user={user} onNavigate={navigate} api={api} /> : visibleModule === "stats" ? <React.Suspense fallback={<div className="statsMaster" aria-busy="true"><div className="sm-skel" style={{height:180}}/><div className="sm-skel" style={{height:320}}/></div>}><StatsMaster theme={theme} onThemeChange={setTheme} language={language} /></React.Suspense> : visibleModule === "machines" ? <MachinePage key={"machines"+(preset?.ts||"")} user={user} preset={preset} /> : visibleModule === "saisie" ? <FailureEntry key={"saisie"+(preset?.ts||"")} user={user} preset={preset} /> : visibleModule === "pm" ? <PreventiveMaintenance key={"pm"+(preset?.ts||"")} user={user} preset={preset} /> : visibleModule === "operating" ? <OperatingTime user={user} /> : visibleModule === "effectif" ? <Effectif user={user} api={api} /> :
+  const content = scanPart ? <React.Suspense fallback={null}><PartScan key={scanPart} api={api} reference={scanPart} onClose={closePart} onNavigate={(id, next) => { closePart(); navigate(id, next); }} /></React.Suspense> : scanTag ? <React.Suspense fallback={null}><MachineScan key={scanTag} tag={scanTag} user={user} api={api} onClose={closeScan} onNavigate={(id, next) => { closeScan(); navigate(id, next); }} /></React.Suspense> : !visibleModule?<div className="formError">Aucun module autorisé pour ce compte. Contactez un administrateur.</div>:visibleModule === "accueil" ? <HomeDashboard user={user} onNavigate={navigate} api={api} /> : visibleModule === "stats" ? <React.Suspense fallback={<div className="statsMaster" aria-busy="true"><div className="sm-skel" style={{height:180}}/><div className="sm-skel" style={{height:320}}/></div>}><StatsMaster theme={theme} onThemeChange={setTheme} language={language} /></React.Suspense> : visibleModule === "machines" ? <MachinePage key={"machines"+(preset?.ts||"")} user={user} preset={preset} /> : visibleModule === "saisie" ? <FailureEntry key={"saisie"+(preset?.ts||"")} user={user} preset={preset} /> : visibleModule === "pm" ? <PreventiveMaintenance key={"pm"+(preset?.ts||"")} user={user} preset={preset} /> : visibleModule === "operating" ? <OperatingTime user={user} /> : visibleModule === "effectif" ? <Effectif user={user} api={api} /> :
     visibleModule === "parametres" ? <AccessSettings user={user} /> : visibleModule === "skills" ? <React.Suspense fallback={<div className="skm"><div className="skm-skel"/></div>}><SkillMatrix api={api} user={user}/></React.Suspense> : visibleModule === "stock" ? <React.Suspense fallback={<div className="stk"><div className="stk-skel"/></div>}><StockModule key={"stock"+(preset?.ts||"")} api={api} user={user} preset={preset} onNavigate={navigate}/></React.Suspense> : <DataPage key={visibleModule+(preset?.ts||"")} module={visibleModule} user={user} preset={preset} onNavigate={navigate} />;
   return <div className="appShell">
     <aside id="engineering-sidebar" className={menuOpen ? "sidebar open" : "sidebar"}>

@@ -12,6 +12,7 @@ import {referenceConsumedPiece} from "./partsReference.js";
 import {registerMachinePartsRoutes,HISTORY_TABLE} from "./machineParts.js";
 import {registerNotificationRoutes,STATE_TABLE,SUB_TABLE} from "./notifications.js";
 import {registerStockRoutes,STOCK_TABLES} from "./stock.js";
+import {registerMachineDossierRoutes} from "./machineDossier.js";
 import {registerSkillRoutes} from "./skills.js";
 import { readAllSupabase } from "./paginatedSupabase.js";
 import {isClosedPanne,canonicalPanneStatus} from "../client/src/panneStatus.js";
@@ -2371,6 +2372,8 @@ const notifications=registerNotificationRoutes(app,{requireAuth,supabaseRequest,
 const stock=registerStockRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll,permissionAllowed,isAdmin,allowedUnitsForUser,visibleMachineRows,localTimestamp,
   notify:()=>notifications.sweep({force:true}).catch(()=>{}),
   pmUnitsForUser:async user=>pmLocationsForUser(user,await allowedUnitsForUser(user))});
+registerMachineDossierRoutes(app,{requireAuth,supabaseRequest,visibleMachineRows,allowedUnitsForUser,panneInDepartment,pmLocationsForUser,pmVisibility,isInstrumentation,permittedModule,
+  todayLocal:()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Algiers",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())});
 registerSkillRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll,permissionAllowed,isAdmin,sameDepartment,allowedUnitsForUser});
 accessManager.register(app,requireAuth);
 registerAiRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll});
