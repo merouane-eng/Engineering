@@ -2,13 +2,19 @@
 import React,{useEffect,useState} from "react";
 import {ClipboardList,PackageMinus,Truck,PackageCheck,ClipboardCheck,CalendarClock,PackageX,ShoppingCart,ShieldCheck,Gauge,Moon,CheckCircle2,AlertTriangle,ArrowUpRight,Hourglass,Layers,Coins,CalendarRange,TrendingUp} from "lucide-react";
 import {fmt,money,dateOnly,Notice} from "./stockShared.jsx";
+import {SERIES,P,grads,MonthBars,Flow,Ranked,Donut} from "./stockCharts.jsx";
+
+// Couleurs de la santé du catalogue (anneau et légende).
+const SANTE_C={rupture:"#e5484d",critique:"#f76b15",attention:"#f2a93b",surstock:"#4f6bed",dormant:"#94a3b8",ok:"#22a06b"};
 
 export const SANTE={rupture:["Rupture","bad"],critique:["Besoin PM non couvert","bad"],attention:["À surveiller","warn"],surstock:["Surstock","info"],dormant:["Dormante","muted"],ok:["Saine","ok"]};
 
 export default function StockDashboard({api,ctx,go,openPiece}){
-  const [a,setA]=useState(null),[x,setX]=useState(null),[c,setC]=useState(null),[err,setErr]=useState("");
+  const [a,setA]=useState(null),[x,setX]=useState(null),[o,setO]=useState(null),[err,setErr]=useState("");
   useEffect(()=>{Promise.all([api("/api/stock/actions"),api("/api/stock/analyse")]).then(([act,ana])=>{setA(act);setX(ana);}).catch(e=>setErr(e.message));
-    if(ctx?.droits?.stock_couts?.view)api("/api/stock/couts").then(setC).catch(()=>setC(null));},[]);
+    api("/api/stock/overview").then(setO).catch(()=>setO(null));},[]);
+  // Les coûts ne sont renvoyés par le serveur qu'aux personnes ayant le droit « Prix et coûts ».
+  const c=ctx?.droits?.stock_couts?.view?o?.couts||null:null;
   if(err)return <Notice message={{err}}/>;
   if(!a||!x)return <div className="stk-dash"><div className="stk-skel"/><div className="stk-skel tall"/></div>;
   const s=x.synthese;
@@ -37,23 +43,46 @@ export default function StockDashboard({api,ctx,go,openPiece}){
         <span className="stk-actionIcon"><Icon/></span><span className="stk-actionText"><strong>{l}</strong><small>{sub}</small></span><b>{n}</b></button>)}</div>
         :<div className="stk-allGood"><CheckCircle2/> Aucune action en attente sur vos magasins.</div>}
     </section>
-    {c&&<section className="stk-health cost">{[["Coût de maintenance du mois",money(c.mois),c.pieces_sans_prix?c.pieces_sans_prix+" pièce(s) sortie(s) sans prix":"Pièces sorties pour WO, PM et bons",Coins,"teal"],
+    {c&&<section className="stk-health cost vivid">{[["Coût de maintenance du mois",money(c.mois),c.pieces_sans_prix?c.pieces_sans_prix+" pièce(s) sortie(s) sans prix":"Pièces sorties pour WO, PM et bons",Coins,"teal"],
       ["Mois précédent",money(c.precedent),c.evolution==null?"Pas de comparaison":(c.evolution>0?"+":"")+c.evolution+" % ce mois-ci",TrendingUp,c.evolution>0?"amber":"green"],
       ["Depuis janvier",money(c.annee),"Prix renseignés : "+c.prix_renseignes+" / "+c.pieces_actives+" pièces",CalendarRange,"blue"]].map(([l,v,sub,Icon,tone])=>
       <article key={l} className={"stk-hCard t-"+tone}><span className="stk-hIcon"><Icon/></span><div><span>{l}</span><strong>{v}</strong><small>{sub}</small></div></article>)}</section>}
     <section className="stk-health">{health.map(([l,v,sub,Icon,tone])=><article key={l} className={"stk-hCard t-"+tone}><span className="stk-hIcon"><Icon/></span><div><span>{l}</span><strong>{v}</strong><small>{sub}</small></div></article>)}</section>
-    <section className="stk-dashGrid">
+    {grads()}
+    <section className="stk-dashGrid wide">
+      <article className="stk-card2 chart">
+        <header><div><h3>Consommation de pièces</h3><span>Quantités sorties, 6 derniers mois</span></div><Legend items={SERIES}/></header>
+        {o?<MonthBars data={o.consommation} unit="pièce(s)"/>:<div className="stk-skel"/>}
+      </article>
       <article className="stk-card2">
-        <header><div><h3>Santé du catalogue</h3><span>{s.pieces} pièce(s) actives · classes ABC sur 12 mois</span></div><button type="button" onClick={()=>go("analyse")}>Analyse <ArrowUpRight/></button></header>
-        <div className="stk-healthBar">{Object.entries(s.sante).filter(([,n])=>n>0).map(([k,n])=><span key={k} className={"h-"+k} style={{flexGrow:n}} title={SANTE[k][0]+" : "+n}/>)}</div>
-        <div className="stk-legend">{Object.entries(s.sante).map(([k,n])=><span key={k}><i className={"h-"+k}/>{SANTE[k][0]} <b>{n}</b> <small>{Math.round(n/total*100)} %</small></span>)}</div>
-        <div className="stk-abc">{["A","B","C"].map(c=><div key={c}><strong>{c}</strong><span>{s.abc[c]} pièce(s)</span><small>{c==="A"?"80 % des consommations":c==="B"?"15 % suivants":"5 % restants"}</small></div>)}</div>
+        <header><div><h3>Santé du catalogue</h3><span>{s.pieces} pièce(s) actives</span></div><button type="button" onClick={()=>go("analyse")}>Analyse <ArrowUpRight/></button></header>
+        <div className="stk-santeBox"><Donut data={Object.entries(s.sante).map(([k,n])=>({name:SANTE[k][0],value:n,color:SANTE_C[k]}))} center={fmt(s.pieces)} sub="pièces" height={176}/>
+          <ul className="stk-santeList">{Object.entries(s.sante).map(([k,n])=><li key={k}><i style={{background:SANTE_C[k]}}/><span>{SANTE[k][0]}</span><b>{n}</b><small>{Math.round(n/total*100)} %</small></li>)}</ul></div>
+        <div className="stk-abc">{["A","B","C"].map(c=><div key={c} className={"abc-"+c}><strong>{c}</strong><span>{s.abc[c]} pièce(s)</span><small>{c==="A"?"80 % des consommations":c==="B"?"15 % suivants":"5 % restants"}</small></div>)}</div>
+      </article>
+    </section>
+    {c&&<section className="stk-dashGrid wide">
+      <article className="stk-card2 chart">
+        <header><div><h3>Coût de maintenance (pièces)</h3><span>6 derniers mois, en DA</span></div><Legend items={SERIES}/></header>
+        <MonthBars data={c.par_mois} money/>
+      </article>
+      <article className="stk-card2">
+        <header><div><h3>Coût par équipement</h3><span>Top 8, 6 derniers mois</span></div></header>
+        <Ranked rows={c.par_machine} k="machine" v="cout" tone="violet" fmtV={v=>money(v,true)} empty="Aucun coût rattaché à une machine."/>
+      </article>
+    </section>}
+    <section className="stk-dashGrid wide">
+      <article className="stk-card2 chart">
+        <header><div><h3>Entrées et sorties</h3><span>30 derniers jours, quantités par jour</span></div><Legend items={[["Entrées",P.in],["Sorties",P.out]]}/></header>
+        {o?<Flow data={o.historique}/>:<div className="stk-skel"/>}
       </article>
       <article className="stk-card2">
         <header><div><h3>PM à venir avec kit</h3><span>{x.parametres.horizon_pm_jours} prochains jours, PM en retard comprises</span></div><button type="button" onClick={()=>go("pm")}>Besoins PM <ArrowUpRight/></button></header>
         {pms.length?<ul className="stk-pmMini">{pms.map(n=><li key={n.pm_id}><span className={"stk-dot "+pmTone(n.statut)}/><div><strong>{n.machine_tag}</strong><small>{n.frequence} · {n.en_retard?"en retard ("+dateOnly(n.date_prevue)+")":n.jours===0?"aujourd'hui":"dans "+n.jours+" j"}</small></div><span className={"stk-badge "+pmTone(n.statut)}>{n.statut}</span></li>)}</ul>
           :<p className="stk-meta">Aucune PM planifiée avec un kit de pièces. Définissez les kits par machine dans « Besoins PM ».</p>}
       </article>
+    </section>
+    <section className="stk-dashGrid">
       <article className="stk-card2">
         <header><div><h3>Risques de rupture</h3><span>Classés par urgence</span></div><button type="button" onClick={()=>go("alertes")}>Alertes <ArrowUpRight/></button></header>
         {risks.length?<ul className="stk-riskList">{risks.map(r=><li key={r.piece_id}><button type="button" onClick={()=>openPiece(r.piece_id)}><AlertTriangle className={SANTE[r.sante][1]}/>
@@ -71,4 +100,5 @@ export default function StockDashboard({api,ctx,go,openPiece}){
     <p className="stk-meta stk-method"><Gauge/> Méthode : disponible = physique − réservé. Consommation journalière = sorties WO, PM et manuelles des 90 derniers jours (ou 12 mois). Couverture = (disponible − besoins PM) ÷ consommation journalière. Aucun prix ni fournisseur.</p>
   </div>;
 }
+const Legend=({items})=><div className="stk-legend">{items.map(([l,c])=><span key={l}><i style={{background:c}}/>{l}</span>)}</div>;
 export const pmTone=s=>s.startsWith("Réservée")?"info":s==="Couverte"?"ok":s==="Partielle"?"warn":"bad";
