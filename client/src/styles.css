@@ -961,3 +961,14 @@ td .pm-editBtn svg{width:14px;height:14px}
 :root[data-theme="dark"] td .pm-editBtn,:root[data-theme="dark"] .pm-card footer .pm-editBtn{color:#8cc4ff!important}
 .modalActions .pm-formDelete{margin-right:auto;display:inline-flex;align-items:center;gap:6px;border:1px solid color-mix(in srgb,#d64545 40%,transparent)!important;background:transparent!important;border-radius:9px;padding:8px 12px;cursor:pointer}
 .modalActions .pm-formDelete svg{width:15px;height:15px}
+
+/* Liste des pannes : statut du WO modifiable par liste déroulante */
+.bl-statusSelect{min-width:112px;padding:5px 26px 5px 10px;border-radius:999px;font-size:12px;font-weight:700;cursor:pointer;border:1px solid color-mix(in srgb,currentColor 35%,transparent);background-color:color-mix(in srgb,currentColor 10%,var(--skin-surface,#fff))}
+.bl-statusSelect.open{color:#c76a00}.bl-statusSelect.closed{color:#1f9d61}
+.bl-statusSelect:disabled{opacity:.6;cursor:progress}
+.bl-statusSelect option{color:#1d2735;background:#fff}
+.bl-statusTag{display:inline-block;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700}
+.bl-statusTag.open{color:#c76a00;background:color-mix(in srgb,#c76a00 12%,transparent)}.bl-statusTag.closed{color:#1f9d61;background:color-mix(in srgb,#1f9d61 12%,transparent)}
+:root[data-theme="dark"] .bl-statusSelect.open{color:#ffb35c}:root[data-theme="dark"] .bl-statusSelect.closed{color:#5fd69b}
+:root[data-theme="dark"] .bl-statusSelect option{color:#e6edf6;background:#1b2433}
+.modal .bl-statusSelect{border-radius:8px;width:100%}
