@@ -706,7 +706,7 @@ button.stk-chip{cursor:pointer;font:inherit;font-size:11.5px;font-weight:700}
 .stk-navGroup em{background:var(--b-primary)}.stk-navGroup em.warn{background:var(--b-amber);color:var(--apx-text)}.stk-navGroup em.bad{background:var(--b-red)}
 .stk-collapse{color:var(--apx-text-2)!important;border-color:#ffffff1f!important;background:transparent!important}
 :root[data-theme="dark"] .stk-navGroup button.active{color:var(--apx-text)}
-@media(max-width:980px){.stk-nav{background:linear-gradient(180deg,var(--b-navy),var(--apx-primary-soft))}.stk-navToggle{background:var(--b-navy)!important;color:var(--apx-text)!important;border:0!important}.stk-navToggle svg{color:var(--apx-primary)}}
+@media(max-width:980px){.stk-nav{background:linear-gradient(180deg,var(--b-navy),var(--apx-primary-soft))}.stk-navToggle{background:var(--b-navy)!important;color:var(--apx-hero-text)!important;border:0!important}.stk-navToggle svg{color:#9cc6ff}}
 /* Centre d'actions : cartes teintées par nature */
 .stk-actionCenter{background:var(--s-card);box-shadow:0 6px 20px color-mix(in srgb, var(--apx-primary) 6%, transparent)}
 .stk-action{position:relative;overflow:hidden;border-color:transparent}

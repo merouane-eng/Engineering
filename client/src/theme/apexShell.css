@@ -58,8 +58,8 @@ body { background: var(--apx-bg); color: var(--apx-text); -webkit-font-smoothing
 .loginBrand { width: 96px; height: 96px; margin: 0 auto 6px; }
 .loginBrand img { filter: drop-shadow(0 12px 24px rgba(23,38,60,.35)); }
 :root[data-theme] .loginCard h1.apxLoginTitle { margin: 4px 0 0; color: var(--apx-text); font-size: 26px; font-weight: 800; letter-spacing: .12em; }
-.loginCard > p.apxLoginSubtitle { margin: 0; color: var(--apx-primary); font-size: 11px; font-weight: 700; letter-spacing: .2em; }
-.loginCard > p.apxLoginSlogan { margin: 2px 0 14px; color: var(--apx-muted); font-size: 12.5px; font-style: italic; }
+:root[data-theme] .loginCard > p.apxLoginSubtitle { margin: 0; color: var(--apx-primary); font-size: 11px; font-weight: 700; letter-spacing: .2em; }
+:root[data-theme] .loginCard > p.apxLoginSlogan { margin: 2px 0 14px; color: var(--apx-muted); font-size: 12.5px; font-style: italic; }
 @media (max-width: 480px) { .loginBrand { width: 80px; height: 80px; } :root[data-theme] .loginCard h1.apxLoginTitle { font-size: 22px; } }
 
 /* Contrôles communs harmonisés */
@@ -101,3 +101,13 @@ body { background: var(--apx-bg); color: var(--apx-text); -webkit-font-smoothing
 :root:root[data-theme][data-theme] .stk-nav .stk-navGroup button.active { color: #fff; background: rgba(156,198,255,.16); box-shadow: inset 3px 0 0 #9cc6ff; }
 :root:root[data-theme][data-theme] :is(.machineMaster .mm-hero,.pmcal-hero,.stk-hero,.stk-top,.skm-hero,.pf-hero,.ef-hero,.sm-hero,.ds-hero,.ms-hero,.statsHero,.dashboardHero) :is(h1,h2,h3,strong) { color: var(--apx-hero-text); }
 :root:root[data-theme][data-theme] :is(.machineMaster .mm-hero,.pmcal-hero,.stk-hero,.stk-top,.skm-hero,.pf-hero,.ef-hero,.sm-hero,.ds-hero,.ms-hero,.statsHero,.dashboardHero) p { color: var(--apx-hero-muted); }
+
+/* Mobile : marque lisible dans l'en-tête, options Excel sur une ligne entière */
+@media (max-width: 480px) {
+  .mobileTopbarBrand strong { font-size: 12px; letter-spacing: .02em; overflow: hidden; text-overflow: ellipsis; }
+  .mobileTopbarBrand img { border-radius: 7px; }
+  .adminExcelActions > label { grid-column: 1 / -1; display: flex; align-items: flex-start; gap: 8px; line-height: 1.35; }
+}
+@media (max-width: 380px) { .mobileTopbarBrand strong { font-size: 11px; letter-spacing: 0; } }
+/* Grand écran (1920) : largeur de lecture confortable */
+@media (min-width: 1700px) { .mainContent { max-width: 1640px; margin-inline: auto; } }
