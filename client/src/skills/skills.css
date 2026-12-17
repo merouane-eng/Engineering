@@ -11,7 +11,7 @@
 .skm-heroText{position:relative;z-index:1;max-width:680px}
 .skm-eyebrow{display:inline-flex;align-items:center;gap:7px;font-size:10.5px;font-weight:800;letter-spacing:1.8px;color:var(--apx-warning-text)}
 .skm-eyebrow svg{width:15px;height:15px}
-.skm-hero h1{margin:6px 0 6px;font-size:clamp(23px,2.6vw,32px);letter-spacing:-.4px;font-family:Georgia,"Times New Roman",serif;font-weight:700}
+.skm-hero h1{margin:6px 0 6px;font-size:clamp(23px,2.6vw,32px);letter-spacing:-.4px;font-family:inherit;font-weight:800}
 .skm-hero p{margin:0;color:var(--apx-text-2);font-size:13.5px;line-height:1.5}
 .skm-heroRing{position:relative;z-index:1;display:flex;align-items:center;gap:12px;font-size:12px;color:var(--apx-text-2);font-weight:650;line-height:1.35}
 .skm-ring .track{fill:none;stroke:var(--k-line)}.skm-ring .bar{fill:none;stroke-linecap:round;transition:stroke-dashoffset .6s ease}

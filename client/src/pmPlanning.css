@@ -1,4 +1,4 @@
-.pmcal{--pm-blue:#285ec5;--pm-ink:#142844;--pm-muted:#72849c;--pm-stroke:#e2eaf3;color:var(--pm-ink);padding-bottom:32px;font-family:inherit}
+.pmcal{--pm-blue:var(--apx-primary);--pm-ink:var(--apx-text);--pm-muted:var(--apx-muted);--pm-stroke:var(--apx-border);color:var(--pm-ink);padding-bottom:32px;font-family:inherit}
 .pmcal button,.pmcal select,.pmcal input{font-family:inherit}.pmcal button{cursor:pointer}
 .pmcal-hero{display:flex;justify-content:space-between;min-height:212px;gap:20px;overflow:hidden;border-radius:20px;background:radial-gradient(circle at 88% -25%,color-mix(in srgb, var(--apx-primary) 25%, transparent) 0,transparent 32%),linear-gradient(120deg,var(--apx-primary-soft),var(--apx-primary-soft) 58%,var(--apx-primary-solid));color:var(--apx-on-accent);box-shadow:0 16px 38px color-mix(in srgb, var(--apx-primary) 14%, transparent);margin:16px 0 20px;position:relative}
 .pmcal-heroMain{padding:27px 30px 25px;position:relative;z-index:1;max-width:700px}
