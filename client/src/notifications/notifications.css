@@ -1,10 +1,10 @@
 .notifWrap{position:relative;flex-shrink:0}
 .mobileTopbar .notifWrap{margin-left:auto}
 .mobileTopbar .notifWrap + .topScan{margin-left:0!important}
-.topNotif{position:relative;display:inline-flex;align-items:center;justify-content:center;width:40px;height:38px;border-radius:11px;border:1px solid var(--skin-line,#dce5ef);background:var(--skin-surface,#fff);color:var(--skin-blue,#256ac2);cursor:pointer;box-shadow:0 4px 14px #1e478014}
+.topNotif{position:relative;display:inline-flex;align-items:center;justify-content:center;width:40px;height:38px;border-radius:11px;border:1px solid var(--skin-line,#dce5ef);background:var(--skin-surface,#fff);color:var(--skin-blue,#256ac2);cursor:pointer;box-shadow:0 4px 14px color-mix(in srgb, var(--apx-primary) 8%, transparent)}
 .topNotif svg{width:19px;height:19px}
-.topNotif b{position:absolute;top:-6px;right:-6px;min-width:19px;height:19px;padding:0 5px;border-radius:99px;background:#f08a24;color:#fff;font-size:10.5px;font-weight:800;display:grid;place-items:center;border:2px solid var(--skin-bg,#f3f7fc)}
-.topNotif.hasAlert b{background:#d64545}
+.topNotif b{position:absolute;top:-6px;right:-6px;min-width:19px;height:19px;padding:0 5px;border-radius:99px;background:var(--apx-warning-solid);color:var(--apx-on-accent);font-size:10.5px;font-weight:800;display:grid;place-items:center;border:2px solid var(--skin-bg,#f3f7fc)}
+.topNotif.hasAlert b{background:var(--apx-danger-solid)}
 .topNotif.ring svg{animation:notifRing .8s ease-in-out 2}
 @keyframes notifRing{0%,100%{transform:rotate(0)}20%{transform:rotate(16deg)}40%{transform:rotate(-14deg)}60%{transform:rotate(9deg)}80%{transform:rotate(-6deg)}}
 .notifPanel{position:absolute;right:0;top:calc(100% + 10px);z-index:60;width:min(390px,calc(100vw - 20px));max-height:min(620px,calc(100vh - 90px));display:flex;flex-direction:column;border-radius:16px;background:var(--skin-surface,#fff);color:var(--skin-text,#203953);border:1px solid var(--skin-line,#dce5ef);box-shadow:0 24px 60px -18px rgba(10,30,60,.5);overflow:hidden}
@@ -17,18 +17,18 @@
 .notifPush{display:flex;align-items:center;gap:8px;padding:10px 14px;font-size:12.5px;background:color-mix(in srgb,var(--skin-blue,#256ac2) 8%,transparent);color:var(--skin-text,#203953)}
 .notifPush svg{width:17px;height:17px;flex:none;color:var(--skin-blue,#256ac2)}
 .notifPush span{flex:1}
-.notifPush button{min-height:32px;padding:0 12px;border-radius:9px;border:0;background:var(--skin-blue,#256ac2);color:#fff;font-weight:700;cursor:pointer}
+.notifPush button{min-height:32px;padding:0 12px;border-radius:9px;border:0;background:var(--skin-blue,#256ac2);color:var(--apx-on-accent);font-weight:700;cursor:pointer}
 .notifPush button:disabled{opacity:.5;cursor:default}
-:root[data-theme="dark"] .notifPush button{color:#07111f}
-.notifError{padding:8px 14px;font-size:12.5px;color:#d64545;background:color-mix(in srgb,#d64545 10%,transparent)}
+:root[data-theme="dark"] .notifPush button{color:var(--apx-text)}
+.notifError{padding:8px 14px;font-size:12.5px;color:#d64545;background:color-mix(in srgb,var(--apx-danger-solid) 10%,transparent)}
 .notifList{overflow:auto;padding:6px}
 .notifItem{position:relative;display:flex;align-items:flex-start;gap:10px;width:100%;padding:10px;border:0;border-radius:12px;background:transparent;color:inherit;text-align:left;font:inherit;cursor:pointer}
 .notifItem:hover{background:var(--skin-elevated,#f8fafd)}
 .notifIcon{flex:none;width:34px;height:34px;border-radius:10px;display:grid;place-items:center}
 .notifIcon svg{width:17px;height:17px}
-.notifItem.alert .notifIcon{background:color-mix(in srgb,#d64545 14%,transparent);color:#d64545}
-.notifItem.action .notifIcon{background:color-mix(in srgb,#1f9d61 14%,transparent);color:#1f9d61}
-.notifItem.warning .notifIcon{background:color-mix(in srgb,#f08a24 16%,transparent);color:#e07a12}
+.notifItem.alert .notifIcon{background:color-mix(in srgb,var(--apx-danger-solid) 14%,transparent);color:#d64545}
+.notifItem.action .notifIcon{background:color-mix(in srgb,var(--apx-success-solid) 14%,transparent);color:#1f9d61}
+.notifItem.warning .notifIcon{background:color-mix(in srgb,var(--apx-warning-solid) 16%,transparent);color:#e07a12}
 .notifItem.info .notifIcon{background:color-mix(in srgb,var(--skin-blue,#256ac2) 13%,transparent);color:var(--skin-blue,#256ac2)}
 .notifText{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .notifText strong{font-size:13px}
@@ -37,11 +37,11 @@
 .notifItem.read{opacity:.6}
 .notifItem.read strong{font-weight:600}
 .notifDot{flex:none;width:9px;height:9px;margin-top:6px;border-radius:50%;background:var(--skin-blue,#256ac2)}
-.notifItem.alert .notifDot{background:#d64545}
+.notifItem.alert .notifDot{background:var(--apx-danger-solid)}
 .notifEmpty{display:flex;flex-direction:column;align-items:center;gap:8px;padding:30px;color:var(--skin-muted,#637991);font-size:13px}
 .notifEmpty svg{width:26px;height:26px}
 @media(max-width:600px){.notifPanel{position:fixed;top:68px;right:10px;left:10px;width:auto}.topNotif{width:38px}}
 /* Notifications du stock : pastille violette distincte */
-.notifItem.stock .notifIcon{background:color-mix(in srgb,#7c3aed 16%,transparent);color:#7c3aed}
-.notifItem.stock.alert .notifIcon{background:color-mix(in srgb,#d64545 14%,transparent);color:#d64545}
+.notifItem.stock .notifIcon{background:color-mix(in srgb,var(--apx-violet) 16%,transparent);color:#7c3aed}
+.notifItem.stock.alert .notifIcon{background:color-mix(in srgb,var(--apx-danger-solid) 14%,transparent);color:#d64545}
 .notifItem.stock:not(.read){box-shadow:inset 3px 0 0 #7c3aed}

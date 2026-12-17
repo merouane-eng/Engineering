@@ -1,0 +1,137 @@
+/* ==========================================================================
+   SOPHAL APEX — Design system (tokens centralisés)
+   Toutes les couleurs de l'application passent par ces variables.
+   Thème sombre = valeur par défaut (choix historique), thème clair via
+   :root[data-theme="light"]. Les anciennes familles de variables des modules
+   (--skin-*, --sm-*, --s-*, --k-*, --aimi-*, --hm-*, --pf-*, --ms-*) sont
+   des alias de ces jetons.
+   ========================================================================== */
+:root, :root[data-theme="dark"] {
+  color-scheme: dark;
+  --apx-bg: #101827;
+  --apx-surface: #182437;
+  --apx-surface-2: #1d2b40;
+  --apx-surface-3: #24354d;
+  --apx-field: #131e2f;
+  --apx-border: #304158;
+  --apx-border-strong: #3d5270;
+  --apx-text: #f1f5f9;
+  --apx-text-2: #cbd5e1;
+  --apx-muted: #a7b4c6;
+  --apx-subtle: #7d8ca1;
+  --apx-primary: #65a5f5;
+  --apx-primary-hover: #86b9f8;
+  --apx-primary-solid: #2f6fc6;
+  --apx-primary-solid-hover: #3a7dd6;
+  --apx-primary-soft: #1b3150;
+  --apx-on-primary: #ffffff;
+  --apx-secondary: #94a3b8;
+  --apx-secondary-soft: #233247;
+  --apx-success: #34c38f;
+  --apx-success-solid: #1f8f66;
+  --apx-success-soft: #143630;
+  --apx-success-text: #4fd3a0;
+  --apx-warning: #f2b84b;
+  --apx-warning-solid: #d99420;
+  --apx-warning-soft: #3a2f17;
+  --apx-warning-text: #f5c665;
+  --apx-danger: #f16b70;
+  --apx-danger-solid: #c94046;
+  --apx-danger-soft: #3d1f27;
+  --apx-danger-text: #f58a8e;
+  --apx-violet: #a99cf5;
+  --apx-violet-soft: #2a2647;
+  --apx-on-accent: #ffffff;
+  --apx-focus: 0 0 0 3px rgba(101, 165, 245, .28);
+  --apx-shadow-sm: 0 1px 2px rgba(0, 0, 0, .28);
+  --apx-shadow: 0 10px 28px rgba(0, 0, 0, .30);
+  --apx-shadow-lg: 0 24px 64px rgba(0, 0, 0, .45);
+  --apx-overlay: rgba(4, 9, 18, .72);
+  /* Sidebar (bleu nuit dans les deux thèmes) */
+  --apx-sidebar: #0c1422;
+  --apx-sidebar-2: #131e31;
+  --apx-sidebar-active: #18304f;
+  --apx-sidebar-border: #1b2a40;
+  --apx-sidebar-text: #c3cedc;
+  --apx-sidebar-muted: #7f8ea3;
+  --apx-sidebar-strong: #ffffff;
+  --apx-sidebar-accent: #7db4f7;
+  /* Bandeaux / en-têtes de page */
+  --apx-hero-1: #15253c;
+  --apx-hero-2: #1b3557;
+  --apx-hero-text: #f1f5f9;
+  --apx-hero-muted: #b4c2d4;
+  /* Graphiques (palette catégorielle unique) */
+  --apx-chart-1: #65a5f5;
+  --apx-chart-2: #34c38f;
+  --apx-chart-3: #f2b84b;
+  --apx-chart-4: #f16b70;
+  --apx-chart-5: #a99cf5;
+  --apx-chart-6: #94a3b8;
+  --apx-chart-grid: #2a3a51;
+  --apx-radius-sm: 8px;
+  --apx-radius: 12px;
+  --apx-radius-lg: 16px;
+  --apx-font: Inter, "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --apx-bg: #f3f5f8;
+  --apx-surface: #ffffff;
+  --apx-surface-2: #f7f9fb;
+  --apx-surface-3: #eef2f6;
+  --apx-field: #ffffff;
+  --apx-border: #dce3eb;
+  --apx-border-strong: #c7d1dd;
+  --apx-text: #172033;
+  --apx-text-2: #3b4a60;
+  --apx-muted: #64748b;
+  --apx-subtle: #8a97a8;
+  --apx-primary: #245b9e;
+  --apx-primary-hover: #1d4c86;
+  --apx-primary-solid: #245b9e;
+  --apx-primary-solid-hover: #1d4c86;
+  --apx-primary-soft: #e8f0fa;
+  --apx-on-primary: #ffffff;
+  --apx-secondary: #64748b;
+  --apx-secondary-soft: #eef2f6;
+  --apx-success: #16845b;
+  --apx-success-solid: #16845b;
+  --apx-success-soft: #e6f4ee;
+  --apx-success-text: #12704d;
+  --apx-warning: #d99420;
+  --apx-warning-solid: #d99420;
+  --apx-warning-soft: #fbf1df;
+  --apx-warning-text: #93610d;
+  --apx-danger: #d94848;
+  --apx-danger-solid: #d94848;
+  --apx-danger-soft: #fbeaea;
+  --apx-danger-text: #b73535;
+  --apx-violet: #6553c9;
+  --apx-violet-soft: #efecfb;
+  --apx-on-accent: #ffffff;
+  --apx-focus: 0 0 0 3px rgba(36, 91, 158, .18);
+  --apx-shadow-sm: 0 1px 2px rgba(23, 32, 51, .06);
+  --apx-shadow: 0 8px 24px rgba(23, 32, 51, .08);
+  --apx-shadow-lg: 0 24px 60px rgba(23, 32, 51, .18);
+  --apx-overlay: rgba(15, 23, 42, .5);
+  --apx-sidebar: #17263c;
+  --apx-sidebar-2: #1f3250;
+  --apx-sidebar-active: #24406a;
+  --apx-sidebar-border: #263852;
+  --apx-sidebar-text: #cfd8e4;
+  --apx-sidebar-muted: #8c9bb0;
+  --apx-sidebar-strong: #ffffff;
+  --apx-sidebar-accent: #9cc6ff;
+  --apx-hero-1: #17263c;
+  --apx-hero-2: #245b9e;
+  --apx-hero-text: #ffffff;
+  --apx-hero-muted: #c9d6e6;
+  --apx-chart-1: #245b9e;
+  --apx-chart-2: #16845b;
+  --apx-chart-3: #d99420;
+  --apx-chart-4: #d94848;
+  --apx-chart-5: #6553c9;
+  --apx-chart-6: #64748b;
+  --apx-chart-grid: #e3e8ee;
+}

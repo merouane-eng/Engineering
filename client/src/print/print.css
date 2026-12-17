@@ -16,7 +16,7 @@
 .prn-rowBtn:hover{color:var(--skin-blue,#256ac2);border-color:var(--skin-blue,#256ac2)}
 .prn-rowBtn svg{width:16px;height:16px}
 .breakdownListMaster .bl-selectionBar.prn-bar{border-color:color-mix(in srgb,var(--skin-blue,#256ac2) 35%,transparent);background:color-mix(in srgb,var(--skin-blue,#256ac2) 7%,var(--skin-surface,#fff))}
-.breakdownListMaster .bl-selectionBar button.prn-primary{background:var(--skin-blue,#256ac2);border-color:var(--skin-blue,#256ac2);color:#fff;display:inline-flex;align-items:center;gap:6px}
+.breakdownListMaster .bl-selectionBar button.prn-primary{background:var(--skin-blue,#256ac2);border-color:var(--skin-blue,#256ac2);color:var(--apx-on-accent);display:inline-flex;align-items:center;gap:6px}
 .breakdownListMaster .bl-selectionBar button.prn-primary svg{width:15px;height:15px}
 .prn-listBtn{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 12px;border-radius:9px;border:1px solid var(--skin-line,#dce5ef);background:var(--skin-surface,#fff);color:var(--skin-text,#203953);cursor:pointer;font-size:12.5px;font-weight:600}
 .prn-listBtn svg{width:15px;height:15px}
@@ -37,7 +37,7 @@
 .co-color{display:flex;gap:8px;align-items:center}.co-color input[type=color]{width:46px;padding:3px;flex:none}
 .co-logoBox{border:1.5px dashed var(--skin-line,#dce5ef);border-radius:14px;padding:16px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;background:var(--skin-elevated,#f8fafd)}
 .co-logoBox.drag{border-color:var(--skin-blue,#256ac2);background:color-mix(in srgb,var(--skin-blue,#256ac2) 8%,transparent)}
-.co-logoBox img{max-width:100%;max-height:110px;object-fit:contain;background:#fff;border-radius:8px;padding:6px}
+.co-logoBox img{max-width:100%;max-height:110px;object-fit:contain;background:var(--apx-surface);border-radius:8px;padding:6px}
 .co-logoBox small{color:var(--skin-muted,#637991);font-size:12px}
 .co-logoActions{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
 .co-logoActions button,.co-actions button:not(.primary){min-height:36px;padding:0 12px;border-radius:9px;border:1px solid var(--skin-line,#dce5ef);background:var(--skin-surface,#fff);color:var(--skin-text,#203953);cursor:pointer;display:inline-flex;align-items:center;gap:6px;font-size:13px}
@@ -53,8 +53,8 @@
 .co-pvFoot{padding:6px 12px;font-size:9.5px;color:#5b6b80;display:flex;justify-content:space-between;gap:8px}
 .co-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:16px;flex-wrap:wrap;align-items:center}
 .co-actions .co-meta{margin-right:auto;font-size:12px;color:var(--skin-muted,#637991)}
-.co-msg{margin-top:10px;padding:8px 12px;border-radius:9px;font-size:13px;background:color-mix(in srgb,#14803c 12%,transparent);color:#14803c}
-.co-msg.err{background:color-mix(in srgb,#d64545 12%,transparent);color:#d64545}
+.co-msg{margin-top:10px;padding:8px 12px;border-radius:9px;font-size:13px;background:color-mix(in srgb,var(--apx-success-solid) 12%,transparent);color:#14803c}
+.co-msg.err{background:color-mix(in srgb,var(--apx-danger-solid) 12%,transparent);color:#d64545}
 @media(max-width:900px){.co-layout{grid-template-columns:1fr}}
 @media(max-width:560px){.co-grid{grid-template-columns:1fr}.co-settings{padding:14px}}
 

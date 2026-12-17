@@ -7,6 +7,7 @@ import {
   ArrowUpRight, CalendarDays, CheckCircle2, CircleAlert, Clock3, PlusCircle, ClipboardCheck,
   Filter, TrendingUp, Trash2, Pencil, ScanLine, BarChart3, PieChart, Layers, MapPin, Boxes, RotateCcw, Sun, Moon, ShieldAlert, GraduationCap, Printer, Sparkles
 } from "lucide-react";
+import "./theme/apex.css";
 import "./styles.css";
 import Effectif from "./EffectifRH.jsx";
 import {isClosedPanne,isOpenPanne,panneStatusLabel,canonicalPanneStatus} from "./panneStatus.js";

@@ -9,7 +9,7 @@
 .partsPicker input:disabled{opacity:.75}
 .partsPicker .pp-add{height:40px;white-space:nowrap}
 .partsPicker .pp-hint{margin-top:8px;font-size:10.5px;color:var(--pp-muted)}
-.partsPicker .pp-error{margin-top:8px;font-size:11px;color:#d14d4d}
+.partsPicker .pp-error{margin-top:8px;font-size:11px;color:var(--apx-danger-text)}
 .partsPicker .pp-list{display:grid;gap:7px;margin-top:11px}
 .partsPicker .pp-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 11px;border:1px solid var(--pp-line);border-left:3px solid var(--pp-accent);border-radius:9px;background:var(--pp-surface)}
 .partsPicker .pp-item strong{display:block;font-size:12px}
@@ -23,7 +23,7 @@
 .machineParts2 .mp-tabs{display:inline-flex;gap:4px;padding:4px;border-radius:11px;background:var(--pp-field);border:1px solid var(--pp-line)}
 .machineParts2 .mp-tabs button{border:0;background:transparent;color:var(--pp-muted);padding:8px 13px;border-radius:8px;font-weight:750;font-size:12px;cursor:pointer}
 .machineParts2 .mp-tabs button b{margin-left:5px;padding:1px 7px;border-radius:99px;background:var(--pp-line);font-size:10px}
-.machineParts2 .mp-tabs button.active{background:linear-gradient(135deg,#7b61ff,#3f8cff);color:#fff}
+.machineParts2 .mp-tabs button.active{background:linear-gradient(135deg,var(--apx-primary-solid),var(--apx-primary-solid));color:var(--apx-on-accent)}
 .machineParts2 .mp-tabs button.active b{background:#ffffff38}
 .machineParts2 .mp-filters{display:flex;gap:9px;flex-wrap:wrap}
 .machineParts2 .mp-filters label,.machineParts2 .modal label{display:flex;flex-direction:column;gap:5px;font-size:10px;font-weight:800;color:var(--pp-muted)}
@@ -31,18 +31,18 @@
 .machineParts2 .mp-actions{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:13px 0 10px}
 .machineParts2 .mp-actions>div{display:flex;gap:7px;flex-wrap:wrap}
 .machineParts2 .mp-intro{font-size:11px;color:var(--pp-muted)}
-.machineParts2 .mp-msg{margin-bottom:10px;padding:9px 12px;border-radius:9px;border:1px solid #9bd8b8;background:color-mix(in srgb,#21a366 12%,transparent);font-size:12px}
-.machineParts2 .mp-msg.error{border-color:#f0b4b4;background:color-mix(in srgb,#d14d4d 12%,transparent)}
+.machineParts2 .mp-msg{margin-bottom:10px;padding:9px 12px;border-radius:9px;border:1px solid var(--apx-border);background:color-mix(in srgb,var(--apx-success-solid) 12%,transparent);font-size:12px}
+.machineParts2 .mp-msg.error{border-color:var(--apx-border-strong);background:color-mix(in srgb,var(--apx-danger-solid) 12%,transparent)}
 .machineParts2 .mp-msg ul{margin:6px 0 0;padding-left:18px;font-size:11px}
 .machineParts2 .mp-table{overflow:auto;border:1px solid var(--pp-line);border-radius:11px}
 .machineParts2 table{width:100%;border-collapse:collapse;font-size:12px}
 .machineParts2 th{position:sticky;top:0;text-align:left;padding:9px 10px;background:var(--pp-field);color:var(--pp-muted);font-size:10px;text-transform:uppercase;letter-spacing:.4px;white-space:nowrap}
 .machineParts2 td{padding:9px 10px;border-top:1px solid var(--pp-line);vertical-align:top}
 .machineParts2 td small{display:block;color:var(--pp-muted);font-size:10px;margin-top:2px}
-.machineParts2 .mp-src{display:inline-block;padding:3px 8px;border-radius:99px;font-size:10px;font-weight:800;color:#fff;background:#6b7c93}
-.machineParts2 .mp-panne{background:linear-gradient(135deg,#ff6b6b,#e2455a)}
-.machineParts2 .mp-pm{background:linear-gradient(135deg,#22c1a6,#10988a)}
-.machineParts2 .mp-import{background:linear-gradient(135deg,#8f7bff,#5e60e6)}
+.machineParts2 .mp-src{display:inline-block;padding:3px 8px;border-radius:99px;font-size:10px;font-weight:800;color:var(--apx-text);background:var(--apx-secondary)}
+.machineParts2 .mp-panne{background:linear-gradient(135deg,var(--apx-danger-solid),var(--apx-danger-solid))}
+.machineParts2 .mp-pm{background:linear-gradient(135deg,var(--apx-primary-solid),var(--apx-primary-solid))}
+.machineParts2 .mp-import{background:linear-gradient(135deg,var(--apx-primary-solid),var(--apx-primary-solid))}
 .machineParts2 .mp-empty{padding:30px;text-align:center;color:var(--pp-muted);font-size:12px}
 .machineParts2 .mp-pager{display:flex;justify-content:flex-end;align-items:center;gap:10px;margin-top:9px;font-size:11px;color:var(--pp-muted)}
 .machineParts2 .mp-pager button{width:30px;height:30px;border:1px solid var(--pp-line);border-radius:8px;background:var(--pp-field);color:var(--pp-text);cursor:pointer}
@@ -50,7 +50,7 @@
 
 .mm-viewTabs{display:inline-flex;gap:4px;margin-bottom:14px;padding:4px;border-radius:12px;background:var(--skin-field,#f6f9fd);border:1px solid var(--skin-line,#dce5ef)}
 .mm-viewTabs button{border:0;background:transparent;color:var(--skin-muted,#637991);padding:9px 15px;border-radius:9px;font-weight:800;font-size:12px;cursor:pointer}
-.mm-viewTabs button.active{background:linear-gradient(135deg,#7b61ff,#3f8cff);color:#fff;box-shadow:0 6px 16px #5b6cff33}
+.mm-viewTabs button.active{background:linear-gradient(135deg,var(--apx-primary-solid),var(--apx-primary-solid));color:var(--apx-on-accent);box-shadow:0 6px 16px color-mix(in srgb, var(--apx-primary) 20%, transparent)}
 .pmPartsField{display:flex;flex-direction:column;gap:7px;grid-column:1/-1}
 .pmPartsField .pmPartsTitle{font-size:12px;font-weight:800;color:var(--skin-text,#203953)}
 .machineParts2 .mp-actions button{height:35px;padding:0 12px;font-size:12px;font-weight:750;border-radius:9px}
