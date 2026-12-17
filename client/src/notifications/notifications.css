@@ -17,7 +17,7 @@
 .notifPush{display:flex;align-items:center;gap:8px;padding:10px 14px;font-size:12.5px;background:color-mix(in srgb,var(--skin-blue,#256ac2) 8%,transparent);color:var(--skin-text,#203953)}
 .notifPush svg{width:17px;height:17px;flex:none;color:var(--skin-blue,#256ac2)}
 .notifPush span{flex:1}
-.notifPush button{min-height:32px;padding:0 12px;border-radius:9px;border:0;background:var(--skin-blue,#256ac2);color:var(--apx-on-accent);font-weight:700;cursor:pointer}
+.notifPush button{min-height:32px;padding:0 12px;border-radius:9px;border:0;background:var(--apx-primary-solid);color:var(--apx-on-accent);font-weight:700;cursor:pointer}
 .notifPush button:disabled{opacity:.5;cursor:default}
 :root[data-theme="dark"] .notifPush button{color:var(--apx-text)}
 .notifError{padding:8px 14px;font-size:12.5px;color:#d64545;background:color-mix(in srgb,var(--apx-danger-solid) 10%,transparent)}

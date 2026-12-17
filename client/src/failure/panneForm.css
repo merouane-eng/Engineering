@@ -94,7 +94,7 @@
 .pf-src-import{background:color-mix(in srgb,var(--pf-teal) 16%,transparent); color:var(--pf-teal)}
 .pf-reuse{padding:6px 12px; border-radius:9px; font-size:12.5px; font-weight:600; cursor:pointer; color:var(--pf-accent);
   background:transparent; border:1px solid color-mix(in srgb,var(--pf-accent) 40%,transparent)}
-.pf-reuse:hover{background:var(--pf-accent); color:var(--apx-on-accent)}
+.pf-reuse:hover{background:var(--apx-primary-solid); color:var(--apx-on-accent)}
 .pf-empty{padding:22px; text-align:center; border-radius:14px; font-size:13.5px; color:var(--pf-muted); background:var(--pf-soft); border:1px dashed var(--pf-line)}
 
 /* Résumé */

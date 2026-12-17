@@ -111,7 +111,7 @@
 .pmcal-miniDay.has.late small{background:var(--apx-danger-solid)}
 .pmcal-miniDay.has.postponed small{background:var(--apx-violet)}
 .pmcal-miniDay.current{border-color:var(--skin-blue,#256ac2)}
-.pmcal-miniDay.active{background:var(--skin-blue,#256ac2);color:var(--apx-on-accent)}
+.pmcal-miniDay.active{background:var(--apx-primary-solid);color:var(--apx-on-primary)}
 .pmcal-agendaHead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:14px 2px 8px}
 .pmcal-agendaHead strong{font-size:15px;color:var(--skin-text,#203953);text-transform:capitalize}
 .pmcal-agendaHead button{min-height:34px;padding:0 12px;border-radius:9px;border:1px solid var(--skin-line,#dce5ef);background:var(--skin-surface,#fff);color:var(--skin-blue,#256ac2);font-weight:700;font-size:12px;cursor:pointer}

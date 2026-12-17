@@ -16,7 +16,7 @@
 .prn-rowBtn:hover{color:var(--skin-blue,#256ac2);border-color:var(--skin-blue,#256ac2)}
 .prn-rowBtn svg{width:16px;height:16px}
 .breakdownListMaster .bl-selectionBar.prn-bar{border-color:color-mix(in srgb,var(--skin-blue,#256ac2) 35%,transparent);background:color-mix(in srgb,var(--skin-blue,#256ac2) 7%,var(--skin-surface,#fff))}
-.breakdownListMaster .bl-selectionBar button.prn-primary{background:var(--skin-blue,#256ac2);border-color:var(--skin-blue,#256ac2);color:var(--apx-on-accent);display:inline-flex;align-items:center;gap:6px}
+.breakdownListMaster .bl-selectionBar button.prn-primary{background:var(--apx-primary-solid);border-color:var(--skin-blue,#256ac2);color:var(--apx-on-accent);display:inline-flex;align-items:center;gap:6px}
 .breakdownListMaster .bl-selectionBar button.prn-primary svg{width:15px;height:15px}
 .prn-listBtn{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 12px;border-radius:9px;border:1px solid var(--skin-line,#dce5ef);background:var(--skin-surface,#fff);color:var(--skin-text,#203953);cursor:pointer;font-size:12.5px;font-weight:600}
 .prn-listBtn svg{width:15px;height:15px}

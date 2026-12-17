@@ -68,5 +68,5 @@
 .qrScanPhoto input{display:none}
 .qrScanTools form{display:flex;gap:8px}
 .qrScanTools form input{flex:1;min-width:0;min-height:42px;padding:0 12px;border-radius:11px;border:1px solid var(--skin-line,#dce5ef);background:var(--skin-field,#f6f9fd);color:var(--skin-text,#203953);font:inherit}
-.qrScanTools form button{min-height:42px;padding:0 16px;border:0;border-radius:11px;background:var(--skin-blue,#256ac2);color:var(--apx-on-accent);font-weight:700;cursor:pointer}
+.qrScanTools form button{min-height:42px;padding:0 16px;border:0;border-radius:11px;background:var(--apx-primary-solid);color:var(--apx-on-accent);font-weight:700;cursor:pointer}
 :root[data-theme="dark"] .qrScanTools form button{color:var(--apx-text)}
