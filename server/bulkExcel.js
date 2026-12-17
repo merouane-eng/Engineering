@@ -249,7 +249,7 @@ function spreadsheet(module,rows,template=false) {
 }
 function filename(module,suffix){
   const day=new Date().toISOString().slice(0,10);
-  return "Engineering_"+module+"_"+suffix+"_"+day+".xlsx";
+  return "SOPHAL_APEX_"+module+"_"+suffix+"_"+day+".xlsx";
 }
 async function parseValidated(module,encoded,deps){
   const updateMachines=module==="machines"&&deps.mode==="update-existing";

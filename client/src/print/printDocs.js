@@ -53,7 +53,7 @@ export function companyHeader(company,{kind,number,meta=[],badge}){
   const contact2=[c.telephone&&("Tél. "+c.telephone),c.email,c.site_web].filter(Boolean).join(" · ");
   return `<header class="hd">
     <div class="hd-brand">${c.logo?`<img class="hd-logo" src="${esc(c.logo)}" alt=""/>`:`<div class="hd-mono">${esc((c.nom||"E").slice(0,1).toUpperCase())}</div>`}
-      <div class="hd-co"><strong>${esc(c.nom||"Engineering")}</strong>${c.activite?`<span>${esc(c.activite)}</span>`:`<span>${L("Gestion de maintenance","Maintenance management")}</span>`}
+      <div class="hd-co"><strong>${esc(c.nom||"SOPHAL APEX")}</strong>${c.activite?`<span>${esc(c.activite)}</span>`:`<span>${L("Gestion de maintenance","Maintenance management")}</span>`}
       ${contact?`<small>${esc(contact)}</small>`:""}${contact2?`<small>${esc(contact2)}</small>`:""}</div></div>
     <div class="hd-doc"><span class="hd-kind">${esc(kind)}</span>${number?`<b class="hd-num">${esc(number)}</b>`:""}
       ${badge?`<span class="pill ${badge.tone||""}">${esc(badge.text)}</span>`:""}
@@ -64,7 +64,7 @@ export function companyFooter(company,extra=""){
   const c=company||{};
   const legal=[c.registre_commerce&&("RC : "+c.registre_commerce),c.nif&&("NIF : "+c.nif),c.nis&&("NIS : "+c.nis),c.article_imposition&&("AI : "+c.article_imposition)].filter(Boolean).join("   ·   ");
   return `<footer class="ft">${c.pied_de_page?`<div class="ft-note">${esc(c.pied_de_page)}</div>`:""}
-    <div class="ft-row"><span>${esc(legal||c.nom||"Engineering")}</span><span>${esc(extra)}</span></div></footer>`;
+    <div class="ft-row"><span>${esc(legal||c.nom||"SOPHAL APEX")}</span><span>${esc(extra)}</span></div></footer>`;
 }
 
 export const DOC_CSS=accent=>`

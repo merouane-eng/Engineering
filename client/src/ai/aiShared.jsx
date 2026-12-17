@@ -33,18 +33,18 @@ export function Kpi({label,value,sub,tone="",icon:Icon,onClick}){const Tag=onCli
 
 /** Thème unique des graphiques (axes, grille, infobulle, couleurs). */
 export const CHART={
-  axis:{fontSize:11,fill:"#8d9ab3"},axisLine:{stroke:"#26324d"},grid:"#1a2540",
-  tooltip:{contentStyle:{background:"#111a2e",border:"1px solid #2a3756",borderRadius:10,color:"#e7ecf5",fontSize:12,boxShadow:"0 12px 30px rgba(0,0,0,.45)",padding:"8px 10px"},labelStyle:{color:"#e7ecf5",fontWeight:600,marginBottom:4},itemStyle:{padding:0},cursor:{fill:"rgba(79,140,255,.08)"}},
-  blue:"#4f8cff",cyan:"#38bdf8",violet:"#8b7cf6",amber:"#fbbf24",orange:"#fb923c",red:"#f87171",green:"#34d399",slate:"#64748b",
-  level:{LOW:"#34d399",MEDIUM:"#fbbf24",HIGH:"#fb923c",CRITICAL:"#f87171",INSUFFICIENT_DATA:"#64748b"}
+  axis:{fontSize:11,fill:"var(--apx-muted)"},axisLine:{stroke:"var(--apx-border)"},grid:"var(--apx-chart-grid)",
+  tooltip:{contentStyle:{background:"var(--apx-surface)",border:"1px solid var(--apx-border)",borderRadius:10,color:"var(--apx-text)",fontSize:12,boxShadow:"var(--apx-shadow)",padding:"8px 10px"},labelStyle:{color:"var(--apx-text)",fontWeight:600,marginBottom:4},itemStyle:{padding:0},cursor:{fill:"rgba(79,140,255,.08)"}},
+  blue:"var(--apx-primary)",cyan:"var(--apx-primary)",violet:"var(--apx-violet)",amber:"var(--apx-warning)",orange:"var(--apx-warning-solid)",red:"var(--apx-danger)",green:"var(--apx-success)",slate:"var(--apx-secondary)",
+  level:{LOW:"var(--apx-success)",MEDIUM:"var(--apx-warning)",HIGH:"var(--apx-warning-solid)",CRITICAL:"var(--apx-danger)",INSUFFICIENT_DATA:"var(--apx-secondary)"}
 };
 /** Dégradés SVG réutilisables par les graphiques Recharts. */
 export function chartDefs(){return <defs>
-  <linearGradient id="aimiBarH" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stopColor="#2f6bff" stopOpacity={.55}/><stop offset="100%" stopColor="#4f8cff"/></linearGradient>
-  <linearGradient id="aimiBarV" x1="0" y1="1" x2="0" y2="0"><stop offset="0%" stopColor="#2f6bff" stopOpacity={.55}/><stop offset="100%" stopColor="#4f8cff"/></linearGradient>
-  <linearGradient id="aimiAreaAmber" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#fbbf24" stopOpacity={.35}/><stop offset="100%" stopColor="#fbbf24" stopOpacity={0}/></linearGradient>
-  <linearGradient id="aimiAreaOrange" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#fb923c" stopOpacity={.3}/><stop offset="100%" stopColor="#fb923c" stopOpacity={0}/></linearGradient>
-  <linearGradient id="aimiAreaRed" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#f87171" stopOpacity={.35}/><stop offset="100%" stopColor="#f87171" stopOpacity={0}/></linearGradient>
+  <linearGradient id="aimiBarH" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stopColor="var(--apx-primary-solid)" stopOpacity={.55}/><stop offset="100%" stopColor="var(--apx-primary)"/></linearGradient>
+  <linearGradient id="aimiBarV" x1="0" y1="1" x2="0" y2="0"><stop offset="0%" stopColor="var(--apx-primary-solid)" stopOpacity={.55}/><stop offset="100%" stopColor="var(--apx-primary)"/></linearGradient>
+  <linearGradient id="aimiAreaAmber" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--apx-warning)" stopOpacity={.35}/><stop offset="100%" stopColor="var(--apx-warning)" stopOpacity={0}/></linearGradient>
+  <linearGradient id="aimiAreaOrange" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--apx-warning-solid)" stopOpacity={.3}/><stop offset="100%" stopColor="var(--apx-warning-solid)" stopOpacity={0}/></linearGradient>
+  <linearGradient id="aimiAreaRed" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--apx-danger)" stopOpacity={.35}/><stop offset="100%" stopColor="var(--apx-danger)" stopOpacity={0}/></linearGradient>
 </defs>;}
 export function Legend2({items}){return <div className="aimi-legend">{items.map(([label,color,kind])=><span key={label}><i className={kind||""} style={{background:color}}/>{label}</span>)}</div>;}
 
@@ -69,7 +69,7 @@ export function SourceModal({source,onClose}){
       {state.error?<ErrorBox error={state.error}/>:!state.data?<Loading label={t("Lecture de l'intervention…","Loading intervention…")}/>:
         <dl className="aimi-dl">{rows.map(([k,v])=><React.Fragment key={k}><dt>{k}</dt><dd>{v===null||v===undefined||v===""?"—":String(v)}</dd></React.Fragment>)}
           {state.data.pieces?.length>0&&<><dt>{t("Pièces (historique)","Parts (history)")}</dt><dd>{state.data.pieces.map(p=>`${p.reference||""} ${p.nom||""} ×${p.quantite}`).join(" ; ")}</dd></>}</dl>}
-      <p className="aimi-note">{t("Donnée lue directement dans la base Engineering (lecture seule).","Read directly from the Engineering database (read-only).")}</p>
+      <p className="aimi-note">{t("Donnée lue directement dans la base SOPHAL APEX (lecture seule).","Read directly from the SOPHAL APEX database (read-only).")}</p>
     </div></div>;
 }
 

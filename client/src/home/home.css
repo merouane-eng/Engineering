@@ -133,3 +133,33 @@ button.hm-card:hover .hm-cardCta svg{transform:translateX(3px)}
 :root[data-theme="light"] .hm-cardCta{color:var(--apx-on-accent);background:linear-gradient(135deg,var(--c1),var(--c2))}
 :root[data-theme="light"] button.hm-card:focus-visible{outline-color:var(--c1)}
 :root[data-theme="light"] .presetBanner{color:#2b2f5e;background:linear-gradient(90deg,var(--apx-surface-3),var(--apx-violet-soft))}
+
+/* ===== SOPHAL APEX — Accueil sobre et professionnel (identique clair / sombre) ===== */
+:root[data-theme] .hm-hero{color:var(--apx-hero-text);background:radial-gradient(520px 260px at 92% 0%,color-mix(in srgb,var(--apx-primary) 22%,transparent),transparent 70%),linear-gradient(118deg,var(--apx-hero-1) 0%,var(--apx-hero-1) 38%,var(--apx-hero-2) 100%);border:1px solid color-mix(in srgb,var(--apx-hero-2) 60%,var(--apx-border));box-shadow:var(--apx-shadow);min-height:200px;border-radius:var(--apx-radius-lg)}
+:root[data-theme] .hm-hero::before{background:linear-gradient(transparent 0 calc(100% - 1px),rgba(255,255,255,.05) 0) 0 0/100% 32px,linear-gradient(90deg,transparent 0 calc(100% - 1px),rgba(255,255,255,.05) 0) 0 0/32px 100%;mask-image:linear-gradient(90deg,transparent 30%,#000 100%);-webkit-mask-image:linear-gradient(90deg,transparent 30%,#000 100%)}
+:root[data-theme] .hm-hero p{color:var(--apx-hero-muted)}
+:root[data-theme] .hm-eyebrow{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);color:var(--apx-hero-text)}
+:root[data-theme] .hm-heroMeta>span{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.14);color:var(--apx-hero-text)}
+:root[data-theme] .hm-blob{filter:none;opacity:1;background:none!important;border:1px solid rgba(255,255,255,.12)}
+:root[data-theme] .hm-blob.b1{width:150px;height:150px;right:0;top:-6px;box-shadow:0 0 0 18px rgba(255,255,255,.025),0 0 0 38px rgba(255,255,255,.02)}
+:root[data-theme] .hm-blob.b2,:root[data-theme] .hm-blob.b3{display:none}
+:root[data-theme] .hm-heroIcon{right:38px;top:32px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);backdrop-filter:none}
+:root[data-theme] .hm-heroIcon svg{color:var(--apx-hero-text)}
+/* Cartes KPI : surface neutre, filet de couleur sémantique */
+.hm-blue,.hm-teal{--c1:var(--apx-primary);--c2:var(--apx-primary-soft)}
+.hm-violet{--c1:var(--apx-violet);--c2:var(--apx-violet-soft)}
+.hm-orange,.hm-amber{--c1:var(--apx-warning);--c2:var(--apx-warning-soft);--c1t:var(--apx-warning-text)}
+.hm-green{--c1:var(--apx-success);--c2:var(--apx-success-soft)}
+.hm-red{--c1:var(--apx-danger);--c2:var(--apx-danger-soft)}
+:root[data-theme] .hm-card{color:var(--apx-text);background:var(--apx-surface);border:1px solid var(--apx-border);border-radius:var(--apx-radius-lg);box-shadow:var(--apx-shadow-sm);transition:transform .18s,box-shadow .18s,border-color .18s}
+:root[data-theme] .hm-card::after{width:auto;height:3px;inset:0 0 auto 0;border-radius:0;background:var(--c1);opacity:.9}
+:root[data-theme] .hm-card::before{display:none}
+:root[data-theme] button.hm-card:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--c1) 45%,var(--apx-border));box-shadow:var(--apx-shadow)}
+:root[data-theme] button.hm-card:focus-visible{outline:2px solid var(--apx-primary);outline-offset:2px}
+:root[data-theme] .hm-cardIcon{color:var(--c1t,var(--c1));background:var(--c2);border:1px solid color-mix(in srgb,var(--c1) 22%,transparent)}
+:root[data-theme] .hm-cardGo{color:var(--apx-muted);background:var(--apx-surface-2);border:1px solid var(--apx-border)}
+:root[data-theme] .hm-cardValue{color:var(--apx-text);text-shadow:none}
+:root[data-theme] .hm-cardLabel{color:var(--apx-text)}
+:root[data-theme] .hm-cardNote{color:var(--apx-muted)}
+:root[data-theme] .hm-cardCta{color:var(--c1t,var(--c1));background:var(--c2)}
+:root[data-theme] .presetBanner{color:var(--apx-text);background:var(--apx-primary-soft)}

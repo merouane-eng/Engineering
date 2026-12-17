@@ -135,3 +135,10 @@
   --apx-chart-6: #64748b;
   --apx-chart-grid: #e3e8ee;
 }
+/* Alias génériques utilisés par d'anciens écrans (Autorisations, etc.) */
+:root, :root[data-theme] {
+  --surface: var(--apx-surface);
+  --surface-secondary: var(--apx-surface-2);
+  --text: var(--apx-text);
+  --muted: var(--apx-muted);
+}

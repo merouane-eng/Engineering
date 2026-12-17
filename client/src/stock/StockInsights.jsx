@@ -37,7 +37,7 @@ export function Reports({api}){
     </div>
     {err&&<Notice message={{err}}/>}
     {loading||!data?<div className="stk-skel tall"/>:<>
-      <h3 className="stk-reportTitle">{data.titre}<small>Engineering · {new Date().toLocaleString("fr-FR")} · {data.lignes.length} ligne(s)</small></h3>
+      <h3 className="stk-reportTitle">{data.titre}<small>SOPHAL APEX · {new Date().toLocaleString("fr-FR")} · {data.lignes.length} ligne(s)</small></h3>
       {!data.lignes.length?<div className="stk-empty">Aucune donnée pour ce rapport.</div>:
       <div className="tableWrap stk-table"><table><thead><tr>{data.colonnes.map(c=><th key={c}>{c}</th>)}</tr></thead>
         <tbody>{data.lignes.slice(0,1500).map((r,i)=><tr key={i}>{r.map((c,j)=><td key={j} className={typeof c==="number"?"num":""}>{typeof c==="number"?fmt(c):c}</td>)}</tr>)}</tbody></table></div>}

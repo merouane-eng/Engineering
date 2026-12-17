@@ -1,9 +1,9 @@
-/* Notifications push Engineering : affichage et ouverture de l'application. */
+/* Notifications push SOPHAL APEX : affichage et ouverture de l'application. */
 self.addEventListener("push", event => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch { data = { body: event.data && event.data.text() }; }
   const urgent = data.niveau === "alert" || data.niveau === "action";
-  event.waitUntil(self.registration.showNotification(data.title || "Engineering", {
+  event.waitUntil(self.registration.showNotification(data.title || "SOPHAL APEX", {
     body: data.body || "",
     tag: data.tag || undefined,
     renotify: Boolean(data.tag),

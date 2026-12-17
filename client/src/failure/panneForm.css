@@ -3,7 +3,7 @@
   --pf-bg:var(--skin-bg,#f3f7fc); --pf-card:var(--skin-surface,#fff); --pf-soft:var(--skin-elevated,#f8fafd);
   --pf-field:var(--skin-field,#f6f9fd); --pf-line:var(--skin-line,#dce5ef); --pf-text:var(--skin-text,#203953);
   --pf-muted:var(--skin-muted,#637991); --pf-accent:var(--skin-blue,#256ac2);
-  --pf-orange:var(--apx-warning); --pf-violet:var(--apx-violet); --pf-teal:var(--apx-primary); --pf-green:var(--apx-success); --pf-red:var(--apx-danger);
+  --pf-orange:var(--apx-warning-text); --pf-violet:var(--apx-violet); --pf-teal:var(--apx-primary); --pf-green:var(--apx-success); --pf-red:var(--apx-danger);
   display:flex; flex-direction:column; gap:18px; color:var(--pf-text); max-width:1320px; margin:0 auto; width:100%;
 }
 .panneForm *{box-sizing:border-box}

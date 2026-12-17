@@ -1,71 +1,71 @@
 {
-  "name": "Engineering - Maintenance",
-  "short_name": "Engineering",
-  "description": "Gestion des pannes, PM et operating time — site pharmaceutique",
+  "name": "SOPHAL APEX — Engineering Management System",
+  "short_name": "SOPHAL APEX",
+  "description": "SOPHAL APEX — Engineering Management System. Engineering Excellence. Industrial Performance.",
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#07111f",
-  "theme_color": "#07111f",
+  "background_color": "#101827",
+  "theme_color": "#17263c",
   "lang": "fr",
   "scope": "/",
   "icons": [
     {
-      "src": "/engineering-logo.svg",
+      "src": "/sophal-apex-logo.svg",
       "sizes": "72x72",
       "type": "image/svg+xml",
       "purpose": "any"
     },
     {
-      "src": "/engineering-logo.svg",
+      "src": "/sophal-apex-logo.svg",
       "sizes": "96x96",
       "type": "image/svg+xml",
       "purpose": "any"
     },
     {
-      "src": "/engineering-logo.svg",
+      "src": "/sophal-apex-logo.svg",
       "sizes": "128x128",
       "type": "image/svg+xml",
       "purpose": "any"
     },
     {
-      "src": "/engineering-logo.svg",
+      "src": "/sophal-apex-logo.svg",
       "sizes": "144x144",
       "type": "image/svg+xml",
       "purpose": "any"
     },
     {
-      "src": "/engineering-logo.svg",
+      "src": "/sophal-apex-logo.svg",
       "sizes": "152x152",
       "type": "image/svg+xml",
       "purpose": "any"
     },
     {
-      "src": "/engineering-logo.svg",
+      "src": "/sophal-apex-logo.svg",
       "sizes": "192x192",
       "type": "image/svg+xml",
       "purpose": "any"
     },
     {
-      "src": "/engineering-logo.svg",
+      "src": "/sophal-apex-logo.svg",
       "sizes": "384x384",
       "type": "image/svg+xml",
       "purpose": "any"
     },
     {
-      "src": "/engineering-logo.svg",
+      "src": "/sophal-apex-logo.svg",
       "sizes": "512x512",
       "type": "image/svg+xml",
       "purpose": "any"
     },
     {
-      "src": "/engineering-logo.svg",
+      "src": "/sophal-apex-maskable.svg",
       "sizes": "512x512",
       "type": "image/svg+xml",
       "purpose": "maskable"
     },
     {
-      "src": "/engineering-logo.svg",
+      "src": "/sophal-apex-logo.svg",
       "sizes": "180x180",
       "type": "image/svg+xml"
     }
@@ -82,7 +82,7 @@
       "url": "/?module=accueil",
       "icons": [
         {
-          "src": "/engineering-logo.svg",
+          "src": "/sophal-apex-logo.svg",
           "sizes": "512x512",
           "type": "image/svg+xml"
         }
@@ -94,7 +94,7 @@
       "url": "/?module=saisie",
       "icons": [
         {
-          "src": "/engineering-logo.svg",
+          "src": "/sophal-apex-logo.svg",
           "sizes": "512x512",
           "type": "image/svg+xml"
         }
@@ -106,7 +106,7 @@
       "url": "/?module=liste",
       "icons": [
         {
-          "src": "/engineering-logo.svg",
+          "src": "/sophal-apex-logo.svg",
           "sizes": "512x512",
           "type": "image/svg+xml"
         }
@@ -118,7 +118,7 @@
       "url": "/?module=pm",
       "icons": [
         {
-          "src": "/engineering-logo.svg",
+          "src": "/sophal-apex-logo.svg",
           "sizes": "512x512",
           "type": "image/svg+xml"
         }

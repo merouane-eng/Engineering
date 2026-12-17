@@ -1,5 +1,5 @@
 /* ============================================================
-   Enregistrement du Service Worker — Engineering PWA
+   Enregistrement du Service Worker — SOPHAL APEX PWA
    ============================================================ */
 
 export function registerSW() {

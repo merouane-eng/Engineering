@@ -1,0 +1,103 @@
+/* ================================================================
+   SOPHAL APEX — COQUE DE L'APPLICATION (sidebar, marque, connexion)
+   Importé après styles.css. La sidebar est bleu nuit dans les deux
+   thèmes : ses jetons sont redéfinis localement, toutes les règles
+   internes (y compris les anciennes surcharges claires) en héritent.
+   ================================================================ */
+:root { font-family: var(--apx-font); }
+body { background: var(--apx-bg); color: var(--apx-text); -webkit-font-smoothing: antialiased; }
+
+:root[data-theme] .sidebar, :root .sidebar {
+  --apx-bg: var(--apx-sidebar); --apx-surface: var(--apx-sidebar-2); --apx-surface-2: var(--apx-sidebar-2);
+  --apx-surface-3: var(--apx-sidebar-active); --apx-field: var(--apx-sidebar-2);
+  --apx-border: var(--apx-sidebar-border); --apx-border-strong: var(--apx-sidebar-border);
+  --apx-text: var(--apx-sidebar-strong); --apx-text-2: var(--apx-sidebar-text); --apx-muted: var(--apx-sidebar-muted);
+  --apx-primary: var(--apx-sidebar-accent); --apx-primary-soft: var(--apx-sidebar-active);
+  --skin-bg: var(--apx-sidebar); --skin-surface: var(--apx-sidebar-2); --skin-elevated: var(--apx-sidebar-2);
+  --skin-line: var(--apx-sidebar-border); --skin-text: var(--apx-sidebar-strong); --skin-muted: var(--apx-sidebar-muted); --skin-blue: var(--apx-sidebar-accent);
+  background: var(--apx-sidebar); border-right: 1px solid var(--apx-sidebar-border); box-shadow: none; color: var(--apx-sidebar-text);
+}
+.sidebar .brand { height: auto; min-height: 58px; padding: 2px 8px 16px; margin-bottom: 6px; border-bottom: 1px solid var(--apx-sidebar-border); }
+.sidebar .brand > img { width: 40px; height: 40px; flex: 0 0 40px; border-radius: 11px; filter: drop-shadow(0 6px 14px rgba(0,0,0,.35)); }
+.sidebar .brand > span { min-width: 0; }
+.sidebar .brand > span strong { font-size: 16px; font-weight: 800; letter-spacing: .08em; color: var(--apx-sidebar-strong); line-height: 1.1; white-space: nowrap; }
+.sidebar .brand > span small { margin-top: 3px; font-size: 8.5px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--apx-sidebar-muted); line-height: 1.25; }
+
+/* Navigation : icônes monochromes cohérentes, état actif bleu */
+.sidebar nav button.moduleNav {
+  --module-color: var(--apx-sidebar-muted); --module-bg: rgba(255,255,255,.04);
+  --module-bg-active: color-mix(in srgb, var(--apx-sidebar-accent) 22%, transparent); --module-border: rgba(255,255,255,.06);
+  color: var(--apx-sidebar-text); font-size: 12.5px;
+}
+:root[data-theme] .sidebar nav button.moduleNav:hover { background: var(--apx-sidebar-2); border-color: transparent; color: var(--apx-sidebar-strong); }
+:root[data-theme] .sidebar nav button.moduleNav:hover .moduleNavIcon { color: var(--apx-sidebar-strong); }
+:root[data-theme] .sidebar nav button.moduleNav.active { color: var(--apx-sidebar-strong); background: var(--apx-sidebar-active); border-color: transparent; box-shadow: inset 3px 0 var(--apx-sidebar-accent); }
+:root[data-theme] .sidebar nav button.moduleNav.active .moduleNavIcon { color: var(--apx-sidebar-accent); background: var(--module-bg-active); }
+.sidebar nav button.moduleNav:focus-visible, .sidebar button:focus-visible { outline: 2px solid var(--apx-sidebar-accent); outline-offset: 1px; }
+:root[data-theme] .sidebar .themePickerLabel { color: var(--apx-sidebar-muted); }
+:root[data-theme] .sidebar .themePickerOptions { background: var(--apx-sidebar-2); border-color: var(--apx-sidebar-border); }
+:root[data-theme] .sidebar .themePickerOptions button { color: var(--apx-sidebar-muted); }
+:root[data-theme] .sidebar .themePickerOptions button.selected { background: var(--apx-sidebar-active); border-color: transparent; color: var(--apx-sidebar-strong); box-shadow: none; }
+:root[data-theme] .sidebar .userBlock { border-top-color: var(--apx-sidebar-border); }
+:root[data-theme] .sidebar .userBlock strong { color: var(--apx-sidebar-strong); }
+:root[data-theme] .sidebar .userBlock small { color: var(--apx-sidebar-muted); }
+:root[data-theme] .sidebar .userBlock button { color: var(--apx-sidebar-muted); }
+:root[data-theme] .sidebar .userBlock button:hover { color: var(--apx-sidebar-strong); }
+:root[data-theme] .sidebar .userBlockMenu .userBlockProfile:hover { background: var(--apx-sidebar-2); }
+:root[data-theme] .sidebar .avatar { background: var(--apx-primary-solid); color: #fff; }
+:root[data-theme] .sidebar .profileMenu { background: var(--apx-sidebar-2); border-color: var(--apx-sidebar-border); }
+:root[data-theme] .sidebar .profileMenu button { color: var(--apx-sidebar-text); }
+:root[data-theme] .sidebar .profileMenu button:hover { background: var(--apx-sidebar-active); }
+
+/* Marque dans l'en-tête */
+.mobileTopbarBrand strong { letter-spacing: .06em; font-weight: 800; }
+
+/* Page de connexion */
+:root[data-theme] .loginPage { background: radial-gradient(1200px 600px at 50% -10%, color-mix(in srgb, var(--apx-primary) 16%, transparent), transparent 60%), var(--apx-bg); }
+:root[data-theme] .loginCard { background: var(--apx-surface); border-color: var(--apx-border); box-shadow: var(--apx-shadow-lg); }
+.loginBrand { width: 96px; height: 96px; margin: 0 auto 6px; }
+.loginBrand img { filter: drop-shadow(0 12px 24px rgba(23,38,60,.35)); }
+:root[data-theme] .loginCard h1.apxLoginTitle { margin: 4px 0 0; color: var(--apx-text); font-size: 26px; font-weight: 800; letter-spacing: .12em; }
+.loginCard > p.apxLoginSubtitle { margin: 0; color: var(--apx-primary); font-size: 11px; font-weight: 700; letter-spacing: .2em; }
+.loginCard > p.apxLoginSlogan { margin: 2px 0 14px; color: var(--apx-muted); font-size: 12.5px; font-style: italic; }
+@media (max-width: 480px) { .loginBrand { width: 80px; height: 80px; } :root[data-theme] .loginCard h1.apxLoginTitle { font-size: 22px; } }
+
+/* Contrôles communs harmonisés */
+:root[data-theme] .primary { background: var(--apx-primary-solid); color: var(--apx-on-primary); }
+:root[data-theme] .primary:hover:not(:disabled) { background: var(--apx-primary-solid-hover); }
+:root[data-theme] :where(input, select, textarea):focus-visible { border-color: var(--apx-primary); box-shadow: var(--apx-focus); outline: none; }
+::selection { background: color-mix(in srgb, var(--apx-primary) 30%, transparent); }
+:root[data-theme] ::-webkit-scrollbar { width: 10px; height: 10px; }
+:root[data-theme] ::-webkit-scrollbar-thumb { background: var(--apx-border-strong); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
+:root[data-theme] ::-webkit-scrollbar-track { background: transparent; }
+
+/* ================================================================
+   Bandeaux d'en-tête des modules : même bandeau bleu nuit dans les deux
+   thèmes. Les jetons sont redéfinis localement (texte clair), y compris
+   les alias propres à chaque module. Les sélecteurs sont renforcés
+   ([data-theme] répété) pour passer devant les anciennes surcharges
+   chargées à la demande avec chaque module.
+   ================================================================ */
+:root:root[data-theme][data-theme] :is(.hm-hero,.machineMaster .mm-hero,.pmcal-hero,.stk-hero,.stk-top,.skm-hero,.pf-hero,.ef-hero,.sm-hero,.ds-hero,.ms-hero,.statsHero,.dashboardHero,.stk-nav) {
+  --apx-text: var(--apx-hero-text); --apx-text-2: var(--apx-hero-muted); --apx-muted: var(--apx-hero-muted); --apx-subtle: var(--apx-hero-muted);
+  --apx-surface: rgba(255,255,255,.08); --apx-surface-2: rgba(255,255,255,.06); --apx-surface-3: rgba(255,255,255,.12); --apx-field: rgba(255,255,255,.08);
+  --apx-border: rgba(255,255,255,.16); --apx-border-strong: rgba(255,255,255,.24);
+  --apx-primary: #9cc6ff; --apx-primary-soft: rgba(156,198,255,.16);
+  --skin-text: var(--apx-hero-text); --skin-muted: var(--apx-hero-muted); --skin-line: rgba(255,255,255,.16); --skin-surface: rgba(255,255,255,.08); --skin-elevated: rgba(255,255,255,.06); --skin-blue: #9cc6ff;
+  --sm-text: var(--apx-hero-text); --sm-muted: var(--apx-hero-muted); --sm-subtle: var(--apx-hero-muted); --sm-border: rgba(255,255,255,.16); --sm-card: rgba(255,255,255,.08); --sm-panel: rgba(255,255,255,.08); --sm-panel2: rgba(255,255,255,.06);
+  --s-text: var(--apx-hero-text); --s-muted: var(--apx-hero-muted); --s-line: rgba(255,255,255,.16); --s-card: rgba(255,255,255,.08); --s-soft: rgba(255,255,255,.06); --s-accent: #9cc6ff;
+  --k-text: var(--apx-hero-text); --k-muted: var(--apx-hero-muted); --k-line: rgba(255,255,255,.16); --k-card: rgba(255,255,255,.08); --k-soft: rgba(255,255,255,.06); --k-accent: #9cc6ff;
+  --pf-text: var(--apx-hero-text); --pf-muted: var(--apx-hero-muted); --pf-line: rgba(255,255,255,.16); --pf-card: rgba(255,255,255,.08); --pf-soft: rgba(255,255,255,.06); --pf-accent: #9cc6ff;
+  --hm-text: var(--apx-hero-text); --hm-muted: var(--apx-hero-muted); --hm-line: rgba(255,255,255,.16);
+  --ms-text: var(--apx-hero-text); --ms-muted: var(--apx-hero-muted); --ms-line: rgba(255,255,255,.16); --ms-card: rgba(255,255,255,.08);
+  color: var(--apx-hero-text);
+}
+:root:root[data-theme][data-theme] :is(.machineMaster .mm-hero,.pmcal-hero,.stk-hero,.stk-top,.skm-hero,.pf-hero,.ef-hero,.sm-hero,.ds-hero,.ms-hero,.statsHero,.dashboardHero) {
+  background: radial-gradient(520px 260px at 92% 0%, color-mix(in srgb, #65a5f5 20%, transparent), transparent 70%), linear-gradient(118deg, var(--apx-hero-1) 0%, var(--apx-hero-1) 38%, var(--apx-hero-2) 100%);
+  border: 1px solid color-mix(in srgb, var(--apx-hero-2) 60%, var(--apx-border));
+  box-shadow: var(--apx-shadow);
+}
+:root:root[data-theme][data-theme] .stk-nav { background: var(--apx-hero-1); border: 1px solid color-mix(in srgb, var(--apx-hero-2) 50%, transparent); box-shadow: var(--apx-shadow-sm); }
+:root:root[data-theme][data-theme] .stk-nav .stk-navGroup button.active { color: #fff; background: rgba(156,198,255,.16); box-shadow: inset 3px 0 0 #9cc6ff; }
+:root:root[data-theme][data-theme] :is(.machineMaster .mm-hero,.pmcal-hero,.stk-hero,.stk-top,.skm-hero,.pf-hero,.ef-hero,.sm-hero,.ds-hero,.ms-hero,.statsHero,.dashboardHero) :is(h1,h2,h3,strong) { color: var(--apx-hero-text); }
+:root:root[data-theme][data-theme] :is(.machineMaster .mm-hero,.pmcal-hero,.stk-hero,.stk-top,.skm-hero,.pf-hero,.ef-hero,.sm-hero,.ds-hero,.ms-hero,.statsHero,.dashboardHero) p { color: var(--apx-hero-muted); }

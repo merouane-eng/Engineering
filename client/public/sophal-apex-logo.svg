@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="SOPHAL APEX">
+  <defs>
+    <linearGradient id="apxBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1d3352"/>
+      <stop offset="1" stop-color="#245b9e"/>
+    </linearGradient>
+    <linearGradient id="apxPeak" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".92"/>
+      <stop offset="1" stop-color="#ffffff"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#apxBg)"/>
+  <rect x="10" y="10" width="492" height="492" rx="104" fill="none" stroke="#ffffff" stroke-opacity=".10" stroke-width="4"/>
+  <!-- Sommet (A stylisé) -->
+  <path d="M256 104 L404 392 H338 L256 226 L174 392 H108 Z" fill="url(#apxPeak)"/>
+  <!-- Barre de progression montante -->
+  <path d="M196 330 L246 300 L278 318 L334 270" fill="none" stroke="#65a5f5" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="256" cy="104" r="20" fill="#65a5f5"/>
+</svg>

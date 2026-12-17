@@ -425,8 +425,8 @@ input:focus, select:focus { border-color:var(--apx-primary); box-shadow:0 0 0 3p
 .ef-rh .ef-rhToggleIcon svg{width:21px;height:21px}
 .ef-rh .ef-rhToggle strong{display:block;color:var(--apx-text);font-size:13px}
 .ef-rh .ef-rhToggle small{display:block;color:var(--apx-muted);font-size:10px;margin-top:4px}
-.ef-rh .ef-rhToggleBtn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:38px;padding:9px 13px;border:1px solid var(--apx-border-strong);border-radius:10px;background:var(--apx-primary-solid);color:var(--apx-text);font-weight:750;font-size:11px;cursor:pointer;white-space:nowrap}
-.ef-rh .ef-rhToggleBtn.selected{background:var(--apx-primary-soft)}
+.ef-rh .ef-rhToggleBtn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:38px;padding:9px 13px;border:1px solid var(--apx-border-strong);border-radius:10px;background:var(--apx-surface-2);color:var(--apx-text);font-weight:750;font-size:11px;cursor:pointer;white-space:nowrap}
+.ef-rh .ef-rhToggleBtn.selected{background:var(--apx-primary-soft);color:var(--apx-primary);border-color:color-mix(in srgb,var(--apx-primary) 40%,transparent)}
 .ef-rh .ef-rhToggleBtn svg{width:15px;height:15px}
 .ef-rh .ef-rhDashboard{display:grid;gap:14px;padding:17px;border:1px solid var(--apx-border);border-radius:16px;background:linear-gradient(150deg,var(--apx-surface),var(--apx-surface))}
 .ef-rh .ef-rhDashboardHead{display:flex;justify-content:space-between;align-items:center;gap:12px}
@@ -475,7 +475,7 @@ input:focus, select:focus { border-color:var(--apx-primary); box-shadow:0 0 0 3p
 .ef-rh .ef-rhNotice svg{width:16px;height:16px}
 .ef-rh .ef-rhTabs{display:flex;flex-wrap:wrap;gap:5px;padding:3px;border:1px solid var(--apx-border);border-radius:8px}
 .ef-rh .ef-rhTabs button{cursor:pointer;border:0;border-radius:5px;padding:6px 9px;color:var(--apx-text-2);font-size:10px;background:transparent}
-.ef-rh .ef-rhTabs button.active{background:var(--apx-primary-solid);color:var(--apx-text)}
+.ef-rh .ef-rhTabs button.active{background:var(--apx-primary-solid);color:var(--apx-on-primary)}
 .ef-rh .ef-rhEventList{display:grid;margin-top:12px;max-height:260px;overflow:auto}
 .ef-rh .ef-rhEvent{display:grid;grid-template-columns:80px minmax(0,1fr) minmax(0,.8fr) 100px;gap:8px;align-items:center;border-bottom:1px solid var(--apx-border);padding:9px 0;font-size:11px}
 .ef-rh .ef-rhEvent strong{color:var(--apx-text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -522,7 +522,7 @@ input:focus, select:focus { border-color:var(--apx-primary); box-shadow:0 0 0 3p
 /* Attribution RH des PM : choix uniquement pour les administrateurs */
 .pm-serviceAssign{display:flex;align-items:center;gap:6px;min-width:180px}
 .pm-serviceAssign select{min-width:120px;max-width:180px;padding:7px 8px;border:1px solid var(--apx-border);border-radius:8px;color:var(--apx-text);background:var(--apx-surface);font-size:11px}
-.pm-serviceAssign button{padding:8px 9px;border:1px solid var(--apx-primary);border-radius:7px;background:var(--apx-primary-solid);color:var(--apx-text);font-size:10px;cursor:pointer}
+.pm-serviceAssign button{padding:8px 9px;border:1px solid var(--apx-primary);border-radius:7px;background:var(--apx-primary-solid);color:var(--apx-on-primary);font-size:10px;cursor:pointer}
 .pm-electricScope{display:flex;align-items:center;gap:9px;margin:2px 0 14px;padding:12px 14px;border:1px solid var(--apx-border);border-radius:10px;background:color-mix(in srgb, var(--apx-primary) 22%, transparent);color:var(--apx-primary);font-size:12px;font-weight:650}
 :root[data-theme="light"] .pm-electricScope{background:var(--apx-bg);color:var(--apx-primary);border-color:var(--apx-border)}
 :root[data-theme="light"] .pm-serviceAssign select{background:var(--apx-field);color:var(--apx-text-2);border-color:var(--apx-border)}
@@ -823,7 +823,7 @@ button{touch-action:manipulation}
 .adminExcelButton{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;padding:8px 13px;
   border:1px solid var(--skin-line,#315575);border-radius:9px;background:var(--skin-bg,#142a40);color:var(--skin-text,#dceafa);
   font-size:11px;font-weight:750;white-space:nowrap}
-.adminExcelButton.accent{background:var(--apx-primary-solid);border-color:var(--apx-primary);color:var(--apx-text)}
+.adminExcelButton.accent{background:var(--apx-primary-solid);border-color:var(--apx-primary-solid);color:var(--apx-on-primary)}
 .adminExcelButton:hover:not(:disabled){border-color:var(--apx-primary);filter:brightness(1.1)}
 .adminExcelButton:disabled{opacity:.5;cursor:wait}
 .adminExcelLoading{color:var(--apx-primary);font-size:11px}

@@ -5,7 +5,7 @@ import {fmt,money,dateOnly,Notice} from "./stockShared.jsx";
 import {SERIES,P,grads,MonthBars,Flow,Ranked,Donut} from "./stockCharts.jsx";
 
 // Couleurs de la santé du catalogue (anneau et légende).
-const SANTE_C={rupture:"#e5484d",critique:"#f76b15",attention:"#f2a93b",surstock:"#4f6bed",dormant:"#94a3b8",ok:"#22a06b"};
+const SANTE_C={rupture:"var(--apx-danger)",critique:"var(--apx-warning-solid)",attention:"var(--apx-warning)",surstock:"var(--apx-primary)",dormant:"var(--apx-secondary)",ok:"var(--apx-success)"};
 
 export const SANTE={rupture:["Rupture","bad"],critique:["Besoin PM non couvert","bad"],attention:["À surveiller","warn"],surstock:["Surstock","info"],dormant:["Dormante","muted"],ok:["Saine","ok"]};
 

@@ -9,7 +9,7 @@ import {ArrowDownRight,ArrowUpRight,Minus,Info} from "lucide-react";
 const lang=()=>{try{return localStorage.getItem("engineering_language")==="en"?"en-GB":"fr-FR";}catch{return "fr-FR";}};
 export const fmt=(v,digits=1)=>v===null||v===undefined||!Number.isFinite(Number(v))?"—":
  new Intl.NumberFormat(lang(),{maximumFractionDigits:digits}).format(Number(v));
-export const COLORS={primary:"var(--sm-accent)",secondary:"var(--sm-accent2)",orange:"#f4a261",red:"#ff7d88",violet:"#a798fc",blue:"#76aaff",green:"#41cfa7",muted:"var(--sm-subtle)"};
+export const COLORS={primary:"var(--sm-accent)",secondary:"var(--sm-accent2)",orange:"var(--apx-warning)",red:"var(--apx-danger)",violet:"var(--apx-violet)",blue:"var(--apx-chart-1)",green:"var(--apx-success)",muted:"var(--sm-subtle)"};
 
 const axis={stroke:"var(--sm-subtle)",fontSize:10,tickLine:false,axisLine:false};
 const grid=<CartesianGrid stroke="var(--sm-grid)" strokeDasharray="4 6" vertical={false}/>;

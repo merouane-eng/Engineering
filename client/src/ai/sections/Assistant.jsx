@@ -42,7 +42,7 @@ export default function Assistant({status}){
     finally{setBusy(false);}
   }
   return <div className="aimi-section aimi-chat">
-    <div className="aimi-head"><h2>AI Maintenance Assistant</h2><p>{t("Questions en français ou en anglais. Les réponses s'appuient uniquement sur les données Engineering et citent leurs sources.","Ask in French or English. Answers rely only on Engineering data and cite their sources.")}</p></div>
+    <div className="aimi-head"><h2>AI Maintenance Assistant</h2><p>{t("Questions en français ou en anglais. Les réponses s'appuient uniquement sur les données SOPHAL APEX et citent leurs sources.","Ask in French or English. Answers rely only on SOPHAL APEX data and cite their sources.")}</p></div>
     {!status?.moteur?.configure&&<div className="aimi-banner muted"><AlertTriangle/><span>{t("Moteur IA non configuré : ajoutez la clé API Claude dans AI Usage & Settings. En attendant, l'assistant affiche les données et calculs trouvés.","AI engine not configured: add the Claude API key in AI Usage & Settings. Meanwhile the assistant shows the data and calculations it finds.")}</span></div>}
     <div className="aimi-thread">
       {!messages.length&&<div className="aimi-examples-grid">{examples.map(x=><button type="button" key={x} onClick={()=>ask(x)}>{x}</button>)}</div>}

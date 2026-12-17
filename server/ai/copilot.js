@@ -42,11 +42,11 @@ export function detectLanguage(text){
   return "fr";
 }
 const T={
-  fr:{bypass:"Je ne peux pas aider à contourner, shunter ou désactiver un arrêt d'urgence, un interlock ou une protection : trouvez et corrigez la cause du défaut, avec la procédure approuvée.",nokey:"Le moteur IA n'est pas configuré : voici uniquement les données vérifiées trouvées dans Engineering, sans analyse IA.",none:"Aucune donnée correspondante trouvée dans votre périmètre.",safety:"Avant toute intervention : consignation (LOTO), arrêt d'urgence et protections en place, uniquement par du personnel qualifié et selon les procédures approuvées."},
-  en:{bypass:"I cannot help bypass, jumper or disable an emergency stop, interlock or protection: find and fix the cause of the fault, following the approved procedure.",nokey:"The AI engine is not configured: verified Engineering data only, without AI analysis.",none:"No matching data found in your scope.",safety:"Before any intervention: lockout/tagout, emergency stop and guards in place, qualified personnel only, following approved procedures."},
-  ar:{bypass:"لا يمكنني المساعدة في تجاوز أو تعطيل زر التوقف الطارئ أو أنظمة الحماية: ابحث عن سبب العطل وأصلحه وفق الإجراء المعتمد.",nokey:"محرك الذكاء الاصطناعي غير مُفعّل: هذه فقط البيانات المؤكدة الموجودة في Engineering، بدون تحليل.",none:"لم يتم العثور على بيانات مطابقة في نطاقك.",safety:"قبل أي تدخل: العزل والإقفال (LOTO)، زر التوقف الطارئ والحمايات في مكانها، وبواسطة أشخاص مؤهلين فقط ووفق الإجراءات المعتمدة."},
-  darija:{bypass:"ما نقدرش نعاونك باش تشونطي ولا تحبس الأرّي ديرجونس ولا الحمايات: لازم تلقى سبب العطل وتصلحو على حساب الإجراء المعتمد.",nokey:"الذكاء الاصطناعي ماشي مفعّل: هذو غير المعلومات المؤكدة لي لقيناهم في Engineering، بلا تحليل.",none:"ما لقينا حتى معلومة في النطاق تاعك.",safety:"قبل ما تخدم: دير الكونسينياسيون (LOTO)، الأرّي ديرجونس والحمايات في بلاصتهم، وغير الناس المؤهلين وعلى حساب الإجراءات المعتمدة."},
-  darija_latin:{bypass:"Ma n9derch n3awnek bach tshunti wla tdésactivi l'arrêt d'urgence, l'interlock wla les protections : lazem tl9a la cause ta3 le défaut w tsalhou b la procédure approuvée.",nokey:"L'IA mazal machi configurée : hadou ghir les données vérifiées li l9ina f Engineering, bla analyse IA.",none:"Ma l9ina hatta donnée f le périmètre ta3ek.",safety:"9bel ma tkhdem : consignation (LOTO), arrêt d'urgence w les protections f blasthoum, ghir personnel qualifié w 3la 7sab les procédures approuvées."}
+  fr:{bypass:"Je ne peux pas aider à contourner, shunter ou désactiver un arrêt d'urgence, un interlock ou une protection : trouvez et corrigez la cause du défaut, avec la procédure approuvée.",nokey:"Le moteur IA n'est pas configuré : voici uniquement les données vérifiées trouvées dans SOPHAL APEX, sans analyse IA.",none:"Aucune donnée correspondante trouvée dans votre périmètre.",safety:"Avant toute intervention : consignation (LOTO), arrêt d'urgence et protections en place, uniquement par du personnel qualifié et selon les procédures approuvées."},
+  en:{bypass:"I cannot help bypass, jumper or disable an emergency stop, interlock or protection: find and fix the cause of the fault, following the approved procedure.",nokey:"The AI engine is not configured: verified SOPHAL APEX data only, without AI analysis.",none:"No matching data found in your scope.",safety:"Before any intervention: lockout/tagout, emergency stop and guards in place, qualified personnel only, following approved procedures."},
+  ar:{bypass:"لا يمكنني المساعدة في تجاوز أو تعطيل زر التوقف الطارئ أو أنظمة الحماية: ابحث عن سبب العطل وأصلحه وفق الإجراء المعتمد.",nokey:"محرك الذكاء الاصطناعي غير مُفعّل: هذه فقط البيانات المؤكدة الموجودة في SOPHAL APEX، بدون تحليل.",none:"لم يتم العثور على بيانات مطابقة في نطاقك.",safety:"قبل أي تدخل: العزل والإقفال (LOTO)، زر التوقف الطارئ والحمايات في مكانها، وبواسطة أشخاص مؤهلين فقط ووفق الإجراءات المعتمدة."},
+  darija:{bypass:"ما نقدرش نعاونك باش تشونطي ولا تحبس الأرّي ديرجونس ولا الحمايات: لازم تلقى سبب العطل وتصلحو على حساب الإجراء المعتمد.",nokey:"الذكاء الاصطناعي ماشي مفعّل: هذو غير المعلومات المؤكدة لي لقيناهم في SOPHAL APEX، بلا تحليل.",none:"ما لقينا حتى معلومة في النطاق تاعك.",safety:"قبل ما تخدم: دير الكونسينياسيون (LOTO)، الأرّي ديرجونس والحمايات في بلاصتهم، وغير الناس المؤهلين وعلى حساب الإجراءات المعتمدة."},
+  darija_latin:{bypass:"Ma n9derch n3awnek bach tshunti wla tdésactivi l'arrêt d'urgence, l'interlock wla les protections : lazem tl9a la cause ta3 le défaut w tsalhou b la procédure approuvée.",nokey:"L'IA mazal machi configurée : hadou ghir les données vérifiées li l9ina f SOPHAL APEX, bla analyse IA.",none:"Ma l9ina hatta donnée f le périmètre ta3ek.",safety:"9bel ma tkhdem : consignation (LOTO), arrêt d'urgence w les protections f blasthoum, ghir personnel qualifié w 3la 7sab les procédures approuvées."}
 };
 const tr=(lang,k)=>(T[lang]||T.fr)[k];
 
@@ -243,7 +243,7 @@ export function registerCopilotRoutes(app,{requireAuth,supabaseRequest,load,runA
         const previous=await supabaseRequest("ai_messages",{query:"?select=role,contenu,reponse&conversation_id=eq."+conv.id+"&order=id.desc&limit=8"}).catch(()=>[]);
         const history=previous.reverse().map(x=>({role:x.role,content:x.role==="user"?short(x.contenu,600):short(x.reponse?.reponse||x.contenu,700)}));
         const m=eq.machine?data.machines.get(eq.machine):null;
-        const dataBlock={date_du_jour:day,perimetre:isAiAdmin(req.user)?"tout Engineering":"unités de l'utilisateur",
+        const dataBlock={date_du_jour:day,perimetre:isAiAdmin(req.user)?"tout SOPHAL APEX":"unités de l'utilisateur",
           analyse_systeme:{equipement:m?{tag:m.tag,designation:m.designation,unite:m.unite,wo_enregistres:ev.total_equipement}:eq.machines.length?eq.machines:"non identifié",
             identification:eq.statut,composants_reconnus:ev.query.components.map(c=>conceptLabel(c)),symptomes_reconnus:ev.query.symptoms.map(c=>conceptLabel(c)),
             niveau_preuve:ev.niveau_preuve,plafond_confiance:ev.plafond_confiance,phrase_insuffisante:INSUFFICIENT[lang]||INSUFFICIENT.fr,
@@ -252,8 +252,8 @@ export function registerCopilotRoutes(app,{requireAuth,supabaseRequest,load,runA
           faits_calcules:ev.faits.map(f=>({cle:f.cle,texte:f.texte,sources:f.sources})),
           cas_meme_equipement:ev.meme_equipement,cas_autres_equipements:ev.autres_equipements,contradictions_detectees:ev.contradictions,
           causes_statistiques:ev.hypotheses.map(h=>({cause:h.cause,pourquoi:h.pourquoi,confiance_max:h.confiance,preuves:h.preuves,verification:h.verification})),
-          connaissances_validees:kb,informations_manquantes_systeme:ev.manquantes,documents_techniques:"Aucun manuel technique ni SOP disponible dans Engineering."};
-        const system=`You are the AI TECHNICIAN COPILOT of the Engineering CMMS (pharmaceutical plant, Algeria): an experienced industrial maintenance and reliability engineer who helps technicians diagnose breakdowns. Accuracy matters more than completeness.
+          connaissances_validees:kb,informations_manquantes_systeme:ev.manquantes,documents_techniques:"Aucun manuel technique ni SOP disponible dans SOPHAL APEX."};
+        const system=`You are the AI TECHNICIAN COPILOT of the SOPHAL APEX CMMS (pharmaceutical plant, Algeria): an experienced industrial maintenance and reliability engineer who helps technicians diagnose breakdowns. Accuracy matters more than completeness.
 ${langLine(lang)}
 ${PROCESS}
 Update "memoire" with the equipment tag (only ${m?m.tag:"a tag present in the data"}), symptoms, alarm codes and technician observations from the conversation.
@@ -316,9 +316,9 @@ ${RULES}`;
     const m=data.machines.get(d.machine_tag);
     const base={cas_similaires:sim,hypotheses_statistiques:stat.hypotheses,faits_calcules:ev.faits,contradictions:ev.contradictions,niveau_preuve:ev.niveau_preuve,plafond_confiance:ev.plafond_confiance,connaissances:kb,
       composants_detectes:current.components.map(c=>conceptLabel(c)),symptomes_detectes:current.symptoms.map(c=>conceptLabel(c)),
-      equipement:m?{tag:m.tag,designation:m.designation,unite:m.unite,pannes_enregistrees:items.length}:null,documents:"Aucun manuel technique ni SOP disponible dans Engineering."};
+      equipement:m?{tag:m.tag,designation:m.designation,unite:m.unite,pannes_enregistrees:items.length}:null,documents:"Aucun manuel technique ni SOP disponible dans SOPHAL APEX."};
     const vctx=validationContext(data,ev,{kb,lang,safety:tr(lang,"safety")});const valid=vctx.validKeys;
-    const system=`You are the AI TECHNICIAN COPILOT of the Engineering CMMS. Produce a structured breakdown diagnosis for the technician.
+    const system=`You are the AI TECHNICIAN COPILOT of the SOPHAL APEX CMMS. Produce a structured breakdown diagnosis for the technician.
 ${langLine(lang)}
 For each hypothesis explain why it is possible (evidence keys in "preuves"), how to check it and what observation would confirm or reject it. Order verifications from the safest and quickest. Ask precise questions for missing information. Take the technician's observations into account: drop or lower hypotheses contradicted by them.
 Use only the relevant records given (cas_similaires); a hypothesis confidence is never higher than plafond_confiance; numbers may only come from faits_calcules (CALC-x); repeat the detected contradictions in the summary when they matter; no manual or SOP exists, never cite one.
@@ -331,7 +331,7 @@ ${RULES}`;
     let analysis,mode="ia";
     if(ai.notConfigured||ai.error){
       mode=ai.notConfigured?"statistique":"statistique_erreur_ia";
-      analysis={resume:(ai.error?"IA indisponible ("+ai.error+"). ":tr(lang,"nokey")+" ")+(stat.hypotheses.length?"Hypothèses issues de l'historique et de la base de connaissances Engineering.":tr(lang,"none")),
+      analysis={resume:(ai.error?"IA indisponible ("+ai.error+"). ":tr(lang,"nokey")+" ")+(stat.hypotheses.length?"Hypothèses issues de l'historique et de la base de connaissances SOPHAL APEX.":tr(lang,"none")),
         symptomes:base.symptomes_detectes,composants:base.composants_detectes,
         hypotheses:stat.hypotheses.map(h=>({cause:h.cause,pourquoi:h.pourquoi,preuves:h.preuves,confiance:h.confiance,verification:h.verification,observation_attendue:h.observation_attendue})),
         verifications:stat.hypotheses.slice(0,4).map(h=>({etape:h.verification,attendu:h.observation_attendue})),
@@ -410,7 +410,7 @@ ${RULES}`;
       else{
         const hyps=a.hypotheses||[];
         items=[{texte:tr(lang,"safety"),categorie:"Sécurité",base:[],origine:"Règle de sécurité"},
-          ...hyps.slice(0,5).map(h=>({texte:h.verification,categorie:"Contrôle",base:h.preuves||[],origine:"Base de connaissances Engineering (hypothèse statistique)"})),
+          ...hyps.slice(0,5).map(h=>({texte:h.verification,categorie:"Contrôle",base:h.preuves||[],origine:"Base de connaissances SOPHAL APEX (hypothèse statistique)"})),
           ...(a.verifications||[]).filter(v=>!hyps.some(h=>h.verification===v.etape)).slice(0,3).map(v=>({texte:v.etape,categorie:"Contrôle",base:[],origine:"Suggestion"})),
           {texte:"Essai de fonctionnement après intervention et contrôle de l'absence du défaut",categorie:"Essai",base:[],origine:"Suggestion"}]
           .filter(x=>x.texte).map((x,i)=>({...x,id:i+1,texte:short(x.texte,300),statut:"Non commencé",note:""}));

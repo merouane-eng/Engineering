@@ -136,7 +136,7 @@ function EffectifRH({ user, api }) {
   // La lecture restreinte ne reçoit du serveur que quatre données :
   // nom, prénom, fonction et localisations autorisées.
   if(!admin)return <div className="effectifMaster ef-rh">
-    <section className="ef-hero"><div><span className="ef-eyebrow">ENGINEERING · ÉQUIPES</span>
+    <section className="ef-hero"><div><span className="ef-eyebrow">SOPHAL APEX · ÉQUIPES</span>
       <h1>Effectifs de mon département</h1>
       <p>Collaborateurs de votre département et de vos localisations. Lecture seule.</p>
     </div><div className="ef-heroIcon"><Users/></div></section>
@@ -165,7 +165,7 @@ function EffectifRH({ user, api }) {
   </div>;
   return <div className="effectifMaster ef-rh">
     <section className="ef-hero">
-      <div><span className="ef-eyebrow">ENGINEERING · PEOPLE & OPERATIONS</span><h1>Effectif & ressources humaines</h1>
+      <div><span className="ef-eyebrow">SOPHAL APEX · PEOPLE & OPERATIONS</span><h1>Effectif & ressources humaines</h1>
         <p>Équipes, affectations, contrats et mouvements du personnel en temps réel.</p></div>
       <div className="ef-heroIcon"><Users/></div>
     </section>

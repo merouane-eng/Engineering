@@ -50,9 +50,9 @@ function Shell({onClose,access}){
   const current=NAV.find(n=>n[0]===section);
   return <div className={"aimi"+(collapsed?" nav-collapsed":"")} role="dialog" aria-label="AI Maintenance Intelligence">
     <header className="aimi-top">
-      <button type="button" className="aimi-back" onClick={onClose}><ArrowLeft/><span>{t("Retour à Engineering","Back to Engineering")}</span></button>
+      <button type="button" className="aimi-back" onClick={onClose}><ArrowLeft/><span>{t("Retour à SOPHAL APEX","Back to SOPHAL APEX")}</span></button>
       <button type="button" className="aimi-icon aimi-burger" aria-label="Menu" onClick={()=>setNavOpen(v=>!v)}>{navOpen?<X/>:<Menu/>}</button>
-      <div className="aimi-brand"><Brain/><div><strong>{full?"AI MAINTENANCE INTELLIGENCE":"AI TECHNICIAN COPILOT"}</strong><small>Engineering · {t("Branche test","Test branch")}</small></div></div>
+      <div className="aimi-brand"><Brain/><div><strong>{full?"AI MAINTENANCE INTELLIGENCE":"AI TECHNICIAN COPILOT"}</strong><small>SOPHAL APEX · {t("Branche test","Test branch")}</small></div></div>
       {full?<div className="aimi-top-right">
         <span className={"aimi-engine "+(s?.moteur?.configure?"on":"off")} title={s?.moteur?.configure?(s.moteur.fournisseurLabel+" · "+s.moteur.modele):t("Aucune clé API : analyses statistiques seulement","No API key: statistical analysis only")}>
           <Cpu/><span>{s?(s.moteur?.configure?t("Moteur IA connecté","AI engine connected")+" · "+s.moteur.modele:t("Moteur IA non configuré","AI engine not configured")):"…"}</span></span>

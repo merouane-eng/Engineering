@@ -4,7 +4,7 @@ import {ResponsiveContainer,BarChart,Bar,XAxis,YAxis,Tooltip,CartesianGrid,Refer
 import {fmt,money} from "./stockShared.jsx";
 
 // Palette unique des graphiques Stock : WO, PM, autres sorties, entrées, sorties.
-export const P={wo:"#4f6bed",pm:"#14a38b",autre:"#f2a93b",in:"#22a06b",out:"#e5484d"};
+export const P={wo:"var(--apx-chart-1)",pm:"var(--apx-chart-2)",autre:"var(--apx-chart-3)",in:"var(--apx-success)",out:"var(--apx-danger)"};
 export const KEYC={WO:P.wo,PM:P.pm,Autre:P.autre,entrees:P.in,sorties:P.out};
 export const SERIES=[["WO",P.wo],["PM",P.pm],["Autres sorties",P.autre]];
 const axis={fontSize:11,fill:"var(--skin-muted,#64748b)"};

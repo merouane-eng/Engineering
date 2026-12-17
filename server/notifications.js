@@ -149,7 +149,7 @@ export function registerNotificationRoutes(app,deps){
         for(const item of first)
           await sendPush(id,{title:(item.type==="stock"?"📦 Stock — ":"")+item.titre,body:item.message,tag:item.cle,niveau:item.niveau,type:item.type,url:"/?notif="+encodeURIComponent(item.cle)});
         if(fresh.length>3)
-          await sendPush(id,{title:"Engineering",body:`${fresh.length-3} autre(s) notification(s) en attente`,tag:"engineering-resume",niveau:"info",url:"/"});
+          await sendPush(id,{title:"SOPHAL APEX",body:`${fresh.length-3} autre(s) notification(s) en attente`,tag:"engineering-resume",niveau:"info",url:"/"});
         await upsertStates(fresh.map(item=>({effectif_id:id,cle:item.cle,push_envoye_at:now.toISOString()})));
       }
     }catch(error){console.error("[notifications] balayage",error?.message);}
@@ -182,7 +182,7 @@ export function registerNotificationRoutes(app,deps){
     try{
       await supabaseRequest(SUB_TABLE,{method:"POST",query:"?on_conflict=endpoint",prefer:"resolution=merge-duplicates,return=minimal",
         body:[{effectif_id:userId(req.user),endpoint:sub.endpoint,p256dh:sub.keys.p256dh,auth:sub.keys.auth,appareil:String(req.headers["user-agent"]||"").slice(0,200),cree_le:localTimestamp()}]});
-      const sent=await sendPush(userId(req.user),{title:"Engineering",body:"Notifications activées sur cet appareil.",tag:"engineering-test",niveau:"info",url:"/"});
+      const sent=await sendPush(userId(req.user),{title:"SOPHAL APEX",body:"Notifications activées sur cet appareil.",tag:"engineering-test",niveau:"info",url:"/"});
       res.json({ok:true,envoye:sent});
     }catch(error){res.status(502).json({error:"Activation impossible : "+error.message});}
   });

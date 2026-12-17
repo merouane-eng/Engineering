@@ -1,12 +1,13 @@
-/* Service Worker — Engineering PWA
+/* Service Worker — SOPHAL APEX PWA
  * Versionné pour forcer le renouvellement des anciennes ressources.
  */
-const CACHE_NAME = "engineering-v3-logo";
+const CACHE_NAME = "sophal-apex-v1";
 const STATIC_ASSETS = [
   "/",
   "/index.html",
   "/manifest.json",
-  "/engineering-logo.svg",
+  "/sophal-apex-logo.svg",
+  "/sophal-apex-maskable.svg",
   "/icons/icon-72x72.svg",
   "/icons/icon-96x96.svg",
   "/icons/icon-128x128.svg",

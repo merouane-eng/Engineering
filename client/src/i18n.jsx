@@ -19,7 +19,7 @@ const EN = {
   "Réessayer":"Try again",
   "Bonjour":"Hello",
   "Voici la situation de votre maintenance aujourd'hui.":"Here is your maintenance overview for today.",
-  "CENTRE DE PILOTAGE · ENGINEERING":"ENGINEERING · CONTROL CENTER",
+  "CENTRE DE PILOTAGE · SOPHAL APEX":"SOPHAL APEX · CONTROL CENTER",
   "VUE GÉNÉRALE":"OVERVIEW",
   "Machines en service":"Machines in service",
   "Techniciens actifs":"Active technicians",
@@ -226,16 +226,16 @@ const DISPLAY_FR = {
   "YEARLY":"Annuelle",
   "admin":"Administrateur", "superviseur":"Superviseur", "technicien":"Technicien", "magasinier":"Magasinier",
   "Active":"Actif", "Inactive":"Inactif",
-  "ENGINEERING ANALYTICS":"ANALYSES ENGINEERING",
+  "SOPHAL APEX ANALYTICS":"ANALYSES SOPHAL APEX",
   "COMMAND CENTER":"CENTRE DE PILOTAGE",
   "EXECUTIVE SUMMARY":"SYNTHÈSE DE PERFORMANCE",
   "RELIABILITY ENGINEERING":"INGÉNIERIE DE FIABILITÉ",
   "PREVENTIVE MAINTENANCE":"MAINTENANCE PRÉVENTIVE",
   "PERFORMANCE INDIVIDUELLE":"PERFORMANCE INDIVIDUELLE",
-  "ENGINEERING · INDUSTRIAL INTELLIGENCE":"ENGINEERING · ANALYSE INDUSTRIELLE",
-  "ENGINEERING · ASSET MANAGEMENT":"ENGINEERING · GESTION DES ÉQUIPEMENTS",
-  "ENGINEERING · WORK ORDER MANAGEMENT":"ENGINEERING · GESTION DES INTERVENTIONS",
-  "ENGINEERING · PEOPLE & OPERATIONS":"ENGINEERING · ÉQUIPES ET OPÉRATIONS",
+  "SOPHAL APEX · INDUSTRIAL INTELLIGENCE":"SOPHAL APEX · ANALYSE INDUSTRIELLE",
+  "SOPHAL APEX · ASSET MANAGEMENT":"SOPHAL APEX · GESTION DES ÉQUIPEMENTS",
+  "SOPHAL APEX · WORK ORDER MANAGEMENT":"SOPHAL APEX · GESTION DES INTERVENTIONS",
+  "SOPHAL APEX · PEOPLE & OPERATIONS":"SOPHAL APEX · ÉQUIPES ET OPÉRATIONS",
   "ANALYSE • PERFORMANCE":"ANALYSE • PERFORMANCE",
   "WORK ORDER STATUS":"STATUT DES INTERVENTIONS",
   "TOTAL PM":"TOTAL PM"
@@ -346,7 +346,7 @@ export function useLanguage(){
   useEffect(()=>{
     try{localStorage.setItem("engineering_language",language);}catch{}
     document.documentElement.lang=language;
-    document.title=language==="en"?"Engineering · Maintenance management":"Engineering · Gestion de maintenance";
+    document.title="SOPHAL APEX — Engineering Management System";
     const root=document.getElementById("root");
     if(!root)return;
     let queued=false;

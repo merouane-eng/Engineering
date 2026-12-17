@@ -81,7 +81,7 @@ export default function HomeDashboard({user,onNavigate,api}){
  ].filter(([m])=>can(m));
  return <div className="dashboard hm-home">
   <section className="hm-hero">
-   <div className="hm-heroText"><span className="hm-eyebrow"><Sparkles/> CENTRE DE PILOTAGE · ENGINEERING</span>
+   <div className="hm-heroText"><span className="hm-eyebrow"><Sparkles/> CENTRE DE PILOTAGE · SOPHAL APEX</span>
     <h1>Bonjour {user?.prenom||user?.nom||"Utilisateur"} <span aria-hidden="true">👋</span></h1>
     <p>Voici la situation de votre maintenance aujourd'hui.</p>
     {!isAdmin(user)&&<p className="hm-scope">Département : <strong>{data?.scope?.department||user.service||"Non affecté"}</strong> · Localisations : <strong>{data?.scope?.locations?.map(loc=>localisationName(loc,{withSite:true})).join(", ")||"Aucune localisation affectée"}</strong></p>}
@@ -125,6 +125,6 @@ export default function HomeDashboard({user,onNavigate,api}){
   {quick.length>0&&<section className="hm-quick"><div className="hm-panelHead"><div><span className="hm-eyebrow2">ACCÈS RAPIDE</span><h3>Que souhaitez-vous faire ?</h3></div></div>
    <div className="hm-quickGrid">{quick.map(([m,t,d,Icon,tone])=><button type="button" key={m} className={"hm-quickBtn hm-"+tone} onClick={()=>onNavigate(m)}>
     <span className="hm-quickIcon"><Icon/></span><span><strong>{t}</strong><small>{d}</small></span><ArrowUpRight/></button>)}</div></section>}
-  <div className="dashboardFooter"><span>ENGINEERING · Gestion de maintenance industrielle</span><span><Clock3/> Données actualisées à la demande</span></div>
+  <div className="dashboardFooter"><span>SOPHAL APEX · Gestion de maintenance industrielle</span><span><Clock3/> Données actualisées à la demande</span></div>
  </div>;
 }
