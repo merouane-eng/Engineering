@@ -470,7 +470,7 @@ function DataPage({ module, user, preset, onNavigate }) {
   </div>;
 }
 function FailureEntry({ user, preset }) {
-  const empty = { wo: "", statut: "Open", service: "", technicien: "", unite: "", machine: "", area: "", probleme: "", commentaire: "", date_panne: "", date_debut: "", date_fin: "", downtime: "" };
+  const empty = { wo: "", statut: "Close", service: "", technicien: "", unite: "", machine: "", area: "", probleme: "", commentaire: "", date_panne: "", date_debut: "", date_fin: "", downtime: "" };
   const [context, setContext] = useState({ units: [], machines: [], services: [], zones: [], technicians: [], technician: "", service: "" });
   const [pieceContext, setPieceContext] = useState({ catalog: [], machineParts: [], history: [] });
   const [pieces, setPieces] = useState([]);
