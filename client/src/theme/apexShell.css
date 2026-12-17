@@ -142,6 +142,78 @@ body { background: var(--apx-bg); color: var(--apx-text); -webkit-font-smoothing
   .mobileTopbarBrand img { border-radius: 7px; }
   .adminExcelActions > label { grid-column: 1 / -1; display: flex; align-items: flex-start; gap: 8px; line-height: 1.35; }
 }
-@media (max-width: 380px) { .mobileTopbarBrand strong { font-size: 11px; letter-spacing: 0; } }
+@media (max-width: 430px) { .mobileTopbarBrand strong { font-size: 11px; letter-spacing: 0; } }
 /* Grand écran (1920) : largeur de lecture confortable */
 @media (min-width: 1700px) { .mainContent { max-width: 1640px; margin-inline: auto; } }
+
+/* ===== En-tête mobile réorganisé (17 déc) : bandeau bleu nuit, une ligne
+   [menu] [logo + SOPHAL APEX / module] ........ [cloche] [scanner] [FR|EN] ===== */
+@media (max-width: 800px) {
+  :root:root .mobileTopbar {
+    display: flex !important; align-items: center; gap: 8px;
+    height: 60px !important; min-height: 60px !important;
+    padding: 8px max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left)) !important;
+    background: linear-gradient(135deg, var(--apx-sidebar) 0%, var(--apx-hero-2, var(--apx-sidebar-2)) 100%) !important;
+    border-bottom: 1px solid var(--apx-sidebar-border) !important;
+    box-shadow: 0 6px 18px rgba(4, 10, 22, .22) !important;
+    backdrop-filter: none !important;
+  }
+  /* jetons bleu nuit pour les seuls contrôles de l'en-tête (pas pour le panneau des notifications) */
+  :root:root .mobileTopbar > .mobileMenu,
+  :root:root .mobileTopbar .topNotif,
+  :root:root .mobileTopbar > .topScan,
+  :root:root .mobileTopbar > .appLanguage,
+  :root:root .mobileTopbarBrand {
+    --apx-surface: var(--apx-sidebar-2); --apx-border: var(--apx-sidebar-border); --apx-text: var(--apx-sidebar-strong);
+    --apx-muted: var(--apx-sidebar-muted); --apx-primary: var(--apx-sidebar-accent);
+    --skin-surface: var(--apx-sidebar-2); --skin-line: var(--apx-sidebar-border); --skin-text: var(--apx-sidebar-strong);
+    --skin-muted: var(--apx-sidebar-muted); --skin-blue: var(--apx-sidebar-accent); --skin-bg: var(--apx-sidebar);
+  }
+  :root:root .mobileTopbar > .mobileMenu,
+  :root:root .mobileTopbar .topNotif,
+  :root:root .mobileTopbar > .topScan {
+    position: static !important; inset: auto !important; flex: 0 0 40px; width: 40px !important; height: 40px !important;
+    min-width: 0; padding: 0 !important; margin: 0 !important; display: grid !important; place-items: center;
+    border-radius: 12px !important; border: 1px solid var(--apx-sidebar-border) !important;
+    background: color-mix(in srgb, #fff 7%, transparent) !important; color: var(--apx-sidebar-strong) !important;
+    box-shadow: none !important; transition: background .2s ease, transform .15s ease;
+  }
+  :root:root .mobileTopbar > .mobileMenu:active,
+  :root:root .mobileTopbar .topNotif:active,
+  :root:root .mobileTopbar > .topScan:active { transform: scale(.94); background: color-mix(in srgb, #fff 14%, transparent) !important; }
+  :root:root .mobileTopbar .topNotif svg, :root:root .mobileTopbar > .topScan svg, :root:root .mobileTopbar > .mobileMenu svg { width: 19px; height: 19px; }
+  :root:root .mobileTopbar > .topScan span { display: none !important; }
+  :root:root .mobileTopbar .topNotif b { border-color: var(--apx-sidebar) !important; }
+  :root:root .mobileTopbar .notifWrap { margin-left: auto !important; flex: 0 0 auto; }
+
+  :root:root .mobileTopbarBrand { display: flex; align-items: center; gap: 9px; flex: 1 1 auto; min-width: 0; }
+  :root:root .mobileTopbarBrand img { display: block !important; width: 32px !important; height: 32px !important; flex: 0 0 32px !important;
+    border-radius: 9px; filter: drop-shadow(0 3px 8px rgba(0,0,0,.35)); }
+  :root:root .mobileTopbarBrand span { display: flex !important; flex-direction: column !important; align-items: flex-start !important; gap: 1px !important; min-width: 0; }
+  :root:root .mobileTopbarBrand strong { font-size: 13px !important; font-weight: 800; letter-spacing: .06em; line-height: 1.15;
+    color: var(--apx-sidebar-strong) !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  :root:root .mobileTopbarBrand small { font-size: 11px !important; font-weight: 600; line-height: 1.2; max-width: 100% !important;
+    color: var(--apx-sidebar-accent) !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  :root:root .mobileTopbarBrand small::before { content: none !important; }
+
+  /* langue : interrupteur compact FR | EN, sans drapeaux */
+  :root:root .mobileTopbar > .appLanguage { position: static !important; inset: auto !important; margin: 0 !important; flex: 0 0 auto;
+    display: inline-flex; gap: 2px; padding: 3px !important; height: 40px; align-items: center; border-radius: 12px;
+    border: 1px solid var(--apx-sidebar-border); background: color-mix(in srgb, #fff 7%, transparent) !important; box-shadow: none !important; }
+  :root:root .mobileTopbar > .appLanguage button { min-height: 32px !important; height: 32px; padding: 0 8px !important; font-size: 11px !important;
+    font-weight: 800; letter-spacing: .04em; border-radius: 9px; border: 0; background: transparent; color: var(--apx-sidebar-muted); box-shadow: none !important; }
+  :root:root .mobileTopbar > .appLanguage button.selected { background: var(--apx-sidebar-accent) !important; color: var(--apx-sidebar) !important; }
+  :root:root .mobileTopbar > .appLanguage .lsFlag { display: none; }
+
+  :root:root .notifPanel { top: 66px; }
+}
+@media (max-width: 430px) {
+  :root:root .mobileTopbar { gap: 6px; padding-inline: 10px !important; }
+  :root:root .mobileTopbar > .mobileMenu, :root:root .mobileTopbar .topNotif, :root:root .mobileTopbar > .topScan { flex-basis: 36px; width: 36px !important; height: 36px !important; border-radius: 10px !important; }
+  :root:root .mobileTopbarBrand { gap: 7px; }
+  :root:root .mobileTopbarBrand img { width: 28px !important; height: 28px !important; flex-basis: 28px !important; }
+  :root:root .mobileTopbarBrand strong { font-size: 12px !important; letter-spacing: .03em; }
+  :root:root .mobileTopbarBrand small { font-size: 10px !important; }
+  :root:root .mobileTopbar > .appLanguage { height: 36px; }
+  :root:root .mobileTopbar > .appLanguage button { height: 28px; min-height: 28px !important; padding: 0 6px !important; font-size: 10.5px !important; }
+}

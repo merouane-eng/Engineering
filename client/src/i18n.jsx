@@ -370,7 +370,7 @@ export function useLanguage(){
 
 export function LanguageSwitch({ language, setLanguage, className = "" }) {
   return <div className={`languageSwitch ${className}`} role="group" aria-label="Language">
-    <button type="button" className={language === "fr" ? "selected" : ""} aria-pressed={language === "fr"} onClick={() => setLanguage("fr")}>🇫🇷 FR</button>
-    <button type="button" className={language === "en" ? "selected" : ""} aria-pressed={language === "en"} onClick={() => setLanguage("en")}>🇬🇧 EN</button>
+    <button type="button" className={language === "fr" ? "selected" : ""} aria-pressed={language === "fr"} onClick={() => setLanguage("fr")}><span className="lsFlag" aria-hidden="true">🇫🇷</span> FR</button>
+    <button type="button" className={language === "en" ? "selected" : ""} aria-pressed={language === "en"} onClick={() => setLanguage("en")}><span className="lsFlag" aria-hidden="true">🇬🇧</span> EN</button>
   </div>;
 }
