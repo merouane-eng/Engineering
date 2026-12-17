@@ -23,16 +23,50 @@ body { background: var(--apx-bg); color: var(--apx-text); -webkit-font-smoothing
 .sidebar .brand > span strong { font-size: 16px; font-weight: 800; letter-spacing: .08em; color: var(--apx-sidebar-strong); line-height: 1.1; white-space: nowrap; }
 .sidebar .brand > span small { margin-top: 3px; font-size: 8.5px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--apx-sidebar-muted); line-height: 1.25; }
 
-/* Navigation : icônes monochromes cohérentes, état actif bleu */
-.sidebar nav button.moduleNav {
-  --module-color: var(--apx-sidebar-muted); --module-bg: rgba(255,255,255,.04);
-  --module-bg-active: color-mix(in srgb, var(--apx-sidebar-accent) 22%, transparent); --module-border: rgba(255,255,255,.06);
-  color: var(--apx-sidebar-text); font-size: 12.5px;
+/* Navigation : chaque module a sa couleur professionnelle (pastille d'icône),
+   survol animé, état actif en dégradé avec indicateur lumineux. */
+.sidebar nav button.moduleNav { --mc: #7db4f7; --mc2: #4f8fe0; color: var(--apx-sidebar-text); font-size: 12.5px; position: relative; isolation: isolate;
+  transition: background-color .22s ease, color .22s ease, transform .22s cubic-bezier(.2,.8,.2,1), box-shadow .22s ease; }
+.sidebar nav button.module-accueil    { --mc: #6aa8f7; --mc2: #3d7fd6; }
+.sidebar nav button.module-machines   { --mc: #9aa6ff; --mc2: #6470e0; }
+.sidebar nav button.module-effectif   { --mc: #4fd1c1; --mc2: #1f9e8f; }
+.sidebar nav button.module-saisie     { --mc: #f5b25c; --mc2: #d9861f; }
+.sidebar nav button.module-liste      { --mc: #f58a8a; --mc2: #d24f55; }
+.sidebar nav button.module-pm         { --mc: #5fd49b; --mc2: #22a26a; }
+.sidebar nav button.module-operating  { --mc: #ecc95f; --mc2: #c79a1c; }
+.sidebar nav button.module-stats      { --mc: #63c3f2; --mc2: #2a8fc7; }
+.sidebar nav button.module-stock      { --mc: #c29af5; --mc2: #8b5bd6; }
+.sidebar nav button.module-skills     { --mc: #f39bc0; --mc2: #cf5d8d; }
+.sidebar nav button.module-parametres { --mc: #b3c0d3; --mc2: #7d8ca3; }
+.sidebar nav button.moduleNav .moduleNavIcon {
+  color: var(--mc); background: linear-gradient(145deg, color-mix(in srgb, var(--mc) 24%, transparent), color-mix(in srgb, var(--mc2) 10%, transparent));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mc) 30%, transparent);
+  transition: transform .25s cubic-bezier(.2,.8,.2,1), background .25s ease, color .25s ease, box-shadow .25s ease;
 }
-:root[data-theme] .sidebar nav button.moduleNav:hover { background: var(--apx-sidebar-2); border-color: transparent; color: var(--apx-sidebar-strong); }
-:root[data-theme] .sidebar nav button.moduleNav:hover .moduleNavIcon { color: var(--apx-sidebar-strong); }
-:root[data-theme] .sidebar nav button.moduleNav.active { color: var(--apx-sidebar-strong); background: var(--apx-sidebar-active); border-color: transparent; box-shadow: inset 3px 0 var(--apx-sidebar-accent); }
-:root[data-theme] .sidebar nav button.moduleNav.active .moduleNavIcon { color: var(--apx-sidebar-accent); background: var(--module-bg-active); }
+.sidebar nav button.moduleNav .moduleNavIcon svg { transition: transform .3s cubic-bezier(.2,.8,.2,1); }
+:root[data-theme] .sidebar nav button.moduleNav:hover { background: linear-gradient(90deg, color-mix(in srgb, var(--mc) 14%, transparent), transparent 85%); border-color: transparent; color: var(--apx-sidebar-strong); transform: translateX(3px); }
+:root[data-theme] .sidebar nav button.moduleNav:hover .moduleNavIcon { color: #fff; background: linear-gradient(145deg, var(--mc), var(--mc2)); box-shadow: 0 6px 16px color-mix(in srgb, var(--mc2) 45%, transparent); transform: scale(1.08); }
+:root[data-theme] .sidebar nav button.moduleNav:hover .moduleNavIcon svg { transform: rotate(-8deg) scale(1.05); }
+:root[data-theme] .sidebar nav button.moduleNav:active { transform: translateX(3px) scale(.98); }
+:root[data-theme] .sidebar nav button.moduleNav.active {
+  color: #fff; border-color: transparent; transform: none;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--mc) 26%, transparent), color-mix(in srgb, var(--mc) 6%, transparent) 90%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mc) 22%, transparent), 0 8px 20px -10px color-mix(in srgb, var(--mc2) 70%, transparent);
+}
+.sidebar nav button.moduleNav.active::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0;
+  background: linear-gradient(180deg, var(--mc), var(--mc2)); box-shadow: 0 0 12px var(--mc); animation: apxNavBar .35s cubic-bezier(.2,.8,.2,1); }
+:root[data-theme] .sidebar nav button.moduleNav.active .moduleNavIcon { color: #fff; background: linear-gradient(145deg, var(--mc), var(--mc2)); box-shadow: 0 6px 18px color-mix(in srgb, var(--mc2) 55%, transparent); animation: apxNavGlow 2.8s ease-in-out infinite; }
+/* Apparition échelonnée des modules à l'ouverture */
+.sidebar nav button.moduleNav { animation: apxNavIn .45s cubic-bezier(.2,.8,.2,1) backwards; }
+.sidebar nav button.moduleNav:nth-child(2){animation-delay:.03s}.sidebar nav button.moduleNav:nth-child(3){animation-delay:.06s}
+.sidebar nav button.moduleNav:nth-child(4){animation-delay:.09s}.sidebar nav button.moduleNav:nth-child(5){animation-delay:.12s}
+.sidebar nav button.moduleNav:nth-child(6){animation-delay:.15s}.sidebar nav button.moduleNav:nth-child(7){animation-delay:.18s}
+.sidebar nav button.moduleNav:nth-child(8){animation-delay:.21s}.sidebar nav button.moduleNav:nth-child(9){animation-delay:.24s}
+.sidebar nav button.moduleNav:nth-child(10){animation-delay:.27s}.sidebar nav button.moduleNav:nth-child(11){animation-delay:.3s}
+@keyframes apxNavIn { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: none; } }
+@keyframes apxNavBar { from { transform: scaleY(0); opacity: 0; } to { transform: scaleY(1); opacity: 1; } }
+@keyframes apxNavGlow { 0%,100% { box-shadow: 0 6px 18px color-mix(in srgb, var(--mc2) 45%, transparent); } 50% { box-shadow: 0 6px 24px color-mix(in srgb, var(--mc) 70%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .sidebar nav button.moduleNav, .sidebar nav button.moduleNav .moduleNavIcon, .sidebar nav button.moduleNav::before { animation: none !important; transition: none !important; } }
 .sidebar nav button.moduleNav:focus-visible, .sidebar button:focus-visible { outline: 2px solid var(--apx-sidebar-accent); outline-offset: 1px; }
 :root[data-theme] .sidebar .themePickerLabel { color: var(--apx-sidebar-muted); }
 :root[data-theme] .sidebar .themePickerOptions { background: var(--apx-sidebar-2); border-color: var(--apx-sidebar-border); }
@@ -55,7 +89,7 @@ body { background: var(--apx-bg); color: var(--apx-text); -webkit-font-smoothing
 /* Page de connexion */
 :root[data-theme] .loginPage { background: radial-gradient(1200px 600px at 50% -10%, color-mix(in srgb, var(--apx-primary) 16%, transparent), transparent 60%), var(--apx-bg); }
 :root[data-theme] .loginCard { background: var(--apx-surface); border-color: var(--apx-border); box-shadow: var(--apx-shadow-lg); }
-.loginBrand { width: 96px; height: 96px; margin: 0 auto 6px; }
+.loginBrand { width: 120px; height: 120px; margin: 0 auto 6px; }
 .loginBrand img { filter: drop-shadow(0 12px 24px rgba(23,38,60,.35)); }
 :root[data-theme] .loginCard h1.apxLoginTitle { margin: 4px 0 0; color: var(--apx-text); font-size: 26px; font-weight: 800; letter-spacing: .12em; }
 :root[data-theme] .loginCard > p.apxLoginSubtitle { margin: 0; color: var(--apx-primary); font-size: 11px; font-weight: 700; letter-spacing: .2em; }
