@@ -62,7 +62,7 @@ export function PartsCatalogue({api,ctx,pieces,reloadPieces,openPiece}){
       <select value={crit} onChange={e=>setCrit(e.target.value)}><option value="">Toute criticité</option><option>Haute</option><option>Moyenne</option><option>Basse</option></select>
       <select value={etat} onChange={e=>setEtat(e.target.value)}><option value="">Tous les états</option><option>Disponible</option><option>Sous le minimum</option><option>Rupture</option></select>
       <select value={unit} onChange={e=>setUnit(e.target.value)} aria-label="Unité"><option value="">Toutes unités</option><option value="-">Pièces communes</option>{units.map(u=><option key={u} value={u}>{unitName(u)}</option>)}</select>
-      <select value={mag} onChange={e=>setMag(e.target.value)} aria-label="Magasin"><option value="">Tous magasins</option>{ctx.magasins.map(m=><option key={m.id} value={m.id}>{m.code}</option>)}</select>
+      <select value={mag} onChange={e=>setMag(e.target.value)} aria-label="Magasin"><option value="">Tous magasins</option>{ctx.magasins.filter(m=>ctx.admin||ctx.mes_magasins.includes(m.id)).map(m=><option key={m.id} value={m.id}>{m.code}</option>)}</select>
       <select value={actifs} onChange={e=>setActifs(e.target.value)}><option value="1">Actives</option><option value="">Toutes</option></select>
       <ExcelTools api={api} sheet="pieces" canImport={ctx.droits.stock.edit} onImported={reloadPieces}/>
       {ctx.droits.stock.edit&&<button className="primary" type="button" onClick={()=>setEdit({criticite:"Moyenne",unite:"Pièce",actif:true,machines:[],stock_min:0,qte_initiale:"",unites_affectees:!ctx.admin&&ctx.unites.length===1?[ctx.unites[0]]:[],magasin_id:ctx.mes_magasins.length===1?ctx.mes_magasins[0]:""})}><Plus/> Nouvelle pièce</button>}

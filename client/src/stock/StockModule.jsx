@@ -64,7 +64,7 @@ export default function StockModule({api,user,preset,onNavigate}){
       {!seule&&<><div className="stk-finder"><Search/><input placeholder="Trouver une pièce : référence, désignation, fabricant, machine…" value={find} onChange={e=>setFind(e.target.value)} aria-label="Rechercher une pièce"/>
         {hits.length>0&&<div className="stk-finderList" role="listbox">{hits.map(p=><button key={p.id} type="button" onClick={()=>{setDetail(p.id);setFind("");}}>
           <span><strong>{p.reference}</strong> {p.designation}<small>{p.categorie}{p.machines?.length?" · "+p.machines.slice(0,3).join(", "):""}</small></span><b className={p.disponible>0?"pos":"neg"}>{fmt(p.disponible)}</b></button>)}</div>}</div>
-      <div className="stk-topStats"><span><b>{fmt(active.length)}</b> pièces</span><span><b>{fmt(ctx.magasins.filter(m=>m.statut==="Actif").length)}</b> magasins</span><span><b>{fmt(active.reduce((a,p)=>a+Number(p.disponible||0),0))}</b> disponible</span></div></>}
+      <div className="stk-topStats"><span><b>{fmt(active.length)}</b> pièces</span><span><b>{fmt(ctx.magasins.filter(m=>(ctx.admin||ctx.mes_magasins.includes(m.id))&&m.statut==="Actif").length)}</b> magasins</span><span><b>{fmt(active.reduce((a,p)=>a+Number(p.disponible||0),0))}</b> disponible</span></div></>}
       <div className="stk-topActions">
         {ctx.droits.stock_bons?.create&&<button type="button" className="stk-ghost" onClick={()=>{setReqPreset({nouvelle:true});setReqKey(k=>k+1);pick("bons");}}><ClipboardList/> Demander des pièces</button>}
         {ctx.droits.stock_mouvements.create&&<button type="button" className="primary" onClick={()=>setMoving({type:"ENTREE"})}><PackagePlus/> Mouvement</button>}
@@ -116,7 +116,7 @@ function Balances({api,ctx,openPiece,pieces}){
   return <section className="stk-panel">
     <div className="stk-toolbar">
       <div className="stk-search"><Search/><input placeholder="Référence, désignation, catégorie…" value={q} onChange={e=>setQ(e.target.value)}/></div>
-      <MagasinSelect magasins={ctx.magasins} value={mag} onChange={setMag} placeholder="Tous les magasins"/>
+      <MagasinSelect magasins={ctx.magasins} only={ctx.admin?undefined:ctx.mes_magasins} value={mag} onChange={setMag} placeholder="Tous les magasins"/>
       <select value={only} onChange={e=>setOnly(e.target.value)}><option value="">Toutes les lignes</option><option value="dispo">Disponible</option><option value="reserve">Avec réservation</option><option value="vide">Sans disponible</option></select>
       <ExcelTools api={api} sheet="stock" canImport={ctx.droits.stock_mouvements.create} onImported={load}/>
       {ctx.droits.stock_mouvements.create&&<button className="primary" type="button" onClick={()=>setMoving({type:"ENTREE"})}><Plus/> Mouvement</button>}
@@ -173,7 +173,7 @@ function Movements({api,ctx,pieces,openPiece}){
     <div className="stk-toolbar wrap">
       <div className="stk-search"><Search/><input placeholder="Pièce, machine, WO, utilisateur…" value={q} onChange={e=>setQ(e.target.value)}/></div>
       <select value={f.type} onChange={e=>setF({...f,type:e.target.value})}><option value="">Tous les types</option>{Object.entries(ctx.types).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>
-      <MagasinSelect magasins={ctx.magasins} value={f.magasin} onChange={v=>setF({...f,magasin:v})} placeholder="Tous les magasins"/>
+      <MagasinSelect magasins={ctx.magasins} only={ctx.admin?undefined:ctx.mes_magasins} value={f.magasin} onChange={v=>setF({...f,magasin:v})} placeholder="Tous les magasins"/>
       <input type="date" value={f.du} onChange={e=>setF({...f,du:e.target.value})} aria-label="Du"/><input type="date" value={f.au} onChange={e=>setF({...f,au:e.target.value})} aria-label="Au"/>
       <button type="button" className="stk-ghost" onClick={()=>{setF({type:"",magasin:"",piece:"",du:"",au:"",machine:""});setQ("");}}><RotateCcw/> Effacer</button>
       <ExcelTools api={api} sheet="mouvements" exportOnly/>
@@ -192,7 +192,7 @@ function Movements({api,ctx,pieces,openPiece}){
 // ---------- Magasins (création libre, affectation multiple aux unités) ----------
 function Warehouses({api,ctx,reloadCtx,go}){
   const [edit,setEdit]=useState(null),[place,setPlace]=useState(null),[msg,setMsg]=useState(null),[q,setQ]=useState("");
-  const list=ctx.magasins.filter(m=>matches(q,m.code,m.nom,m.localisation,m.responsable_nom,m.unites.join(" ")));
+  const list=ctx.magasins.filter(m=>(ctx.admin||ctx.mes_magasins.includes(m.id))&&matches(q,m.code,m.nom,m.localisation,m.responsable_nom,m.unites.join(" ")));
   return <section className="stk-panel">
     <div className="stk-toolbar"><div className="stk-search"><Search/><input placeholder="Code, nom, unité…" value={q} onChange={e=>setQ(e.target.value)}/></div>
       <ExcelTools api={api} sheet="magasins" canImport={ctx.droits.stock_magasins.create} onImported={reloadCtx}/>

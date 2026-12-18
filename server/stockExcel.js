@@ -87,7 +87,7 @@ export function registerStockExcel(app,h){
       const cat=new Map(cats.map(c=>[c.id,c]));
       return pieces.sort((a,b)=>a.reference.localeCompare(b.reference)).map(p=>{const c=cat.get(p.categorie_id),top=c?.parent_id?cat.get(c.parent_id):c;
         const m=mag.get(Number(p.magasin_id)),e=m?.emplacements.find(x=>x.id===Number(p.emplacement_id));
-        const ss=soldes.filter(x=>x.piece_id===p.id),phys=ss.reduce((a,x)=>a+Number(x.qte_physique||0),0),res=ss.reduce((a,x)=>a+Number(x.qte_reservee||0),0);
+        const ss=soldes.filter(x=>x.piece_id===p.id&&(isAdmin(user)||s.ids.has(x.magasin_id))),phys=ss.reduce((a,x)=>a+Number(x.qte_physique||0),0),res=ss.reduce((a,x)=>a+Number(x.qte_reservee||0),0);
         return {reference:p.reference,designation:p.designation,categorie:top?.nom||"",sous_categorie:p.sous_categorie||(c?.parent_id?c.nom:""),fabricant:p.fabricant,ref_fabricant:p.ref_fabricant,modele:p.modele,
           unite_mesure:p.unite,criticite:p.criticite,stock_min:p.stock_min,prix_unitaire:p.prix_unitaire??"",unites:pieceUnits(p).join(", "),magasin:m?.code||"",emplacement:e?.code||"",
           machines:links.filter(l=>l.piece_id===p.id).map(l=>l.machine_tag).join(", "),qte_initiale:"",description:p.description,actif:p.actif===false?"Non":"Oui",disponible:phys-res,reservee:res};});
@@ -99,8 +99,9 @@ export function registerStockExcel(app,h){
           physique:x.qte_physique,reservee:x.qte_reservee,disponible:Number(x.qte_physique)-Number(x.qte_reservee)};})
         .sort((a,b)=>(a.magasin+a.reference).localeCompare(b.magasin+b.reference));
     }
-    if(key==="magasins")return s.mags.map(m=>({code:m.code,nom:m.nom,localisation:m.localisation,responsable:m.responsable_nom,unites:m.unites.join(", "),statut:m.statut,description:m.description}));
-    if(key==="emplacements")return s.mags.flatMap(m=>m.emplacements.map(e=>({magasin:m.code,code:e.code,description:e.nom,type:e.type,colonne:e.pos_x==null?"":e.pos_x+1,ligne:e.pos_y==null?"":e.pos_y+1,largeur:e.largeur,hauteur:e.hauteur})));
+    const myMags=isAdmin(user)?s.mags:s.mags.filter(m=>s.ids.has(m.id));
+    if(key==="magasins")return myMags.map(m=>({code:m.code,nom:m.nom,localisation:m.localisation,responsable:m.responsable_nom,unites:m.unites.join(", "),statut:m.statut,description:m.description}));
+    if(key==="emplacements")return myMags.flatMap(m=>m.emplacements.map(e=>({magasin:m.code,code:e.code,description:e.nom,type:e.type,colonne:e.pos_x==null?"":e.pos_x+1,ligne:e.pos_y==null?"":e.pos_y+1,largeur:e.largeur,hauteur:e.hauteur})));
     if(key==="categories"){const cats=await get("stk_categories","?select=*&order=nom.asc");const tops=cats.filter(c=>!c.parent_id);
       return tops.flatMap(t=>{const subs=cats.filter(c=>Number(c.parent_id)===t.id);return subs.length?subs.map(sc=>({categorie:t.nom,sous_categorie:sc.nom})):[{categorie:t.nom,sous_categorie:""}];});}
     if(key==="kits"){const kits=await get("stk_kits_pm","?select=*&order=machine_tag.asc");

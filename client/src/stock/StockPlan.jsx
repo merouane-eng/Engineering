@@ -22,7 +22,7 @@ export function fits(list,cols,rows,{x,y,w,h},exceptId){
 }
 
 export function StockPlan({api,ctx,reloadCtx,openPiece,focus}){
-  const mags=ctx.magasins.filter(m=>m.statut==="Actif");
+  const mags=ctx.magasins.filter(m=>m.statut==="Actif"&&(ctx.admin||ctx.mes_magasins.includes(m.id)));
   const first=focus?.magasin_id||ctx.mes_magasins.find(id=>mags.some(m=>m.id===id))||mags[0]?.id||"";
   const [magId,setMagId]=useState(first),[plan,setPlan]=useState(null),[err,setErr]=useState(""),[msg,setMsg]=useState(null);
   const [sel,setSel]=useState(focus?.emplacement_id||null),[edit,setEdit]=useState(false),[placing,setPlacing]=useState(null),[form,setForm]=useState(null);

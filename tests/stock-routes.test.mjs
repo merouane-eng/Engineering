@@ -170,7 +170,7 @@ test("Vue d'ensemble de l'Accueil et rapports à partir des données réelles", 
   const {call}=harness(seed);
   const o=await call("get","/api/stock/overview",sup);
   assert.equal(o.status,200,JSON.stringify(o.body));
-  assert.equal(o.body.kpis.pieces,1);assert.equal(o.body.kpis.quantite,5);assert.equal(o.body.kpis.magasins,2);
+  assert.equal(o.body.kpis.pieces,1);assert.equal(o.body.kpis.quantite,5);assert.equal(o.body.kpis.magasins,1,"seulement les magasins de ses unités");assert.equal((await call("get","/api/stock/overview",admin)).body.kpis.magasins,2);
   for(const type of ["magasin","categorie","equipement","unite","consommation","wo","pm","mouvements","critiques","stock_bas","ecarts"]){
     const r=await call("get","/api/stock/rapports/:type",sup,{params:{type},query:{}});
     assert.equal(r.status,200,type+" "+JSON.stringify(r.body));
@@ -442,4 +442,19 @@ test("Techniciens : accès Stock limité aux demandes de pièces", async()=>{
   assert.equal((await call("get","/api/stock/pieces",tech)).status,200);
   assert.deepEqual((await call("get","/api/stock/pieces/:id",tech,{params:{id:1}})).body.mouvements,[]);
   assert.equal((await call("get","/api/stock/overview",sup)).status,200);
+});
+
+test("Stock visible selon les unités des magasins ; l'admin voit tout", async()=>{
+  const s=JSON.parse(JSON.stringify(seed));
+  s.stk_pieces.push({id:2,reference:"FLT-2",designation:"Filtre",criticite:"Moyenne",stock_min:0,actif:true,unite:"Pièce",categorie_id:null});
+  s.stk_soldes.push({piece_id:2,magasin_id:2,emplacement_id:0,qte_physique:7,qte_reservee:0});
+  const {call}=harness(s);
+  const supPieces=(await call("get","/api/stock/pieces",sup)).body;
+  assert.deepEqual(supPieces.map(p=>p.reference),["BRG-1"],"pièce stockée seulement dans MAG-B (U2) masquée");
+  assert.equal((await call("get","/api/stock/pieces",admin)).body.length,2);
+  const sold=(await call("get","/api/stock/soldes",sup)).body;
+  assert.ok(sold.every(r=>r.magasin_id===1));
+  assert.equal((await call("get","/api/stock/soldes",admin)).body.length,2);
+  assert.equal((await call("get","/api/stock/overview",sup)).body.kpis.quantite,5);
+  assert.equal((await call("get","/api/stock/overview",admin)).body.kpis.quantite,12);
 });

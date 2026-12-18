@@ -127,9 +127,13 @@ export function coveredByReservation(need,lines){
 
 // Unités dédiées d'une pièce : liste unites_affectees, ou ancienne colonne unite_affectee.
 export const pieceUnits=p=>Array.isArray(p.unites_affectees)&&p.unites_affectees.length?p.unites_affectees:p.unite_affectee?[p.unite_affectee]:[];
-export function isPieceVisible(p,units,magIds){
+// Visibilité d'une pièce pour un non-admin : unité affectée, magasin dédié dans ses magasins, ou stock présent
+// dans un de ses magasins (magasins liés à ses unités dans les paramètres). Sans « withStock », une pièce
+// sans affectation reste commune (ancien comportement).
+export function isPieceVisible(p,units,magIds,withStock){
   const u=pieceUnits(p),m=Number(p.magasin_id)||null;
-  if(!u.length&&!m)return true;
+  if(withStock?.has(Number(p.id)))return true;
+  if(!u.length&&!m)return !withStock;
   return Boolean(u.some(x=>units.has(x))||(m&&magIds.has(m)));
 }
 export function categoryCycle(cats,id,parent){
@@ -233,15 +237,21 @@ export function registerStockRoutes(app,deps){
   const inScope=async(user,...magIds)=>{const s=await scope(user);return magIds.every(id=>s.ids.has(Number(id)));};
   // Personnalisation : une pièce dédiée à une unité et/ou un magasin n'est vue (et demandée) que par les utilisateurs
   // de cette unité ou de ce magasin. Une pièce sans affectation est commune à tous. L'admin voit tout.
+  // Chacun ne voit que le stock des magasins liés à ses unités (paramètres des magasins) ; l'admin voit tout.
+  const stockIn=(soldes,ids)=>new Set(soldes.filter(x=>ids.has(Number(x.magasin_id))&&(num(x.qte_physique)>0||num(x.qte_reservee)>0)).map(x=>Number(x.piece_id)));
   async function pieceVisibility(user){
     if(isAdmin(user))return ()=>true;
-    const s=await scope(user),units=new Set(await allowedUnitsForUser(user));
-    return p=>isPieceVisible(p,units,s.ids);
+    const [s,units,soldes]=await Promise.all([scope(user),allowedUnitsForUser(user),get("stk_soldes","?select=piece_id,magasin_id,qte_physique,qte_reservee")]);
+    const u=new Set(units),withStock=stockIn(soldes,s.ids);
+    return p=>isPieceVisible(p,u,s.ids,withStock);
   }
 
-  async function snapshot(){
+  async function snapshot(user){
     const [pieces,soldes,cats]=await Promise.all([all("stk_pieces","?select=*&order=id.asc"),get("stk_soldes","?select=*"),get("stk_categories","?select=*&order=nom.asc")]);
-    return {pieces,soldes,cats,totals:totalsByPiece(soldes)};
+    if(!user||isAdmin(user))return {pieces,soldes,cats,totals:totalsByPiece(soldes)};
+    const [s,units]=await Promise.all([scope(user),allowedUnitsForUser(user)]);
+    const mine=soldes.filter(x=>s.ids.has(Number(x.magasin_id))),u=new Set(units),withStock=stockIn(soldes,s.ids);
+    return {pieces:pieces.filter(p=>isPieceVisible(p,u,s.ids,withStock)),soldes:mine,cats,totals:totalsByPiece(mine),ids:s.ids};
   }
   const since=days=>new Date(Date.now()-days*864e5).toISOString();
 
@@ -261,7 +271,7 @@ export function registerStockRoutes(app,deps){
   // ---------- Catalogue ----------
   app.get("/api/stock/pieces",requireAuth,need("stock","view"),async(req,res)=>{
     try{
-      const [{pieces,soldes,cats,totals},links]=await Promise.all([snapshot(),all("stk_piece_machines","?select=piece_id,machine_tag,critique&order=id.asc")]);
+      const [{pieces,soldes,cats,totals},links]=await Promise.all([snapshot(req.user),all("stk_piece_machines","?select=piece_id,machine_tag,critique&order=id.asc")]);
       const catName=new Map(cats.map(c=>[c.id,c.nom])),visible=await pieceVisibility(req.user);
       const strip=priceFilter(req.user);
       res.json(pieces.filter(visible).map(p=>strip({...p,categorie:catName.get(p.categorie_id)||"",...(totals.get(p.id)||{physique:0,reservee:0,disponible:0}),
@@ -276,10 +286,13 @@ export function registerStockRoutes(app,deps){
     const found=await get("stk_pieces","?select=*&"+where+"&limit=1");
     const p=found[0];if(!p)return null;
     if(user&&!(await pieceVisibility(user))(p))throw Object.assign(new Error("Cette pièce est dédiée à une autre unité ou à un autre magasin."),{status:403});
-    const [soldes,links,moves,cats,mags]=await Promise.all([get("stk_soldes","?select=*&piece_id=eq."+p.id),
+    const [soldesAll,links,movesAll,cats,mags]=await Promise.all([get("stk_soldes","?select=*&piece_id=eq."+p.id),
       get("stk_piece_machines","?select=*&piece_id=eq."+p.id+"&order=machine_tag.asc"),
       get("stk_mouvements","?select=*&piece_id=eq."+p.id+"&order=cree_le.desc&limit=200"),
       get("stk_categories","?select=id,nom"),magasinsWithUnits()]);
+    // Non-admin : stock et historique limités aux magasins liés à ses unités.
+    const sc=user&&!isAdmin(user)?(await scope(user)).ids:null;
+    const soldes=sc?soldesAll.filter(x=>sc.has(Number(x.magasin_id))):soldesAll,moves=sc?movesAll.filter(x=>sc.has(Number(x.magasin_id))):movesAll;
     const tags=links.map(l=>l.machine_tag);
     const machines=tags.length?await get("machines","?select=tag,designation,unite,marque,modele&tag=in.("+tags.map(t=>enc('"'+t.replace(/"/g,"")+'"')).join(",")+")"):[];
     const mName=new Map(machines.map(m=>[m.tag,m]));
@@ -544,7 +557,7 @@ export function registerStockRoutes(app,deps){
         .filter(p=>visible(p)&&words.every(w=>[p.reference,p.designation,p.ref_fabricant].join(" ").toLowerCase().includes(w))).slice(0,30);
       if(!pieces.length)return res.json([]);
       const [soldes,s]=await Promise.all([get("stk_soldes","?select=*&piece_id="+inList(pieces.map(p=>p.id))),scope(req.user)]);
-      res.json(locatePieces(pieces,soldes,s.mags));
+      res.json(locatePieces(pieces,isAdmin(req.user)?soldes:soldes.filter(x=>s.ids.has(Number(x.magasin_id))),isAdmin(req.user)?s.mags:s.mags.filter(m=>s.ids.has(m.id))));
     }catch(e){fail(res,e,"Recherche impossible");}
   });
 
@@ -553,8 +566,9 @@ export function registerStockRoutes(app,deps){
     try{
       const mag=Number(req.query.magasin)||null;
       const [soldes,pieces,cats]=await Promise.all([get("stk_soldes","?select=*"+(mag?"&magasin_id=eq."+mag:"")),all("stk_pieces","?select=id,reference,designation,categorie_id,unite,criticite,stock_min,stock_securite,point_commande,actif&order=id.asc"),get("stk_categories","?select=id,nom")]);
-      const rows=new Map();
+      const rows=new Map(),sc=isAdmin(req.user)?null:(await scope(req.user)).ids;
       for(const s of soldes){
+        if(sc&&!sc.has(Number(s.magasin_id)))continue; // seulement les magasins de ses unités
         const k=s.piece_id+":"+s.magasin_id,r=rows.get(k)||{piece_id:s.piece_id,magasin_id:s.magasin_id,physique:0,reservee:0,emplacements:[]};
         r.physique+=num(s.qte_physique);r.reservee+=num(s.qte_reservee);
         if(s.emplacement_id&&num(s.qte_physique)>0)r.emplacements.push({emplacement_id:s.emplacement_id,qte:num(s.qte_physique)});
@@ -574,6 +588,8 @@ export function registerStockRoutes(app,deps){
       if(req.query.machine)f.push("machine_tag=eq."+enc(txt(req.query.machine,80)));
       if(/^\d{4}-\d{2}-\d{2}$/.test(req.query.du||""))f.push("cree_le=gte."+req.query.du);
       if(/^\d{4}-\d{2}-\d{2}$/.test(req.query.au||""))f.push("cree_le=lt."+new Date(new Date(req.query.au).getTime()+864e5).toISOString().slice(0,10));
+      // Non-admin : seulement les mouvements des magasins liés à ses unités.
+      if(!isAdmin(req.user)){const ids=[...(await scope(req.user)).ids];f.push("magasin_id=in.("+(ids.length?ids.join(","):"0")+")");}
       res.json((await get("stk_mouvements","?select=*&order=cree_le.desc&limit=1000"+(f.length?"&"+f.join("&"):""))).map(priceFilter(req.user)));
     }catch(e){fail(res,e,"Chargement des mouvements impossible");}
   });
@@ -931,11 +947,14 @@ export function registerStockRoutes(app,deps){
     });
 
   // ---------- Alertes, vue d'ensemble (Accueil), rapports ----------
-  async function overview(){
-    const [{pieces,soldes,cats,totals},mags,moves,links]=await Promise.all([snapshot(),get("stk_magasins","?select=id,code,nom,statut"),
+  async function overview(user){
+    const [{pieces,soldes,cats,totals,ids:scopeIds},mags,moves,links]=await Promise.all([snapshot(user),get("stk_magasins","?select=id,code,nom,statut"),
       all("stk_mouvements","?select=id,reference,type,piece_id,magasin_id,quantite,variation_reservee,machine_tag,panne_id,cree_le,utilisateur_nom,prix_unitaire&cree_le=gte."+since(400)+"&order=id.asc"),
       all("stk_piece_machines","?select=piece_id,machine_tag,critique&order=id.asc")]);
-    return {pieces,soldes,cats,totals,mags,moves,links};
+    if(!scopeIds)return {pieces,soldes,cats,totals,mags,moves,links};
+    const vis=new Set(pieces.map(p=>p.id));
+    return {pieces,soldes,cats,totals,links,mags:mags.filter(m=>scopeIds.has(Number(m.id))),
+      moves:moves.filter(m=>scopeIds.has(Number(m.magasin_id))&&vis.has(m.piece_id))};
   }
   function buildOverview({pieces,soldes,cats,totals,mags,moves}){
     const active=pieces.filter(p=>p.actif!==false),pm=new Map(pieces.map(p=>[p.id,p]));
@@ -975,14 +994,14 @@ export function registerStockRoutes(app,deps){
     };
   }
   app.get("/api/stock/overview",requireAuth,consult,async(req,res)=>{
-    try{const o=buildOverview(await overview());if(!can(req.user,"stock_couts","view"))o.couts=null;res.json(o);}catch(e){fail(res,e,"Vue d'ensemble du stock indisponible");}
+    try{const o=buildOverview(await overview(req.user));if(!can(req.user,"stock_couts","view"))o.couts=null;res.json(o);}catch(e){fail(res,e,"Vue d'ensemble du stock indisponible");}
   });
-  app.get("/api/stock/couts",requireAuth,need("stock_couts","view"),async(_req,res)=>{
-    try{const o=await overview();res.json(computeCosts(o.pieces,o.moves));}catch(e){fail(res,e,"Coûts indisponibles");}
+  app.get("/api/stock/couts",requireAuth,need("stock_couts","view"),async(req,res)=>{
+    try{const o=await overview(req.user);res.json(computeCosts(o.pieces,o.moves));}catch(e){fail(res,e,"Coûts indisponibles");}
   });
   app.get("/api/stock/alertes",requireAuth,consult,async(_req,res)=>{
     try{
-      const [o,x]=await Promise.all([overview(),intelligence(_req.user)]);
+      const [o,x]=await Promise.all([overview(_req.user),intelligence(_req.user)]);
       const base=computeAlerts(o.pieces,o.totals,consumptionByPiece(o.moves));
       // Alertes de l'analyse : besoins PM non couverts, rupture prévue sous 15 jours, surstock, pièces dormantes.
       const extra=[];
@@ -998,8 +1017,8 @@ export function registerStockRoutes(app,deps){
     }catch(e){fail(res,e,"Calcul des alertes impossible");}
   });
 
-  async function report(type,query){
-    const o=await overview(),pm=new Map(o.pieces.map(p=>[p.id,p])),cat=new Map(o.cats.map(c=>[c.id,c.nom])),mag=new Map(o.mags.map(m=>[m.id,m]));
+  async function report(type,query,user){
+    const o=await overview(user),pm=new Map(o.pieces.map(p=>[p.id,p])),cat=new Map(o.cats.map(c=>[c.id,c.nom])),mag=new Map(o.mags.map(m=>[m.id,m]));
     const fromD=/^\d{4}-\d{2}-\d{2}$/.test(query.du||"")?query.du:since(90).slice(0,10),toD=/^\d{4}-\d{2}-\d{2}$/.test(query.au||"")?query.au:new Date().toISOString().slice(0,10);
     const inRange=m=>day(m.cree_le)>=fromD&&day(m.cree_le)<=toD;
     const P=id=>pm.get(id)||{};
@@ -1047,7 +1066,7 @@ export function registerStockRoutes(app,deps){
   }
   app.get("/api/stock/rapports/:type",requireAuth,consult,async(req,res)=>{
     try{
-      const r=await report(req.params.type,req.query);if(!r)return res.status(404).json({error:"Rapport inconnu."});
+      const r=await report(req.params.type,req.query,req.user);if(!r)return res.status(404).json({error:"Rapport inconnu."});
       if(!can(req.user,"stock_couts","view")){const drop=new Set(r.colonnes.map((c,i)=>/Prix unitaire|Coût/.test(c)?i:-1).filter(i=>i>=0));
         if(drop.size){r.colonnes=r.colonnes.filter((_,i)=>!drop.has(i));r.lignes=r.lignes.map(l=>l.filter((_,i)=>!drop.has(i)));}}
       if(req.query.format==="xlsx"){
@@ -1095,9 +1114,10 @@ export function registerStockRoutes(app,deps){
   }
   async function intelligence(user,{scoped=true}={}){
     const settings=await loadSettings();
-    const [{pieces,soldes,cats,totals},moves,kits,pms]=await Promise.all([snapshot(),
-      all("stk_mouvements","?select=piece_id,type,quantite,cree_le&cree_le=gte."+since(365)+"&order=id.asc"),
+    const [{pieces,soldes,cats,totals,ids:scopeIds},allMoves,kits,pms]=await Promise.all([snapshot(scoped?user:null),
+      all("stk_mouvements","?select=piece_id,magasin_id,type,quantite,cree_le&cree_le=gte."+since(365)+"&order=id.asc"),
       all("stk_kits_pm","?select=*&order=id.asc"),plannedPMs(scoped?user:null,settings.horizon_pm_jours)]);
+    const moves=scopeIds?allMoves.filter(m=>scopeIds.has(Number(m.magasin_id))):allMoves;
     const withKit=pms.filter(p=>kits.some(k=>k.machine_tag===p.machine_tag));
     const reservations=await pmReservations(ids(withKit.map(p=>p.id)));
     const pm=new Map(pieces.map(p=>[p.id,p]));
@@ -1307,7 +1327,7 @@ export function registerStockRoutes(app,deps){
     if(!can(user,"stock","view"))return [];
     const items=can(user,"stock_bons","view")?await bonsApi.notifications(user).catch(()=>[]):[];
     if(isAdmin(user)||can(user,"stock_mouvements","edit")){
-      try{const {pieces,totals}=await snapshot(),visible=await pieceVisibility(user);
+      try{const {pieces,totals}=await snapshot(user),visible=await pieceVisibility(user);
         for(const p of pieces.filter(p=>p.actif!==false&&p.criticite==="Haute"&&visible(p)&&(totals.get(p.id)?.disponible||0)<=0).slice(0,8))
           items.push({cle:"stk-rupture:"+p.id+":"+day(new Date().toISOString()),type:"stock",niveau:"alert",titre:"Rupture d'une pièce critique",message:p.reference+" — "+p.designation+" (rappel quotidien tant que la pièce est en rupture)",date:new Date().toISOString(),link:{module:"stock",preset:{tab:"alertes"}}});
       }catch{}
