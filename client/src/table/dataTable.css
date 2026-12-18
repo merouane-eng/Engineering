@@ -1,0 +1,134 @@
+/* ==========================================================================
+   SOPHAL APEX — Tableaux de données (18 déc 2026)
+   Chargé après styles.css et apexShell.css : harmonise tous les tableaux
+   « .tableWrap » (Liste des pannes, PM, Operating Time, Stock…) et la barre
+   « Afficher tout / Réduire » (RowLimit.jsx). Couleurs : jetons --apx-* seulement.
+   ========================================================================== */
+
+/* ---------- Conteneur ---------- */
+:root[data-theme] .tableWrap,
+.tableWrap{
+  background:var(--apx-surface);
+  border:1px solid var(--apx-border);
+  border-radius:var(--apx-radius,12px);
+  box-shadow:var(--apx-shadow-sm);
+}
+/* Liste complète : le tableau défile dans son cadre, en-tête figé,
+   la barre « Réduire » reste visible juste au-dessus. */
+.tableWrap.rl-scroll{max-height:min(72vh,820px);overflow:auto;overscroll-behavior:contain}
+.tableWrap.rl-scroll::-webkit-scrollbar{width:9px}
+
+/* ---------- En-têtes ---------- */
+:root[data-theme] .tableWrap th,
+:root[data-theme="dark"] .breakdownListMaster .tableWrap th,
+.tableWrap th{
+  position:sticky;top:0;z-index:2;
+  background:var(--apx-surface-2)!important;
+  color:var(--apx-text-2)!important;
+  font-family:var(--apx-font,Inter,"Segoe UI",Arial,sans-serif);
+  font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;
+  padding:12px 14px;white-space:nowrap;
+  border-bottom:1px solid var(--apx-border-strong,var(--apx-border))!important;
+}
+
+/* ---------- Cellules ---------- */
+:root[data-theme] .tableWrap td,
+:root[data-theme="dark"] .breakdownListMaster .tableWrap tbody td:not(.bl-technician-cell),
+.breakdownListMaster .tableWrap tbody td:not(.bl-technician-cell),
+.tableWrap td{
+  color:var(--apx-text)!important;
+  font-family:var(--apx-font,Inter,"Segoe UI",Arial,sans-serif);
+  font-size:13px;font-weight:500;line-height:1.45;
+  padding:10px 14px;vertical-align:middle;
+  border-bottom:1px solid var(--apx-border)!important;
+  font-variant-numeric:tabular-nums;
+  transition:background-color .15s;
+}
+.tableWrap tbody tr:last-child td{border-bottom:0!important}
+/* Lignes alternées discrètes + survol */
+.tableWrap tbody tr:nth-child(even) td{background:color-mix(in srgb,var(--apx-surface-2) 55%,transparent)}
+.tableWrap tbody tr:hover td{background:var(--apx-primary-soft)}
+.breakdownListMaster .tableWrap tr.bl-selected td,
+.tableWrap tr.bl-selected td{background:color-mix(in srgb,var(--apx-primary) 12%,transparent)}
+/* Identifiants (WO, références) : seuls éléments en couleur primaire */
+.tableWrap .bl-wo,
+:root[data-theme] .breakdownListMaster .tableWrap .bl-wo{color:var(--apx-primary)!important;font-weight:800;letter-spacing:.01em}
+.tableWrap .bl-tech{color:var(--apx-text)!important;font-weight:600}
+.tableWrap td small{color:var(--apx-muted)}
+
+/* ---------- Boutons d'action dans les lignes ---------- */
+.tableWrap td :is(button,a):not(.primary):not(.stk-link):not(.prn-rowBtn):not(.bl-statusSelect){
+  display:inline-flex;align-items:center;gap:6px;
+  min-height:30px;padding:0 10px;margin:2px 3px 2px 0;
+  border:1px solid var(--apx-border);border-radius:8px;
+  background:var(--apx-surface);color:var(--apx-primary);
+  font-size:12px;font-weight:650;line-height:1;cursor:pointer;
+  transition:background-color .15s,border-color .15s,color .15s;
+}
+.tableWrap td :is(button,a):not(.primary):not(.stk-link):not(.prn-rowBtn):hover:not(:disabled){
+  background:var(--apx-primary-soft);border-color:var(--apx-primary);
+}
+.tableWrap td :is(button,a).dangerText,
+.tableWrap td :is(button,a)[class*="delete"]{color:var(--apx-danger-text)!important}
+.tableWrap td :is(button,a).dangerText:hover,
+.tableWrap td :is(button,a)[class*="delete"]:hover{background:var(--apx-danger-soft)!important;border-color:var(--apx-danger)!important}
+.tableWrap td button.primary{min-height:30px;padding:0 12px;border-radius:8px;font-size:12px;font-weight:700}
+.tableWrap td button svg{width:14px;height:14px;flex:none}
+.tableWrap td :is(button,a):focus-visible{outline:2px solid var(--apx-focus,var(--apx-primary));outline-offset:2px}
+.tableWrap td select{height:32px;min-height:32px;border-radius:8px;font-size:12px}
+.tableWrap td select.bl-statusSelect{height:30px;min-height:30px;padding-top:0;padding-bottom:0;border-radius:999px}
+
+/* ---------- Barre Afficher tout / Réduire ---------- */
+.rl-bar{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  margin:2px 0 8px;padding:8px 8px 8px 14px;
+  border:1px solid var(--apx-border);border-radius:10px;
+  background:var(--apx-surface);color:var(--apx-muted);
+  font-size:12.5px;box-shadow:var(--apx-shadow-sm);
+}
+.rl-bar.is-expanded{border-color:color-mix(in srgb,var(--apx-primary) 35%,var(--apx-border))}
+.rl-info{display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap}
+.rl-info svg{width:16px;height:16px;color:var(--apx-primary);margin-right:3px}
+.rl-info strong{color:var(--apx-text);font-weight:800;font-variant-numeric:tabular-nums}
+.rl-dot{opacity:.6}
+.rl-toggle{
+  display:inline-flex;align-items:center;gap:7px;
+  min-height:34px;padding:0 14px;border-radius:8px;
+  border:1px solid var(--apx-primary-solid);
+  background:var(--apx-primary-solid);color:var(--apx-on-primary,#fff);
+  font-size:12.5px;font-weight:700;cursor:pointer;
+  transition:background-color .15s,transform .15s;
+}
+.rl-toggle:hover{background:var(--apx-primary-solid-hover,var(--apx-primary-solid))}
+.rl-toggle:active{transform:translateY(1px)}
+.rl-toggle:focus-visible{outline:2px solid var(--apx-focus,var(--apx-primary));outline-offset:2px}
+.rl-toggle svg{width:16px;height:16px}
+.rl-bar.is-expanded .rl-toggle{background:var(--apx-surface);color:var(--apx-primary);border-color:var(--apx-border)}
+.rl-bar.is-expanded .rl-toggle:hover{background:var(--apx-primary-soft)}
+.rl-count{
+  display:inline-grid;place-items:center;min-width:22px;height:20px;padding:0 6px;border-radius:999px;
+  background:color-mix(in srgb,var(--apx-on-primary,#fff) 22%,transparent);
+  font-size:11px;font-weight:800;font-variant-numeric:tabular-nums;
+}
+/* Grilles de cartes (Machines, Effectif) */
+.mm-listPanel .rl-bar,.effectifMaster .rl-bar{margin-bottom:12px}
+
+/* ---------- Tablette / téléphone ---------- */
+@media (max-width:900px){
+  .tableWrap th{font-size:10.5px;padding:10px 12px}
+  .tableWrap td{font-size:12.5px;padding:9px 12px}
+}
+@media (max-width:640px){
+  .tableWrap.rl-scroll{max-height:70vh}
+  .rl-bar{padding:8px 8px 8px 12px;font-size:12px}
+  .rl-toggle{min-height:40px;flex:1 1 100%;justify-content:center}
+  .tableWrap td :is(button,a):not(.primary):not(.stk-link){min-height:36px}
+}
+@media (prefers-reduced-motion:reduce){
+  .tableWrap td,.rl-toggle,.tableWrap td :is(button,a){transition:none}
+}
+@media print{
+  .rl-bar{display:none}
+  .tableWrap.rl-scroll{max-height:none;overflow:visible}
+  .tableWrap th{position:static}
+}

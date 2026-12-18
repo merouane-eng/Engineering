@@ -38,6 +38,8 @@ const StatsMaster = React.lazy(() => import("./StatsMaster.jsx"));
 // Module privé AI Maintenance Intelligence (Admin / Admin2 uniquement, vérifié par le serveur).
 const AIIntelligence = React.lazy(() => import("./ai/AIIntelligence.jsx"));
 import MachineForm from "./MachineForm.jsx";
+import { useRowLimit, RowLimitBar } from "./table/RowLimit.jsx";
+import "./table/dataTable.css";
 import {SITES, localisationSite, localisationLabel, localisationName, localisationsForSite, sortLocalisations} from "./locationModel.js";
 import {isAdmin,isLead,canManageMachines,canPlanPM,permittedModule,permissionAllowed} from "./accessPolicy.js";
 import DesktopSettings from "./DesktopSettings.jsx";
@@ -366,6 +368,7 @@ function MachinePage({ user, preset }) {
   const areas=unique(rows.filter(r=>(!site||(r.site||localisationSite(r.unite))===site)&&(!unit||r.unite===unit)).map(r=>r.zone));
   const active=v=>v===true||v===1||v==="1"||String(v).toLowerCase()==="true";
   const filtered=rows.filter(r=>[r.tag,r.designation,r.unite,localisationLabel(r.unite),r.site,r.zone,r.marque,r.modele].join(" ").toLowerCase().includes(query.toLowerCase())&&(!site||(r.site||localisationSite(r.unite))===site)&&(!unit||r.unite===unit)&&(!area||r.zone===area)&&(!presetActive||active(r.actif)));
+  const machineLimit=useRowLimit(filtered,12);
   const activeCount=rows.filter(r=>active(r.actif)).length,inactiveCount=rows.length-activeCount;
   const unitCount=unique(rows.map(r=>r.unite)).length,siteCount=sites.length,areaCount=unique(rows.map(r=>r.zone)).length;
   const byUnit=unique(rows.map(r=>r.unite)).map(code=>({name:localisationName(code,{withSite:true}),code,count:rows.filter(r=>r.unite===code).length})).sort((x,y)=>y.count-x.count);
@@ -403,12 +406,12 @@ function MachinePage({ user, preset }) {
     {error&&<div className="mm-notice">{error}</div>}
     <section className="mm-content"><article className="mm-listPanel">
       <div className="mm-listHead"><h3>Liste des équipements</h3><span>{filtered.length} / {rows.length} machine(s)</span></div>
-      {loading?<div className="mm-empty">Chargement du parc machines…</div>:filtered.length?<div className="mm-grid">{filtered.map(row=><article className="mm-machine" key={row.id||row.tag}>
+      {loading?<div className="mm-empty">Chargement du parc machines…</div>:filtered.length?<><RowLimitBar state={machineLimit} unit="machine(s)"/><div className="mm-grid">{machineLimit.visible.map(row=><article className="mm-machine" key={row.id||row.tag}>
         <div className="mm-machineTop"><span className="mm-tag">{row.tag||"SANS TAG"}</span><span className={active(row.actif)?"mm-status":"mm-status off"}><i/>{active(row.actif)?"En service":"Inactive"}</span></div>
         <h4>{row.designation||"Machine sans désignation"}</h4><div className="mm-machineMeta"><span><MapPin/>{row.site||localisationSite(row.unite)}</span><span><Layers/>{localisationLabel(row.unite)||"Localisation non définie"}</span><span><MapPin/>{row.zone||"Zone non définie"}</span><span><Users/>{row.departement||"Équipement partagé"}</span></div>
         {(row.marque||row.modele)&&<div className="mm-machineMeta"><span>{[row.marque,row.modele].filter(Boolean).join(" · ")}</span></div>}
         <div className="mm-machineFoot"><button onClick={()=>window.dispatchEvent(new CustomEvent("engineering:open-machine",{detail:row.tag}))}>Fiche intelligente</button><button onClick={()=>setQrMachine(row)}>QR code</button><button onClick={()=>{setPartsMachine(row.tag);setView("pieces");}}>Pièces de rechange</button>{permissionAllowed(user,"machines","edit")&&<button onClick={()=>setEditing(row)}>Modifier</button>}{isAdmin(user)&&<button className="dangerText" onClick={()=>remove(row.id)}>Supprimer</button>}</div>
-      </article>)}</div>:<div className="mm-empty"><Wrench/>Aucune machine ne correspond à ces filtres.</div>}
+      </article>)}</div></>:<div className="mm-empty"><Wrench/>Aucune machine ne correspond à ces filtres.</div>}
     </article><aside className="mm-sidePanel"><h3>Répartition par localisation</h3><p>Nombre d'équipements par localisation et site</p>
       {byUnit.length?byUnit.map(item=><div className="mm-unitRow" key={item.name}><div className="mm-unitLabel"><span>{item.name}</span><strong>{item.count}</strong></div><div className="mm-track"><i style={{width:(item.count/maxUnit*100)+"%"}}/></div></div>):<div className="mm-empty">Aucune donnée</div>}
       <div className="mm-sideStats"><div><strong>{siteCount}</strong><span>Sites</span></div><div><strong>{inactiveCount}</strong><span>Inactives</span></div></div>
@@ -444,6 +447,7 @@ function DataPage({ module, user, preset, onNavigate }) {
   const toggleSelected=id=>setSelected(current=>{const next=new Set(current);next.has(id)?next.delete(id):next.add(id);return next;});
   const confirmDelete=async()=>{const ids=deleteAsk||[];setDeleteBusy(true);try{const result=await api("/api/pannes/supprimer",{method:"POST",body:JSON.stringify({ids})});setSelected(new Set());setDeleteAsk(null);setListMessage({ok:result?.supprimees??ids.length});await load();}catch(err){setDeleteAsk(null);setListMessage({err:err.message});}finally{setDeleteBusy(false);}};
   const filtered=rows.filter(row=>{if(!JSON.stringify(row).toLowerCase().includes(query.toLowerCase()))return false;if(module!=="liste")return true;const date=String(row.date_panne||"").slice(0,10);return(!unitFilter||row.unite===unitFilter)&&(!departmentFilter||row.service===departmentFilter)&&(!areaFilter||(row.area||row.zone)===areaFilter)&&(!technicianFilter||row.technicien===technicianFilter)&&(!monthFilter||date.startsWith(monthFilter))&&(!statusFilter||(statusFilter==="open"?isOpenPanne(row.statut):isClosedPanne(row.statut)));});
+  const rowLimit=useRowLimit(filtered);
   const save=async values=>{const table=tables[module];await api(editing?.id?"/api/tables/"+table+"/"+editing.id:"/api/tables/"+table,{method:editing?.id?"PUT":"POST",body:JSON.stringify(values)});setEditing(null);load();};
   const [statusBusy,setStatusBusy]=useState(null);
   const changeStatus=async(row,value)=>{if(canonicalPanneStatus(row.statut)===value)return;setStatusBusy(row.id);setListMessage(null);try{const updated=await api("/api/tables/pannes/"+row.id,{method:"PUT",body:JSON.stringify({statut:value})});setRows(current=>current.map(r=>r.id===row.id?{...r,...updated}:r));if(updated?.avertissement)setListMessage({err:updated.avertissement,kind:"status"});else setListMessage({info:"WO "+(row.wo??row.id)+" : statut « "+(value==="Open"||value==="Close"?panneStatusLabel(value,languageForUI()):value)+" » enregistré."});}catch(err){setListMessage({err:err.message,kind:"status"});}finally{setStatusBusy(null);}};
@@ -476,7 +480,8 @@ function DataPage({ module, user, preset, onNavigate }) {
       {canSelectPannes&&selected.size>0&&<div className={"bl-selectionBar"+(canDeletePannes?"":" prn-bar")}><span><strong>{selected.size}</strong> panne(s) sélectionnée(s)</span><button type="button" onClick={()=>setSelected(new Set())}>Désélectionner</button><button type="button" className="prn-primary" onClick={()=>setPrintAsk({rows:rows.filter(r=>selected.has(r.id)),label:"Work orders sélectionnés"})}><Printer/> Imprimer la sélection</button>{canDeletePannes&&<button type="button" className="bl-deleteMany" onClick={()=>setDeleteAsk([...selected])}><Trash2/> Supprimer la sélection</button>}</div>}
     </>}
     {module!=="liste"&&<section className="toolbar"><div className="search"><Search/><input placeholder="Rechercher..." value={query} onChange={e=>setQuery(e.target.value)}/></div>{permissionAllowed(user,module,"create")&&<button className="primary" onClick={()=>setEditing({})}><Plus/> Ajouter</button>}</section>}
-    <div className="tableWrap"><table><thead><tr>{canSelectPannes&&<th className="bl-check"><input type="checkbox" aria-label="Tout sélectionner" checked={filtered.length>0&&filtered.every(row=>selected.has(row.id))} onChange={e=>setSelected(e.target.checked?new Set(filtered.map(row=>row.id)):new Set())}/></th>}{defs.map(([key,label])=><th key={key}>{label}</th>)}<th/></tr></thead><tbody>{filtered.map(row=><tr key={row.id} className={selected.has(row.id)?"bl-selected":""}>{canSelectPannes&&<td className="bl-check"><input type="checkbox" aria-label="Sélectionner" checked={selected.has(row.id)} onChange={()=>toggleSelected(row.id)}/></td>}{defs.map(([key])=><td key={key} className={key==="technicien"?"bl-technician-cell":""}>{key==="actif"?(row[key]?"Oui":"Non"):key==="unite"?localisationName(row.unite,{withSite:true}):key==="technicien"?<span className="bl-tech"><i>{String(row[key]||"—").slice(0,1).toUpperCase()}</i>{row[key]||"—"}</span>:key==="wo"?<span className="bl-wo">{row[key]??"—"}</span>:key==="statut"&&module==="liste"?(permissionAllowed(user,module,"edit")&&row.peut_modifier===true?<PanneStatusSelect value={row.statut} statuses={context.statuses} disabled={statusBusy===row.id} aria-label={"Statut du WO "+(row.wo??"")} onChange={value=>changeStatus(row,value)}/>:<span className={"bl-statusTag "+(isClosedPanne(row.statut)?"closed":"open")}>{panneStatusLabel(row.statut,languageForUI())}</span>):row[key]??"—"}</td>)}<td className="actions">{module==="liste"&&<button type="button" className="prn-rowBtn" title={"Imprimer le WO "+(row.wo??"")} aria-label={"Imprimer le WO "+(row.wo??"")} onClick={()=>setPrintAsk({rows:[row]})}><Printer/></button>}{permissionAllowed(user,module,"edit")&&(module!=="liste"||row.peut_modifier===true)&&<button onClick={()=>setEditing(row)}>Modifier</button>}{module==="liste"&&permissionAllowed(user,"stock","view")&&<button title="Pièces du stock de ce WO : demandes, réservations, sorties" onClick={()=>setWoStock(row)}>Pièces</button>}{module!=="liste"&&isAdmin(user)&&<button className="dangerText" onClick={()=>remove(row.id)}>Supprimer</button>}{canDeletePannes&&<button className="dangerText" onClick={()=>setDeleteAsk([row.id])}>Supprimer</button>}</td></tr>)}</tbody></table>{!filtered.length&&<div className="empty">Aucun résultat</div>}</div>
+    <RowLimitBar state={rowLimit} unit={module==="liste"?"panne(s)":"ligne(s)"}/>
+    <div className={"tableWrap"+(rowLimit.expanded?" rl-scroll":"")}><table><thead><tr>{canSelectPannes&&<th className="bl-check"><input type="checkbox" aria-label="Tout sélectionner" checked={rowLimit.visible.length>0&&rowLimit.visible.every(row=>selected.has(row.id))} onChange={e=>setSelected(e.target.checked?new Set(rowLimit.visible.map(row=>row.id)):new Set())}/></th>}{defs.map(([key,label])=><th key={key}>{label}</th>)}<th/></tr></thead><tbody>{rowLimit.visible.map(row=><tr key={row.id} className={selected.has(row.id)?"bl-selected":""}>{canSelectPannes&&<td className="bl-check"><input type="checkbox" aria-label="Sélectionner" checked={selected.has(row.id)} onChange={()=>toggleSelected(row.id)}/></td>}{defs.map(([key])=><td key={key} className={key==="technicien"?"bl-technician-cell":""}>{key==="actif"?(row[key]?"Oui":"Non"):key==="unite"?localisationName(row.unite,{withSite:true}):key==="technicien"?<span className="bl-tech"><i>{String(row[key]||"—").slice(0,1).toUpperCase()}</i>{row[key]||"—"}</span>:key==="wo"?<span className="bl-wo">{row[key]??"—"}</span>:key==="statut"&&module==="liste"?(permissionAllowed(user,module,"edit")&&row.peut_modifier===true?<PanneStatusSelect value={row.statut} statuses={context.statuses} disabled={statusBusy===row.id} aria-label={"Statut du WO "+(row.wo??"")} onChange={value=>changeStatus(row,value)}/>:<span className={"bl-statusTag "+(isClosedPanne(row.statut)?"closed":"open")}>{panneStatusLabel(row.statut,languageForUI())}</span>):row[key]??"—"}</td>)}<td className="actions">{module==="liste"&&<button type="button" className="prn-rowBtn" title={"Imprimer le WO "+(row.wo??"")} aria-label={"Imprimer le WO "+(row.wo??"")} onClick={()=>setPrintAsk({rows:[row]})}><Printer/></button>}{permissionAllowed(user,module,"edit")&&(module!=="liste"||row.peut_modifier===true)&&<button onClick={()=>setEditing(row)}>Modifier</button>}{module==="liste"&&permissionAllowed(user,"stock","view")&&<button title="Pièces du stock de ce WO : demandes, réservations, sorties" onClick={()=>setWoStock(row)}>Pièces</button>}{module!=="liste"&&isAdmin(user)&&<button className="dangerText" onClick={()=>remove(row.id)}>Supprimer</button>}{canDeletePannes&&<button className="dangerText" onClick={()=>setDeleteAsk([row.id])}>Supprimer</button>}</td></tr>)}</tbody></table>{!filtered.length&&<div className="empty">Aucun résultat</div>}</div>
     {deleteAsk&&<div className="modalBack" role="dialog" aria-modal="true"><div className="modal bl-confirm"><div className="bl-confirmIcon"><Trash2/></div><h3>{deleteAsk.length>1?"Supprimer les pannes sélectionnées ?":"Supprimer cette panne ?"}</h3><p><strong>{deleteAsk.length}</strong> panne(s) seront supprimées définitivement.</p><p>Les pièces de rechange saisies dans ces pannes seront aussi supprimées de l'historique. Le référentiel des machines est conservé.</p><div className="modalActions"><button type="button" disabled={deleteBusy} onClick={()=>setDeleteAsk(null)}>Annuler</button><button type="button" className="bl-deleteMany" disabled={deleteBusy} onClick={confirmDelete}><Trash2/> {deleteBusy?"Suppression...":"Supprimer définitivement"}</button></div></div></div>}
     {printAsk&&<PrintDialog type="wo" rows={printAsk.rows} scopeLabel={printAsk.label} onClose={()=>setPrintAsk(null)}/>}
     {woStock&&<React.Suspense fallback={null}><WoStockPanel api={api} panne={woStock} onClose={()=>setWoStock(null)}/></React.Suspense>}
@@ -854,6 +859,7 @@ function PreventiveMaintenance({ user, preset }) {
   const units = [...new Set([...(context.units || []), ...rows.map(r => r.unite)].filter(Boolean))].sort((a,b) => a.localeCompare(b,"fr"));
   const done = r => ["réalisée","realisee","réalisé","realise","done","completed"].includes(String(r.statut || "").trim().toLowerCase());
   const filtered = rows.filter(r => JSON.stringify(r).toLowerCase().includes(query.toLowerCase()) && (!filterUnit || r.unite === filterUnit) && (!filterMonth || String(r.date_prevue || "").slice(0,7) === filterMonth) && (!dueBy || String(r.date_prevue || "").slice(0,10) <= dueBy) && (!filterStatus || (filterStatus === "done" ? done(r) : filterStatus === "to_validate" ? pmNeedsValidation(r) : filterStatus === "validated" ? (Boolean(r.date_validation) || pmValidatedBeforeRule(r)) : !done(r))));
+  const pmLimit = useRowLimit(filtered);
   const realizedCount = filtered.filter(done).length;
   const plannedCount = filtered.length - realizedCount;
   const completion = filtered.length ? Math.round(realizedCount / filtered.length * 100) : 0;
@@ -1018,10 +1024,11 @@ function PreventiveMaintenance({ user, preset }) {
     <div className="operationsActions">{canPlan && <button className="primary" onClick={openForm}><Plus /> Ajouter une PM</button>}</div>
     </>}
     {pmView==="planning"&&<PMPlanning items={rows} user={user} canPlan={canPlan} onPlan={openForm} canRealize={permissionAllowed(user,"pm","edit")} onRealize={openRealization} canAssign={isAdmin(user)} onAssign={()=>setPmView("liste")} canValidate={canValidate} onValidate={validatePM} canEdit={canEditPlan} onEdit={openEdit} canEditRealization={canEditReal} onEditRealization={openRealizationEdit} canDelete={()=>canDeletePM} onDelete={row=>setPmDeleteAsk([row.id])} canDeleteRealization={canDeleteReal} onDeleteRealization={row=>setRealDeleteAsk(row)}/>}
-    {pmView==="liste"&&<div className="tableWrap pm-tableDesktop">
+    {pmView==="liste"&&<RowLimitBar state={pmLimit} unit="PM"/>}
+    {pmView==="liste"&&<div className={"tableWrap pm-tableDesktop"+(pmLimit.expanded?" rl-scroll":"")}>
       <table>
-        <thead><tr>{canSelectPM&&<th className="bl-check"><input type="checkbox" aria-label="Tout sélectionner" checked={filtered.length>0&&filtered.every(row=>pmSelected.has(row.id))} onChange={e=>setPmSelected(e.target.checked?new Set(filtered.map(row=>row.id)):new Set())}/></th>}<th>Date prévue</th><th>Localisation</th><th>Machine</th><th>Fréquence</th><th>Responsable</th><th>Service intervenant</th><th>Statut</th><th /></tr></thead>
-        <tbody>{filtered.map(row => <tr key={row.id} className={pmSelected.has(row.id)?"bl-selected":""}>
+        <thead><tr>{canSelectPM&&<th className="bl-check"><input type="checkbox" aria-label="Tout sélectionner" checked={pmLimit.visible.length>0&&pmLimit.visible.every(row=>pmSelected.has(row.id))} onChange={e=>setPmSelected(e.target.checked?new Set(pmLimit.visible.map(row=>row.id)):new Set())}/></th>}<th>Date prévue</th><th>Localisation</th><th>Machine</th><th>Fréquence</th><th>Responsable</th><th>Service intervenant</th><th>Statut</th><th /></tr></thead>
+        <tbody>{pmLimit.visible.map(row => <tr key={row.id} className={pmSelected.has(row.id)?"bl-selected":""}>
           {canSelectPM&&<td className="bl-check"><input type="checkbox" aria-label="Sélectionner" checked={pmSelected.has(row.id)} onChange={()=>togglePm(row.id)}/></td>}
           <td>{row.date_prevue}</td><td>{localisationName(row.unite,{withSite:true})}</td>
           <td>{row.machine_tag} — {row.machine_designation || ""}</td><td>{row.frequence}</td>
@@ -1034,8 +1041,8 @@ function PreventiveMaintenance({ user, preset }) {
       {!filtered.length && <div className="empty">Aucune maintenance préventive</div>}
     </div>}
     {pmView==="liste"&&<div className="pm-cards">
-      {canSelectPM&&filtered.length>0&&<label className="pm-cardsAll"><input type="checkbox" checked={filtered.every(row=>pmSelected.has(row.id))} onChange={e=>setPmSelected(e.target.checked?new Set(filtered.map(row=>row.id)):new Set())}/> <span>Tout sélectionner</span></label>}
-      {filtered.slice(0,cardLimit).map(row=><article key={row.id} className={"pm-card"+(pmSelected.has(row.id)?" selected":"")}>
+      {canSelectPM&&filtered.length>0&&<label className="pm-cardsAll"><input type="checkbox" checked={pmLimit.visible.slice(0,cardLimit).every(row=>pmSelected.has(row.id))} onChange={e=>setPmSelected(e.target.checked?new Set(pmLimit.visible.slice(0,cardLimit).map(row=>row.id)):new Set())}/> <span>Tout sélectionner</span></label>}
+      {pmLimit.visible.slice(0,cardLimit).map(row=><article key={row.id} className={"pm-card"+(pmSelected.has(row.id)?" selected":"")}>
         <header>{canSelectPM&&<input type="checkbox" aria-label="Sélectionner" checked={pmSelected.has(row.id)} onChange={()=>togglePm(row.id)}/>}<div><strong>{row.machine_tag}</strong><small>{row.machine_designation||""}</small></div><PmValidationStatus row={row}/></header>
         <dl>
           <div><dt>Date prévue</dt><dd>{row.date_prevue||"—"}</dd></div>
@@ -1054,7 +1061,7 @@ function PreventiveMaintenance({ user, preset }) {
           {canDeletePM&&<button className="pm-cardDelete" onClick={()=>setPmDeleteAsk([row.id])}><Trash2/> Supprimer</button>}
         </footer>
       </article>)}
-      {filtered.length>cardLimit&&<button type="button" className="pm-cardsMore" onClick={()=>setCardLimit(n=>n+30)}>Afficher plus <span>({filtered.length-cardLimit})</span></button>}
+      {pmLimit.visible.length>cardLimit&&<button type="button" className="pm-cardsMore" onClick={()=>setCardLimit(n=>n+30)}>Afficher plus <span>({pmLimit.visible.length-cardLimit})</span></button>}
       {!filtered.length && <div className="empty">Aucune maintenance préventive</div>}
     </div>}
     {pmPrintAsk&&<PrintDialog type="pm" rows={pmPrintAsk.rows} scopeLabel={pmPrintAsk.label} onClose={()=>setPmPrintAsk(null)}/>}
@@ -1177,6 +1184,7 @@ function OperatingTime({ user }) {
   const units = [...new Set([...context.units, ...context.machines.map(m=>m.unite)].filter(Boolean))].sort((a,b)=>a.localeCompare(b,"fr"));
   const machines = [...new Set([...rows.map(r=>r.machine), ...context.machines.map(m=>m.tag)].filter(tag=>tag && (!filterUnit || machineUnits.get(tag)===filterUnit)))].sort((a,b)=>a.localeCompare(b,"fr"));
   const filtered = rows.filter(r => JSON.stringify(r).toLowerCase().includes(query.toLowerCase()) && (!filterUnit || machineUnits.get(r.machine)===filterUnit) && (!filterMachine || r.machine===filterMachine) && (!filterMonth || String(r.date_jour || "").slice(0,7)===filterMonth));
+  const opLimit = useRowLimit(filtered);
   const running = filtered.reduce((sum,r)=>sum+(Number(r.heures_marche)||0),0);
   const stopped = filtered.reduce((sum,r)=>sum+(Number(r.heures_arret)||0),0);
   const planned = filtered.reduce((sum,r)=>sum+(Number(r.heures_planifiees)||0),0);
@@ -1240,9 +1248,10 @@ function OperatingTime({ user }) {
     </section>
     <div className="bl-count"><span><strong>{filtered.length}</strong> saisie(s) sur {rows.length}</span><span>Indicateurs calculés sur la sélection</span></div>
     <div className="operationsActions">{isAdmin(user)&&<button type="button" onClick={()=>setCriticalOpen(true)}><ShieldAlert /> Machines critiques</button>}{permissionAllowed(user,"operating","create")&&<button className="primary" onClick={openEditor}><Plus /> Ajouter Operating Time</button>}</div>
-    <div className="tableWrap">
+    <RowLimitBar state={opLimit} unit="saisie(s)"/>
+    <div className={"tableWrap"+(opLimit.expanded?" rl-scroll":"")}>
       <table><thead><tr><th>Date</th><th>Machine</th><th>Marche</th><th>Arrêt</th><th>Commentaire</th><th>Saisi par</th><th /></tr></thead>
-        <tbody>{filtered.map(row => <tr key={row.id}><td>{row.date_jour}</td><td>{row.machine}</td><td>{Number(row.heures_marche || 0).toFixed(2)} h</td><td>{Number(row.heures_arret || 0).toFixed(2)} h</td><td>{row.commentaire || "—"}</td><td>{row.saisi_par || "—"}</td><td>{permissionAllowed(user,"operating","edit")&&<button type="button" onClick={()=>editEntry(row)}>Modifier</button>}</td></tr>)}</tbody>
+        <tbody>{opLimit.visible.map(row => <tr key={row.id}><td>{row.date_jour}</td><td>{row.machine}</td><td>{Number(row.heures_marche || 0).toFixed(2)} h</td><td>{Number(row.heures_arret || 0).toFixed(2)} h</td><td>{row.commentaire || "—"}</td><td>{row.saisi_par || "—"}</td><td>{permissionAllowed(user,"operating","edit")&&<button type="button" onClick={()=>editEntry(row)}>Modifier</button>}</td></tr>)}</tbody>
       </table>
       {!filtered.length && <div className="empty">Aucune saisie Operating Time</div>}
     </div>

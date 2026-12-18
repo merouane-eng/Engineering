@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Users, Plus, Save, X, Search, RotateCcw, Layers, MapPin, CheckCircle2, CalendarDays, TrendingUp, BarChart3, ArrowUpRight, CircleAlert, Filter, Activity } from "lucide-react";
 import "./styles.css";
+import { useRowLimit, RowLimitBar } from "./table/RowLimit.jsx";
 import {permissionAllowed} from "./accessPolicy.js";
 import {SITES,localisationSite,localisationName,localisationLabel} from "./locationModel.js";
 
@@ -69,6 +70,7 @@ function EffectifRH({ user, api }) {
     (status==="all"||(status==="active"?trueValue(r.actif):!trueValue(r.actif)))&&
     (!query||[r.matricule,r.nom,r.prenom,r.initiale,r.service,r.fonction,r.type_contrat,...employeeUnits(r)].join(" ").toLocaleLowerCase("fr").includes(query.toLocaleLowerCase("fr").trim())));
   const reportRows=serviceRows;
+  const peopleLimit=useRowLimit(filtered,12);
   const activeCount=reportRows.filter(r=>trueValue(r.actif)).length;
   const cddCount=reportRows.filter(r=>r.type_contrat==="CDD").length;
   const dueDate=new Date();dueDate.setDate(dueDate.getDate()+30);
@@ -224,7 +226,8 @@ function EffectifRH({ user, api }) {
     </section>}
     <div className="ef-results"><span><strong>{filtered.length}</strong> collaborateur(s) affiché(s) · {rows.length} enregistré(s)</span><button type="button" onClick={load} disabled={loading}>{loading?"Chargement…":"Actualiser"}</button></div>
     {error&&!form&&<div className="formError" role="alert">{error}</div>}
-    {!loading&&(filtered.length?<section className="ef-grid">{filtered.map(row=>{
+    {!loading&&filtered.length>0&&<RowLimitBar state={peopleLimit} unit="collaborateur(s)"/>}
+    {!loading&&(filtered.length?<section className="ef-grid">{peopleLimit.visible.map(row=>{
       const units=employeeUnits(row), badge=clean(row.initiale)||([row.prenom,row.nom].map(s=>clean(s).slice(0,1)).join("")).toUpperCase()||"—";
       const expired=row.type_contrat==="CDD"&&iso(row.date_fin_contrat)&&iso(row.date_fin_contrat)<today;
       return <article className="ef-person" key={row.id||row.matricule}>

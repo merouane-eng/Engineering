@@ -2,6 +2,7 @@
 import React,{useEffect,useState} from "react";
 import {BellRing,FileSpreadsheet,Printer,Plus,Tags,Ruler,ScrollText,AlertTriangle,Gauge} from "lucide-react";
 import {fmt,dateTime,Badge,Notice,Field,download} from "./stockShared.jsx";
+import {useRowLimit,RowLimitBar} from "../table/RowLimit.jsx";
 
 export function Alerts({api,openPiece}){
   const [rows,setRows]=useState(null),[err,setErr]=useState(""),[code,setCode]=useState("");
@@ -48,6 +49,7 @@ export function Reports({api}){
 export function StockSettings({api,ctx,reloadCtx}){
   const [cat,setCat]=useState(""),[unit,setUnit]=useState({code:"",libelle:""}),[msg,setMsg]=useState(null),[audit,setAudit]=useState(null);
   useEffect(()=>{if(ctx.droits.stock_magasins.edit)api("/api/stock/audit").then(setAudit).catch(()=>{});},[]);
+  const auditLimit=useRowLimit(audit);
   const post=async(path,body,ok,method="POST")=>{try{await api(path,{method,body:JSON.stringify(body)});setMsg({ok});reloadCtx();}catch(e){setMsg({err:e.message});}};
   return <section className="stk-panel">
     <Notice message={msg} onClose={()=>setMsg(null)}/>
@@ -65,8 +67,8 @@ export function StockSettings({api,ctx,reloadCtx}){
       <article className="stk-box"><h3>Droits du module Stock</h3><p className="stk-meta">Les droits se règlent dans Paramètres › Autorisations, lignes « Stock — … » (par rôle, poste ou personne). Les opérations sur un magasin demandent en plus qu'il soit affecté à une de vos unités (ou que vous en soyez responsable).</p></article>
     </div>
     {audit&&<><h3 className="stk-formTitle"><ScrollText/> Journal des opérations sensibles</h3>
-      {!audit.length?<div className="stk-empty">Aucune opération.</div>:<div className="tableWrap stk-table compact"><table><thead><tr><th>Date</th><th>Action</th><th>Objet</th><th>Utilisateur</th></tr></thead>
-        <tbody>{audit.map(a=><tr key={a.id}><td className="nowrap">{dateTime(a.cree_le)}</td><td>{a.action.replace(/_/g," ")}</td><td>{a.entite} #{a.entite_id}</td><td>{a.utilisateur_nom}</td></tr>)}</tbody></table></div>}</>}
+      {!audit.length?<div className="stk-empty">Aucune opération.</div>:<><RowLimitBar state={auditLimit} unit="opération(s)"/><div className={"tableWrap stk-table compact"+(auditLimit.expanded?" rl-scroll":"")}><table><thead><tr><th>Date</th><th>Action</th><th>Objet</th><th>Utilisateur</th></tr></thead>
+        <tbody>{auditLimit.visible.map(a=><tr key={a.id}><td className="nowrap">{dateTime(a.cree_le)}</td><td>{a.action.replace(/_/g," ")}</td><td>{a.entite} #{a.entite_id}</td><td>{a.utilisateur_nom}</td></tr>)}</tbody></table></div></>}</>}
   </section>;
 }
 

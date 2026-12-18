@@ -3,6 +3,7 @@
 import React,{useEffect,useMemo,useState} from "react";
 import {PanelLeftClose,PanelLeftOpen,ChevronDown,Boxes,Package,Warehouse,ArrowLeftRight,ClipboardList,ClipboardCheck,BellRing,FileBarChart,Settings2,History,Plus,Search,RotateCcw,MapPin,Pencil,LayoutDashboard,BrainCircuit,CalendarClock,PackagePlus,Map as MapIcon,FolderTree} from "lucide-react";
 import "./stock.css";
+import {useRowLimit,RowLimitBar} from "../table/RowLimit.jsx";
 import {fmt,dateTime,matches,Modal,Badge,Notice,Field,PieceSelect,MagasinSelect,ExcelTools} from "./stockShared.jsx";
 import {PartsCatalogue,PartDetail} from "./StockParts.jsx";
 import {Requests,Transfers,Inventories} from "./StockOps.jsx";
@@ -113,6 +114,7 @@ function Balances({api,ctx,openPiece,pieces}){
   const list=rows.filter(r=>matches(q,r.reference,r.designation,r.categorie,magName(r.magasin_id))&&(only!=="dispo"||r.disponible>0)&&(only!=="reserve"||r.reservee>0)&&(only!=="vide"||r.disponible<=0))
     .sort((a,b)=>a.reference.localeCompare(b.reference)||magName(a.magasin_id).localeCompare(magName(b.magasin_id)));
   const tot=list.reduce((a,r)=>({p:a.p+r.physique,r:a.r+r.reservee}),{p:0,r:0});
+  const lim=useRowLimit(list);
   return <section className="stk-panel">
     <div className="stk-toolbar">
       <div className="stk-search"><Search/><input placeholder="Référence, désignation, catégorie…" value={q} onChange={e=>setQ(e.target.value)}/></div>
@@ -124,13 +126,13 @@ function Balances({api,ctx,openPiece,pieces}){
     <Notice message={msg} onClose={()=>setMsg(null)}/>
     <div className="stk-kpiRow"><div><span>Quantité physique</span><strong>{fmt(tot.p)}</strong></div><div><span>Réservée</span><strong>{fmt(tot.r)}</strong></div><div><span>Disponible</span><strong>{fmt(tot.p-tot.r)}</strong></div><div><span>Lignes</span><strong>{list.length}</strong></div></div>
     {loading?<div className="stk-empty">Chargement du stock…</div>:!list.length?<div className="stk-empty"><Boxes/>{rows.length?"Aucune ligne pour ces filtres.":ctx.magasins.length?"Aucun stock enregistré. Utilisez « Mouvement » puis « Stock initial ».":"Créez d'abord un magasin dans l'onglet Magasins."}</div>:
-    <div className="tableWrap stk-table"><table><thead><tr><th>Référence</th><th>Désignation</th><th>Magasin</th><th>Emplacements</th><th className="num">Physique</th><th className="num">Réservé</th><th className="num">Disponible</th><th>Criticité</th><th/></tr></thead>
-      <tbody>{list.map(r=><tr key={r.piece_id+":"+r.magasin_id} className={r.disponible<=0?"stk-rowOut":r.disponible<r.stock_min?"stk-rowLow":""}>
+    <><RowLimitBar state={lim} unit="ligne(s)"/><div className={"tableWrap stk-table"+(lim.expanded?" rl-scroll":"")}><table><thead><tr><th>Référence</th><th>Désignation</th><th>Magasin</th><th>Emplacements</th><th className="num">Physique</th><th className="num">Réservé</th><th className="num">Disponible</th><th>Criticité</th><th/></tr></thead>
+      <tbody>{lim.visible.map(r=><tr key={r.piece_id+":"+r.magasin_id} className={r.disponible<=0?"stk-rowOut":r.disponible<r.stock_min?"stk-rowLow":""}>
         <td><button type="button" className="stk-link" onClick={()=>openPiece(r.piece_id)}>{r.reference}</button></td><td>{r.designation}<small>{r.categorie}</small></td><td>{magName(r.magasin_id)}</td>
         <td>{r.emplacements.map(e=><span className="stk-chip" key={e.emplacement_id}><MapPin/>{empName(r.magasin_id,e.emplacement_id)} · {fmt(e.qte)}</span>)}</td>
         <td className="num">{fmt(r.physique)}</td><td className="num">{fmt(r.reservee)}</td><td className="num strong">{fmt(r.disponible)} <small>{r.unite}</small></td><td><Badge value={r.criticite}/></td>
         <td>{ctx.droits.stock_mouvements.create&&ctx.mes_magasins.includes(r.magasin_id)&&<button type="button" className="stk-mini" onClick={()=>setMoving({type:"SORTIE",piece_id:r.piece_id,magasin_id:r.magasin_id})}>Mouvement</button>}</td>
-      </tr>)}</tbody></table></div>}
+      </tr>)}</tbody></table></div></>}
     {moving&&<MovementForm api={api} ctx={ctx} pieces={pieces} initial={moving} onClose={()=>setMoving(null)} onDone={m=>{setMoving(null);setMsg({ok:m});load();}}/>}
   </section>;
 }
@@ -169,6 +171,7 @@ function Movements({api,ctx,pieces,openPiece}){
   useEffect(load,[f]);
   const pm=useMemo(()=>new Map(pieces.map(p=>[p.id,p])),[pieces]);
   const list=rows.filter(r=>matches(q,r.reference,pm.get(r.piece_id)?.reference,pm.get(r.piece_id)?.designation,r.machine_tag,r.wo,r.utilisateur_nom,r.motif));
+  const lim=useRowLimit(list);
   return <section className="stk-panel">
     <div className="stk-toolbar wrap">
       <div className="stk-search"><Search/><input placeholder="Pièce, machine, WO, utilisateur…" value={q} onChange={e=>setQ(e.target.value)}/></div>
@@ -180,12 +183,12 @@ function Movements({api,ctx,pieces,openPiece}){
     </div>
     <Notice message={err?{err}:null}/>
     {loading?<div className="stk-empty">Chargement…</div>:!list.length?<div className="stk-empty"><History/>Aucun mouvement.</div>:
-    <div className="tableWrap stk-table"><table><thead><tr><th>Date</th><th>Type</th><th>Pièce</th><th>Magasin</th><th className="num">Quantité</th><th className="num">Solde après</th><th>Lien</th><th>Utilisateur</th><th>Motif</th></tr></thead>
-      <tbody>{list.map(r=>{const p=pm.get(r.piece_id);const res=r.type==="RESERVATION"||r.type==="LIBERATION";const q=res?r.variation_reservee:r.quantite;
+    <><RowLimitBar state={lim} unit="mouvement(s)"/><div className={"tableWrap stk-table"+(lim.expanded?" rl-scroll":"")}><table><thead><tr><th>Date</th><th>Type</th><th>Pièce</th><th>Magasin</th><th className="num">Quantité</th><th className="num">Solde après</th><th>Lien</th><th>Utilisateur</th><th>Motif</th></tr></thead>
+      <tbody>{lim.visible.map(r=>{const p=pm.get(r.piece_id);const res=r.type==="RESERVATION"||r.type==="LIBERATION";const q=res?r.variation_reservee:r.quantite;
         return <tr key={r.id}><td className="nowrap">{dateTime(r.cree_le)}<small>{r.reference}</small></td><td><span className={"stk-type t-"+r.type}>{ctx.types[r.type]}</span></td>
         <td><button type="button" className="stk-link" onClick={()=>openPiece(r.piece_id)}>{p?.reference||r.piece_id}</button><small>{p?.designation}</small></td>
         <td>{ctx.magasins.find(m=>m.id===r.magasin_id)?.code}</td><td className={"num strong "+(q>0?"pos":q<0?"neg":"")}>{q>0?"+":""}{fmt(q)}{res&&<small>réservé</small>}</td><td className="num">{fmt(r.solde_apres)}</td>
-        <td>{[r.machine_tag,r.wo&&"WO "+r.wo,r.pm_programmee_id&&"PM "+r.pm_programmee_id].filter(Boolean).join(" · ")}</td><td>{r.utilisateur_nom}</td><td>{r.motif}</td></tr>;})}</tbody></table></div>}
+        <td>{[r.machine_tag,r.wo&&"WO "+r.wo,r.pm_programmee_id&&"PM "+r.pm_programmee_id].filter(Boolean).join(" · ")}</td><td>{r.utilisateur_nom}</td><td>{r.motif}</td></tr>;})}</tbody></table></div></>}
   </section>;
 }
 
