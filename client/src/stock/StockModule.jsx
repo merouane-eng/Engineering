@@ -15,6 +15,7 @@ import {StockCategories} from "./StockCategories.jsx";
 import {UnitPicker} from "./UnitPicker.jsx";
 import {StockBons} from "./StockBons.jsx";
 import {localisationName} from "../locationModel.js";
+import {stockDemandeSeule} from "../accessPolicy.js";
 
 const GROUPS=[
   ["Pilotage",[["tableau","Tableau de bord",LayoutDashboard,d=>d.stock.view],["analyse","Analyse & réappro",BrainCircuit,d=>d.stock.view],["alertes","Alertes",BellRing,d=>d.stock.view]]],
@@ -39,7 +40,9 @@ export default function StockModule({api,user,preset,onNavigate}){
   const hits=useMemo(()=>find.trim().length<2?[]:pieces.filter(p=>matches(find,p.reference,p.designation,p.fabricant,p.ref_fabricant,p.categorie,(p.machines||[]).join(" "))).slice(0,8),[find,pieces]);
   if(error&&!ctx)return <div className="stk"><Notice message={{err:error}}/></div>;
   if(!ctx)return <div className="stk"><div className="stk-skel"/><div className="stk-skel tall"/></div>;
-  const groups=GROUPS.map(([g,items])=>[g,items.filter(t=>t[3](ctx.droits))]).filter(([,items])=>items.length);
+  // Techniciens (par défaut) : seulement « Demandes de pièces », sans tableau de bord ni consultation du stock.
+  const seule=stockDemandeSeule(ctx.droits);
+  const groups=GROUPS.map(([g,items])=>[g,items.filter(t=>t[3](ctx.droits)&&(!seule||t[0]==="bons"))]).filter(([,items])=>items.length);
   const flat=groups.flatMap(([,items])=>items);
   const current=flat.some(t=>t[0]===tab)?tab:flat[0]?.[0];
   const label=flat.find(t=>t[0]===current)?.[1];
@@ -58,10 +61,10 @@ export default function StockModule({api,user,preset,onNavigate}){
   return <div className="stk">
     <header className="stk-top">
       <div className="stk-topTitle"><span className="stk-logo"><Boxes/></span><div><span className="stk-eyebrow">STOCK PIÈCES DE RECHANGE</span><h1>{label}</h1></div></div>
-      <div className="stk-finder"><Search/><input placeholder="Trouver une pièce : référence, désignation, fabricant, machine…" value={find} onChange={e=>setFind(e.target.value)} aria-label="Rechercher une pièce"/>
+      {!seule&&<><div className="stk-finder"><Search/><input placeholder="Trouver une pièce : référence, désignation, fabricant, machine…" value={find} onChange={e=>setFind(e.target.value)} aria-label="Rechercher une pièce"/>
         {hits.length>0&&<div className="stk-finderList" role="listbox">{hits.map(p=><button key={p.id} type="button" onClick={()=>{setDetail(p.id);setFind("");}}>
           <span><strong>{p.reference}</strong> {p.designation}<small>{p.categorie}{p.machines?.length?" · "+p.machines.slice(0,3).join(", "):""}</small></span><b className={p.disponible>0?"pos":"neg"}>{fmt(p.disponible)}</b></button>)}</div>}</div>
-      <div className="stk-topStats"><span><b>{fmt(active.length)}</b> pièces</span><span><b>{fmt(ctx.magasins.filter(m=>m.statut==="Actif").length)}</b> magasins</span><span><b>{fmt(active.reduce((a,p)=>a+Number(p.disponible||0),0))}</b> disponible</span></div>
+      <div className="stk-topStats"><span><b>{fmt(active.length)}</b> pièces</span><span><b>{fmt(ctx.magasins.filter(m=>m.statut==="Actif").length)}</b> magasins</span><span><b>{fmt(active.reduce((a,p)=>a+Number(p.disponible||0),0))}</b> disponible</span></div></>}
       <div className="stk-topActions">
         {ctx.droits.stock_bons?.create&&<button type="button" className="stk-ghost" onClick={()=>{setReqPreset({nouvelle:true});setReqKey(k=>k+1);pick("bons");}}><ClipboardList/> Demander des pièces</button>}
         {ctx.droits.stock_mouvements.create&&<button type="button" className="primary" onClick={()=>setMoving({type:"ENTREE"})}><PackagePlus/> Mouvement</button>}

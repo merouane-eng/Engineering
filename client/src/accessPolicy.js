@@ -59,14 +59,17 @@ export const STOCK_RIGHTS={
 };
 function stockDefault(module,action,lead){
   if(module==="stock")return action==="edit"?lead:true;
-  if(module==="stock_magasins")return action==="view";
+  // Techniciens : demande de pièces seulement (pas de consultation des magasins ni des mouvements).
+  if(module==="stock_magasins")return action==="view"&&lead;
   if(module==="stock_inventaire"&&action==="edit")return false;
   // Bons de sortie : tout le monde demande ; l'approbation hiérarchique suit la fonction ;
   // la validation magasinier est donnée par l'admin (ou au responsable du magasin).
   if(module==="stock_bons")return action!=="edit";
-  if(module==="stock_mouvements"&&action==="view")return true;
   return lead;
 }
+// Accès Stock « demande de pièces seulement » : ni gestion du catalogue, ni mouvements, ni magasins.
+// C'est le cas par défaut des techniciens ; l'admin peut élargir leurs droits dans Paramètres.
+export const stockDemandeSeule=perm=>!!perm&&!perm.stock?.edit&&!perm.stock_mouvements?.view&&!perm.stock_magasins?.view;
 
 // Droits Stock par défaut du magasinier : sorties des bons approuvés, entrées / sorties / consommations,
 // transferts et comptages. La création de magasins et la validation des ajustements d'inventaire restent à l'admin.
@@ -160,3 +163,5 @@ export function employeeOwnsPanne(user,panne){
  return names.includes(nameAccess(panne?.technicien));
 }
 export const panneEditable=(user,panne)=>isAdmin(user)||(panneInDepartment(user,panne)&&(isLead(user)||employeeOwnsPanne(user,panne)));
+export const userStockDemandeSeule=user=>stockDemandeSeule({stock:{edit:permissionAllowed(user,"stock","edit")},
+  stock_mouvements:{view:permissionAllowed(user,"stock_mouvements","view")},stock_magasins:{view:permissionAllowed(user,"stock_magasins","view")}});

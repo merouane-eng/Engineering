@@ -72,7 +72,7 @@ export const SHEETS={
 };
 
 export function registerStockExcel(app,h){
-  const {requireAuth,need,can,get,all,post,patch,apply,scope,pieceVisibility,who,audit,isAdmin,allowedUnitsForUser,fail,supabaseRequest}=h;
+  const {requireAuth,need,consult,can,get,all,post,patch,apply,scope,pieceVisibility,who,audit,isAdmin,allowedUnitsForUser,fail,supabaseRequest}=h;
   const send=(res,name,buffer)=>{res.setHeader("Content-Type","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
     res.setHeader("Content-Disposition",'attachment; filename="'+name+'.xlsx"');res.send(buffer);};
   const bad=(status,message)=>Object.assign(new Error(message),{status});
@@ -123,7 +123,7 @@ export function registerStockExcel(app,h){
     return [];
   }
 
-  app.get("/api/stock/excel/:key",requireAuth,need("stock","view"),async(req,res)=>{
+  app.get("/api/stock/excel/:key",requireAuth,consult||need("stock","view"),async(req,res)=>{
     try{
       const sheet=SHEETS[req.params.key];if(!sheet)return res.status(404).json({error:"Export inconnu."});
       const template=req.query.template==="1"&&!sheet.exportOnly;

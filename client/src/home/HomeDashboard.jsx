@@ -9,7 +9,7 @@ const StockHomeSection=React.lazy(()=>import("../stock/StockHome.jsx"));
 import "./home.css";
 import {isClosedPanne} from "../panneStatus.js";
 import {localisationName} from "../locationModel.js";
-import {isAdmin,permittedModule} from "../accessPolicy.js";
+import {isAdmin,permittedModule,userStockDemandeSeule} from "../accessPolicy.js";
 
 const locale=()=>{try{return localStorage.getItem("engineering_language")==="en"?"en-GB":"fr-FR";}catch{return "fr-FR";}};
 const pad=n=>String(n).padStart(2,"0");
@@ -120,7 +120,7 @@ export default function HomeDashboard({user,onNavigate,api}){
    </article>
   </section>
 
-  {can("stock")&&<React.Suspense fallback={<div className="hm-panel" style={{minHeight:220}}/>}><StockHomeSection api={api} onNavigate={onNavigate} refreshKey={data}/></React.Suspense>}
+  {can("stock")&&!userStockDemandeSeule(user)&&<React.Suspense fallback={<div className="hm-panel" style={{minHeight:220}}/>}><StockHomeSection api={api} onNavigate={onNavigate} refreshKey={data}/></React.Suspense>}
 
   {quick.length>0&&<section className="hm-quick"><div className="hm-panelHead"><div><span className="hm-eyebrow2">ACCÈS RAPIDE</span><h3>Que souhaitez-vous faire ?</h3></div></div>
    <div className="hm-quickGrid">{quick.map(([m,t,d,Icon,tone])=><button type="button" key={m} className={"hm-quickBtn hm-"+tone} onClick={()=>onNavigate(m)}>

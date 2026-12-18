@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {registerStockRoutes,computeCosts} from "../server/stock.js";
-import {permissionAllowed,isAdmin} from "../client/src/accessPolicy.js";
+import {permissionAllowed,isAdmin,resolvePermissions,stockDemandeSeule} from "../client/src/accessPolicy.js";
 import {makeXlsx,readXlsx} from "../server/excel.js";
 import {bonRights} from "../server/stockBons.js";
 
@@ -168,11 +168,11 @@ test("PM : vérification de la consommation réelle avant enregistrement", async
 
 test("Vue d'ensemble de l'Accueil et rapports à partir des données réelles", async()=>{
   const {call}=harness(seed);
-  const o=await call("get","/api/stock/overview",tech);
+  const o=await call("get","/api/stock/overview",sup);
   assert.equal(o.status,200,JSON.stringify(o.body));
   assert.equal(o.body.kpis.pieces,1);assert.equal(o.body.kpis.quantite,5);assert.equal(o.body.kpis.magasins,2);
   for(const type of ["magasin","categorie","equipement","unite","consommation","wo","pm","mouvements","critiques","stock_bas","ecarts"]){
-    const r=await call("get","/api/stock/rapports/:type",tech,{params:{type},query:{}});
+    const r=await call("get","/api/stock/rapports/:type",sup,{params:{type},query:{}});
     assert.equal(r.status,200,type+" "+JSON.stringify(r.body));
     assert.ok(Array.isArray(r.body.lignes),type);
   }
@@ -277,10 +277,10 @@ test("Plan 2D : emplacements placés, contenu, localisation d'une pièce, catég
   s.stk_categories=[{id:1,nom:"Mécanique",actif:true},{id:2,nom:"Roulements",parent_id:1,actif:true}];
   s.stk_pieces[0].categorie_id=1;s.stk_pieces[0].sous_categorie="Roulements";
   const {call,f}=harness(s);
-  const plan=(await call("get","/api/stock/plan/:id",tech,{params:{id:1}})).body;
+  const plan=(await call("get","/api/stock/plan/:id",sup,{params:{id:1}})).body;
   assert.equal(plan.emplacements.length,1);assert.equal(plan.non_places[0].code,"B-01");
   assert.equal(plan.emplacements[0].pieces[0].reference,"BRG-1");
-  const loc=(await call("get","/api/stock/localiser",tech,{query:{q:"roul"}})).body;
+  const loc=(await call("get","/api/stock/localiser",sup,{query:{q:"roul"}})).body;
   assert.equal(loc[0].lieux[0].emplacement,"A-01");
   const mv=await call("put","/api/stock/emplacements/:id",admin,{params:{id:6},body:{pos_x:3,pos_y:2,largeur:2,type:"Armoire"}});
   assert.equal(mv.status,200);assert.equal(f.db.stk_emplacements[1].pos_x,3);assert.equal(f.db.stk_emplacements[1].type,"Armoire");
@@ -423,10 +423,23 @@ test("Prix et coûts : masqués sans le droit, saisie réservée au droit Modifi
   assert.equal((await call("get","/api/stock/pieces",tech)).body[0].prix_unitaire,undefined);
   assert.equal((await call("get","/api/stock/pieces",sup)).body[0].prix_unitaire,1500);
   assert.equal((await call("get","/api/stock/pieces/:id",tech,{params:{id:1}})).body.prix_unitaire,undefined);
-  assert.equal((await call("get","/api/stock/overview",tech)).body.couts,null);
+  assert.equal((await call("get","/api/stock/overview",{...sup,id:"sup2",fonction:"Shift leader"})).body.couts,null);
   assert.ok((await call("get","/api/stock/overview",sup)).body.couts);
   await call("put","/api/stock/pieces/:id",sup,{params:{id:1},body:{designation:"Roulement",prix_unitaire:9}});
   assert.equal(f.db.stk_pieces[0].prix_unitaire,1500,"le superviseur ne modifie pas le prix par défaut");
   await call("put","/api/stock/pieces/:id",admin,{params:{id:1},body:{designation:"Roulement",prix_unitaire:9}});
   assert.equal(f.db.stk_pieces[0].prix_unitaire,9);
+});
+
+test("Techniciens : accès Stock limité aux demandes de pièces", async()=>{
+  const {call}=harness(seed);
+  const p=resolvePermissions(tech,[]);
+  assert.equal(stockDemandeSeule(p),true);assert.equal(stockDemandeSeule(resolvePermissions(sup,[])),false);
+  assert.equal(p.stock_mouvements.view,false);assert.equal(p.stock_magasins.view,false);assert.equal(p.stock_bons.create,true);
+  for(const r of ["/api/stock/overview","/api/stock/analyse","/api/stock/alertes","/api/stock/soldes"])
+    assert.equal((await call("get",r,tech)).status,403,r);
+  assert.equal((await call("get","/api/stock/mouvements",tech)).status,403);
+  assert.equal((await call("get","/api/stock/pieces",tech)).status,200);
+  assert.deepEqual((await call("get","/api/stock/pieces/:id",tech,{params:{id:1}})).body.mouvements,[]);
+  assert.equal((await call("get","/api/stock/overview",sup)).status,200);
 });

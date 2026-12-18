@@ -193,6 +193,11 @@ export function registerStockRoutes(app,deps){
   const patch=(table,query,body)=>supabaseRequest(table,{method:"PATCH",query,prefer:"return=representation",body});
   const can=(user,module,action)=>permissionAllowed(user,module,action);
   const need=(module,action)=>(req,res,next)=>can(req.user,module,action)?next():res.status(403).json({error:"Action non autorisée pour le module Stock."});
+  // Accès « demande de pièces seulement » (techniciens par défaut) : pas de tableaux de bord, analyses, plans ni exports.
+  const demandeSeule=user=>!can(user,"stock","edit")&&!can(user,"stock_mouvements","view")&&!can(user,"stock_magasins","view");
+  const consult=(req,res,next)=>!can(req.user,"stock","view")||demandeSeule(req.user)
+    ?res.status(403).json({error:"Votre accès au stock se limite aux demandes de pièces."}):next();
+  const sansHistorique=(user,d)=>{if(!d||!demandeSeule(user))return d;const {mouvements,...rest}=d;return {...rest,mouvements:[]};};
   const who=user=>({id:String(user.supabase_id||user.id||""),nom:[user.nom,user.prenom].filter(Boolean).join(" ").trim()||String(user.username||"")});
   const audit=(user,action,entite,entite_id,details)=>post("stk_audit",[{action,entite,entite_id:String(entite_id??""),utilisateur_id:who(user).id,utilisateur_nom:who(user).nom,details:details||null}],"id").catch(()=>{});
   const fail=(res,error,fallback,status=502)=>{
@@ -289,12 +294,12 @@ export function registerStockRoutes(app,deps){
       mouvements:moves.map(priceFilter(user))};
   }
   app.get("/api/stock/pieces/:id",requireAuth,need("stock","view"),async(req,res)=>{
-    try{const d=await pieceDetail("id=eq."+Number(req.params.id),req.user);d?res.json(priceFilter(req.user)(d)):res.status(404).json({error:"Pièce introuvable."});}
+    try{const d=await pieceDetail("id=eq."+Number(req.params.id),req.user);d?res.json(sansHistorique(req.user,priceFilter(req.user)(d))):res.status(404).json({error:"Pièce introuvable."});}
     catch(e){e.status?res.status(e.status).json({error:e.message}):fail(res,e,"Chargement de la pièce impossible");}
   });
   // QR d'une pièce : /?p=<référence interne>
   app.get("/api/stock/scan/:ref",requireAuth,need("stock","view"),async(req,res)=>{
-    try{const d=await pieceDetail("reference=eq."+enc(txt(req.params.ref,80)),req.user);d?res.json(priceFilter(req.user)(d)):res.status(404).json({error:"Aucune pièce ne porte cette référence."});}
+    try{const d=await pieceDetail("reference=eq."+enc(txt(req.params.ref,80)),req.user);d?res.json(sansHistorique(req.user,priceFilter(req.user)(d))):res.status(404).json({error:"Aucune pièce ne porte cette référence."});}
     catch(e){e.status?res.status(e.status).json({error:e.message}):fail(res,e,"Lecture du QR impossible");}
   });
 
@@ -519,7 +524,7 @@ export function registerStockRoutes(app,deps){
       audit(req.user,"plan_modifie","stk_magasins",req.params.id,body);res.json(rows[0]);
     }catch(e){fail(res,e,"Modification du plan impossible");}
   });
-  app.get("/api/stock/plan/:id",requireAuth,need("stock","view"),async(req,res)=>{
+  app.get("/api/stock/plan/:id",requireAuth,consult,async(req,res)=>{
     try{
       const id=Number(req.params.id),s=await scope(req.user),mag=s.mags.find(m=>m.id===id);
       if(!mag)return res.status(404).json({error:"Magasin introuvable."});
@@ -531,7 +536,7 @@ export function registerStockRoutes(app,deps){
     }catch(e){fail(res,e,"Chargement du plan impossible");}
   });
   // Localiser une pièce : magasins et emplacements où elle se trouve (ou auxquels elle est dédiée).
-  app.get("/api/stock/localiser",requireAuth,need("stock","view"),async(req,res)=>{
+  app.get("/api/stock/localiser",requireAuth,consult,async(req,res)=>{
     try{
       const q=txt(req.query.q,80);if(q.length<2)return res.json([]);
       const words=q.toLowerCase().split(/\s+/).filter(Boolean),visible=await pieceVisibility(req.user);
@@ -544,7 +549,7 @@ export function registerStockRoutes(app,deps){
   });
 
   // ---------- Soldes et mouvements ----------
-  app.get("/api/stock/soldes",requireAuth,need("stock","view"),async(req,res)=>{
+  app.get("/api/stock/soldes",requireAuth,consult,async(req,res)=>{
     try{
       const mag=Number(req.query.magasin)||null;
       const [soldes,pieces,cats]=await Promise.all([get("stk_soldes","?select=*"+(mag?"&magasin_id=eq."+mag:"")),all("stk_pieces","?select=id,reference,designation,categorie_id,unite,criticite,stock_min,stock_securite,point_commande,actif&order=id.asc"),get("stk_categories","?select=id,nom")]);
@@ -969,13 +974,13 @@ export function registerStockRoutes(app,deps){
         magasin:mags.find(x=>x.id===m.magasin_id)?.code,libelle:MOVE_LABELS[m.type]}))
     };
   }
-  app.get("/api/stock/overview",requireAuth,need("stock","view"),async(req,res)=>{
+  app.get("/api/stock/overview",requireAuth,consult,async(req,res)=>{
     try{const o=buildOverview(await overview());if(!can(req.user,"stock_couts","view"))o.couts=null;res.json(o);}catch(e){fail(res,e,"Vue d'ensemble du stock indisponible");}
   });
   app.get("/api/stock/couts",requireAuth,need("stock_couts","view"),async(_req,res)=>{
     try{const o=await overview();res.json(computeCosts(o.pieces,o.moves));}catch(e){fail(res,e,"Coûts indisponibles");}
   });
-  app.get("/api/stock/alertes",requireAuth,need("stock","view"),async(_req,res)=>{
+  app.get("/api/stock/alertes",requireAuth,consult,async(_req,res)=>{
     try{
       const [o,x]=await Promise.all([overview(),intelligence(_req.user)]);
       const base=computeAlerts(o.pieces,o.totals,consumptionByPiece(o.moves));
@@ -1040,7 +1045,7 @@ export function registerStockRoutes(app,deps){
     }
     return null;
   }
-  app.get("/api/stock/rapports/:type",requireAuth,need("stock","view"),async(req,res)=>{
+  app.get("/api/stock/rapports/:type",requireAuth,consult,async(req,res)=>{
     try{
       const r=await report(req.params.type,req.query);if(!r)return res.status(404).json({error:"Rapport inconnu."});
       if(!can(req.user,"stock_couts","view")){const drop=new Set(r.colonnes.map((c,i)=>/Prix unitaire|Coût/.test(c)?i:-1).filter(i=>i>=0));
@@ -1102,11 +1107,11 @@ export function registerStockRoutes(app,deps){
     const rows=analyzePieces({pieces,totals,moves,needsByPiece,settings}).map(r=>({...r,categorie:catName.get(r.categorie_id)||""}));
     return {settings,rows,needs,kits,pieces:pm,totals,soldes};
   }
-  app.get("/api/stock/analyse",requireAuth,need("stock","view"),async(req,res)=>{
+  app.get("/api/stock/analyse",requireAuth,consult,async(req,res)=>{
     try{const x=await intelligence(req.user);res.json({parametres:x.settings,synthese:summarize(x.rows,x.needs),pieces:sortBySante(x.rows),besoins_pm:x.needs});}
     catch(e){fail(res,e,"Analyse du stock impossible");}
   });
-  app.get("/api/stock/pm-besoins",requireAuth,need("stock","view"),async(req,res)=>{
+  app.get("/api/stock/pm-besoins",requireAuth,consult,async(req,res)=>{
     try{const x=await intelligence(req.user);res.json({parametres:x.settings,besoins:x.needs});}catch(e){fail(res,e,"Besoins PM indisponibles");}
   });
   app.put("/api/stock/parametres/analyse",requireAuth,need("stock_magasins","edit"),async(req,res)=>{
@@ -1174,7 +1179,7 @@ export function registerStockRoutes(app,deps){
     const totals=totalsByPiece(soldes);
     return kits.map(k=>{const p=pieces.find(x=>x.id===k.piece_id)||{};return {...k,reference:p.reference,designation:p.designation,unite:p.unite,criticite:p.criticite,disponible:totals.get(k.piece_id)?.disponible||0};});
   }
-  app.get("/api/stock/kits",requireAuth,need("stock","view"),async(req,res)=>{
+  app.get("/api/stock/kits",requireAuth,consult,async(req,res)=>{
     try{const tag=txt(req.query.machine,80);res.json(await kitRows(tag?"&machine_tag=eq."+enc(tag):""));}catch(e){fail(res,e,"Chargement des kits impossible");}
   });
   app.post("/api/stock/kits",requireAuth,need("stock","edit"),async(req,res)=>{
@@ -1296,7 +1301,7 @@ export function registerStockRoutes(app,deps){
     return null;
   }
   const bonsApi=registerBonRoutes(app,{requireAuth,need,can,get,post,patch,apply,scope,pieceVisibility,who,audit,isAdmin,allowedUnitsForUser,fail,sendError,numero,recordHistory,notify:()=>{try{deps.notify?.();}catch{}}});
-  registerStockExcel(app,{requireAuth,need,can,get,all,post,patch,apply,scope,pieceVisibility,who,audit,isAdmin,allowedUnitsForUser,fail,supabaseRequest});
+  registerStockExcel(app,{requireAuth,need,consult,can,get,all,post,patch,apply,scope,pieceVisibility,who,audit,isAdmin,allowedUnitsForUser,fail,supabaseRequest});
   // Notifications de la cloche : demandes de pièces + ruptures de pièces critiques (pour les responsables).
   async function notificationsFor(user){
     if(!can(user,"stock","view"))return [];
