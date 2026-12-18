@@ -284,7 +284,7 @@ ${RULES}`;
       const used=new Set([...answer.informations_verifiees,...answer.historique,...answer.contradictions].flatMap(f=>f.sources||[]).concat(answer.causes_possibles.flatMap(h=>h.preuves||[]),answer.actions_correctives.flatMap(a=>a.sources||[])));
       const pool=[...ev.faits.map(f=>({cle:f.cle,type:"Calcul",probleme:f.texte})),...kb,...ev.meme_equipement,...ev.autres_equipements];
       const srcList=pool.filter(s=>used.has(s.cle)).slice(0,24);
-      await supabaseRequest("ai_messages",{method:"POST",prefer:"return=minimal",body:[{conversation_id:conv.id,role:"user",contenu:message,langue:lang,sources:[]},
+      await supabaseRequest("ai_messages",{method:"POST",prefer:"return=minimal",body:[{conversation_id:conv.id,role:"user",contenu:message,reponse:null,sources:[],langue:lang,fournisseur:null,modele:null,tokens_entree:null,tokens_sortie:null},
         {conversation_id:conv.id,role:"assistant",contenu:short(answer.reponse,4000),reponse:{...answer,mode},sources:srcList,langue:lang,fournisseur:ai.usage?.provider||null,modele:ai.usage?.model||null,tokens_entree:ai.usage?.in||null,tokens_sortie:ai.usage?.out||null}]});
       await supabaseRequest("ai_conversations",{method:"PATCH",query:"?id=eq."+conv.id,prefer:"return=minimal",body:{contexte:nextMemory,langue:lang,maj_le:new Date().toISOString()}});
       res.json({conversation_id:conv.id,titre:conv.titre,langue:lang,mode,reponse:answer,sources:srcList,cached:Boolean(ai.cached)});

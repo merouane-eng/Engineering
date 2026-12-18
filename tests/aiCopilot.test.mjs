@@ -53,6 +53,8 @@ function app(){
     if(method!=="GET")writes.push({table,method});
     if(table==="operating_machines_critiques")return [];
     if(!db[table])return [];
+    // Comme PostgREST (PGRST102) : un insert multiple exige les mêmes clés dans chaque objet.
+    if(method==="POST"&&Array.isArray(body)&&body.some(x=>Object.keys(x).sort().join()!==Object.keys(body[0]).sort().join()))throw new Error("All object keys must match");
     if(method==="POST"){const rows=(Array.isArray(body)?body:[body]).map(x=>({id:seq++,cree_le:new Date().toISOString(),maj_le:new Date().toISOString(),archive:false,...x}));db[table].push(...rows);return rows;}
     if(method==="PATCH"){const id=Number((query.match(/id=eq\.(\d+)/)||[])[1]);const row=db[table].find(x=>x.id===id);if(row)Object.assign(row,body);return row?[row]:[];}
     const id=(query.match(/[?&]id=eq\.(\d+)/)||[])[1];const eff=(query.match(/effectif_id=eq\.([^&]+)/)||[])[1];const conv=(query.match(/conversation_id=eq\.(\d+)/)||[])[1];
