@@ -126,6 +126,18 @@ function localTimestamp() {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
 }
 
+// Petit cache mémoire des référentiels lus à chaque navigation (machines, affectations aux
+// localisations). Durée courte, vidé dès qu'une écriture touche la table sur cette instance :
+// une modification faite ailleurs apparaît au plus tard après READ_CACHE_TTL_MS.
+const READ_CACHE_TABLES=new Set(["machines","effectif_unites"]);
+const READ_CACHE_TTL_MS=15000;
+const readCache=new Map();
+function invalidateReadCache(table){
+  if(String(table).startsWith("rpc/")){readCache.clear();return;}
+  for(const key of readCache.keys())if(key.startsWith(table+"?")||key===table)readCache.delete(key);
+}
+const readOnlyRpc=(table,options)=>/^rpc\/engineering_permissions_rpc/.test(table)&&["resolve","list"].includes(options?.body?.p_action);
+
 async function supabaseRequest(table, options = {}) {
   if (!hasRemoteDatabase) throw new Error("Configuration Supabase serveur manquante");
   const method = options.method ?? "GET";
@@ -133,6 +145,21 @@ async function supabaseRequest(table, options = {}) {
     throw new Error("Opération Supabase non configurée pour SOPHAL APEX.");
   }
   if (options.query && !options.query.startsWith("?")) throw new Error("Requête Supabase invalide.");
+  if (method !== "GET") {
+    if(!readOnlyRpc(table,options))invalidateReadCache(table);
+  } else if (READ_CACHE_TABLES.has(table) && !options.prefer) {
+    const key = table + (options.query || "");
+    const hit = readCache.get(key);
+    if (hit && hit.expires > Date.now()) return structuredClone(await hit.promise);
+    const promise = supabaseFetch(table, method, options);
+    readCache.set(key, { expires: Date.now() + READ_CACHE_TTL_MS, promise });
+    promise.catch(() => readCache.delete(key));
+    return structuredClone(await promise);
+  }
+  return supabaseFetch(table, method, options);
+}
+
+async function supabaseFetch(table, method, options) {
   const response = await fetch(`${SUPABASE_URL}/rest/v1/${table}${options.query || ""}`, {
     method,
     redirect: "error",
@@ -823,8 +850,10 @@ async function allowedUnitsForUser(user){
 }
 
 async function visibleMachineRows(user){
-  const units=new Set(await allowedUnitsForUser(user));
-  const rows=await supabaseReadAll("machines","?select=*&order=tag.asc,id.asc");
+  const [unitList,rows]=await Promise.all([
+    allowedUnitsForUser(user),supabaseReadAll("machines","?select=*&order=tag.asc,id.asc")
+  ]);
+  const units=new Set(unitList);
   return rows.filter(row=>isAdmin(user)||(units.has(row.unite)&&(String(user.service||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase()==="electricite"||machineInDepartment(user,row))));
 }
 
@@ -860,22 +889,27 @@ async function panneCanBeEdited(user,panne,legacyNames=null){
 }
 
 async function remoteModuleRows(module,user){
-  const units=new Set(await allowedUnitsForUser(user));
+  // Les lectures indépendantes partent en même temps (au lieu de s'enchaîner).
   if(module==="liste"||module==="saisie"){
-    const rows=await supabaseReadAll("pannes","?select=*&order=id.desc");
+    const [unitList,rows,legacy]=await Promise.all([
+      allowedUnitsForUser(user),
+      supabaseReadAll("pannes","?select=*&order=id.desc"),
+      !isLead(user)?legacyPanneOwnerNames(user):null
+    ]);
+    const units=new Set(unitList);
     const visible=rows.filter(row=>units.has(row.unite)&&panneInDepartment(user,row));
-    const legacy=!isLead(user)?await legacyPanneOwnerNames(user):null;
     return visible.map(row=>({...row,peut_modifier:isLead(user)||isAdmin(user)?true:
       Boolean(panneEditable(user,row)&&(row.cree_par_effectif_id||legacy.has(nameAccess(row.technicien))))}));
   }
   if(module==="pm"){
-    const scopedUnits=new Set(pmLocationsForUser(user,units));
-    const [rows,machines]=await Promise.all([
+    const [unitList,rows,machines]=await Promise.all([
+      allowedUnitsForUser(user),
       supabaseReadAll("pm_programmees","?select=*&order=date_prevue.desc,id.desc"),
       isInstrumentation(user)
         ? supabaseReadAll("machines","?select=tag,unite,departement,designation,actif&order=tag.asc")
         : visibleMachineRows(user)
     ]);
+    const scopedUnits=new Set(pmLocationsForUser(user,new Set(unitList)));
     const machineIndex=new Map(machines.map(machine=>[machine.tag,machine]));
     return rows.flatMap(row=>{
       const access=pmVisibility(user,row,scopedUnits,machineIndex.get(row.machine_tag));
@@ -893,7 +927,8 @@ async function remoteModuleRows(module,user){
     return entries.filter(row=>accessibleTags.has(row.machine));
   }
   if(module==="sop"){
-    const rows=await supabaseReadAll("sop","?select=*&order=id.desc");
+    const [unitList,rows]=await Promise.all([allowedUnitsForUser(user),supabaseReadAll("sop","?select=*&order=id.desc")]);
+    const units=new Set(unitList);
     return rows.filter(row=>!row.unite||units.has(row.unite));
   }
   throw new Error("Module non pris en charge");

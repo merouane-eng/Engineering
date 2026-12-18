@@ -124,7 +124,19 @@ export default defineConfig({
       }
     })
   ],
-  build: { outDir: "dist" },
+  build: {
+    outDir: "dist",
+    rollupOptions: {
+      output: {
+        // React et les icônes changent rarement : fichiers séparés, gardés en cache
+        // par le téléphone/PC d'une mise à jour à l'autre.
+        manualChunks(id) {
+          if (/node_modules[\\/](react|react-dom|scheduler)[\\/]/.test(id)) return "vendor-react";
+          if (/node_modules[\\/]lucide-react[\\/]/.test(id)) return "vendor-icons";
+        }
+      }
+    }
+  },
   server: {
     host: true,
     port: 5173,

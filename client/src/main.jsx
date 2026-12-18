@@ -106,7 +106,15 @@ const tables = {
   pm: "pm_programmees", operating: "operating_time", sop: "sop", parametres: "ref_listes"
 };
 
+// Cache mémoire des dernières listes chargées (jamais stocké sur le disque) : en revenant sur un
+// module, l'écran s'affiche tout de suite avec les données précédentes puis se met à jour.
+// Il est vidé après chaque enregistrement (POST/PUT/DELETE) pour ne jamais montrer d'ancienne donnée modifiée.
+const apiCache = new Map();
+const CACHED_GET = /^\/api\/(modules\/|dashboard$|tables\/pm_realisees$|saisie\/context$|pm\/context$|operating\/context$|effectif\/context$|references\/active$|supabase\/status$)/;
+function cachedApi(path) { return apiCache.get(path); }
 async function api(path, options = {}) {
+  const method = String(options.method || "GET").toUpperCase();
+  if (method !== "GET") apiCache.clear();
   const token = localStorage.getItem("engineering_token");
   const response = await fetch(path, {
     ...options,
@@ -119,8 +127,11 @@ async function api(path, options = {}) {
     window.location.reload();
   }
   if (!response.ok) throw new Error(body.error || "Erreur serveur");
+  if (method === "GET" && CACHED_GET.test(path)) apiCache.set(path, body);
+  else if (method !== "GET") apiCache.clear();
   return body;
 }
+api.cached = cachedApi;
 
 function Login({ onLogin, language, setLanguage }) {
   const [username, setUsername] = useState("");
@@ -345,9 +356,9 @@ function MachinePage({ user, preset }) {
   const [presetActive,setPresetActive]=useState(Boolean(preset?.actifOnly));
   const [qrMachine,setQrMachine]=useState(null);
   const [view,setView]=useState(preset?.pieces?"pieces":"parc"),[partsMachine,setPartsMachine]=useState(preset?.machine||"");
-  const [rows,setRows]=useState([]),[query,setQuery]=useState(""),[site,setSite]=useState(""),[unit,setUnit]=useState(""),[area,setArea]=useState(""),[editing,setEditing]=useState(null),[loading,setLoading]=useState(true),[error,setError]=useState("");
+  const [rows,setRows]=useState(()=>cachedApi("/api/modules/machines")||[]),[query,setQuery]=useState(""),[site,setSite]=useState(""),[unit,setUnit]=useState(""),[area,setArea]=useState(""),[editing,setEditing]=useState(null),[loading,setLoading]=useState(()=>!cachedApi("/api/modules/machines")),[error,setError]=useState("");
   const [referenceOptions,setReferenceOptions]=useState({});
-  const load=async()=>{setLoading(true);setError("");try{const data=await api("/api/modules/machines");setRows(Array.isArray(data)?data:[]);}catch(e){setError(e.message||"Chargement impossible");}finally{setLoading(false);}};
+  const load=async()=>{if(!cachedApi("/api/modules/machines"))setLoading(true);setError("");try{const data=await api("/api/modules/machines");setRows(Array.isArray(data)?data:[]);}catch(e){setError(e.message||"Chargement impossible");}finally{setLoading(false);}};
   useEffect(()=>{load();api("/api/references/active").then(refs=>{const get=type=>refs.filter(r=>r.type_liste===type).map(r=>r.valeur);setReferenceOptions({unite:get("unite"),zone:get("zone"),service:get("service")});}).catch(()=>{});},[]);
   const unique=values=>[...new Set(values.map(v=>String(v||"").trim()).filter(Boolean))].sort((x,y)=>x.localeCompare(y,"fr"));
   const sites=unique(rows.map(r=>r.site||localisationSite(r.unite)));
@@ -420,8 +431,8 @@ function DataPage({ module, user, preset, onNavigate }) {
   const defs = fieldsByModule[module];
   const [statusFilter,setStatusFilter]=useState(module==="liste"?(preset?.status||""):"");
   const [presetLabel,setPresetLabel]=useState(module==="liste"?(preset?.label||""):"");
-  const [rows,setRows]=useState([]), [query,setQuery]=useState(module==="liste"?(preset?.query||""):""), [editing,setEditing]=useState(null);
-  const [context,setContext]=useState({units:[],services:[],zones:[],technicians:[]});
+  const [rows,setRows]=useState(()=>cachedApi("/api/modules/"+module)||[]), [query,setQuery]=useState(module==="liste"?(preset?.query||""):""), [editing,setEditing]=useState(null);
+  const [context,setContext]=useState(()=>(module==="liste"&&cachedApi("/api/saisie/context"))||{units:[],services:[],zones:[],technicians:[]});
   const [unitFilter,setUnitFilter]=useState(""), [departmentFilter,setDepartmentFilter]=useState(""), [areaFilter,setAreaFilter]=useState(""), [technicianFilter,setTechnicianFilter]=useState(""), [monthFilter,setMonthFilter]=useState(module==="liste"?(preset?.month||""):"");
   const load=()=>api("/api/modules/"+module).then(setRows);
   const [woStock,setWoStock]=useState(null);
@@ -806,7 +817,10 @@ function PmValidationStatus({ row }) {
 }
 
 function PreventiveMaintenance({ user, preset }) {
-  const [rows, setRows] = useState([]);
+  const [rows, setRows] = useState(() => {
+    const data = cachedApi("/api/modules/pm"), realizations = cachedApi("/api/tables/pm_realisees");
+    return Array.isArray(data) ? mergeRealizations(data, Array.isArray(realizations) ? realizations : []) : [];
+  });
   const [presetLabel,setPresetLabel] = useState(preset?.label||"");
   const [dueBy,setDueBy] = useState(preset?.dueBy||"");
   const [context, setContext] = useState({ units: [], machines: [], technicians: [], technician: "", frequencies: [] });
@@ -1138,7 +1152,7 @@ function CriticalMachinesAdmin({ onClose, onSaved }) {
 }
 
 function OperatingTime({ user }) {
-  const [rows, setRows] = useState([]);
+  const [rows, setRows] = useState(() => cachedApi("/api/modules/operating") || []);
   const [context, setContext] = useState({ units: [], machines: [], operator: "" });
   const [query, setQuery] = useState("");
   const [filterUnit, setFilterUnit] = useState("");

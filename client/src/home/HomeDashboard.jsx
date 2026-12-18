@@ -52,8 +52,9 @@ function Trend({points,onOpen}){
 }
 
 export default function HomeDashboard({user,onNavigate,api}){
- const [data,setData]=useState(null),[cloud,setCloud]=useState(null),[loading,setLoading]=useState(true),[error,setError]=useState("");
- const load=async()=>{setLoading(true);setError("");
+ // Affiche tout de suite le dernier tableau de bord connu (cache mémoire de l'API), puis l'actualise.
+ const [data,setData]=useState(()=>api.cached?.("/api/dashboard")||null),[cloud,setCloud]=useState(()=>api.cached?.("/api/supabase/status")||null),[loading,setLoading]=useState(()=>!api.cached?.("/api/dashboard")),[error,setError]=useState("");
+ const load=async()=>{if(!api.cached?.("/api/dashboard"))setLoading(true);setError("");
   try{const r=await Promise.all([api("/api/dashboard"),api("/api/supabase/status").catch(()=>({linked:false}))]);setData(r[0]);setCloud(r[1]);}
   catch(e){setError(e.message||"Chargement impossible");}finally{setLoading(false);}};
  useEffect(()=>{load();},[]);

@@ -44,7 +44,10 @@ for(const [table,count,order] of [
    assert.equal(rows.length,count);
    assert.equal(new Set(rows.map(x=>x.id)).size,count);
    assert.deepEqual(new Set(rows.map(x=>x.id)),new Set(source.map(x=>x.id)));
-   assert.equal(calls.length,Math.floor(count/500)+1);
+   // Pages demandées par lots parallèles de 4 : on s'arrête au premier lot qui contient la dernière page.
+   const pagesNeeded=Math.floor(count/500)+1;
+   assert.equal(calls.length,Math.ceil(pagesNeeded/4)*4);
+   assert.deepEqual(calls.map(c=>c.offset),calls.map((_,i)=>i*500));
    assert.ok(calls.every(c=>c.order.includes("id.desc")));
  });
 }
@@ -52,12 +55,12 @@ test("exactly 1000 rows: an empty last page is requested",async()=>{
  const data=Array.from({length:1000},(_,id)=>({id}));
  const {request,calls}=fakePostgrest(data);
  assert.equal((await readAllSupabase(request,"pm_realisees")).length,1000);
- assert.deepEqual(calls.map(c=>c.offset),[0,500,1000]);
+ assert.deepEqual(calls.map(c=>c.offset),[0,500,1000,1500]);
 });
 test("empty table: no fabricated data",async()=>{
  const {request,calls}=fakePostgrest([]);
  assert.deepEqual(await readAllSupabase(request,"operating_time"),[]);
- assert.equal(calls.length,1);
+ assert.equal(calls.length,4);
 });
 test("invalid payload: refuse to misreport a complete history",async()=>{
  await assert.rejects(readAllSupabase(async()=>({error:"broken"}),"pm_programmees"),/inattendue/);

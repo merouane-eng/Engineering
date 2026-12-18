@@ -38,15 +38,28 @@ export function createAccessManager({supabaseRequest}){
     try{return await call("engineering_permissions_rpc_v2");}
     catch(e){if(/engineering_permissions_rpc_v2|PGRST202|404|non configurée/.test(String(e?.message||"")))return call("engineering_permissions_rpc");throw e;}
   }
+  // Les règles personnalisées sont relues au plus toutes les 20 s par compte (et tout de suite
+  // après un enregistrement sur cette instance) : évite un aller-retour Supabase par requête.
+  const resolveCache=new Map();
   async function resolve(user){
     if(!process.env.ENGINEERING_REFERENCES_SECRET)return resolvePermissions(user);
     let result=[];
     try{
-      result=await rpc("resolve",{
+      const params={
         p_role:normAccess(user?.role),
         p_fonction:normAccess(user?.fonction),
         p_personne:String(user?.supabase_id||user?.id||"")
-      });
+      };
+      const key=JSON.stringify(params);
+      const hit=resolveCache.get(key);
+      if(hit&&hit.expires>Date.now())result=await hit.promise;
+      else{
+        const promise=rpc("resolve",params);
+        resolveCache.set(key,{expires:Date.now()+20000,promise});
+        promise.catch(()=>resolveCache.delete(key));
+        if(resolveCache.size>500)resolveCache.delete(resolveCache.keys().next().value);
+        result=await promise;
+      }
     }catch(error){
       // Une panne passagère des droits personnalisés ne doit pas bloquer la connexion : droits par défaut.
       console.error("[droits] résolution impossible, droits par défaut :",error?.message||error);
@@ -100,6 +113,7 @@ export function createAccessManager({supabaseRequest}){
           throw new Error("Ce poste n'est pas attribué à une personne active.");
         const rules=sanitizeAccessRules(req.body?.rules);
         const saved=await rpc("set",{p_scope:scope,p_subject:subject,p_rules:rules});
+        resolveCache.clear();
         res.json({ok:true,record:saved});
       }catch(e){fail(res,"Enregistrement des droits refusé : "+e.message);}
     });
