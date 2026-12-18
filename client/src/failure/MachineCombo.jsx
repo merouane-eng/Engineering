@@ -58,6 +58,35 @@ function useMarquee(text, enabled) {
   return { inputRef, viewRef, textRef, scrolling: enabled && state.scrolling, style: state.style };
 }
 
+// Même défilement pour un texte de la liste des suggestions (nom de machine coupé).
+export function MarqueeText({ text, className = "" }) {
+  const viewRef = useRef(null);
+  const textRef = useRef(null);
+  const [style, setStyle] = useState(null);
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view || !text) return undefined;
+    const reduce = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+    const measure = () => {
+      if (!viewRef.current || !textRef.current) return;
+      const width = textRef.current.scrollWidth;
+      if (width <= viewRef.current.clientWidth + 1 || (reduce && reduce.matches)) { setStyle(null); return; }
+      const distance = Math.ceil(width + MARQUEE_GAP);
+      const duration = Math.max(6, distance / MARQUEE_SPEED / (1 - MARQUEE_PAUSE));
+      setStyle(current => current && current["--pf-mq-dist"] === `${distance}px` ? current
+        : { "--pf-mq-dist": `${distance}px`, "--pf-mq-dur": `${duration.toFixed(2)}s`, "--pf-mq-gap": `${MARQUEE_GAP}px` });
+    };
+    measure();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    ro?.observe(view);
+    document.fonts?.ready?.then(measure).catch(() => {});
+    return () => ro?.disconnect();
+  }, [text]);
+  return <span ref={viewRef} className={`pf-mq${style ? " is-on" : ""}${className ? ` ${className}` : ""}`} style={style || undefined} title={text}>
+    <span className="pf-mqTrack"><span ref={textRef}>{text}</span>{style && <span aria-hidden="true">{text}</span>}</span>
+  </span>;
+}
+
 export default function MachineCombo({ machines, unite, value, onSelect }) {
   const selected = machines.find(m => m.tag === value);
   const label = selected ? `${selected.tag} — ${selected.designation || ""}` : value || "";
@@ -95,7 +124,7 @@ export default function MachineCombo({ machines, unite, value, onSelect }) {
     {open && <ul className="pf-comboList" role="listbox">
       {results.map((m, index) => <li key={m.tag} role="option" aria-selected={index === active} className={index === active ? "active" : ""}
         onMouseDown={event => { event.preventDefault(); choose(m); }} onMouseEnter={() => setActive(index)}>
-        <b>{m.tag}</b><span>{m.designation || "—"}</span><small>{localisationName(m.unite, { withSite: true })}</small>
+        <b>{m.tag}</b><MarqueeText text={m.designation || "—"}/><small>{localisationName(m.unite, { withSite: true })}</small>
       </li>)}
       {!results.length && <li className="pf-comboEmpty">Aucune machine trouvée</li>}
     </ul>}

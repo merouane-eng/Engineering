@@ -168,9 +168,21 @@
 @media (prefers-reduced-motion: reduce){.pf-combo.is-marquee .pf-marqueeTrack{animation:none}}
 .pf-comboList{position:absolute; z-index:30; left:0; right:0; top:calc(100% + 6px); max-height:300px; overflow:auto; margin:0; padding:6px; list-style:none;
   background:var(--pf-card); border:1px solid var(--pf-line); border-radius:14px; box-shadow:0 18px 40px -16px rgba(10,30,60,.45)}
-.pf-comboList li{display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:10px; padding:9px 10px; border-radius:10px; cursor:pointer; font-size:13px; font-weight:400}
+.pf-comboList li{display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:10px; padding:9px 10px; border-radius:10px; cursor:pointer; font-size:13px; font-weight:400}
 .pf-comboList li b{color:var(--pf-accent); font-weight:700}
-.pf-comboList li span{color:var(--pf-text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.pf-comboList li .pf-mq{color:var(--pf-text)}
+/* Défilement des noms longs dans la liste */
+.pf-mq{display:block; min-width:0; overflow:hidden; white-space:nowrap}
+.pf-mqTrack{display:flex; gap:var(--pf-mq-gap,48px); width:max-content}
+.pf-mqTrack > span{flex:none; white-space:nowrap}
+.pf-mq.is-on{-webkit-mask-image:linear-gradient(90deg,#000 0,#000 calc(100% - 18px),transparent 100%); mask-image:linear-gradient(90deg,#000 0,#000 calc(100% - 18px),transparent 100%)}
+.pf-mq.is-on .pf-mqTrack{animation:pfMarquee var(--pf-mq-dur,10s) linear infinite; will-change:transform}
+@media (prefers-reduced-motion: reduce){.pf-mq.is-on .pf-mqTrack{animation:none}}
+/* Téléphone : la localisation passe sous le nom, qui garde toute la largeur */
+@media (max-width:640px){
+  .pf-comboList li{grid-template-columns:auto minmax(0,1fr); row-gap:2px}
+  .pf-comboList li small{grid-column:2}
+}
 .pf-comboList li small{color:var(--pf-muted); font-size:11.5px; white-space:nowrap}
 .pf-comboList li.active{background:color-mix(in srgb,var(--pf-accent) 11%,transparent)}
 .pf-comboList li.pf-comboEmpty{display:block; cursor:default; color:var(--pf-muted); text-align:center}
