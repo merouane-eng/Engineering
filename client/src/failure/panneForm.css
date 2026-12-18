@@ -153,6 +153,19 @@
 
 /* Recherche machine */
 .pf-combo{position:relative}
+/* Texte défilant (marquee) du nom de machine trop long */
+.pf-marquee{position:absolute; inset:0; display:flex; align-items:center; overflow:hidden; pointer-events:none; visibility:hidden;
+  color:var(--pf-text); white-space:nowrap; line-height:1.2}
+.pf-marqueeTrack{display:flex; gap:var(--pf-mq-gap,48px); min-width:0; will-change:transform}
+.pf-marqueeTrack span{flex:none; white-space:nowrap}
+.pf-combo.is-marquee .pf-marquee{visibility:visible;
+  -webkit-mask-image:linear-gradient(90deg,transparent 0,#000 12px,#000 calc(100% - 22px),transparent 100%);
+  mask-image:linear-gradient(90deg,transparent 0,#000 12px,#000 calc(100% - 22px),transparent 100%)}
+.pf-combo.is-marquee .pf-marqueeTrack{animation:pfMarquee var(--pf-mq-dur,10s) linear infinite}
+.pf-combo.is-marquee:hover .pf-marqueeTrack{animation-play-state:paused}
+.panneForm .pf-combo.is-marquee input:not(:focus){color:transparent; text-overflow:clip}
+@keyframes pfMarquee{0%,10%{transform:translateX(0)} 100%{transform:translateX(calc(-1 * var(--pf-mq-dist,0px)))}}
+@media (prefers-reduced-motion: reduce){.pf-combo.is-marquee .pf-marqueeTrack{animation:none}}
 .pf-comboList{position:absolute; z-index:30; left:0; right:0; top:calc(100% + 6px); max-height:300px; overflow:auto; margin:0; padding:6px; list-style:none;
   background:var(--pf-card); border:1px solid var(--pf-line); border-radius:14px; box-shadow:0 18px 40px -16px rgba(10,30,60,.45)}
 .pf-comboList li{display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:10px; padding:9px 10px; border-radius:10px; cursor:pointer; font-size:13px; font-weight:400}
