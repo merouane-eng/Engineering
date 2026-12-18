@@ -1426,6 +1426,17 @@ function App() {
 
 installSaveConfirmation();
 createRoot(document.getElementById("root")).render(<App />);
+// L'écran de démarrage (index.html) disparaissait toujours après 1,7 s, même quand l'application
+// était déjà prête (fréquent sur téléphone avec le cache hors ligne) : on le retire dès le premier
+// affichage, après 0,4 s minimum pour éviter un flash. Le délai CSS reste en secours.
+requestAnimationFrame(() => {
+  const boot = document.getElementById("app-boot-logo");
+  if (!boot) return;
+  window.setTimeout(() => {
+    boot.style.animation = "bootHide .2s ease both";
+    window.setTimeout(() => boot.remove(), 400);
+  }, Math.max(0, 400 - performance.now()));
+});
 
 // Enregistrement du Service Worker PWA
 registerSW();
