@@ -5,7 +5,8 @@ import {
   Activity, CalendarClock, Gauge, LayoutDashboard, LogOut, Menu,
   Settings, Siren, Users, Wrench, ClipboardPlus, ClipboardList, Search, Plus, Save, X,
   ArrowUpRight, CalendarDays, CheckCircle2, CircleAlert, Clock3, PlusCircle, ClipboardCheck,
-  Filter, TrendingUp, Trash2, Pencil, ScanLine, BarChart3, PieChart, Layers, MapPin, Boxes, RotateCcw, Sun, Moon, ShieldAlert, GraduationCap, Printer, Sparkles
+  Filter, TrendingUp, Trash2, Pencil, ScanLine, BarChart3, PieChart, Layers, MapPin, Boxes, RotateCcw, Sun, Moon, ShieldAlert, GraduationCap, Printer, Sparkles,
+  ShieldCheck, Database, RefreshCw, AlertTriangle, CircleCheck, CircleX, Server, UsersRound, Bug
 } from "lucide-react";
 import "./theme/apex.css";
 import "./styles.css";
@@ -61,6 +62,7 @@ const modules = [
   ["stats", "Statistiques", Activity],
   ["stock", "Stock", Boxes],
   ["skills", "Skill matrix", GraduationCap],
+  ["control-center", "Centre de contrôle", ShieldCheck],
   ["parametres", "Paramètres", Settings]
 ];
 
@@ -944,6 +946,7 @@ function PreventiveMaintenance({ user, preset }) {
     setRealizationDraft({ date_debut: toLocalInput(row.realisation_debut), date_fin: toLocalInput(row.realisation_fin), commentaire: row.realisation_commentaire || "", technicien: row.realisation_technicien || "", pieces: [] });
   };
 
+
   const realize = async event => {
     event.preventEvent?.();
     event.preventDefault();
@@ -1245,6 +1248,36 @@ function OperatingTime({ user }) {
   </div>;
 }
 
+function ControlCenter({user}) {
+  const [data,setData]=useState(null),[loading,setLoading]=useState(true),[error,setError]=useState("");
+  const [updatedAt,setUpdatedAt]=useState(null);
+  const load=async()=>{setLoading(true);setError("");try{const result=await api("/api/admin/control-center");setData(result);setUpdatedAt(new Date());}catch(e){setError(e.message||"Chargement impossible.");}finally{setLoading(false);}};
+  useEffect(()=>{load();const timer=setInterval(load,60000);return()=>clearInterval(timer);},[]);
+  const stamp=value=>value?new Date(value).toLocaleString("fr-FR",{dateStyle:"short",timeStyle:"medium"}):"—";
+  const duration=value=>{const seconds=Math.max(0,Math.floor((Date.now()-Date.parse(value||""))/1000));return seconds<60?"Il y a "+seconds+" s":seconds<3600?"Il y a "+Math.floor(seconds/60)+" min":"Il y a "+Math.floor(seconds/3600)+" h";};
+  return <div className="controlCenter">
+    <div className="cc-hero"><div><span className="eyebrow">ADMINISTRATION · SUPERVISION SYSTÈME</span><h1>Centre de contrôle</h1><p>Visibilité sur les comptes, la base de données et la santé technique d’Engineering.</p></div><button className="cc-refresh" onClick={load} disabled={loading}><RefreshCw size={16} className={loading?"cc-spin":""}/> Actualiser</button></div>
+    {error&&<div className="cc-errorBanner"><AlertTriangle size={18}/><span>{error}</span></div>}
+    <div className="cc-kpis">
+      <article><span className="cc-kpiIcon blue"><UsersRound/></span><small>Comptes actifs</small><strong>{data?.users?.enabled??"—"}</strong><em>{data?data.users.total+" comptes au total":"Effectif"}</em></article>
+      <article><span className="cc-kpiIcon green"><Activity/></span><small>En ligne maintenant</small><strong>{data?.users?.online??"—"}</strong><em>Présence · fenêtre 90 s</em></article>
+      <article><span className={"cc-kpiIcon "+(data?.database?.healthy?"green":"red")}><Database/></span><small>Supabase</small><strong>{data?(data.database.healthy?"Opérationnel":"Dégradé"):"—"}</strong><em>{data?data.database.tables_ok+"/"+data.database.tables_total+" contrôles OK":"Connexion base"}</em></article>
+      <article><span className={"cc-kpiIcon "+(data?.errors?.unresolved_count?"red":"green")}><Bug/></span><small>Erreurs récentes</small><strong>{data?.errors?.unresolved_count??"—"}</strong><em>{data?.errors?.recent_count??"—"} événements</em></article>
+    </div>
+    <section className="cc-panel"><div className="cc-panelHead"><div><h2><Server size={18}/> État des services & tables</h2><p>Contrôle direct de l’accès Data API Supabase.</p></div><span className={"cc-statusPill "+(data?.database?.healthy?"ok":"bad")}>{data?.database?.healthy?"Tous les contrôles sont OK":data?"Anomalie détectée":"En attente"}</span></div>
+      <div className="cc-tableGrid">{(data?.database?.tables||[]).map(table=><div className="cc-tableState" key={table.name}><span className={table.ok?"cc-check":"cc-fail"}>{table.ok?<CircleCheck size={17}/>:<CircleX size={17}/>}</span><span><strong>{table.name}</strong><small>{table.ok?"Réponse OK":"Accès ou requête en échec"}</small></span><em>{table.latency_ms} ms</em></div>)}</div>
+    </section>
+    <section className="cc-panel"><div className="cc-panelHead"><div><h2><UsersRound size={18}/> Activité des utilisateurs</h2><p>Un compte est en ligne si l’application envoie un signal récent.</p></div><span className="cc-count">{data?.users?.online??0} en ligne</span></div>
+      <div className="cc-userTable"><div className="cc-userRow cc-userHeader"><span>Utilisateur</span><span>Rôle / service</span><span>Dernière activité</span><span>État</span></div>
+      {(data?.users?.recent_presence||[]).length===0?<div className="cc-empty">Aucune présence enregistrée pour le moment.</div>:(data.users.recent_presence).map(person=><div className="cc-userRow" key={person.effectif_id}><span className="cc-userName"><i>{(person.prenom||person.nom||"?").slice(0,1)}</i><strong>{person.prenom} {person.nom}</strong></span><span>{person.role} · {person.service||person.site||"—"}</span><span>{duration(person.last_seen_at)}</span><span><b className={person.online?"cc-online":"cc-offline"}/>{person.online?"En ligne":"Hors ligne"}</span></div>)}</div>
+    </section>
+    <section className="cc-panel"><div className="cc-panelHead"><div><h2><Bug size={18}/> Journal des événements & erreurs</h2><p>Erreurs et alertes techniques remontées par le backend.</p></div><span className="cc-count">{data?.errors?.recent_count??0} événements</span></div>
+      {(data?.errors?.recent||[]).length===0?<div className="cc-empty"><CircleCheck size={19}/> Aucun événement enregistré.</div>:<div className="cc-eventList">{data.errors.recent.map(event=><article key={event.id} className={"cc-event "+event.severity}><span className="cc-eventMark">{event.severity==="critical"||event.severity==="error"?<AlertTriangle size={17}/>:<Activity size={17}/>}</span><div><strong>{event.message}</strong><small>{event.source} · {stamp(event.created_at)}</small>{event.details?.error&&<code>{event.details.error}</code>}</div><em>{event.severity}</em></article>)}</div>}
+    </section>
+    <div className="cc-foot"><span><RefreshCw size={13}/> Actualisation automatique · 60 s</span><span>Dernière mise à jour : {updatedAt?stamp(updatedAt):"—"}</span></div>
+  </div>;
+}
+
 function App() {
   const { language, setLanguage } = useLanguage();
   const [theme, setTheme] = useState(() => localStorage.getItem("engineering_theme") === "light" ? "light" : "dark");
@@ -1268,6 +1301,12 @@ function App() {
   const closePart = () => { clearPartFromUrl(); setScanPart(""); };
   // « Fiche intelligente » depuis le module Machines : même fiche que le scan du QR code.
   useEffect(()=>{const open=e=>{if(e.detail){closePart();setScanTag(String(e.detail));window.scrollTo(0,0);}};window.addEventListener("engineering:open-machine",open);return()=>window.removeEventListener("engineering:open-machine",open);},[]);
+  useEffect(()=>{
+    if(!user?.id||user.must_change_password)return;
+    const heartbeat=()=>{if(document.visibilityState==="visible")api("/api/control-center/presence",{method:"POST"}).catch(()=>{});};
+    heartbeat();const timer=setInterval(heartbeat,30000);document.addEventListener("visibilitychange",heartbeat);
+    return()=>{clearInterval(timer);document.removeEventListener("visibilitychange",heartbeat);};
+  },[user?.id,user?.must_change_password]);
   useEffect(()=>{
     if(!user?.id)return;
     api("/api/me").then(fresh=>{
@@ -1312,10 +1351,10 @@ function App() {
   const logout = async () => { try { await api("/api/auth/logout", { method: "POST" }); } catch {} localStorage.removeItem("engineering_token"); localStorage.removeItem("engineering_user"); setUser(null); };
   if (!user) return <Login onLogin={login} language={language} setLanguage={setLanguage} />;
   if(user.must_change_password)return <FirstPasswordChange onComplete={login} onLogout={logout}/>;
-  const allowed = item => permittedModule(user,item);
+  const allowed = item => item==="control-center" ? isAdmin(user) : permittedModule(user,item);
   const visibleModule=allowed(module)?module:modules.find(([id])=>allowed(id))?.[0]||"";
   const content = scanPart ? <React.Suspense fallback={null}><PartScan key={scanPart} api={api} reference={scanPart} onClose={closePart} onNavigate={(id, next) => { closePart(); navigate(id, next); }} /></React.Suspense> : scanTag ? <React.Suspense fallback={null}><MachineScan key={scanTag} tag={scanTag} user={user} api={api} onClose={closeScan} onNavigate={(id, next) => { closeScan(); navigate(id, next); }} /></React.Suspense> : !visibleModule?<div className="formError">Aucun module autorisé pour ce compte. Contactez un administrateur.</div>:visibleModule === "accueil" ? <HomeDashboard user={user} onNavigate={navigate} api={api} /> : visibleModule === "stats" ? <React.Suspense fallback={<div className="statsMaster" aria-busy="true"><div className="sm-skel" style={{height:180}}/><div className="sm-skel" style={{height:320}}/></div>}><StatsMaster theme={theme} onThemeChange={setTheme} language={language} /></React.Suspense> : visibleModule === "machines" ? <MachinePage key={"machines"+(preset?.ts||"")} user={user} preset={preset} /> : visibleModule === "saisie" ? <FailureEntry key={"saisie"+(preset?.ts||"")} user={user} preset={preset} /> : visibleModule === "pm" ? <PreventiveMaintenance key={"pm"+(preset?.ts||"")} user={user} preset={preset} /> : visibleModule === "operating" ? <OperatingTime user={user} /> : visibleModule === "effectif" ? <Effectif user={user} api={api} /> :
-    visibleModule === "parametres" ? <AccessSettings user={user} /> : visibleModule === "skills" ? <React.Suspense fallback={<div className="skm"><div className="skm-skel"/></div>}><SkillMatrix api={api} user={user}/></React.Suspense> : visibleModule === "stock" ? <React.Suspense fallback={<div className="stk"><div className="stk-skel"/></div>}><StockModule key={"stock"+(preset?.ts||"")} api={api} user={user} preset={preset} onNavigate={navigate}/></React.Suspense> : <DataPage key={visibleModule+(preset?.ts||"")} module={visibleModule} user={user} preset={preset} onNavigate={navigate} />;
+    visibleModule === "parametres" ? <AccessSettings user={user} /> : visibleModule === "control-center" && isAdmin(user) ? <ControlCenter user={user} /> : visibleModule === "skills" ? <React.Suspense fallback={<div className="skm"><div className="skm-skel"/></div>}><SkillMatrix api={api} user={user}/></React.Suspense> : visibleModule === "stock" ? <React.Suspense fallback={<div className="stk"><div className="stk-skel"/></div>}><StockModule key={"stock"+(preset?.ts||"")} api={api} user={user} preset={preset} onNavigate={navigate}/></React.Suspense> : <DataPage key={visibleModule+(preset?.ts||"")} module={visibleModule} user={user} preset={preset} onNavigate={navigate} />;
   return <div className="appShell">
     <aside id="engineering-sidebar" className={menuOpen ? "sidebar open" : "sidebar"}>
       <div className="brand"><img src="/engineering-logo.svg" alt="" /><span><strong>SOPHAL APEX</strong><small>Engineering Management System</small></span></div>

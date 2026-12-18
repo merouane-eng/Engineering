@@ -107,7 +107,7 @@ test("Admin uniquement : le rôle utilisateur ne suffit pas si révoqué en base
   h.data.effectif[0].role="admin";
   r=await h.run("GET","/api/excel/catalogue");
   assert.equal(r.statusCode,200);
-  assert.equal(r.body.length,5);
+  assert.equal(r.body.length,6); // + Planification PM (prod, 14 déc)
 });
 test("Machines : prévisualisation sans modification, doublon ignoré puis import après hash",async()=>{
   const h=createHarness();

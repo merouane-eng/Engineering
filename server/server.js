@@ -73,11 +73,14 @@ if (sessionSecret.length < 32 || sessionSecret === serverKey || sessionSecret ==
 // The server credential is used only for the original Engineering Data API resources.
 const remoteResources = new Map([
   ["effectif", "GET POST PATCH DELETE"],
+  ["notifications_etat", "GET POST"],
+  ["engineering_presence", "GET POST"],
+  ["engineering_control_events", "GET POST"],
   ["effectif_unites", "GET POST DELETE"],
   ["machines", "GET POST PATCH DELETE"],
   ["pannes", "GET POST PATCH DELETE"],
   ["pm_programmees", "GET POST PATCH DELETE"],
-  ["pm_realisees", "GET POST"],
+  ["pm_realisees", "GET POST PATCH DELETE"],
   ["operating_time", "GET POST PATCH"],
   ["operating_machines_critiques", "GET POST DELETE"],
   ["pieces", "GET POST"],
@@ -141,10 +144,26 @@ async function supabaseRequest(table, options = {}) {
     body: options.body === undefined ? undefined : JSON.stringify(options.body)
   });
   const text = await response.text();
-  if (!response.ok) throw new Error(text || `Erreur Supabase ${response.status}`);
+  if (!response.ok) {
+    await recordControlEvent("error","supabase",`Supabase ${method} ${table} · HTTP ${response.status}`,{error:String(text||"").slice(0,500)});
+    throw new Error(text || `Erreur Supabase ${response.status}`);
+  }
   return text ? JSON.parse(text) : null;
 }
 
+
+
+// Centralisation des erreurs techniques visibles dans le Centre de contrôle.
+async function recordControlEvent(severity, source, message, details = {}) {
+  if (!hasRemoteDatabase || !SUPABASE_URL || !SUPABASE_KEY) return;
+  try {
+    await fetch(`${SUPABASE_URL}/rest/v1/engineering_control_events`, {
+      method: "POST", redirect: "error",
+      headers: { apikey: SUPABASE_KEY, ...(SUPABASE_KEY.startsWith("sb_") ? {} : {Authorization: `Bearer ${SUPABASE_KEY}`}), "Content-Type": "application/json", Prefer: "return=minimal" },
+      body: JSON.stringify([{severity,source,message:String(message||"Erreur inconnue").slice(0,1000),details}])
+    });
+  } catch {}
+}
 
 const supabaseReadAll=(table,query)=>readAllSupabase(supabaseRequest,table,query);
 const accessManager=createAccessManager({supabaseRequest});
@@ -162,6 +181,12 @@ const SUPABASE_TABLES = {
 };
 
 app.use(express.json({ limit: "10mb" }));
+app.use("/api",(req,res,next)=>{
+  res.on("finish",()=>{
+    if(res.statusCode>=500)recordControlEvent("error","api",`HTTP ${res.statusCode} ${req.method} ${req.path}`).catch(()=>{});
+  });
+  next();
+});
 app.use("/api", (req, res, next) => {
   if (process.env.VERCEL && invalidVercelSettings.length && req.path !== "/health") {
     res.set("Cache-Control", "no-store");
@@ -920,6 +945,59 @@ function requirePermission(module,action){
     res.status(403).json({error:"Action non autorisée pour ce module."});
 }
 
+
+// Présence utilisateur : heartbeat léger, aucune donnée de session ni secret stocké.
+app.post("/api/control-center/presence", requireAuth, async (req,res) => {
+  try {
+    const u=req.user;
+    await supabaseRequest("engineering_presence",{method:"POST",query:"?on_conflict=effectif_id",prefer:"resolution=merge-duplicates,return=minimal",body:[{
+      effectif_id:String(u.supabase_id||u.id),nom:u.nom||"",prenom:u.prenom||"",role:u.role||"technicien",
+      service:u.service||null,site:u.site||null,last_seen_at:new Date().toISOString(),updated_at:new Date().toISOString()
+    }]});
+    return res.json({ok:true});
+  } catch(err) {
+    await recordControlEvent("warning","presence","Heartbeat utilisateur impossible",{error:String(err.message||err).slice(0,400)});
+    return res.status(503).json({error:"Enregistrement de présence indisponible."});
+  }
+});
+
+app.get("/api/admin/control-center", requireAuth, requireModule("parametres"), async (req,res) => {
+  if(!isAdmin(req.user))return res.status(403).json({error:"Centre de contrôle réservé aux administrateurs."});
+  const now=Date.now();
+  const tableNames=[...Object.values(SUPABASE_TABLES),"effectif_unites","pm_realisees","notifications_etat","engineering_presence","engineering_control_events"];
+  const checks=await Promise.all(tableNames.map(async table=>{
+    const started=Date.now();
+    try {
+      await supabaseRequest(table,{query:"?select=*&limit=0"});
+      return {name:table,ok:true,latency_ms:Date.now()-started};
+    } catch(err) {
+      return {name:table,ok:false,latency_ms:Date.now()-started,error:String(err.message||err).slice(0,240)};
+    }
+  }));
+  let presence=[],events=[],users=[];
+  try {
+    [presence,events,users]=await Promise.all([
+      supabaseRequest("engineering_presence",{query:"?select=effectif_id,nom,prenom,role,service,site,last_seen_at&order=last_seen_at.desc&limit=200"}),
+      supabaseRequest("engineering_control_events",{query:"?select=id,severity,source,message,details,created_at&order=created_at.desc&limit=60"}),
+      supabaseRequest("effectif",{query:"?select=id,nom,prenom,role,service,actif&order=nom.asc&limit=1000"})
+    ]);
+  } catch(err) {
+    await recordControlEvent("error","control-center","Lecture des indicateurs administrateur impossible",{error:String(err.message||err).slice(0,400)});
+    return res.status(503).json({error:"Impossible de charger les indicateurs du Centre de contrôle."});
+  }
+  const cutoff=now-90*1000;
+  const active=presence.filter(p=>Date.parse(p.last_seen_at||"")>=cutoff);
+  const onlineIds=new Set(active.map(p=>String(p.effectif_id)));
+  const tableOk=checks.filter(t=>t.ok).length;
+  const recentErrors=events.filter(e=>["error","critical"].includes(e.severity)).length;
+  return res.json({
+    generated_at:new Date(now).toISOString(),
+    database:{linked:hasRemoteDatabase,healthy:checks.every(t=>t.ok),tables_ok:tableOk,tables_total:checks.length,tables:checks},
+    users:{total:users.length,enabled:users.filter(u=>u.actif===true).length,disabled:users.filter(u=>u.actif!==true).length,online:active.length,online_users:active.map(p=>({...p,online:true})),recent_presence:presence.slice(0,50).map(p=>({...p,online:Date.parse(p.last_seen_at||"")>=cutoff}))},
+    errors:{recent:events,recent_count:events.length,unresolved_count:recentErrors}
+  });
+});
+
 app.get("/api/health", (_req, res) => res.json({ ok: true, database: DB_PATH }));
 
 app.get("/api/supabase/status", async (_req, res) => {
@@ -1081,22 +1159,33 @@ const canValidatePM=(user,pm)=>Boolean(pm&&pmNeedsValidation(pm)&&
 
 app.get("/api/pm/context", requireAuth, requireModule("pm"), async (req, res) => {
   try {
-    const [units, allMachines, employees, programmes, references] = await Promise.all([
+    const [units, allMachines, employees, programmes, references, teamRows, unitAssociations] = await Promise.all([
       userUnits(req.user).then(units=>pmLocationsForUser(req.user,units)),
       isInstrumentation(req.user)
         ? supabaseReadAll("machines","?select=tag,unite,designation,actif,departement&order=tag.asc")
         : visibleMachineRows(req.user),
       supabaseRequest("effectif", { query: "?select=id,nom,prenom,service,actif,role,fonction,date_depart&actif=eq.true&order=nom.asc,prenom.asc" }),
       supabaseReadAll("pm_programmees","?select=id,frequence&order=id.asc"),
-      desktopSettings.list()
+      desktopSettings.list(),
+      isAdmin(req.user) ? Promise.resolve(null) : remoteEffectifWithUnits(req.user),
+      supabaseRequest("effectif_unites", { query: "?select=effectif_id,unite&order=unite.asc" })
     ]);
     const machines = allMachines.filter(row => Number(row.actif)===1 && units.includes(row.unite));
     const technician = [req.user.nom, req.user.prenom].filter(Boolean).join(" ").trim();
+    const associationsById = new Map();
+    for (const association of unitAssociations) {
+      const key=String(association.effectif_id);
+      if(!associationsById.has(key))associationsById.set(key,[]);
+      associationsById.get(key).push(association.unite);
+    }
+    const technicians = isAdmin(req.user)
+      ? employees.map(row => ({ id: row.id, name: [row.nom, row.prenom].filter(Boolean).join(" ").trim(), units: associationsById.get(String(row.id)) || [] }))
+      : isLead(req.user)
+        ? (teamRows || []).map(row => ({ id: [row.nom,row.prenom].join("-"), name: [row.nom,row.prenom].filter(Boolean).join(" ").trim(), units: row.units || [] }))
+        : [{ id: req.user.id, name: technician, units }];
     res.json({
       units, machines, technician,
-      technicians: req.user.role === "admin"
-        ? employees.map(row => ({ id: row.id, name: [row.nom, row.prenom].filter(Boolean).join(" ").trim() }))
-        : [{ id: req.user.id, name: technician }],
+      technicians,
       responsables: pmResponsables(employees),
       frequencies: [...new Set([...references.filter(r=>r.type_liste==="frequence_pm"&&r.actif).map(r=>r.valeur),...programmes.map(row => row.frequence)].filter(Boolean))].sort(),
       services: req.user.role==="admin" ? [...new Set([...references.filter(r=>r.type_liste==="service"&&r.actif).map(r=>r.valeur),...employees.map(row=>row.service)].filter(Boolean))].sort() : [req.user.service].filter(Boolean)
@@ -1542,10 +1631,21 @@ app.post("/api/pm/:id/realiser", requireAuth, requirePermission("pm","edit"), as
     if (!startText || !endText || !Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end < start) {
       return res.status(400).json({ error: "Les dates de début et de fin sont invalides" });
     }
-    const technician = req.user.role === "admin" ? String(req.body.technicien || "").trim() : [req.user.nom, req.user.prenom].filter(Boolean).join(" ").trim();
+    const technician = String(req.body.technicien || "").trim();
     if (!technician) return res.status(400).json({ error: "Technicien obligatoire" });
     const stockProblem=await stock.checkPMConsumption(req.user,req.body.stock_conso,pm.id);
     if(stockProblem)return res.status(409).json({error:stockProblem});
+    if (isAdmin(req.user)) {
+      const staff = await supabaseRequest("effectif",{query:"?select=nom,prenom,actif&actif=eq.true"});
+      if (!staff.some(row => [row.nom,row.prenom].filter(Boolean).join(" ").trim() === technician))
+        return res.status(400).json({error:"Technicien sélectionné introuvable ou inactif."});
+    } else if (isLead(req.user)) {
+      const staff = await remoteEffectifWithUnits(req.user);
+      const matches = staff.filter(row => [row.nom,row.prenom].filter(Boolean).join(" ").trim() === technician && (row.units || []).includes(pm.unite));
+      if (matches.length !== 1) return res.status(403).json({error:"Le technicien doit appartenir à votre équipe dans cette localisation."});
+    } else if (technician !== [req.user.nom,req.user.prenom].filter(Boolean).join(" ").trim()) {
+      return res.status(403).json({error:"Vous pouvez uniquement sélectionner votre propre compte."});
+    }
     const now = localTimestamp();
     const payload = {
       uuid: crypto.randomUUID(), id_pm_prog: pm.id, machine_tag: pm.machine_tag,

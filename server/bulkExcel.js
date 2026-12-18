@@ -37,6 +37,12 @@ export const EXCEL_MODULES = {
     help:["Une PM existante (machine + date prévue + fréquence) est ignorée. Une fréquence différente crée une nouvelle PM.","Les PM réalisées ne sont jamais modifiées.",
       "Service intervenant : Électricité, Mécanique, etc. Si vide, la PM reste non attribuée."]
   },
+  pm_planification:{
+    title:"Planification PM",table:"pm_programmees",key:["machine_tag","date_prevue","frequence"],
+    fields:["unite","machine_tag","date_prevue","frequence","tolerance_jours","responsable","service_intervenant","commentaire"],
+    required:["unite","machine_tag","date_prevue","frequence","service_intervenant"],
+    help:["Même champs que le formulaire « Programmer une PM ». La localisation et le TAG machine doivent correspondre.","Tolérance en jours (0 à 365).","Service intervenant obligatoire pour permettre la réalisation de la PM.","Les PM existantes (machine + date prévue + fréquence) et les doublons du fichier sont ignorés."]
+  },
   operating:{
     title:"Operating Time",table:"operating_time",key:["machine","date_jour"],
     fields:["machine","date_jour","heures_planifiees","heures_marche","heures_arret","commentaire","saisi_par"],
@@ -187,7 +193,7 @@ function normalizeForSave(module,row,context,existing){
       pieces_consommees:coerce(row.pieces_consommees)||null,
       mois:monthNames[Number(dateValue(row.date_panne).slice(5,7))-1]||null};
   }
-  if(module==="pm"){
+  if(module==="pm"||module==="pm_planification"){
     if(coerce(row.site)&&coerce(row.site)!==localisationSite(row.unite))throw new Error("Site incompatible avec la localisation.");
     const machine=context.machines.get(coerce(row.machine_tag));
     if(!machine||machine.unite!==coerce(row.unite))throw new Error("Machine inconnue ou localisation incohérente.");
@@ -215,7 +221,7 @@ function normalizeForSave(module,row,context,existing){
   throw new Error("Module non importable.");
 }
 function keyOf(module,row){
-  return EXCEL_MODULES[module].key.map(key=>module==="pm"&&key==="frequence"?normalizePmFrequency(row[key]):coerce(row[key]).toLowerCase()).join("\u001f");
+  return EXCEL_MODULES[module].key.map(key=>(module==="pm"||module==="pm_planification")&&key==="frequence"?normalizePmFrequency(row[key]):coerce(row[key]).toLowerCase()).join("\u001f");
 }
 async function getRows(module,supabaseRequest,remoteEffectifWithUnits,user){
   if(module==="effectif"){

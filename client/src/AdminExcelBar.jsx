@@ -6,6 +6,7 @@ const DATASETS=[
   {id:"effectif",label:"Effectif"},
   {id:"pannes",label:"Pannes / Work Orders"},
   {id:"pm",label:"Maintenance préventive"},
+  {id:"pm_planification",label:"Planification PM"},
   {id:"operating",label:"Operating Time"}
 ];
 const IMPORT_BATCH_SIZE=50;
