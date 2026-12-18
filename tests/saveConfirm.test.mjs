@@ -36,3 +36,30 @@ test("lectures et appels techniques : aucune confirmation", () => {
   assert.equal(confirmationKind("POST", "/api/skills/import", JSON.stringify({ apply: true })), "save");
   assert.equal(confirmationKind("POST", "https://ailleurs.example/api/pm"), null);
 });
+
+import { describeConfirmation } from "../client/src/saveConfirm/saveConfirmModel.js";
+
+test("signal propre à chaque module (titre, module, son)", () => {
+  const d = (m, p, b, l) => describeConfirmation(m, p, b, l);
+  assert.equal(d("POST", "/api/pannes").title, "Work order enregistré");
+  assert.equal(d("POST", "/api/pannes").sound, "wo");
+  assert.equal(d("PUT", "/api/tables/pannes/4").title, "Work order mis à jour");
+  assert.equal(d("POST", "/api/pannes/supprimer").title, "Work order supprimé");
+  assert.equal(d("POST", "/api/pannes/supprimer").sound, "deleted");
+  assert.equal(d("POST", "/api/pm").title, "PM planifiée");
+  assert.equal(d("POST", "/api/pm/7/realiser").title, "PM réalisée");
+  assert.equal(d("POST", "/api/pm/7/valider").title, "PM validée");
+  assert.equal(d("POST", "/api/pm/7/realisation/supprimer").kind, "delete");
+  assert.equal(d("PUT", "/api/pm/7").module, "pm");
+  assert.equal(d("POST", "/api/tables/machines").module, "machines");
+  assert.equal(d("DELETE", "/api/tables/machines/3").title, "Machine supprimée");
+  assert.equal(d("POST", "/api/effectif").module, "effectif");
+  assert.equal(d("POST", "/api/operating").sound, "operating");
+  assert.equal(d("POST", "/api/stock/demandes").title, "Demande de pièces envoyée");
+  assert.equal(d("PUT", "/api/skills/evaluation").module, "skills");
+  assert.equal(d("PUT", "/api/settings/access").title, "Permissions enregistrées");
+  assert.equal(d("POST", "/api/excel/machines/import", "{}").module, "excel");
+  assert.equal(d("PUT", "/api/ai/parametres").module, "ia");
+  assert.equal(d("POST", "/api/pm", undefined, "en").title, "PM scheduled");
+  assert.equal(d("POST", "/api/auth/login"), null);
+});
