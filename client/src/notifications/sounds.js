@@ -21,6 +21,9 @@ export function playNotificationSound(level = "info") {
     tone(c, 523, 1.05, 0.7, "sawtooth", v * 0.25);
     return;
   }
+  // Confirmation d'enregistrement : « ding » court et clair (montée de quinte) ; suppression : deux notes descendantes.
+  if (level === "saved") { tone(c, 880, 0, 0.12, "sine", 0.22); tone(c, 1318, 0.09, 0.28, "sine", 0.22); tone(c, 1760, 0.09, 0.22, "triangle", 0.06); return; }
+  if (level === "deleted") { tone(c, 659, 0, 0.14, "triangle", 0.18); tone(c, 494, 0.12, 0.24, "triangle", 0.18); return; }
   if (level === "alert") { tone(c, 880, 0, 0.16, "square", 0.12); tone(c, 660, 0.2, 0.16, "square", 0.12); tone(c, 880, 0.4, 0.28, "square", 0.12); }
   else if (level === "action") { tone(c, 587, 0, 0.18, "triangle"); tone(c, 784, 0.18, 0.18, "triangle"); tone(c, 988, 0.36, 0.3, "triangle"); }
   else { tone(c, 784, 0, 0.18); tone(c, 1046, 0.16, 0.32); }

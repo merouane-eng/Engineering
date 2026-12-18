@@ -21,6 +21,7 @@ import PartsPicker from "./parts/PartsPicker.jsx";
 import "./failure/panneForm.css";
 import "./theme/apexShell.css";
 import NotificationBell from "./notifications/NotificationBell.jsx";
+import { installSaveConfirmation } from "./saveConfirm/saveConfirm.js";
 const MachineScan = React.lazy(() => import("./qr/MachineScan.jsx"));
 const QrScanner = React.lazy(() => import("./qr/QrScanner.jsx"));
 import MachineCombo from "./failure/MachineCombo.jsx";
@@ -1400,6 +1401,7 @@ function App() {
   </div>;
 }
 
+installSaveConfirmation();
 createRoot(document.getElementById("root")).render(<App />);
 
 // Enregistrement du Service Worker PWA
