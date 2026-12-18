@@ -1254,6 +1254,22 @@ function ControlCenter({user}) {
   const load=async()=>{setLoading(true);setError("");try{const result=await api("/api/admin/control-center");setData(result);setUpdatedAt(new Date());}catch(e){setError(e.message||"Chargement impossible.");}finally{setLoading(false);}};
   useEffect(()=>{load();const timer=setInterval(load,60000);return()=>clearInterval(timer);},[]);
   const stamp=value=>value?new Date(value).toLocaleString("fr-FR",{dateStyle:"short",timeStyle:"medium"}):"—";
+  const [busy,setBusy]=useState(false);
+  const removeEvents=async id=>{
+    const count=data?.errors?.recent_count||0;
+    if(!window.confirm(id?"Supprimer cet événement du journal ?":"Vider tout le journal des événements & erreurs ("+count+" affichés, toutes les lignes seront supprimées) ? Cette action est définitive."))return;
+    setBusy(true);setError("");
+    try{await api("/api/admin/control-center/events"+(id?"/"+id:""),{method:"DELETE"});await load();}catch(e){setError(e.message||"Suppression impossible.");}finally{setBusy(false);}
+  };
+  const bytes=value=>{const n=Number(value)||0;if(n<1024)return n+" o";const u=["Ko","Mo","Go","To"];let v=n,i=-1;do{v/=1024;i++;}while(v>=1024&&i<u.length-1);return v.toLocaleString("fr-FR",{maximumFractionDigits:v<10?2:1})+" "+u[i];};
+  const pct=(used,limit)=>limit?Math.min(100,Math.round((Number(used)||0)/limit*1000)/10):0;
+  const cap=data?.capacity,plan=cap?.plan||{};
+  const gauges=cap?[
+    {label:"Base de données",used:cap.database_bytes,limit:plan.database_bytes,text:bytes(cap.database_bytes)+" / "+bytes(plan.database_bytes)},
+    {label:"Stockage fichiers",used:cap.storage_bytes,limit:plan.storage_bytes,text:bytes(cap.storage_bytes)+" / "+bytes(plan.storage_bytes)+" · "+cap.storage_objects+" fichiers"},
+    {label:"Connexions Postgres",used:cap.connections?.total,limit:cap.max_connections,text:(cap.connections?.total??0)+" / "+cap.max_connections+" · "+(cap.connections?.active??0)+" actives"},
+    {label:"Comptes Auth Supabase",used:cap.auth_users,limit:plan.auth_mau,text:cap.auth_users+" / "+Number(plan.auth_mau||0).toLocaleString("fr-FR")+" (MAU max)"}
+  ]:[];
   const duration=value=>{const seconds=Math.max(0,Math.floor((Date.now()-Date.parse(value||""))/1000));return seconds<60?"Il y a "+seconds+" s":seconds<3600?"Il y a "+Math.floor(seconds/60)+" min":"Il y a "+Math.floor(seconds/3600)+" h";};
   return <div className="controlCenter">
     <div className="cc-hero"><div><span className="eyebrow">ADMINISTRATION · SUPERVISION SYSTÈME</span><h1>Centre de contrôle</h1><p>Visibilité sur les comptes, la base de données et la santé technique d’Engineering.</p></div><button className="cc-refresh" onClick={load} disabled={loading}><RefreshCw size={16} className={loading?"cc-spin":""}/> Actualiser</button></div>
@@ -1267,12 +1283,28 @@ function ControlCenter({user}) {
     <section className="cc-panel"><div className="cc-panelHead"><div><h2><Server size={18}/> État des services & tables</h2><p>Contrôle direct de l’accès Data API Supabase.</p></div><span className={"cc-statusPill "+(data?.database?.healthy?"ok":"bad")}>{data?.database?.healthy?"Tous les contrôles sont OK":data?"Anomalie détectée":"En attente"}</span></div>
       <div className="cc-tableGrid">{(data?.database?.tables||[]).map(table=><div className="cc-tableState" key={table.name}><span className={table.ok?"cc-check":"cc-fail"}>{table.ok?<CircleCheck size={17}/>:<CircleX size={17}/>}</span><span><strong>{table.name}</strong><small>{table.ok?"Réponse OK":"Accès ou requête en échec"}</small></span><em>{table.latency_ms} ms</em></div>)}</div>
     </section>
+    <section className="cc-panel"><div className="cc-panelHead"><div><h2><Gauge size={18}/> Capacité réelle Supabase</h2><p>Consommation mesurée dans la base, comparée aux quotas du forfait {plan.name||"—"}.</p></div><span className={"cc-statusPill "+(cap?(gauges.some(g=>pct(g.used,g.limit)>=80)?"bad":"ok"):"bad")}>{cap?(gauges.some(g=>pct(g.used,g.limit)>=80)?"Quota proche de la limite":"Capacité confortable"):data?"Mesure indisponible":"En attente"}</span></div>
+      {!cap?<div className="cc-empty"><AlertTriangle size={17}/> {data?"Les indicateurs de capacité ne sont pas disponibles.":"Chargement…"}</div>:<>
+      <div className="cc-gauges">{gauges.map(g=>{const p=pct(g.used,g.limit);return <div className="cc-gauge" key={g.label}><div><strong>{g.label}</strong><em className={p>=80?"bad":p>=60?"warn":"ok"}>{p} %</em></div><span className="cc-bar"><i className={p>=80?"bad":p>=60?"warn":"ok"} style={{width:Math.max(p,1)+"%"}}/></span><small>{g.text}</small></div>;})}</div>
+      <div className="cc-capStats">
+        <span><small>PostgreSQL</small><strong>{cap.postgres_version}</strong></span>
+        <span><small>Tables (public)</small><strong>{cap.tables_count}</strong></span>
+        <span><small>Lignes au total</small><strong>{Number(cap.rows_total||0).toLocaleString("fr-FR")}</strong></span>
+        <span><small>Cache hit ratio</small><strong>{cap.cache_hit_ratio??"—"} %</strong></span>
+        <span><small>Base démarrée</small><strong>{stamp(cap.started_at)}</strong></span>
+        <span><small>Espace restant</small><strong>{bytes(Math.max(0,(plan.database_bytes||0)-(cap.database_bytes||0)))}</strong></span>
+      </div>
+      <div className="cc-userTable"><div className="cc-userRow cc-capRow cc-userHeader"><span>Plus grosses tables</span><span>Lignes</span><span>Taille</span><span>Part de la base</span></div>
+      {(cap.tables||[]).map(t=><div className="cc-userRow cc-capRow" key={t.name}><span><strong>{t.name}</strong></span><span>{Number(t.rows||0).toLocaleString("fr-FR")}</span><span>{bytes(t.bytes)}</span><span>{pct(t.bytes,cap.database_bytes)} %</span></div>)}</div>
+      {plan.pause_after_days&&<p className="cc-note">Forfait Free : le projet Supabase est mis en pause après {plan.pause_after_days} jours sans activité. Le trafic sortant (quota {bytes(plan.egress_bytes)}/mois) n’est visible que dans le tableau de bord Supabase.</p>}
+      </>}
+    </section>
     <section className="cc-panel"><div className="cc-panelHead"><div><h2><UsersRound size={18}/> Activité des utilisateurs</h2><p>Un compte est en ligne si l’application envoie un signal récent.</p></div><span className="cc-count">{data?.users?.online??0} en ligne</span></div>
       <div className="cc-userTable"><div className="cc-userRow cc-userHeader"><span>Utilisateur</span><span>Rôle / service</span><span>Dernière activité</span><span>État</span></div>
       {(data?.users?.recent_presence||[]).length===0?<div className="cc-empty">Aucune présence enregistrée pour le moment.</div>:(data.users.recent_presence).map(person=><div className="cc-userRow" key={person.effectif_id}><span className="cc-userName"><i>{(person.prenom||person.nom||"?").slice(0,1)}</i><strong>{person.prenom} {person.nom}</strong></span><span>{person.role} · {person.service||person.site||"—"}</span><span>{duration(person.last_seen_at)}</span><span><b className={person.online?"cc-online":"cc-offline"}/>{person.online?"En ligne":"Hors ligne"}</span></div>)}</div>
     </section>
-    <section className="cc-panel"><div className="cc-panelHead"><div><h2><Bug size={18}/> Journal des événements & erreurs</h2><p>Erreurs et alertes techniques remontées par le backend.</p></div><span className="cc-count">{data?.errors?.recent_count??0} événements</span></div>
-      {(data?.errors?.recent||[]).length===0?<div className="cc-empty"><CircleCheck size={19}/> Aucun événement enregistré.</div>:<div className="cc-eventList">{data.errors.recent.map(event=><article key={event.id} className={"cc-event "+event.severity}><span className="cc-eventMark">{event.severity==="critical"||event.severity==="error"?<AlertTriangle size={17}/>:<Activity size={17}/>}</span><div><strong>{event.message}</strong><small>{event.source} · {stamp(event.created_at)}</small>{event.details?.error&&<code>{event.details.error}</code>}</div><em>{event.severity}</em></article>)}</div>}
+    <section className="cc-panel"><div className="cc-panelHead"><div><h2><Bug size={18}/> Journal des événements & erreurs</h2><p>Erreurs et alertes techniques remontées par le backend.</p></div><div className="cc-headActions"><span className="cc-count">{data?.errors?.recent_count??0} événements</span>{isAdmin(user)&&(data?.errors?.recent||[]).length>0&&<button type="button" className="cc-danger" onClick={()=>removeEvents()} disabled={busy}><Trash2 size={14}/> Vider le journal</button>}</div></div>
+      {(data?.errors?.recent||[]).length===0?<div className="cc-empty"><CircleCheck size={19}/> Aucun événement enregistré.</div>:<div className="cc-eventList">{data.errors.recent.map(event=><article key={event.id} className={"cc-event "+event.severity}><span className="cc-eventMark">{event.severity==="critical"||event.severity==="error"?<AlertTriangle size={17}/>:<Activity size={17}/>}</span><div><strong>{event.message}</strong><small>{event.source} · {stamp(event.created_at)}</small>{event.details?.error&&<code>{event.details.error}</code>}</div><em>{event.severity}</em>{isAdmin(user)&&<button type="button" className="cc-eventDelete" title="Supprimer cet événement" aria-label="Supprimer cet événement" onClick={()=>removeEvents(event.id)} disabled={busy}><Trash2 size={14}/></button>}</article>)}</div>}
     </section>
     <div className="cc-foot"><span><RefreshCw size={13}/> Actualisation automatique · 60 s</span><span>Dernière mise à jour : {updatedAt?stamp(updatedAt):"—"}</span></div>
   </div>;

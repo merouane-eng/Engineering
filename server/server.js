@@ -75,7 +75,8 @@ const remoteResources = new Map([
   ["effectif", "GET POST PATCH DELETE"],
   ["notifications_etat", "GET POST"],
   ["engineering_presence", "GET POST"],
-  ["engineering_control_events", "GET POST"],
+  ["engineering_control_events", "GET POST DELETE"],
+  ["rpc/engineering_db_capacity", "POST"],
   ["effectif_unites", "GET POST DELETE"],
   ["machines", "GET POST PATCH DELETE"],
   ["pannes", "GET POST PATCH DELETE"],
@@ -152,6 +153,11 @@ async function supabaseRequest(table, options = {}) {
 }
 
 
+
+// Quotas du forfait Supabase (Free par défaut ; ENGINEERING_SUPABASE_PLAN=pro pour le forfait Pro).
+const SUPABASE_PLAN_LIMITS=(process.env.ENGINEERING_SUPABASE_PLAN||"").toLowerCase()==="pro"
+  ?{name:"Pro",database_bytes:8*1024**3,storage_bytes:100*1024**3,egress_bytes:250*1024**3,auth_mau:100000}
+  :{name:"Free",database_bytes:500*1024**2,storage_bytes:1024**3,egress_bytes:5*1024**3,auth_mau:50000,pause_after_days:7};
 
 // Centralisation des erreurs techniques visibles dans le Centre de contrôle.
 async function recordControlEvent(severity, source, message, details = {}) {
@@ -985,6 +991,9 @@ app.get("/api/admin/control-center", requireAuth, requireModule("parametres"), a
     await recordControlEvent("error","control-center","Lecture des indicateurs administrateur impossible",{error:String(err.message||err).slice(0,400)});
     return res.status(503).json({error:"Impossible de charger les indicateurs du Centre de contrôle."});
   }
+  // Capacité réelle : lecture seule via la fonction engineering_db_capacity (service_role uniquement).
+  let capacity=null;
+  try { capacity=await supabaseRequest("rpc/engineering_db_capacity",{method:"POST",body:{}}); } catch { capacity=null; }
   const cutoff=now-90*1000;
   const active=presence.filter(p=>Date.parse(p.last_seen_at||"")>=cutoff);
   const onlineIds=new Set(active.map(p=>String(p.effectif_id)));
@@ -994,8 +1003,24 @@ app.get("/api/admin/control-center", requireAuth, requireModule("parametres"), a
     generated_at:new Date(now).toISOString(),
     database:{linked:hasRemoteDatabase,healthy:checks.every(t=>t.ok),tables_ok:tableOk,tables_total:checks.length,tables:checks},
     users:{total:users.length,enabled:users.filter(u=>u.actif===true).length,disabled:users.filter(u=>u.actif!==true).length,online:active.length,online_users:active.map(p=>({...p,online:true})),recent_presence:presence.slice(0,50).map(p=>({...p,online:Date.parse(p.last_seen_at||"")>=cutoff}))},
-    errors:{recent:events,recent_count:events.length,unresolved_count:recentErrors}
+    errors:{recent:events,recent_count:events.length,unresolved_count:recentErrors},
+    capacity:capacity?{...capacity,plan:SUPABASE_PLAN_LIMITS}:null
   });
+});
+
+// Journal des événements & erreurs : suppression réservée aux administrateurs (une ligne ou tout le journal).
+app.delete("/api/admin/control-center/events/:id?", requireAuth, requireModule("parametres"), async (req,res) => {
+  if(!isAdmin(req.user))return res.status(403).json({error:"Centre de contrôle réservé aux administrateurs."});
+  const id=req.params.id;
+  if(id!==undefined&&!/^\d{1,19}$/.test(id))return res.status(400).json({error:"Identifiant d'événement invalide."});
+  try {
+    const removed=await supabaseRequest("engineering_control_events",{method:"DELETE",query:(id?`?id=eq.${id}`:"?id=not.is.null")+"&select=id",prefer:"return=representation"});
+    const who=[req.user.prenom,req.user.nom].filter(Boolean).join(" ")||req.user.username||"admin";
+    if(!id)await recordControlEvent("info","control-center",`Journal vidé par ${who}`,{supprimes:Array.isArray(removed)?removed.length:0});
+    return res.json({ok:true,deleted:Array.isArray(removed)?removed.length:0});
+  } catch(err) {
+    return res.status(503).json({error:"Suppression du journal impossible."});
+  }
 });
 
 app.get("/api/health", (_req, res) => res.json({ ok: true, database: DB_PATH }));
