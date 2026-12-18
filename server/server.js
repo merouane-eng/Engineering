@@ -1527,6 +1527,41 @@ app.get("/api/stats/overview", requireAuth, requireModule("stats"), async (req,r
   }
 });
 
+// Banc de mesure de vitesse (test/Preview uniquement, jamais en production) :
+// rejoue côté serveur les lectures d'une navigation (auth + modules) et ne renvoie que des durées.
+app.get("/api/perf/bench",async(req,res)=>{
+  res.set("Cache-Control","no-store");
+  if(process.env.VERCEL_ENV==="production"||!hasRemoteDatabase)return res.status(404).json({error:"Introuvable"});
+  const timed=async(label,fn)=>{const t=performance.now();const out=await fn();return [label,Math.round(performance.now()-t),out];};
+  try{
+    const result={region:process.env.VERCEL_REGION||"local",steps:{}};
+    const admin=(await supabaseRequest("effectif",{query:"?select=id,matricule,nom,prenom,role,fonction,service,site,toutes_unites,actif&role=eq.admin&actif=eq.true&limit=1"}))[0];
+    const authStep=async()=>{
+      const rows=await supabaseRequest("effectif",{query:"?select=id,matricule,nom,prenom,role,fonction,service,site,toutes_unites,actif&id=eq."+encodeURIComponent(admin.id)+"&limit=1"});
+      const user={...rows[0],supabase_id:rows[0].id};
+      user.permissions=await accessManager.resolve(user);
+      return user;
+    };
+    const ping=[];
+    for(let i=0;i<3;i++){const t=performance.now();await supabaseRequest("effectif",{query:"?select=id&limit=1"});ping.push(Math.round(performance.now()-t));}
+    result.steps.aller_retour_supabase_ms=ping;
+    for(const [label,mod] of [["accueil",null],["machines","machines"],["liste_pannes","liste"],["pm","pm"],["operating","operating"]]){
+      const runs=[];
+      for(let i=0;i<2;i++){
+        const [,ms]=await timed(label,async()=>{
+          const user=await authStep();
+          if(!mod)return Promise.all([allowedUnitsForUser(user),visibleMachineRows(user),remoteEffectifWithUnits(user),remoteModuleRows("liste",user),remoteModuleRows("pm",user)]);
+          if(mod==="machines")return visibleMachineRows(user);
+          return remoteModuleRows(mod,user);
+        });
+        runs.push(ms);
+      }
+      result.steps[label+"_ms"]=runs;
+    }
+    return res.json(result);
+  }catch(error){return res.status(500).json({error:String(error?.message||error).slice(0,200)});}
+});
+
 app.get("/api/dashboard",requireAuth,requireModule("accueil"),async(req,res)=>{
   try{
     const [units,machines,employees,pannes,pm]=await Promise.all([
