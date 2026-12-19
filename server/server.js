@@ -14,9 +14,10 @@ import {registerNotificationRoutes,STATE_TABLE,SUB_TABLE} from "./notifications.
 import {registerStockRoutes,STOCK_TABLES} from "./stock.js";
 import {registerMachineDossierRoutes} from "./machineDossier.js";
 import {registerSkillRoutes} from "./skills.js";
+import {registerProjectRoutes} from "./projects.js";
 import { readAllSupabase } from "./paginatedSupabase.js";
 import {isClosedPanne,canonicalPanneStatus} from "../client/src/panneStatus.js";
-import { localisationSite, SITES, LOCALISATION_CODES } from "../client/src/locationModel.js";
+import { localisationSite, SITES, LOCALISATION_CODES, LOCALISATION_GROUPS, canonicalLocalisationCode, localisationName, sortLocalisations } from "../client/src/locationModel.js";
 import {pmNeedsValidation} from "../client/src/pmCalendarModel.js";
 import {isAdmin,isLead,isInstrumentation,pmLocationsForUser,permittedModule,permissionAllowed,sameDepartment,machineInDepartment,panneInDepartment,pmInDepartment,employeeOwnsPanne,panneEditable,nameAccess} from "../client/src/accessPolicy.js";
 import {createAccessManager} from "./accessSettings.js";
@@ -117,8 +118,45 @@ const remoteResources = new Map([
   ["ai_conversations", "GET POST PATCH"],
   ["ai_messages", "GET POST"],
   ["ai_diagnostics", "GET POST PATCH"],
-  ["ai_connaissances", "GET POST PATCH"]
+  ["ai_connaissances", "GET POST PATCH"],
+  // Gestion de projets : suppression limitée aux éléments d'un projet (droit Modifier) et au projet entier (admins), voir server/projects.js.
+  ["prj_projets", "GET POST PATCH DELETE"],
+  ["prj_membres", "GET POST DELETE"],
+  ["prj_taches", "GET POST PATCH DELETE"],
+  ["prj_dependances", "GET POST DELETE"],
+  ["prj_jalons", "GET POST PATCH DELETE"],
+  ["prj_depenses", "GET POST PATCH DELETE"],
+  ["prj_ressources", "GET POST PATCH DELETE"],
+  ["prj_risques", "GET POST PATCH DELETE"],
+  ["prj_problemes", "GET POST PATCH DELETE"],
+  ["prj_documents", "GET POST DELETE"],
+  ["prj_reunions", "GET POST PATCH DELETE"],
+  ["prj_commentaires", "GET POST DELETE"],
+  ["prj_historique", "GET POST"],
+  ["prj_checklist", "GET POST PATCH DELETE"],
+  ["prj_etapes", "GET"],
+  ["prj_v_synthese", "GET"]
 ]);
+
+// Stockage Supabase : seul le bucket privé « projets » est utilisé, par URL signées de courte durée.
+// Le fichier part directement du navigateur vers le stockage (pas de passage par la fonction Vercel).
+const PROJECT_BUCKET="projets";
+const storagePath=p=>String(p).split("/").map(encodeURIComponent).join("/");
+async function storageCall(pathPart,{method="POST",body}={}){
+  if(!hasRemoteDatabase)throw new Error("Configuration Supabase serveur manquante");
+  const response=await fetch(`${SUPABASE_URL}/storage/v1/${pathPart}`,{method,redirect:"error",
+    headers:{apikey:SUPABASE_KEY,...(SUPABASE_KEY.startsWith("sb_")?{}:{Authorization:`Bearer ${SUPABASE_KEY}`}),"Content-Type":"application/json"},
+    body:body===undefined?undefined:JSON.stringify(body)});
+  const text=await response.text();
+  if(!response.ok){await recordControlEvent("error","storage",`Stockage ${method} · HTTP ${response.status}`,{error:String(text||"").slice(0,300)});throw new Error("Stockage des documents indisponible.");}
+  return text?JSON.parse(text):null;
+}
+const projectStorage={
+  signUpload:async p=>{const r=await storageCall(`object/upload/sign/${PROJECT_BUCKET}/${storagePath(p)}`);return `${SUPABASE_URL}/storage/v1${r.url}`;},
+  signDownload:async(p,name)=>{const r=await storageCall(`object/sign/${PROJECT_BUCKET}/${storagePath(p)}`,{body:{expiresIn:600}});
+    return `${SUPABASE_URL}/storage/v1${r.signedURL||r.signedUrl}`+(name?`&download=${encodeURIComponent(name)}`:"");},
+  remove:async paths=>storageCall(`object/${PROJECT_BUCKET}`,{method:"DELETE",body:{prefixes:paths}})
+};
 
 function localTimestamp() {
   const now = new Date();
@@ -2567,7 +2605,7 @@ app.delete("/api/tables/:table/:id", requireAuth, async (req, res) => {
 registerExcelRoutes(app,{requireAuth,supabaseRequest,remoteEffectifWithUnits,localTimestamp});
 const machineParts=registerMachinePartsRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll,visibleMachineRows,remoteModuleRows,isAdmin,isLead,permittedModule,permissionAllowed,localTimestamp});
 const notifications=registerNotificationRoutes(app,{requireAuth,supabaseRequest,remoteModuleRows,canValidatePM,permittedModule,accessManager,localTimestamp,
-  extraItems:user=>stock.notificationsFor(user),
+  extraItems:async user=>[...await stock.notificationsFor(user).catch(()=>[]),...await projects.notificationsFor(user).catch(()=>[])],
   todayLocal:()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Algiers",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())});
 const stock=registerStockRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll,permissionAllowed,isAdmin,allowedUnitsForUser,visibleMachineRows,localTimestamp,
   notify:()=>notifications.sweep({force:true}).catch(()=>{}),
@@ -2575,6 +2613,13 @@ const stock=registerStockRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll
 registerMachineDossierRoutes(app,{requireAuth,supabaseRequest,visibleMachineRows,allowedUnitsForUser,panneInDepartment,pmLocationsForUser,pmVisibility,isInstrumentation,permittedModule,
   todayLocal:()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Algiers",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())});
 registerSkillRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll,permissionAllowed,isAdmin,sameDepartment,allowedUnitsForUser});
+const projects=registerProjectRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll,permissionAllowed,storage:projectStorage,supabaseUrl:SUPABASE_URL,
+  localisations:()=>{const byKey=new Map();
+    for(const code of sortLocalisations([...new Set(LOCALISATION_GROUPS.flatMap(g=>g.codes).map(canonicalLocalisationCode))])){
+      const name=localisationName(code,{withSite:true}),k=name.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/electricien/,"electricite");
+      const prev=byKey.get(k);if(!prev||(prev[1]===prev[1].toUpperCase().replace(/ · SITE/," · Site")&&name!==name.toUpperCase()))byKey.set(k,[code,name]);
+    }
+    return [...byKey.values()];}});
 accessManager.register(app,requireAuth);
 registerAiRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll,scope:{allowedUnitsForUser,visibleMachineRows,panneInDepartment,permissionAllowed,isLead}});
 const desktopSettings=createSettingsHandlers({supabaseRequest,remoteEffectifWithUnits});

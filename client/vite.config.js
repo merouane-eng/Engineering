@@ -16,7 +16,8 @@ export default defineConfig({
         globPatterns: ["**/*.{html,js,css,svg,ico,png,woff2,json}"],
         // Module IA (réservé à 2 administrateurs) : chargé à la demande au lieu d'être
         // téléchargé par chaque téléphone à chaque mise à jour.
-        globIgnores: ["**/AIIntelligence-*.js"],
+        // Gestion de projets (comptes autorisés seulement) : même principe, pas de téléchargement sur chaque téléphone.
+        globIgnores: ["**/AIIntelligence-*.js", "**/ProjectsModule-*.{js,css}", "**/ProjectDetail-*.{js,css}"],
         navigateFallback: "/index.html",
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         importScripts: ["/push-sw.js"]

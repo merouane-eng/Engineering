@@ -40,6 +40,9 @@ export const ACCESS_MODULES=[
   ["skills","Skill matrix",["view","create","edit"]],
   // AI Technician Copilot : donné compte par compte par l'admin (Admin et Admin2 y ont toujours accès).
   ["ai_copilot","AI Copilot technicien",["view"]],
+  // Gestion de projets : Voir = consulter, Ajouter = créer projets/tâches/éléments, Modifier = modifier et supprimer des éléments.
+  // Administrateurs d'office ; autres comptes uniquement sur décision de l'admin (aucun accès par défaut).
+  ["projets","Gestion de projets",["view","create","edit"]],
   ["parametres","Paramètres",["view"]]
 ];
 export const ACCESS_ACTIONS=["view","create","edit"];
@@ -89,6 +92,7 @@ export function defaultPermission(user,module,action="view"){
   if(module==="operating"&&isInstrumentation(user))return false;
   if(module==="ai_copilot")return false; // jamais par défaut : droit donné par l'admin (Admin et Admin2 vérifiés côté serveur)
   if(isAdmin(user))return true;
+  if(module==="projets")return false;
   const lead=isLead(user);
   if(module.startsWith("stock")&&isMagasinier(user))return magasinierDefault(module,action);
   // Prix et coûts : superviseurs, managers et admins seulement ; la saisie des prix reste à l'admin (délégable).

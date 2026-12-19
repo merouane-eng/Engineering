@@ -38,6 +38,7 @@ function playSaveSignature(c, key) {
     case "effectif":   seq([698, 880], "sine", 0.2, 0.14, 0.34); break; // deux notes douces
     case "operating":  seq([880, 988, 1108, 1318], "square", 0.06, 0.06, 0.07); tone(c, 1318, 0.26, 0.3, "sine", 0.16); break; // compteur qui défile
     case "stock":      tone(c, 1318, 0, 0.12, "triangle", 0.2); tone(c, 1760, 0.08, 0.4, "sine", 0.2); tone(c, 2637, 0.08, 0.25, "sine", 0.05); break; // « caisse »
+    case "projets":    seq([587, 740, 880], "triangle", 0.18, 0.08, 0.2); tone(c, 1175, 0.26, 0.34, "sine", 0.12); break; // progression « jalon atteint »
     case "skills":     seq([1046, 1318, 1568, 2093], "sine", 0.14, 0.06, 0.22); break; // scintillement
     case "parametres": tone(c, 660, 0, 0.1, "sine", 0.18); tone(c, 660, 0.14, 0.22, "sine", 0.18); break; // double tic discret
     case "ia":         { const o = c.createOscillator(), g = c.createGain(); o.type = "sine"; o.frequency.setValueAtTime(600, c.currentTime); o.frequency.exponentialRampToValueAtTime(1500, c.currentTime + 0.35); g.gain.setValueAtTime(0.0001, c.currentTime); g.gain.exponentialRampToValueAtTime(0.16, c.currentTime + 0.05); g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + 0.5); o.connect(g).connect(c.destination); o.start(); o.stop(c.currentTime + 0.55); break; } // glissando

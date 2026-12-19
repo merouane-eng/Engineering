@@ -37,6 +37,7 @@ body { background: var(--apx-bg); color: var(--apx-text); -webkit-font-smoothing
 .sidebar nav button.module-stats      { --mc: #63c3f2; --mc2: #2a8fc7; }
 .sidebar nav button.module-stock      { --mc: #c29af5; --mc2: #8b5bd6; }
 .sidebar nav button.module-skills     { --mc: #f39bc0; --mc2: #cf5d8d; }
+.sidebar nav button.module-projets    { --mc: #ffa98a; --mc2: #e2694a; }
 .sidebar nav button.module-parametres { --mc: #b3c0d3; --mc2: #7d8ca3; }
 .sidebar nav button.moduleNav .moduleNavIcon {
   color: var(--mc); background: linear-gradient(145deg, color-mix(in srgb, var(--mc) 24%, transparent), color-mix(in srgb, var(--mc2) 10%, transparent));
