@@ -43,6 +43,23 @@ export async function download(path,filename){
   a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
 }
 
+// Import Excel avec progression : le serveur renvoie une ligne JSON par étape (progress), puis le résultat (done).
+export async function importWithProgress(path,b64,onProgress){
+  const token=localStorage.getItem("engineering_token");
+  const response=await fetch(path+"?stream=1",{method:"POST",body:JSON.stringify({file:b64}),
+    headers:{"Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{})}});
+  const type=response.headers.get("Content-Type")||"";
+  if(!type.includes("ndjson")||!response.body){const b=await response.json().catch(()=>({}));if(!response.ok)throw new Error(b.error||"Import impossible");return b;}
+  const reader=response.body.getReader(),dec=new TextDecoder();let buf="",final=null;
+  const handle=line=>{if(!line.trim())return;const m=JSON.parse(line);
+    if(m.progress)onProgress(m.progress.done,m.progress.total);else if(m.done)final=m.done;else if(m.error)throw new Error(m.error);};
+  for(;;){const {value,done}=await reader.read();if(done)break;buf+=dec.decode(value,{stream:true});
+    const lines=buf.split("\n");buf=lines.pop();lines.forEach(handle);}
+  handle(buf);
+  if(!final)throw new Error("Import interrompu : la connexion a été coupée avant la fin. Relancez l'import (les lignes déjà importées seront mises à jour, pas dupliquées).");
+  return final;
+}
+
 export const Field=({label,children,full,hint})=><label className={"stk-field"+(full?" full":"")}><span>{label}</span>{children}{hint&&<small>{hint}</small>}</label>;
 
 export function PieceSelect({pieces,value,onChange,placeholder="Choisir une pièce…",required}){
@@ -62,18 +79,21 @@ export function MagasinSelect({magasins,value,onChange,only,placeholder="Choisir
 const EXCEL_NAMES={pieces:"Catalogue_pieces",stock:"Stock_par_magasin",magasins:"Magasins",emplacements:"Emplacements",categories:"Categories",kits:"Kits_PM",
   mouvements:"Mouvements",bons:"Demandes_pieces",transferts:"Transferts",inventaires:"Inventaires"};
 export function ExcelTools({api,sheet,canImport=false,exportOnly=false,onImported,compact=false}){
-  const [busy,setBusy]=React.useState(""),[result,setResult]=React.useState(null);
+  const [busy,setBusy]=React.useState(""),[result,setResult]=React.useState(null),[prog,setProg]=React.useState(null);
   const picker=React.useRef(null);
   const day=new Date().toISOString().slice(0,10),name=EXCEL_NAMES[sheet]||sheet;
   const get=async template=>{setBusy(template?"t":"e");try{await download("/api/stock/excel/"+sheet+(template?"?template=1":""),name+(template?"_modele":"_"+day)+".xlsx");}
     catch(e){setResult({err:e.message});}finally{setBusy("");}};
   const pick=async ev=>{const f=ev.target.files?.[0];ev.target.value="";if(!f)return;
     if(!/\.xlsx$/i.test(f.name)||f.size>3*1024*1024)return setResult({err:"Choisissez un fichier .xlsx de 3 Mo maximum."});
-    setBusy("i");try{
-      const b64=await new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(",")[1]);r.onerror=ko;r.readAsDataURL(f);});
-      const out=await api("/api/stock/excel/"+sheet+"/import",{method:"POST",body:JSON.stringify({file:b64})});
+    setBusy("i");setProg({pct:0,label:"Lecture du fichier…",name:f.name});try{
+      const b64=await new Promise((ok,ko)=>{const r=new FileReader();r.onprogress=e=>e.lengthComputable&&setProg(p=>({...p,pct:Math.round(e.loaded/e.total*3)}));
+        r.onload=()=>ok(String(r.result).split(",")[1]);r.onerror=ko;r.readAsDataURL(f);});
+      setProg(p=>({...p,pct:4,label:"Envoi du fichier…"}));
+      const out=await importWithProgress("/api/stock/excel/"+sheet+"/import",b64,(done,total)=>setProg(p=>({...p,pct:5+Math.floor(done/Math.max(1,total)*94),label:"Ligne "+done+" sur "+total+" traitée(s)"})));
+      setProg(p=>({...p,pct:100,label:"Terminé"}));
       setResult({ok:out.message,errors:out.errors||[]});onImported?.();
-    }catch(e){setResult({err:e.message});}finally{setBusy("");}};
+    }catch(e){setResult({err:e.message});}finally{setBusy("");setProg(null);}};
   return <>
     <div className={"stk-excel"+(compact?" compact":"")} role="group" aria-label="Excel">
       {!exportOnly&&canImport&&<button type="button" className="stk-ghost" disabled={!!busy} onClick={()=>get(true)} title="Télécharger le modèle à remplir"><FileSpreadsheet/> Modèle</button>}
@@ -81,6 +101,12 @@ export function ExcelTools({api,sheet,canImport=false,exportOnly=false,onImporte
       {!exportOnly&&canImport&&<button type="button" className="stk-ghost" disabled={!!busy} onClick={()=>picker.current?.click()} title="Importer un fichier Excel rempli"><Upload/> {busy==="i"?"Import…":"Importer"}</button>}
       <input ref={picker} type="file" accept=".xlsx" hidden onChange={pick}/>
     </div>
+    {prog&&<div className="modalBack" role="dialog" aria-modal="true" aria-label="Import en cours"><div className="modal stk-modal">
+      <div className="modalHead"><h3>Import en cours</h3></div>
+      <div className="stk-modalBody"><div className="stk-progress">
+        <div className="stk-progressText"><span>{prog.name}</span><b>{prog.pct} %</b></div>
+        <div className="stk-progressBar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={prog.pct}><i style={{width:prog.pct+"%"}}/></div>
+        <div className="stk-progressText"><span>{prog.label}</span></div></div></div></div></div>}
     {result&&<div className="modalBack" role="dialog" aria-modal="true" aria-label="Résultat de l'import"><div className="modal stk-modal">
       <div className="modalHead"><h3>{result.err?"Import impossible":"Import terminé"}</h3><button type="button" className="iconButton" aria-label="Fermer" onClick={()=>setResult(null)}><X/></button></div>
       <div className="stk-modalBody"><Notice message={result.err?{err:result.err}:{ok:result.ok}}/>

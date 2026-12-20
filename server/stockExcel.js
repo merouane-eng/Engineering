@@ -14,6 +14,12 @@ const enc=encodeURIComponent;
 const inList=l=>"in.("+l.join(",")+")";
 export const normHeader=h=>txt(h,80).replace(/\*/g,"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"_").replace(/^_|_$/g,"");
 const day=d=>String(d||"").slice(0,10);
+// Lignes à importer qui signalent leur avancement à chaque passage de boucle (for…of) des importeurs.
+class TrackedRows extends Array{
+  static get [Symbol.species](){return Array;}
+  *[Symbol.iterator](){for(let i=0;i<this.length;i++){this.onStep?.(i,this.length);yield this[i];}this.onStep?.(this.length,this.length);}
+}
+export function trackRows(rows,onStep){const t=new TrackedRows();rows.forEach(r=>t.push(r));t.onStep=onStep;return t;}
 const PLACE_TYPES=["Rayonnage","Armoire","Étagère","Bac","Zone au sol","Palette","Tiroir"];
 
 // Définition des colonnes : key, libellé, obligatoire, aide, exemple.
@@ -153,11 +159,21 @@ export function registerStockExcel(app,h){
         .filter(r=>Object.values(r.v).some(x=>txt(x)!==""));
       if(!rows.length)return res.status(400).json({error:"Aucune ligne à importer."});
       const hash=crypto.createHash("sha1").update(buffer).digest("hex").slice(0,12);
-      const out=await IMPORTERS[key](rows,req.user,hash);
+      // ?stream=1 : réponse NDJSON avec l'avancement (pour la barre de progression), puis le résultat.
+      const stream=req.query.stream==="1";
+      let last=-1;
+      const step=(done,total)=>{if(!stream)return;const pct=Math.floor(done/total*100);if(pct===last)return;last=pct;res.write(JSON.stringify({progress:{done,total}})+"\n");};
+      if(stream){res.status(200);res.setHeader("Content-Type","application/x-ndjson; charset=utf-8");res.setHeader("Cache-Control","no-cache, no-transform");res.setHeader("X-Accel-Buffering","no");
+        res.flushHeaders?.();step(0,rows.length);}
+      let out;
+      try{out=await IMPORTERS[key](trackRows(rows,step),req.user,hash);}
+      catch(e){if(!stream)throw e;console.error("Import stock",e);res.end(JSON.stringify({error:e.status?e.message:"Import impossible : "+(e.message||"erreur serveur")})+"\n");return;}
       audit(req.user,"import_excel","stk_"+key,"",{lignes:rows.length,crees:out.crees,maj:out.maj,erreurs:out.errors.length});
       const parts=[out.crees&&out.crees+" créé(s)",out.maj&&out.maj+" mis à jour",out.ignores&&out.ignores+" déjà importé(s)"].filter(Boolean);
-      res.json({message:(parts.join(", ")||"Aucun changement")+(out.errors.length?" — "+out.errors.length+" ligne(s) en erreur.":"."),...out});
-    }catch(e){e.status?res.status(e.status).json({error:e.message}):fail(res,e,"Import impossible");}
+      const body={message:(parts.join(", ")||"Aucun changement")+(out.errors.length?" — "+out.errors.length+" ligne(s) en erreur.":"."),...out};
+      if(stream)res.end(JSON.stringify({done:body})+"\n");else res.json(body);
+    }catch(e){if(res.headersSent){res.end(JSON.stringify({error:e.message||"Import impossible"})+"\n");return;}
+      e.status?res.status(e.status).json({error:e.message}):fail(res,e,"Import impossible");}
   });
 
   // Catégories : retrouve ou crée catégorie / sous-catégorie par nom.

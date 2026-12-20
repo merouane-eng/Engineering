@@ -765,3 +765,28 @@ button.stk-chip{cursor:pointer;font:inherit;font-size:11.5px;font-weight:700}
 .stk-action{min-width:0}
 @media(max-width:620px){.stk-card2>header{flex-wrap:wrap}.stk-card2>header>.stk-legend{order:3;width:100%}}
 .stk-action{border-color:color-mix(in srgb,var(--s-line) 70%,transparent)}
+
+/* Catalogue : bascule Cartes / Liste, pagination et barre de progression d'import */
+.stk-viewSwitch{display:inline-flex;border:1px solid var(--s-line);border-radius:10px;overflow:hidden;background:var(--s-soft);flex:none}
+.stk-viewSwitch button{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border:0;background:transparent;color:var(--s-muted);font-weight:600;cursor:pointer}
+.stk-viewSwitch button svg{width:16px;height:16px}
+.stk-viewSwitch button.active{background:var(--s-card);color:var(--s-teal);box-shadow:inset 0 -2px 0 var(--s-teal)}
+.stk-pager{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:4px 0 10px}
+.stk-pagerInfo{font-size:13px;color:var(--s-muted)}
+.stk-pagerBtns{display:inline-flex;align-items:center;gap:6px}
+.stk-pagerBtns .stk-icon{color:var(--s-teal)}
+.stk-pagerBtns .stk-icon:disabled{opacity:.4;cursor:default}
+.stk-pagerBtns svg{width:17px;height:17px}
+.stk-pagerNum{font-size:13px;padding:0 6px;white-space:nowrap}
+.stk-partTable td{vertical-align:middle}
+.stk-partTable td small{display:block;color:var(--s-muted);font-weight:400}
+.stk-partTable .stk-colCheck{width:36px;text-align:center}
+.stk-rowLink{cursor:pointer}
+.stk-rowLink:hover td{background:color-mix(in srgb,var(--s-teal) 6%,transparent)}
+.stk-rowLink.off td{opacity:.6}
+.stk-progress{display:grid;gap:8px;padding:4px 0}
+.stk-progressBar{position:relative;height:14px;border-radius:999px;background:var(--s-soft);border:1px solid var(--s-line);overflow:hidden}
+.stk-progressBar i{position:absolute;inset:0 auto 0 0;background:var(--s-teal);border-radius:999px;transition:width .25s ease}
+.stk-progressText{display:flex;justify-content:space-between;font-size:13px;color:var(--s-muted)}
+.stk-progressText b{color:var(--s-text);font-size:15px}
+@media(max-width:640px){.stk-viewSwitch button{padding:0 9px}.stk-pager{justify-content:center}.stk-partTable th:nth-child(5),.stk-partTable td:nth-child(5),.stk-partTable th:nth-child(6),.stk-partTable td:nth-child(6){display:none}}

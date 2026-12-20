@@ -1,12 +1,13 @@
 // Catalogue des pièces de rechange, fiche pièce (stock, compatibilité machines, historique, QR).
 import React,{useEffect,useMemo,useState} from "react";
-import {Search,Plus,Package,Pencil,QrCode,Printer,Download,Trash2,Link2,FileText,Wrench,MapPin,Users,ClipboardList} from "lucide-react";
+import {Search,Plus,Package,Pencil,QrCode,Printer,Download,Trash2,Link2,FileText,Wrench,MapPin,Users,ClipboardList,LayoutGrid,List,ChevronLeft,ChevronRight,ChevronsLeft,ChevronsRight} from "lucide-react";
 import {localisationName} from "../locationModel.js";
 import {UnitPicker} from "./UnitPicker.jsx";
 import {fmt,money,dateTime,matches,Modal,Badge,Notice,Field,ExcelTools} from "./stockShared.jsx";
 import {partQrDataUrl,partUrl} from "../qr/qrModel.js";
 import {printQrLabels,LABEL_SIZES,sizeHint} from "../qr/qrLabels.js";
 import "../qr/qr.css";
+import {PER_PAGE,pageSlice} from "./stockPaging.js";
 
 const status=p=>Number(p.disponible)<=0?["Rupture","bad"]:Number(p.stock_min)>0&&p.disponible<p.stock_min?["Sous le minimum","warn"]:["Disponible","ok"];
 const unitName=u=>u?(localisationName(u)||u):"";
@@ -35,18 +36,40 @@ export function printPartLabels(list,ctx,size="small",options={}){
     qrFor:it=>qrCache.get(it.code)||partQrDataUrl(it.code)});
 }
 const TONE={Rupture:"bad","Sous le minimum":"warn",Disponible:"ok"};
+function Pager({info,total,onPage}){
+  if(total<=0)return null;
+  return <div className="stk-pager" role="group" aria-label="Pages du catalogue">
+    <span className="stk-pagerInfo">{info.from}–{info.to} sur {total}</span>
+    <div className="stk-pagerBtns">
+      <button type="button" className="stk-icon" disabled={info.page<=1} onClick={()=>onPage(1)} aria-label="Première page" title="Première page"><ChevronsLeft/></button>
+      <button type="button" className="stk-icon" disabled={info.page<=1} onClick={()=>onPage(info.page-1)} aria-label="Page précédente" title="Page précédente"><ChevronLeft/></button>
+      <span className="stk-pagerNum">Page <b>{info.page}</b> / {info.pages}</span>
+      <button type="button" className="stk-icon" disabled={info.page>=info.pages} onClick={()=>onPage(info.page+1)} aria-label="Page suivante" title="Page suivante"><ChevronRight/></button>
+      <button type="button" className="stk-icon" disabled={info.page>=info.pages} onClick={()=>onPage(info.pages)} aria-label="Dernière page" title="Dernière page"><ChevronsRight/></button>
+    </div>
+  </div>;
+}
 
 export function PartsCatalogue({api,ctx,pieces,reloadPieces,openPiece}){
   const [q,setQ]=useState(""),[cat,setCat]=useState(""),[crit,setCrit]=useState(""),[etat,setEtat]=useState(""),[actifs,setActifs]=useState("1"),[unit,setUnit]=useState(""),[mag,setMag]=useState(""),[edit,setEdit]=useState(null),[msg,setMsg]=useState(null);
+  const [view,setView]=useState(()=>localStorage.getItem("stk_parts_view")==="liste"?"liste":"cartes"),[page,setPage]=useState(1);
   const [sel,setSel]=useState(()=>new Set()),[size,setSize]=useState(()=>localStorage.getItem("qr_piece_size")||"small"),[copies,setCopies]=useState(1),[busy,setBusy]=useState(false),[grouped,setGrouped]=useState(()=>localStorage.getItem("stk_cat_group")!=="0");
   const units=[...new Set(pieces.flatMap(unitsOf))].sort();
   const topOf=p=>{const c=ctx.categories.find(x=>x.id===p.categorie_id);return c?.parent_id?ctx.categories.find(x=>x.id===c.parent_id):c;};
   const list=pieces.filter(p=>matches(q,p.reference,p.designation,p.fabricant,p.ref_fabricant,p.modele,p.sous_categorie,p.machines.join(" "))&&(!cat||String(p.categorie_id)===cat||String(ctx.categories.find(c=>c.id===p.categorie_id)?.parent_id)===cat)&&(!crit||p.criticite===crit)
     &&(!etat||status(p)[0]===etat)&&(actifs!=="1"||p.actif!==false)&&(!unit||(unit==="-"?!unitsOf(p).length:unitsOf(p).includes(unit)))&&(!mag||String(p.magasin_id)===mag)).sort((a,b)=>a.reference.localeCompare(b.reference));
-  const qr=usePartQrs(list.map(p=>p.reference));
-  const groups=useMemo(()=>{if(!grouped)return [["",null,list]];const m=new Map();
-    for(const p of list){const c=topOf(p),k=c?.nom||"Sans catégorie";if(!m.has(k))m.set(k,[]);m.get(k).push(p);}
-    return [...m].sort((a,b)=>a[0]==="Sans catégorie"?1:b[0]==="Sans catégorie"?-1:a[0].localeCompare(b[0])).map(([k,v])=>[k,k,v]);},[list,grouped]);
+  // Regroupement : tri par catégorie puis référence, pour que chaque page garde ses catégories ensemble.
+  const catKey=p=>topOf(p)?.nom||"Sans catégorie";
+  const ordered=useMemo(()=>grouped?[...list].sort((a,b)=>{const x=catKey(a),y=catKey(b);
+    return x===y?0:x==="Sans catégorie"?1:y==="Sans catégorie"?-1:x.localeCompare(y);}):list,[list,grouped]);
+  useEffect(()=>{setPage(1);},[q,cat,crit,etat,actifs,unit,mag,grouped,view]);
+  const info=pageSlice(ordered,page,PER_PAGE[view]),shown=info.items;
+  const goPage=n=>{setPage(n);document.querySelector(".stk-partsTop")?.scrollIntoView({block:"start",behavior:"smooth"});};
+  const qr=usePartQrs(view==="cartes"?shown.map(p=>p.reference):[]);
+  const groups=useMemo(()=>{if(!grouped)return [["",null,shown]];const m=new Map();
+    for(const p of shown){const k=catKey(p);if(!m.has(k))m.set(k,[]);m.get(k).push(p);}
+    return [...m].map(([k,v])=>[k,k,v]);},[shown,grouped]);
+  const pickView=v=>{setView(v);localStorage.setItem("stk_parts_view",v);};
   const toggle=id=>setSel(s=>{const n=new Set(s);n.has(id)?n.delete(id):n.add(id);return n;});
   const setMany=(items,on)=>setSel(s=>{const n=new Set(s);for(const p of items)on?n.add(p.id):n.delete(p.id);return n;});
   const chosen=pieces.filter(p=>sel.has(p.id)).sort((a,b)=>a.reference.localeCompare(b.reference));
@@ -54,7 +77,7 @@ export function PartsCatalogue({api,ctx,pieces,reloadPieces,openPiece}){
   const pickCategory=id=>{if(!id)return;const items=pieces.filter(p=>(p.actif!==false)&&(String(p.categorie_id)===id||String(ctx.categories.find(c=>c.id===p.categorie_id)?.parent_id)===id));setMany(items,true);
     setMsg({ok:items.length+" pièce(s) de « "+(ctx.categories.find(c=>String(c.id)===id)?.nom||"")+" » ajoutée(s) à la sélection."});};
   const allOn=list.length>0&&list.every(p=>sel.has(p.id));
-  return <section className="stk-panel">
+  return <section className="stk-panel stk-partsTop">
     <div className="stk-toolbar wrap">
       <div className="stk-search"><Search/><input placeholder="Référence, désignation, fabricant, machine…" value={q} onChange={e=>setQ(e.target.value)}/></div>
       <select value={cat} onChange={e=>setCat(e.target.value)}><option value="">Toutes catégories</option>{ctx.categories.filter(c=>!c.parent_id).map(c=><React.Fragment key={c.id}><option value={c.id}>{c.nom}</option>
@@ -64,6 +87,10 @@ export function PartsCatalogue({api,ctx,pieces,reloadPieces,openPiece}){
       <select value={unit} onChange={e=>setUnit(e.target.value)} aria-label="Unité"><option value="">Toutes unités</option><option value="-">Pièces communes</option>{units.map(u=><option key={u} value={u}>{unitName(u)}</option>)}</select>
       <select value={mag} onChange={e=>setMag(e.target.value)} aria-label="Magasin"><option value="">Tous magasins</option>{ctx.magasins.filter(m=>ctx.admin||ctx.mes_magasins.includes(m.id)).map(m=><option key={m.id} value={m.id}>{m.code}</option>)}</select>
       <select value={actifs} onChange={e=>setActifs(e.target.value)}><option value="1">Actives</option><option value="">Toutes</option></select>
+      <div className="stk-viewSwitch" role="group" aria-label="Affichage">
+        <button type="button" className={view==="cartes"?"active":""} aria-pressed={view==="cartes"} onClick={()=>pickView("cartes")} title="Cartes (10 par page)"><LayoutGrid/> Cartes</button>
+        <button type="button" className={view==="liste"?"active":""} aria-pressed={view==="liste"} onClick={()=>pickView("liste")} title="Liste (20 par page)"><List/> Liste</button>
+      </div>
       <ExcelTools api={api} sheet="pieces" canImport={ctx.droits.stock.edit} onImported={reloadPieces}/>
       {ctx.droits.stock.edit&&<button className="primary" type="button" onClick={()=>setEdit({criticite:"Moyenne",unite:"Pièce",actif:true,machines:[],stock_min:0,qte_initiale:"",unites_affectees:!ctx.admin&&ctx.unites.length===1?[ctx.unites[0]]:[],magasin_id:ctx.mes_magasins.length===1?ctx.mes_magasins[0]:""})}><Plus/> Nouvelle pièce</button>}
     </div>
@@ -80,15 +107,36 @@ export function PartsCatalogue({api,ctx,pieces,reloadPieces,openPiece}){
       <button type="button" className="primary" disabled={!sel.size||busy} onClick={print}><Printer/> {busy?"Préparation…":"Imprimer les QR"}</button>
     </div>
     <Notice message={msg} onClose={()=>setMsg(null)}/>
-    {!list.length?<div className="stk-empty"><Package/>{pieces.length?"Aucune pièce pour ces filtres.":"Le catalogue est vide. Ajoutez la première pièce."}</div>:
-    groups.map(([key,label,items])=>{const gOn=items.every(p=>sel.has(p.id));return <div key={key||"all"} className="stk-partSection">
-      {label!=null&&<div className="stk-partSectionHead"><h3>{label}</h3><span>{items.length} pièce(s)</span>
-        <button type="button" className="stk-mini" onClick={()=>setMany(items,!gOn)}><QrCode/> {gOn?"Désélectionner":"Sélectionner"} la catégorie</button></div>}
-      {label==null&&<p className="stk-count">{list.length} pièce(s)</p>}
-      <div className="stk-partGrid">{items.map(p=><PartCard key={p.id} p={p} ctx={ctx} qr={qr(p.reference)} selected={sel.has(p.id)} onToggle={()=>toggle(p.id)} onOpen={()=>openPiece(p.id)}/>)}</div>
+    {!list.length?<div className="stk-empty"><Package/>{pieces.length?"Aucune pièce pour ces filtres.":"Le catalogue est vide. Ajoutez la première pièce."}</div>:<>
+    <Pager info={info} total={list.length} onPage={goPage}/>
+    {groups.map(([key,label,items])=>{const gOn=items.every(p=>sel.has(p.id));return <div key={key||"all"} className="stk-partSection">
+      {label!=null&&<div className="stk-partSectionHead"><h3>{label}</h3><span>{items.length} pièce(s) sur cette page</span>
+        <button type="button" className="stk-mini" onClick={()=>setMany(items,!gOn)}><QrCode/> {gOn?"Désélectionner":"Sélectionner"} ces pièces</button></div>}
+      {view==="cartes"?<div className="stk-partGrid">{items.map(p=><PartCard key={p.id} p={p} ctx={ctx} qr={qr(p.reference)} selected={sel.has(p.id)} onToggle={()=>toggle(p.id)} onOpen={()=>openPiece(p.id)}/>)}</div>
+        :<PartTable items={items} ctx={ctx} sel={sel} toggle={toggle} setMany={setMany} openPiece={openPiece}/>}
     </div>;})}
+    <Pager info={info} total={list.length} onPage={goPage}/></>}
     {edit&&<PartForm api={api} ctx={ctx} initial={edit} onClose={()=>setEdit(null)} onDone={t=>{setEdit(null);setMsg(t);reloadPieces();}}/>}
   </section>;
+}
+
+function PartTable({items,ctx,sel,toggle,setMany,openPiece}){
+  const allOn=items.length>0&&items.every(p=>sel.has(p.id));
+  return <div className="tableWrap stk-table stk-partTable"><table><thead><tr>
+    <th className="stk-colCheck"><input type="checkbox" checked={allOn} onChange={e=>setMany(items,e.target.checked)} aria-label="Sélectionner les pièces de la page"/></th>
+    <th>Référence</th><th>Désignation</th><th>Catégorie</th><th>Réf. fabricant</th><th>Magasin</th><th className="num">Disponible</th><th className="num">Min</th><th>État</th><th>Criticité</th></tr></thead>
+    <tbody>{items.map(p=>{const [s]=status(p),tone=TONE[s]||"ok";return <tr key={p.id} className={"stk-rowLink"+(p.actif===false?" off":"")} onClick={()=>openPiece(p.id)}>
+      <td className="stk-colCheck" onClick={e=>e.stopPropagation()}><input type="checkbox" checked={sel.has(p.id)} onChange={()=>toggle(p.id)} aria-label={"Sélectionner "+p.reference}/></td>
+      <td className="nowrap"><span className="stk-code">{p.reference}</span></td>
+      <td><strong>{p.designation}</strong>{p.actif===false&&<small>Inactive</small>}</td>
+      <td>{[p.categorie,p.sous_categorie].filter(Boolean).join(" › ")||"—"}</td>
+      <td>{p.ref_fabricant||"—"}</td>
+      <td className="nowrap">{placeLabel(p,ctx)||"—"}</td>
+      <td className="num strong">{fmt(p.disponible)} <small>{p.unite||"Pièce"}</small></td>
+      <td className="num">{fmt(p.stock_min)}</td>
+      <td><span className={"stk-badge "+tone}>{s}</span></td>
+      <td><span className={"stk-crit c-"+(p.criticite||"Moyenne")}>{p.criticite||"Moyenne"}</span></td>
+    </tr>;})}</tbody></table></div>;
 }
 
 function PartCard({p,ctx,qr,selected,onToggle,onOpen}){
