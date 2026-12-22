@@ -229,7 +229,7 @@ export function PartForm({api,ctx,initial,onClose,onDone}){
     const payload=changed?{...rest,qte_physique:Number(d.qte_physique),qte_magasin_id:qMag}:rest;
     const out=await api(d.id?"/api/stock/pieces/"+d.id:"/api/stock/pieces",{method:d.id?"PUT":"POST",body:JSON.stringify(payload)});
     abandonDocuments(api,sent.current.filter(u=>!all.documents.some(x=>x.url===u)));
-    onDone(out?.avertissement?{err:out.avertissement}:{ok:d.id?"Pièce "+d.reference+" modifiée"+(changed?" : stock physique dans "+(qMagInfo?.code||"le magasin")+" passé de "+fmt(qCur)+" à "+fmt(d.qte_physique)+".":"."):"Pièce "+(d.reference||"")+" créée"+(Number(d.qte_initiale)>0?" avec "+d.qte_initiale+" en stock dans "+(mag?.code||"le magasin")+".":".")});}
+    onDone(out?.avertissement?{err:out.avertissement}:{ok:d.id?"Pièce "+d.reference+" modifiée"+(changed?" : quantité disponible dans "+(qMagInfo?.code||"le magasin")+" passé de "+fmt(qCur)+" à "+fmt(d.qte_physique)+".":"."):"Pièce "+(d.reference||"")+" créée"+(Number(d.qte_initiale)>0?" avec "+d.qte_initiale+" en stock dans "+(mag?.code||"le magasin")+".":".")});}
     catch(e){setErr(e.message);}finally{setBusy(false);}};
   return <Modal title={d.id?"Modifier "+d.reference:"Nouvelle réception"} onClose={close} onSubmit={submit} busy={busy} wide>
     {err&&<Notice message={{err}}/>}
@@ -283,9 +283,9 @@ export function PartForm({api,ctx,initial,onClose,onDone}){
     <h4 className="stk-formTitle">Stock</h4>
     <div className="stk-form">
       <Field label="Stock minimum" hint="En dessous, la pièce passe en alerte."><input type="number" min="0" step="any" value={d.stock_min??""} onChange={e=>set("stock_min",e.target.value)}/></Field>
-      {d.id?<Field label={"Stock physique"+(qMagInfo?" dans "+qMagInfo.code:"")} hint={!canMove?"Modification réservée aux utilisateurs autorisés à faire des mouvements.":!qMag?"Choisissez le magasin dédié pour saisir la quantité.":!canFix?"Ce magasin n'est pas affecté à vos unités.":qRes>0?fmt(qRes)+" réservé(s) : minimum "+fmt(qRes)+".":"La modification est enregistrée dans l'historique des mouvements."}>
+      {d.id?<Field label={"Quantité disponible"+(qMagInfo?" dans "+qMagInfo.code:"")} hint={!canMove?"Modification réservée aux utilisateurs autorisés à faire des mouvements.":!qMag?"Choisissez le magasin dédié pour saisir la quantité.":!canFix?"Ce magasin n'est pas affecté à vos unités.":qRes>0?fmt(qRes)+" réservé(s) : minimum "+fmt(qRes)+".":"La modification est enregistrée dans l'historique des mouvements."}>
           <input type="number" min={qRes||0} step="any" value={qVal} disabled={!canFix} onChange={e=>set("qte_physique",e.target.value)}/></Field>
-        :<Field label="Stock physique (quantité disponible)" hint={!canQty?"Saisie réservée aux utilisateurs autorisés à faire des mouvements.":!mag?"Choisissez le magasin dédié pour enregistrer la quantité.":"Enregistrée comme stock initial dans "+mag.code+"."}>
+        :<Field label="Quantité disponible" hint={!canQty?"Saisie réservée aux utilisateurs autorisés à faire des mouvements.":!mag?"Choisissez le magasin dédié pour enregistrer la quantité.":"Enregistrée comme stock initial dans "+mag.code+"."}>
           <input type="number" min="0" step="any" value={d.qte_initiale??""} disabled={!canQty||!mag} onChange={e=>set("qte_initiale",e.target.value)} placeholder="0"/></Field>}
       {canPrice&&<PriceFields d={d} set={set} rates={rates} initial={initial}/>}
     </div>
@@ -350,12 +350,12 @@ export function PartDetail({api,ctx,id,reference,onClose,reloadPieces,onNavigate
       {qr&&<div className="stk-qr"><img src={qr} alt={"QR code "+p.reference}/><div><button type="button" className="stk-mini" onClick={printQr}><Printer/> Imprimer</button>
         <a className="stk-mini" href={qr} download={"QR_"+p.reference+".png"}><Download/> PNG</a></div><small>{partUrl(p.reference).replace(/^https?:\/\//,"")}</small></div>}
     </div>
-    <div className="stk-kpiRow"><div><span>Physique</span><strong>{fmt(p.physique)}</strong></div><div><span>Disponible</span><strong>{fmt(p.disponible)}</strong></div>
+    <div className="stk-kpiRow"><div><span>Disponible</span><strong>{fmt(p.disponible)}</strong></div>
       <div><span>Stock minimum</span><strong>{fmt(p.stock_min)}</strong></div>{ctx.droits.stock_couts?.view&&<div><span>Prix unitaire</span><strong>{p.prix_unitaire!=null?money(p.prix_unitaire):"—"}</strong>
         {p.devise&&p.devise!=="DZD"&&p.prix_devise!=null&&<small className="stk-fxNote">{Number(p.prix_devise).toLocaleString("fr-FR",{minimumFractionDigits:2})} {p.devise==="USD"?"$":"€"} × {Number(p.taux_change).toLocaleString("fr-FR")}</small>}</div>}</div>
     <div className="stk-subtabs" role="tablist">{[["stock","Stock par magasin"],["machines","Machines ("+p.machines.length+")"],["historique","Historique ("+p.mouvements.length+")"]].map(([k,l])=><button key={k} type="button" className={tab===k?"active":""} onClick={()=>setTab(k)}>{l}</button>)}</div>
-    {tab==="stock"&&(p.stock.length?<div className="tableWrap stk-table"><table><thead><tr><th>Magasin</th><th>Emplacements</th><th className="num">Physique</th><th className="num">Disponible</th></tr></thead>
-      <tbody>{p.stock.map(s=><tr key={s.magasin_id}><td><strong>{s.code}</strong><small>{s.nom}</small></td><td>{s.emplacements.map((e,i)=><span key={i} className="stk-chip">{e.code} · {fmt(e.qte)}</span>)}</td><td className="num">{fmt(s.physique)}</td><td className="num strong">{fmt(s.disponible)}</td></tr>)}</tbody></table></div>
+    {tab==="stock"&&(p.stock.length?<div className="tableWrap stk-table"><table><thead><tr><th>Magasin</th><th>Emplacements</th><th className="num">Disponible</th></tr></thead>
+      <tbody>{p.stock.map(s=><tr key={s.magasin_id}><td><strong>{s.code}</strong><small>{s.nom}</small></td><td>{s.emplacements.map((e,i)=><span key={i} className="stk-chip">{e.code} · {fmt(e.qte)}</span>)}</td><td className="num strong">{fmt(s.disponible)}</td></tr>)}</tbody></table></div>
       :<div className="stk-empty">Aucun stock enregistré pour cette pièce.</div>)}
     {tab==="machines"&&<>
       {p.machines.length?<div className="tableWrap stk-table"><table><thead><tr><th>Machine</th><th>Localisation</th><th className="num">Qté / machine</th><th>Critique</th><th className="num">Consommé</th><th/></tr></thead>

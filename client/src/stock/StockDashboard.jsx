@@ -112,7 +112,7 @@ export default function StockDashboard({api,ctx,go,openPiece}){
           <span className="pc"><b>{pct} %</b><em><u style={{width:pct+"%"}}/></em></span></button>;})}</div>
       </article>
       <article className="stk-card2 stk-dCard">
-        <header><div><h3>Répartition du stock</h3><span>Quantité physique, top 8</span></div>
+        <header><div><h3>Répartition du stock</h3><span>Quantité disponible, top 8</span></div>
           <div className="stk-seg sm" role="group" aria-label="Répartition par">
             <button type="button" aria-pressed={rep==="categorie"} className={rep==="categorie"?"on":""} onClick={()=>setRep("categorie")}>Catégorie</button>
             <button type="button" aria-pressed={rep==="magasin"} className={rep==="magasin"?"on":""} onClick={()=>setRep("magasin")}>Magasin</button></div></header>
@@ -154,7 +154,7 @@ export default function StockDashboard({api,ctx,go,openPiece}){
           :<p className="stk-meta">Rien à commander maintenant.</p>}
       </article>
     </section>
-    <p className="stk-meta stk-method"><Gauge/> Méthode : disponible = stock physique. Consommation journalière = sorties WO, PM et manuelles des 90 derniers jours (ou 12 mois). Couverture = (disponible − besoins PM) ÷ consommation journalière. Les filtres s'appliquent aux indicateurs, aux graphiques et aux listes ; « Demandes en attente » reste sur tous vos magasins.</p>
+    <p className="stk-meta stk-method"><Gauge/> Méthode : disponible = quantité en magasin. Consommation journalière = sorties WO, PM et manuelles des 90 derniers jours (ou 12 mois). Couverture = (disponible − besoins PM) ÷ consommation journalière. Les filtres s'appliquent aux indicateurs, aux graphiques et aux listes ; « Demandes en attente » reste sur tous vos magasins.</p>
   </div>;
 }
 const sumConso=rows=>(rows||[]).reduce((t,r)=>t+Number(r.WO||0)+Number(r.PM||0)+Number(r.Autre||0),0);

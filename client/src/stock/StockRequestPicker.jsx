@@ -43,7 +43,7 @@ export default function StockRequestPicker({api,machine,value,onChange}){
     {v.lignes.length>0&&<div className="stk-reqOptions">
       {modes.length>1&&<div className="stk-seg" role="radiogroup" aria-label="Traitement de la demande">{modes.map(([m,l,Icon])=><button key={m} type="button" role="radio" aria-checked={v.mode===m} className={v.mode===m?"active":""} onClick={()=>set({mode:m})}><Icon/>{l}</button>)}</div>}
       <label className="stk-inlineField">Priorité<select value={v.priorite} onChange={e=>set({priorite:e.target.value})}><option>Urgente</option><option>Normale</option><option>Basse</option></select></label>
-      <p className="stk-meta">{mode[3]} Si le stock est insuffisant, seule la partie disponible est réservée ou sortie. Les pièces sorties s'ajoutent à l'historique de la machine.</p>
+      <p className="stk-meta">{mode[3]} Si le stock est insuffisant, seule la partie disponible est sortie. Les pièces sorties s'ajoutent à l'historique de la machine.</p>
     </div>}
     </>}
     <span className="stk-meta stk-reqFoot"><Boxes/> La demande est créée avec le WO et arrive dans Stock › Demandes de pièces.</span>

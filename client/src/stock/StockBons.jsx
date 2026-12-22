@@ -73,7 +73,7 @@ function BonDetail({api,bon,onClose,onDone}){
   const mode=b.droits.approuver?"approuver":b.droits.servir?"servir":null;
   const val=l=>qty[l.id]??(mode==="approuver"?l.qte_demandee:Math.min(Number(l.qte_approuvee||0),Number(l.qte_reservee||0)+Math.max(0,Number(l.disponible||0))));
   const act=async(path,body,text)=>{setBusy(true);setErr("");try{const out=await api("/api/stock/bons/"+b.id+"/"+path,{method:"POST",body:JSON.stringify(body||{})});setB(out);onDone(out,text);}catch(e){setErr(e.message);}finally{setBusy(false);}};
-  const approve=()=>act("approuver",{commentaire:comment,lignes:b.lignes.map(l=>({id:l.id,qte_approuvee:Number(val(l))}))},"Demande "+b.numero+" approuvée : le stock disponible est réservé.");
+  const approve=()=>act("approuver",{commentaire:comment,lignes:b.lignes.map(l=>({id:l.id,qte_approuvee:Number(val(l))}))},"Demande "+b.numero+" approuvée. Les pièces sortiront du stock dès la validation du magasinier.");
   const remove=async()=>{
     if(!window.confirm("Supprimer définitivement la demande "+b.numero+" ?"+(b.statut==="Servie"?" Les sorties déjà faites restent dans les mouvements de stock.":"")))return;
     setBusy(true);setErr("");
@@ -100,7 +100,7 @@ function BonDetail({api,bon,onClose,onDone}){
         <td className="num">{fmt(l.qte_demandee)}</td><td className="num">{l.qte_approuvee==null?"—":fmt(l.qte_approuvee)}</td>        <td className={"num "+(Number(l.disponible)<=0?"neg":"")}>{fmt(l.disponible)}</td><td className="num strong">{fmt(l.qte_servie)}</td>
         {mode&&<td className="num"><input className="stk-qty" type="number" min="0" step="any" max={mode==="approuver"?l.qte_demandee:l.qte_approuvee} value={val(l)} onChange={e=>setQty({...qty,[l.id]:e.target.value})} aria-label={"Quantité "+l.reference}/></td>}</tr>)}</tbody></table></div>
     {mode==="approuver"&&<Field label="Note pour le magasinier (facultatif)" full><input value={comment} onChange={e=>setComment(e.target.value)} maxLength={500}/></Field>}
-    {mode==="servir"&&<p className="stk-meta">La sortie enlève les quantités du stock. Ce qui reste réservé et n'est pas sorti est libéré.</p>}
+    {mode==="servir"&&<p className="stk-meta">Dès votre validation, ces quantités sont enlevées du stock.</p>}
     {refus!=null&&<div className="stk-refus"><Field label="Motif du refus" full><input autoFocus value={refus} onChange={e=>setRefus(e.target.value)} maxLength={300}/></Field>
       <div className="stk-inline"><button type="button" onClick={()=>setRefus(null)}>Retour</button><button type="button" className="danger" disabled={!refus.trim()||busy} onClick={()=>act("refuser",{motif:refus},"Demande "+b.numero+" refusée.")}>Confirmer le refus</button></div></div>}
   </Modal>;

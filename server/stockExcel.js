@@ -46,9 +46,9 @@ export const SHEETS={
     ["magasin","Magasin",false,"Code du magasin dédié.","MAG-U1"],
     ["emplacement","Emplacement",false,"Code de l'emplacement dans ce magasin.","A-01"],
     ["machines","Machines compatibles",false,"TAG des machines séparés par des virgules.","BLIST-01, COMP-02"],
-    ["qte_initiale","Quantité initiale",false,"Seulement pour une nouvelle pièce : stock physique saisi dans le magasin dédié.","6"],
+    ["qte_initiale","Quantité initiale",false,"Seulement pour une nouvelle pièce : quantité saisie dans le magasin dédié.","6"],
     ["description","Description",false,"",""],["actif","Active",false,"Oui ou Non (Oui par défaut).","Oui"]],
-    extraExport:[["disponible","Disponible (lecture)"],["reservee","Réservé (lecture)"]]},
+    extraExport:[["disponible","Disponible (lecture)"]]},
   stock:{nom:"Stock",fichier:"Stock_par_magasin",right:["stock_mouvements","create"],cols:[
     ["magasin","Magasin *",true,"Code du magasin (dans vos unités).","MAG-U1"],
     ["emplacement","Emplacement",false,"Code de l'emplacement (facultatif).","A-01"],
@@ -56,7 +56,7 @@ export const SHEETS={
     ["quantite","Quantité *",true,"Quantité à ajouter (> 0).","10"],
     ["type","Type",false,"INITIAL (stock de départ) ou ENTREE (entrée autorisée). INITIAL par défaut.","INITIAL"],
     ["motif","Motif",false,"","Inventaire de démarrage"]],
-    extraExport:[["designation","Désignation"],["physique","Physique"],["reservee","Réservé"],["disponible","Disponible"]]},
+    extraExport:[["designation","Désignation"],["disponible","Disponible"]]},
   magasins:{nom:"Magasins",fichier:"Magasins",right:["stock_magasins","create"],cols:[
     ["code","Code *",true,"Code unique. S'il existe, le magasin est mis à jour.","MAG-U1"],
     ["nom","Nom *",true,"","Magasin Stérile U1"],["localisation","Localisation",false,"Bâtiment, zone…","Bât. A"],
@@ -131,7 +131,7 @@ export function registerStockExcel(app,h){
       return tops.flatMap(t=>{const subs=cats.filter(c=>Number(c.parent_id)===t.id);return subs.length?subs.map(sc=>({categorie:t.nom,sous_categorie:sc.nom})):[{categorie:t.nom,sous_categorie:""}];});}
     if(key==="kits"){const kits=await get("stk_kits_pm","?select=*&order=machine_tag.asc");
       return kits.filter(k=>pById.has(k.piece_id)).map(k=>({machine:k.machine_tag,frequence:k.frequence||"",reference:ref(k.piece_id),quantite:k.quantite}));}
-    if(key==="mouvements"){const mv=await get("stk_mouvements","?select=*&order=cree_le.desc&limit=5000");
+    if(key==="mouvements"){const mv=(await get("stk_mouvements","?select=*&order=cree_le.desc&limit=5000")).filter(m=>m.type!=="RESERVATION"&&m.type!=="LIBERATION");
       return mv.filter(x=>pById.has(x.piece_id)&&(isAdmin(user)||s.ids.has(x.magasin_id))).map(x=>({date:String(x.cree_le).replace("T"," ").slice(0,16),type:x.type,reference:ref(x.piece_id),designation:des(x.piece_id),
         magasin:mag.get(x.magasin_id)?.code,quantite:x.quantite,reserve:x.variation_reservee,solde:x.solde_apres,machine:x.machine_tag,wo:x.wo,pm:x.pm_programmee_id,utilisateur:x.utilisateur_nom,motif:x.motif}));}
     if(key==="bons"){const bons=await get("stk_bons","?select=*&order=cree_le.desc&limit=2000");const me=who(user).id,lead=isLead(user);

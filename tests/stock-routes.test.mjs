@@ -87,7 +87,7 @@ function legacyDemande(f,qte){
   return {status:201,body:{id:900}};
 }
 
-test("WO : demande, validation avec réservation partielle, sortie, libération à la clôture", async()=>{
+test("WO : demande, validation sans réservation, sortie déduite du stock, clôture", async()=>{
   const {call,f,stock}=harness(seed);
   const created=legacyDemande(f,8);
   assert.equal(created.status,201,JSON.stringify(created.body));
@@ -96,15 +96,14 @@ test("WO : demande, validation avec réservation partielle, sortie, libération 
   const v=await call("post","/api/stock/demandes/:id/valider",sup,{params:{id},body:{}});
   assert.equal(v.status,200,JSON.stringify(v.body));
   const line=f.db.stk_demande_lignes[0];
-  assert.equal(line.qte_reservee,5,"seul le disponible est réservé");
-  assert.equal(f.db.stk_soldes[0].qte_reservee,5);
+  assert.equal(line.qte_reservee,0,"rien n'est mis de côté");
+  assert.equal(f.db.stk_soldes[0].qte_reservee,0);assert.equal(f.db.stk_soldes[0].qte_physique,5);assert.equal(line.magasin_id,1);
   assert.equal((await call("post","/api/stock/demandes/:id/valider",sup,{params:{id}})).status,409,"pas de double validation");
   const out=await call("post","/api/stock/demandes/:id/sortie",sup,{params:{id},body:{cle:"x",lignes:[{id:line.id,quantite:3}]}});
   assert.equal(out.status,200,JSON.stringify(out.body));
   assert.equal(f.db.stk_soldes[0].qte_physique,2);
-  assert.equal(line.qte_reservee,2);
   await stock.releaseForPanne(sup,50);
-  assert.equal(f.db.stk_soldes[0].qte_reservee,0,"le reste réservé est libéré à la clôture du WO");
+  assert.equal(f.db.stk_soldes[0].qte_reservee,0);
   assert.equal(f.db.stk_demandes[0].statut,"Clôturée");
   assert.equal(f.db.pannes[0].statut,"Open","le WO n'est jamais fermé par le stock");
 });
@@ -222,10 +221,10 @@ test("WO : panneau stock du WO et historique machine à la sortie", async()=>{
   assert.equal(f.db.pieces_historique[0].source,"Panne");assert.equal(f.db.pieces_historique[0].wo,"WO-50");
   const w=await call("get","/api/stock/wo/:id",tech,{params:{id:50}});
   assert.equal(w.status,200,JSON.stringify(w.body));
-  assert.equal(w.body.demandes.length,1);assert.equal(w.body.mouvements.length,2);
+  assert.equal(w.body.demandes.length,1);assert.equal(w.body.mouvements.length,1);
 });
 
-test("Saisie panne : demande directe, réservation et sortie directe selon les droits", async()=>{
+test("Saisie panne : demande directe et sortie directe selon les droits", async()=>{
   const {f,stock}=harness({...seed,pieces_historique:[]});
   const panne=f.db.pannes[0];
   const t=await stock.createDemandeForPanne(tech,panne,{mode:"sortie",lignes:[{piece_id:1,quantite:2}]});
@@ -236,7 +235,7 @@ test("Saisie panne : demande directe, réservation et sortie directe selon les d
   assert.equal(f.db.stk_soldes[0].qte_physique,3);assert.equal(f.db.stk_soldes[0].qte_reservee,0);
   assert.equal(f.db.pieces_historique.length,1);
   const r=await stock.createDemandeForPanne(sup,panne,{mode:"reserver",lignes:[{piece_id:1,quantite:9}]});
-  assert.equal(r.statut,"Validée");assert.equal(r.reserve,3,"réservation partielle");
+  assert.equal(r.mode,"demande","la réservation n'existe plus : la demande suit l'approbation");assert.equal(f.db.stk_soldes[0].qte_reservee,0);
 });
 
 test("Pièces dédiées : visibilité par unité et magasin, quantité initiale à la création, demande refusée hors périmètre", async()=>{

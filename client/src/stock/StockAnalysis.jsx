@@ -17,8 +17,8 @@ export function StockAnalysis({api,ctx,openPiece,reloadPieces}){
   const apply=async r=>{try{await api("/api/stock/pieces/"+r.piece_id+"/seuils",{method:"POST",body:JSON.stringify({stock_min:r.min_suggere})});
     setMsg({ok:"Stock minimum de "+r.reference+" mis à jour : "+r.min_suggere+"."});load();reloadPieces?.();}catch(e){setMsg({err:e.message});}};
   const exportCsv=()=>{
-    const head=["Référence","Désignation","Catégorie","Classe","Santé","Physique","Réservé","Disponible","Besoins PM","Conso 90 j","Conso/jour","Couverture (j)","Rupture estimée","Stock minimum","Min suggéré","À réapprovisionner"];
-    const rows=list.map(r=>[r.reference,r.designation,r.categorie,r.classe,SANTE[r.sante][0],r.physique,r.reservee,r.disponible,r.besoins_pm,r.conso_90j,r.conso_jour,r.couverture_jours??"",r.date_rupture||"",r.stock_min,r.min_suggere??"",r.a_reapprovisionner]);
+    const head=["Référence","Désignation","Catégorie","Classe","Santé","Disponible","Besoins PM","Conso 90 j","Conso/jour","Couverture (j)","Rupture estimée","Stock minimum","Min suggéré","À réapprovisionner"];
+    const rows=list.map(r=>[r.reference,r.designation,r.categorie,r.classe,SANTE[r.sante][0],r.disponible,r.besoins_pm,r.conso_90j,r.conso_jour,r.couverture_jours??"",r.date_rupture||"",r.stock_min,r.min_suggere??"",r.a_reapprovisionner]);
     const csv="﻿"+[head,...rows].map(l=>l.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(";")).join("\n");
     const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download="Analyse_stock_"+new Date().toISOString().slice(0,10)+".csv";a.click();};
   return <section className="stk-panel">

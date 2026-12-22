@@ -125,9 +125,8 @@ function Balances({api,ctx,openPiece,pieces}){
   useEffect(load,[mag]);
   const magName=id=>ctx.magasins.find(m=>m.id===id)?.code||"?";
   const empName=(magId,id)=>ctx.magasins.find(m=>m.id===magId)?.emplacements.find(e=>e.id===id)?.code||"?";
-  const list=rows.filter(r=>matches(q,r.reference,r.designation,r.categorie,magName(r.magasin_id))&&(only!=="dispo"||r.disponible>0)&&(only!=="reserve"||r.reservee>0)&&(only!=="vide"||r.disponible<=0))
+  const list=rows.filter(r=>matches(q,r.reference,r.designation,r.categorie,magName(r.magasin_id))&&(only!=="dispo"||r.disponible>0)&&(only!=="vide"||r.disponible<=0))
     .sort((a,b)=>a.reference.localeCompare(b.reference)||magName(a.magasin_id).localeCompare(magName(b.magasin_id)));
-  const tot=list.reduce((a,r)=>({p:a.p+r.physique,r:a.r+r.reservee}),{p:0,r:0});
   const lim=useRowLimit(list);
   return <section className="stk-panel">
     <div className="stk-toolbar">
@@ -138,13 +137,13 @@ function Balances({api,ctx,openPiece,pieces}){
       {ctx.droits.stock_mouvements.create&&<button className="primary" type="button" onClick={()=>setMoving({type:"SORTIE"})}><Plus/> Mouvement de matériel</button>}
     </div>
     <Notice message={msg} onClose={()=>setMsg(null)}/>
-    <div className="stk-kpiRow"><div><span>Quantité physique</span><strong>{fmt(tot.p)}</strong></div><div><span>Disponible</span><strong>{fmt(tot.p-tot.r)}</strong></div><div><span>Lignes</span><strong>{list.length}</strong></div></div>
+    <div className="stk-kpiRow"><div><span>Disponible</span><strong>{fmt(list.reduce((a,r)=>a+Number(r.disponible||0),0))}</strong></div><div><span>Lignes</span><strong>{list.length}</strong></div></div>
     {loading?<div className="stk-empty">Chargement du stock…</div>:!list.length?<div className="stk-empty"><Boxes/>{rows.length?"Aucune ligne pour ces filtres.":ctx.magasins.length?"Aucun stock enregistré. Utilisez « Mouvement » puis « Stock initial ».":"Créez d'abord un magasin dans l'onglet Magasins."}</div>:
-    <><RowLimitBar state={lim} unit="ligne(s)"/><div className={"tableWrap stk-table stk-stackMobile"+(lim.expanded?" rl-scroll":"")}><table><thead><tr><th>Référence</th><th>Désignation</th><th>Magasin</th><th>Emplacements</th><th className="num">Physique</th><th className="num">Disponible</th><th>Criticité</th><th/></tr></thead>
+    <><RowLimitBar state={lim} unit="ligne(s)"/><div className={"tableWrap stk-table stk-stackMobile"+(lim.expanded?" rl-scroll":"")}><table><thead><tr><th>Référence</th><th>Désignation</th><th>Magasin</th><th>Emplacements</th><th className="num">Disponible</th><th>Criticité</th><th/></tr></thead>
       <tbody>{lim.visible.map(r=><tr key={r.piece_id+":"+r.magasin_id} className={r.disponible<=0?"stk-rowOut":r.disponible<r.stock_min?"stk-rowLow":""}>
         <td className="sm-head"><button type="button" className="stk-link" onClick={()=>openPiece(r.piece_id)}>{r.reference}</button></td><td className="sm-head2">{r.designation}<small>{r.categorie}</small></td><td data-label="Magasin">{magName(r.magasin_id)}</td>
         <td data-label="Emplacements" className={r.emplacements.length?"":"sm-hide"}>{r.emplacements.map(e=><span className="stk-chip" key={e.emplacement_id}><MapPin/>{empName(r.magasin_id,e.emplacement_id)} · {fmt(e.qte)}</span>)}</td>
-        <td className="num" data-label="Physique">{fmt(r.physique)}</td><td className="num strong" data-label="Disponible">{fmt(r.disponible)} <small>{r.unite}</small></td><td data-label="Criticité"><span className={"stk-crit c-"+(r.criticite||"Moyenne")}>{critLabel(r.criticite)}</span></td>
+        <td className="num strong" data-label="Disponible">{fmt(r.disponible)} <small>{r.unite}</small></td><td data-label="Criticité"><span className={"stk-crit c-"+(r.criticite||"Moyenne")}>{critLabel(r.criticite)}</span></td>
         <td className="sm-actions">{ctx.droits.stock_mouvements.create&&ctx.mes_magasins.includes(r.magasin_id)&&<button type="button" className="stk-mini" onClick={()=>setMoving({type:"SORTIE",piece_id:r.piece_id,magasin_id:r.magasin_id})}>Mouvement</button>}</td>
       </tr>)}</tbody></table></div></>}
     {moving&&<MovementForm api={api} ctx={ctx} pieces={pieces} initial={moving} onClose={()=>setMoving(null)} onDone={m=>{setMoving(null);setMsg({ok:m});load();}}/>}

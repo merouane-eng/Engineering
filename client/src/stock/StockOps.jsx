@@ -1,4 +1,4 @@
-// Demandes de pièces WO (validation + réservation, sortie réelle, libération), transferts et inventaires physiques.
+// Demandes de pièces WO (validation, sortie réelle), transferts et inventaires physiques.
 import React,{useEffect,useMemo,useState} from "react";
 import {Plus,Search,Check,X,PackageMinus,Lock,Send,Truck,PackageCheck,Ban,ClipboardCheck,Trash2,Wrench,RotateCcw} from "lucide-react";
 import {fmt,dateTime,matches,Modal,Badge,Notice,Field,PieceSelect,MagasinSelect,ExcelTools} from "./stockShared.jsx";
@@ -22,26 +22,26 @@ export function Requests({api,ctx,pieces,preset,openPiece,panneId=null,locked=fa
       {!panneId&&<select value={statut} onChange={e=>setStatut(e.target.value)}><option value="">Tous les statuts</option>{["En attente","Validée","Rejetée","Clôturée","Annulée"].map(s=><option key={s}>{s}</option>)}</select>}
       {ctx.droits.stock.create&&!locked&&<button type="button" className="primary" onClick={()=>setCreating(panneId?{panne_id:panneId}:{})}><Plus/> {panneId?"Demander des pièces":"Nouvelle demande"}</button>}
     </div>
-    {!panneId&&<div className="stk-flow"><span>1. Le technicien demande</span><span>2. Le responsable valide : le stock disponible est réservé</span><span>3. Sortie réelle</span><span>4. À la clôture du WO, le reste est libéré</span></div>}
+    {!panneId&&<div className="stk-flow"><span>1. Le technicien demande</span><span>2. Le responsable valide</span><span>3. Le magasinier sort les pièces : elles quittent le stock</span></div>}
     <Notice message={msg} onClose={()=>setMsg(null)}/>
     {loading?<div className="stk-empty">Chargement…</div>:!list.length?<div className="stk-empty"><Wrench/>Aucune demande de pièces.</div>:
     <div className="stk-reqList">{list.map(d=><article key={d.id} className="stk-req">
       <header><div><span className="stk-code">{d.numero}</span><strong>{d.origine==="PM"?"Réservation PM":"WO "+(d.wo||d.panne_id)}</strong>{d.priorite==="Urgente"&&<span className="stk-badge bad">Urgente</span>}<small>{d.machine_tag}{d.date_besoin?" · besoin le "+d.date_besoin.split("-").reverse().join("/"):""} · {d.demandeur_nom} · {dateTime(d.cree_le)}</small></div><Badge value={d.statut}/></header>
-      <div className="tableWrap stk-table compact"><table><thead><tr><th>Pièce</th><th>Magasin</th><th className="num">Demandé</th><th className="num">Réservé</th><th className="num">Sorti</th><th className="num">Libéré</th></tr></thead>
-        <tbody>{d.lignes.map(l=><tr key={l.id} className={d.statut==="Validée"&&l.qte_reservee+l.qte_sortie<l.qte_demandee?"stk-rowLow":""}>
+      <div className="tableWrap stk-table compact"><table><thead><tr><th>Pièce</th><th>Magasin</th><th className="num">Demandé</th><th className="num">Sorti</th></tr></thead>
+        <tbody>{d.lignes.map(l=><tr key={l.id} className={d.statut==="Validée"&&l.qte_sortie<l.qte_demandee?"stk-rowLow":""}>
           <td><button type="button" className="stk-link" onClick={()=>openPiece(l.piece_id)}>{pm.get(l.piece_id)?.reference||l.piece_id}</button><small>{pm.get(l.piece_id)?.designation}</small></td>
-          <td>{ctx.magasins.find(m=>m.id===l.magasin_id)?.code||"—"}</td><td className="num">{fmt(l.qte_demandee)}</td><td className="num">{fmt(l.qte_reservee)}</td><td className="num strong">{fmt(l.qte_sortie)}</td><td className="num">{fmt(l.qte_liberee)}</td></tr>)}</tbody></table></div>
+          <td>{ctx.magasins.find(m=>m.id===l.magasin_id)?.code||"—"}</td><td className="num">{fmt(l.qte_demandee)}</td><td className="num strong">{fmt(l.qte_sortie)}</td></tr>)}</tbody></table></div>
       {d.commentaire&&<p className="stk-desc">{d.commentaire}</p>}{d.motif_rejet&&<p className="stk-desc bad">Rejet : {d.motif_rejet}</p>}
       {d.valide_par_nom&&<p className="stk-meta">Traitée par {d.valide_par_nom} le {dateTime(d.date_validation)}</p>}
       <footer>
-        {d.statut==="En attente"&&canValidate&&<><button type="button" className="primary" onClick={()=>setAction({kind:"valider",d})}><Check/> Valider et réserver</button>
+        {d.statut==="En attente"&&canValidate&&<><button type="button" className="primary" onClick={()=>setAction({kind:"valider",d})}><Check/> Valider</button>
           <button type="button" className="stk-ghost" onClick={()=>setAction({kind:"rejeter",d})}><X/> Rejeter</button></>}
         {d.statut==="Validée"&&canIssue&&d.origine!=="PM"&&<button type="button" className="primary" onClick={()=>setAction({kind:"sortie",d})}><PackageMinus/> Sortie réelle</button>}
-        {["Validée","En attente"].includes(d.statut)&&canValidate&&<button type="button" className="stk-ghost" onClick={()=>window.confirm("Clôturer la demande et libérer les quantités réservées non sorties ? Le WO n'est pas modifié.")&&run("/api/stock/demandes/"+d.id+"/cloturer",{},"Demande clôturée, réservations libérées.")}><Lock/> Clôturer</button>}
+        {["Validée","En attente"].includes(d.statut)&&canValidate&&<button type="button" className="stk-ghost" onClick={()=>window.confirm("Clôturer cette demande ? Le WO n'est pas modifié.")&&run("/api/stock/demandes/"+d.id+"/cloturer",{},"Demande clôturée.")}><Lock/> Clôturer</button>}
       </footer>
     </article>)}</div>}
     {creating&&<RequestForm api={api} ctx={ctx} pieces={pieces} initial={creating} onClose={()=>setCreating(null)} onDone={t=>{setCreating(null);setMsg({ok:t});load();onChange?.();}}/>}
-    {action?.kind==="valider"&&<ValidateForm ctx={ctx} d={action.d} pm={pm} api={api} onClose={()=>setAction(null)} onRun={(body)=>run("/api/stock/demandes/"+action.d.id+"/valider",body,"Demande validée : le stock disponible est réservé.")}/>}
+    {action?.kind==="valider"&&<ValidateForm ctx={ctx} d={action.d} pm={pm} api={api} onClose={()=>setAction(null)} onRun={(body)=>run("/api/stock/demandes/"+action.d.id+"/valider",body,"Demande validée.")}/>}
     {action?.kind==="rejeter"&&<RejectForm onClose={()=>setAction(null)} onRun={motif=>run("/api/stock/demandes/"+action.d.id+"/rejeter",{motif},"Demande rejetée.")}/>}
     {action?.kind==="sortie"&&<IssueForm ctx={ctx} d={action.d} pm={pm} onClose={()=>setAction(null)} onRun={body=>run("/api/stock/demandes/"+action.d.id+"/sortie",body,"Sortie enregistrée.")}/>}
   </section>;
@@ -78,8 +78,8 @@ function ValidateForm({api,ctx,d,pm,onClose,onRun}){
   const [choice,setChoice]=useState({}),[avail,setAvail]=useState({}),[busy,setBusy]=useState(false);
   useEffect(()=>{Promise.all(d.lignes.map(l=>api("/api/stock/pieces/"+l.piece_id).then(p=>[l.piece_id,p.stock]).catch(()=>[l.piece_id,[]]))).then(x=>setAvail(Object.fromEntries(x)));},[]);
   const submit=async()=>{setBusy(true);await onRun({lignes:Object.entries(choice).map(([id,magasin_id])=>({id:Number(id),magasin_id:Number(magasin_id)}))});setBusy(false);};
-  return <Modal title={"Valider "+d.numero} onClose={onClose} onSubmit={submit} busy={busy} submitLabel="Valider et réserver">
-    <p className="stk-meta">La quantité disponible est réservée automatiquement. Si le stock est insuffisant, seule la partie disponible est réservée. Laissez « Automatique » pour prendre le magasin de vos unités le mieux fourni.</p>
+  return <Modal title={"Valider "+d.numero} onClose={onClose} onSubmit={submit} busy={busy} submitLabel="Valider">
+    <p className="stk-meta">Les pièces quitteront le stock à la sortie. Laissez « Automatique » pour prendre le magasin de vos unités le mieux fourni.</p>
     <div className="stk-lines">{d.lignes.map(l=><div className="stk-line" key={l.id}><span className="stk-lineName">{lineLabel(pm,l.piece_id)} × {fmt(l.qte_demandee)}</span>
       <select value={choice[l.id]||""} onChange={e=>setChoice({...choice,[l.id]:e.target.value})}><option value="">Automatique</option>
         {(avail[l.piece_id]||[]).filter(s=>ctx.mes_magasins.includes(s.magasin_id)).map(s=><option key={s.magasin_id} value={s.magasin_id}>{s.code} · dispo {fmt(s.disponible)}</option>)}</select></div>)}</div>
@@ -91,11 +91,11 @@ function RejectForm({onClose,onRun}){
 }
 function IssueForm({ctx,d,pm,onClose,onRun}){
   const [cle]=useState(()=>crypto.randomUUID?crypto.randomUUID():String(Date.now()));
-  const [q,setQ]=useState(Object.fromEntries(d.lignes.map(l=>[l.id,l.qte_reservee||""]))),[mag,setMag]=useState({}),[busy,setBusy]=useState(false);
+  const [q,setQ]=useState(Object.fromEntries(d.lignes.map(l=>[l.id,Math.max(0,l.qte_demandee-l.qte_sortie)||""]))),[mag,setMag]=useState({}),[busy,setBusy]=useState(false);
   const submit=async()=>{setBusy(true);await onRun({cle,lignes:d.lignes.map(l=>({id:l.id,quantite:q[l.id],magasin_id:mag[l.id]||l.magasin_id})).filter(x=>Number(x.quantite)>0)});setBusy(false);};
   return <Modal title={"Sortie réelle — "+d.numero} onClose={onClose} onSubmit={submit} busy={busy} submitLabel="Enregistrer la sortie">
     <p className="stk-meta">Indiquez les quantités réellement sorties du magasin.</p>
-    <div className="stk-lines">{d.lignes.map(l=><div className="stk-line" key={l.id}><span className="stk-lineName">{lineLabel(pm,l.piece_id)}<small>réservé {fmt(l.qte_reservee)} · déjà sorti {fmt(l.qte_sortie)}</small></span>
+    <div className="stk-lines">{d.lignes.map(l=><div className="stk-line" key={l.id}><span className="stk-lineName">{lineLabel(pm,l.piece_id)}<small>demandé {fmt(l.qte_demandee)} · déjà sorti {fmt(l.qte_sortie)}</small></span>
       {!l.magasin_id&&<MagasinSelect magasins={ctx.magasins} only={ctx.mes_magasins} value={mag[l.id]} onChange={v=>setMag({...mag,[l.id]:v})}/>}
       <input type="number" min="0" step="any" value={q[l.id]} onChange={e=>setQ({...q,[l.id]:e.target.value})} aria-label="Quantité sortie"/></div>)}</div>
   </Modal>;

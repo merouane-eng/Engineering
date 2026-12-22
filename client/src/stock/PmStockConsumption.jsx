@@ -48,7 +48,7 @@ export default function PmStockConsumption({api,pmId,machine,value,onChange}){
         <input type="number" min="0.01" step="any" value={l.quantite||""} onChange={e=>set(i,{quantite:e.target.value})} aria-label="Quantité consommée" required/>
         <button type="button" className="stk-icon" aria-label="Retirer" onClick={()=>onChange(value.filter((_,j)=>j!==i))}><Trash2/></button></div>;})}
       {compat.length>0&&<small className="stk-meta">★ pièce compatible avec {machine}</small>}
-      {!free&&!res&&<p className="stk-meta">Aucun kit réservé pour cette PM. Seul un responsable peut déduire d'autres pièces du stock : demandez-lui de réserver le kit avant l'intervention.</p>}
+      {!free&&!res&&<p className="stk-meta">Seul un responsable peut déduire des pièces du stock ici. Faites plutôt une demande de pièces.</p>}
       {(free||res)&&<button type="button" className="stk-ghost" onClick={()=>onChange([...value,{piece_id:"",magasin_id:"",quantite:1}])}><Plus/> Ajouter une pièce du stock</button>}
     </>}
   </div>;

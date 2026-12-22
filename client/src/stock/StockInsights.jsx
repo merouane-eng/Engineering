@@ -55,7 +55,7 @@ export function Alerts({api,openPiece}){
       </section>;})}</div>}
 
     <details className="stk-alertHelp"><summary>Comment les alertes sont-elles calculées ?</summary>
-      <p>Les alertes sont calculées sur le stock disponible (stock physique), la consommation réelle WO/PM (30 derniers jours comparés à la moyenne des 6 mois précédents). Les réglages se trouvent dans Stock › Paramètres › Analyse.</p></details>
+      <p>Les alertes sont calculées sur le stock disponible, la consommation réelle WO/PM (30 derniers jours comparés à la moyenne des 6 mois précédents). Les réglages se trouvent dans Stock › Paramètres › Analyse.</p></details>
   </section>;
 }
 
