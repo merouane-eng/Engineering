@@ -6,6 +6,7 @@ import {
 ,GraduationCap,FolderKanban} from "lucide-react";
 // Indicateurs Stock intégrés à l'Accueil (chargés à la demande avec Recharts).
 const StockHomeSection=React.lazy(()=>import("../stock/StockHome.jsx"));
+const PartLookup=React.lazy(()=>import("../stock/PartLookup.jsx"));
 import "./home.css";
 import {isClosedPanne} from "../panneStatus.js";
 import {localisationName} from "../locationModel.js";
@@ -121,6 +122,8 @@ export default function HomeDashboard({user,onNavigate,api}){
      :<div className="dashboardEmpty"><CalendarClock/><strong>Aucune PM à venir</strong><span>Le planning préventif est à jour.</span></div>}
    </article>
   </section>
+
+  <React.Suspense fallback={null}><PartLookup api={api}/></React.Suspense>
 
   {can("stock")&&!userStockDemandeSeule(user)&&<React.Suspense fallback={<div className="hm-panel" style={{minHeight:220}}/>}><StockHomeSection api={api} onNavigate={onNavigate} refreshKey={data}/></React.Suspense>}
 

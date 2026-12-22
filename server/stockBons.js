@@ -147,7 +147,7 @@ export function registerBonRoutes(app,h){
     try{const row=await createBon(req.user,req.body||{});res.status(201).json(await load(row.id,req.user));}
     catch(e){reply(res,e,"Création de la demande impossible");}
   });
-  // Approbation hiérarchique : quantités approuvées (≤ demandées), réservation de ce qui est disponible.
+  // Approbation hiérarchique : quantités approuvées (≤ demandées), sans réservation.
   app.post("/api/stock/bons/:id/approuver",requireAuth,need("stock_bons","view"),async(req,res)=>{
     try{
       const b=await load(req.params.id,req.user);
@@ -158,15 +158,8 @@ export function registerBonRoutes(app,h){
       if(!approved.some(l=>l.qte_approuvee>0))throw bad(400,"Approuvez au moins une quantité, ou refusez la demande.");
       await transition(b.id,"En attente","Approuvée",{approbateur_id:me.id,approbateur_nom:me.nom,approbateur_fonction:txt(req.user.fonction||req.user.role,80)||null,
         date_approbation:new Date().toISOString(),commentaire_approbation:txt(req.body?.commentaire,500)||null});
-      try{
-        const ops=approved.filter(l=>l.qte_approuvee>0).map(l=>({type:"RESERVATION",mode:"max",piece_id:l.piece_id,magasin_id:Number(b.magasin_id),quantite:l.qte_approuvee,
-          motif:"Bon "+b.numero+" approuvé",cle:"bon:"+b.id+":res:"+l.id}));
-        const out=ops.length?await apply(req.user,ops):[];
-        for(const l of approved){
-          const r=(out||[]).find(o=>o.cle==="bon:"+b.id+":res:"+l.id);
-          await patch("stk_bon_lignes","?id=eq."+l.id,{qte_approuvee:l.qte_approuvee,qte_reservee:r?num(r.quantite):0});
-        }
-      }catch(e){await patch("stk_bons","?id=eq."+b.id,{statut:"En attente",approbateur_id:null,approbateur_nom:null,approbateur_fonction:null,date_approbation:null});throw e;}
+      // Plus de réservation (demande de Merouane, 22 déc) : l'approbation fixe seulement les quantités ; le stock est pris à la sortie.
+      for(const l of approved)await patch("stk_bon_lignes","?id=eq."+l.id,{qte_approuvee:l.qte_approuvee,qte_reservee:0});
       audit(req.user,"bon_approuve","stk_bons",b.id,{numero:b.numero});notify?.();
       res.json(await load(b.id,req.user));
     }catch(e){reply(res,e,"Approbation impossible");}
@@ -177,7 +170,7 @@ export function registerBonRoutes(app,h){
       const b=await load(req.params.id,req.user);
       if(!b.droits.servir)throw bad(403,"Seul un magasinier ou un responsable de ce magasin peut valider la sortie, après l'approbation.");
       const want=new Map((req.body?.lignes||[]).map(l=>[Number(l.id),num(l.quantite)]));
-      const plan=b.lignes.map(l=>({...l,servir:Math.max(0,Math.min(num(l.qte_approuvee),want.has(l.id)?want.get(l.id):num(l.qte_reservee)))}));
+      const plan=b.lignes.map(l=>({...l,servir:Math.max(0,Math.min(num(l.qte_approuvee),want.has(l.id)?want.get(l.id):num(l.qte_approuvee)))}));
       if(!plan.some(l=>l.servir>0))throw bad(400,"Indiquez au moins une quantité à sortir, ou refusez le bon.");
       const me=who(req.user);
       await transition(b.id,"Approuvée","Servie",{magasinier_id:me.id,magasinier_nom:me.nom,date_sortie:new Date().toISOString()});

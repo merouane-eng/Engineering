@@ -289,7 +289,7 @@ test("Plan 2D : emplacements placés, contenu, localisation d'une pièce, catég
   assert.equal(ren.status,200);assert.equal(f.db.stk_pieces[0].sous_categorie,"Roulements à billes","les pièces suivent le renommage");
 });
 
-test("Bon de sortie : demande, approbation hiérarchique avec réservation, sortie par le magasinier", async()=>{
+test("Bon de sortie : demande, approbation hiérarchique sans réservation, sortie par le magasinier", async()=>{
   const {call,f}=harness({...seed,stk_bons:[],stk_bon_lignes:[]});
   const mag={id:"mag",role:"technicien",fonction:"Magasinier",nom:"Mag",permissions:{stock_bons:{view:true,create:true,edit:true}}};
   const c=await call("post","/api/stock/bons",tech,{body:{magasin_id:1,objet:"Remplacement roulement",lignes:[{piece_id:1,quantite:2},{piece_id:1,quantite:1}]}});
@@ -301,12 +301,12 @@ test("Bon de sortie : demande, approbation hiérarchique avec réservation, sort
   assert.equal((await call("post","/api/stock/bons/:id/servir",mag,{params:{id}})).status,403,"pas de sortie avant approbation");
   const a=await call("post","/api/stock/bons/:id/approuver",sup,{params:{id},body:{lignes:[{id:c.body.lignes[0].id,qte_approuvee:2}]}});
   assert.equal(a.status,200,JSON.stringify(a.body));assert.equal(a.body.statut,"Approuvée");
-  assert.equal(Number(a.body.lignes[0].qte_reservee),2);
-  assert.equal(f.db.stk_soldes[0].qte_reservee,2);
+  assert.equal(Number(a.body.lignes[0].qte_reservee),0,"plus de réservation à l'approbation");
+  assert.equal(f.db.stk_soldes[0].qte_reservee,0);
   assert.equal((await call("post","/api/stock/bons/:id/servir",sup,{params:{id}})).status,403,"le superviseur n'est pas magasinier");
   const s=await call("post","/api/stock/bons/:id/servir",mag,{params:{id},body:{lignes:[{id:c.body.lignes[0].id,quantite:1}]}});
   assert.equal(s.status,200,JSON.stringify(s.body));assert.equal(s.body.statut,"Servie");
-  assert.equal(f.db.stk_soldes[0].qte_physique,4);assert.equal(f.db.stk_soldes[0].qte_reservee,0,"le reste réservé est libéré");
+  assert.equal(f.db.stk_soldes[0].qte_physique,4);assert.equal(f.db.stk_soldes[0].qte_reservee,0);
   assert.equal(Number(s.body.lignes[0].qte_servie),1);
 });
 

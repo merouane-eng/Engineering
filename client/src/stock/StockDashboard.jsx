@@ -4,6 +4,8 @@ import {SlidersHorizontal,RotateCcw,Warehouse,Tags,Boxes,ShieldAlert,Activity,Si
 import {fmt,money,dateOnly,Notice,CRITICITE_LABELS,CRITICITE_DEFS} from "./stockShared.jsx";
 import {SERIES,P,month} from "./stockCharts.jsx";
 import {TrendArea,FlowArea,HBars,Ring} from "./dashCharts.jsx";
+import {localisationName} from "../locationModel.js";
+const unitLabel=u=>u==="Non affectée"?u:(localisationName(u)||u);
 
 // Couleurs de la santé du catalogue (anneau et légende).
 const SANTE_C={rupture:"var(--apx-danger)",critique:"var(--apx-warning-solid)",attention:"var(--apx-warning)",surstock:"var(--apx-primary)",dormant:"var(--apx-secondary)",ok:"var(--apx-success)"};
@@ -55,11 +57,12 @@ export default function StockDashboard({api,ctx,go,openPiece}){
   ].filter(r=>r[0]>0);
   const health=[["Pièces actives",s.pieces,"Catalogue de vos magasins",Package,"blue"],["Taux de service critiques",s.taux_service_critiques==null?"—":s.taux_service_critiques+" %","Pièces critiques disponibles",ShieldCheck,s.taux_service_critiques==null||s.taux_service_critiques>=95?"green":s.taux_service_critiques>=80?"amber":"red"],
     ["Couverture médiane",s.couverture_mediane==null?"—":s.couverture_mediane+" j","Selon la consommation réelle",Hourglass,"blue"],
-    ["Ruptures",s.sante.rupture,"Disponible nul sur pièce suivie",PackageX,s.sante.rupture?"red":"green"],
-    ["À réapprovisionner",s.a_reapprovisionner,"Sous le seuil ou besoin PM",ShoppingCart,s.a_reapprovisionner?"amber":"green"],
-    ["Pièces dormantes",s.dormantes,"Sans sortie depuis "+x.parametres.jours_dormant+" j",Moon,"slate"]];
+    ["Ruptures",s.sante.rupture,"Disponible nul sur pièce suivie",PackageX,s.sante.rupture?"red":"green"]];
+  // Réapprovisionnement en 4 états (case « En commande » sur la fiche pièce).
+  const R4=[["maintenant","Commander maintenant","Sous le seuil ou en rupture",ShoppingCart,"red"],["bientot","Commander bientôt","Proche du seuil",Hourglass,"amber"],
+    ["en_commande","En commande","Case cochée, en attente de réception",Truck,"blue"],["ok","OK","Stock suffisant",CheckCircle2,"green"]];
   const risks=x.pieces.filter(p=>["rupture","critique","attention"].includes(p.sante)).slice(0,8);
-  const reappro=x.pieces.filter(p=>p.a_reapprovisionner>0).sort((p,q)=>(p.couverture_jours??-1)-(q.couverture_jours??-1)).slice(0,8);
+  const reappro=x.pieces.filter(p=>p.etat_reappro==="maintenant").sort((p,q)=>(p.couverture_jours??-1)-(q.couverture_jours??-1)).slice(0,8);
   const total=Object.values(s.sante).reduce((t,v)=>t+v,0)||1;
   // Criticité saisie sur la fiche pièce (A = Haute, B = Moyenne, C = Basse), comme dans le catalogue et l'Excel.
   const crit=Object.entries(CRITICITE_LABELS).map(([v,l])=>[v,l,x.pieces.filter(p=>(p.criticite||"Moyenne")===v).length]),critTot=crit.reduce((t,r)=>t+r[2],0)||1;
@@ -78,6 +81,8 @@ export default function StockDashboard({api,ctx,go,openPiece}){
         <span className="stk-actionIcon"><Icon/></span><span className="stk-actionText"><strong>{l}</strong><small>{sub}</small></span><b>{n}</b></button>)}</div>
         :<div className="stk-allGood"><CheckCircle2/> Aucune action en attente sur vos magasins.</div>}
     </section>
+    <section className="stk-reappro4" aria-label="Réapprovisionnement" key={"r"+fk}>{R4.map(([k,l,sub,Icon,tone],i)=><button type="button" key={k} className={"stk-r4 t-"+tone} style={{"--i":i}} onClick={()=>go("analyse")}>
+      <span className="ic"><Icon/></span><span className="tx"><span>{l}</span><strong><CountUp value={s.reappro?.[k]??0}/></strong><small>{sub}</small></span></button>)}</section>
     {c&&<section className="stk-costStrip" aria-label="Coût de maintenance en pièces">{[["Coût de maintenance du mois",money(c.mois),c.pieces_sans_prix?c.pieces_sans_prix+" pièce(s) sortie(s) sans prix":"Pièces sorties pour WO, PM et bons",Coins,""],
       ["Mois précédent",money(c.precedent),c.evolution==null?"Pas de comparaison":(c.evolution>0?"+":"")+c.evolution+" % ce mois-ci",TrendingUp,c.evolution==null?"":c.evolution>0?"up":"down"],
       ["Depuis janvier",money(c.annee),"Prix renseignés : "+c.prix_renseignes+" / "+c.pieces_actives+" pièces",CalendarRange,""]].map(([l,v,sub,Icon,trend])=>
@@ -92,10 +97,11 @@ export default function StockDashboard({api,ctx,go,openPiece}){
           <TrendArea data={serie} money={metric==="cout"} series={[["WO","WO",P.wo],["PM","PM",P.pm],["Autre","Autres sorties",P.autre]]}/></>:<div className="stk-skel"/>}
       </article>
       <article className="stk-card2 stk-dCard">
-        <header><div><h3>Santé du catalogue</h3><span>{s.pieces} pièce(s) actives</span></div><button type="button" onClick={()=>go("analyse")}>Analyse <ArrowUpRight/></button></header>
-        <div className="stk-dHealth"><Ring data={Object.entries(s.sante).map(([k,n])=>({name:SANTE[k][0],value:n,color:SANTE_C[k]}))} center={fmt(s.pieces)} sub="pièces" size={176}/>
-          <ul className="stk-dHealthList">{Object.entries(s.sante).map(([k,n])=><li key={k}><i style={{background:SANTE_C[k]}}/><span>{SANTE[k][0]}</span><b>{fmt(n)}</b>
-            <em><u style={{width:Math.round(n/total*100)+"%",background:SANTE_C[k]}}/></em><small>{Math.round(n/total*100)} %</small></li>)}</ul></div>
+        <header><div><h3>Locales / Importées</h3><span>{s.pieces} pièce(s) actives{c?", valeur du stock en DA":""}</span></div><button type="button" onClick={()=>go("pieces")}>Catalogue <ArrowUpRight/></button></header>
+        {o?.origines?(()=>{const OC={"Locale":"var(--apx-chart-1)","Importée":"var(--apx-chart-3)","Non précisée":"var(--apx-secondary)"},tt=o.origines.reduce((t,r)=>t+r.pieces,0)||1;
+          return <div className="stk-dHealth"><Ring data={o.origines.map(r=>({name:r.origine,value:r.pieces,color:OC[r.origine]}))} center={fmt(o.origines.reduce((t,r)=>t+r.pieces,0))} sub="pièces" size={176}/>
+          <ul className="stk-dHealthList">{o.origines.map(r=><li key={r.origine}><i style={{background:OC[r.origine]}}/><span>{r.origine}</span><b>{fmt(r.pieces)}</b>
+            <em><u style={{width:Math.round(r.pieces/tt*100)+"%",background:OC[r.origine]}}/></em><small>{r.valeur!=null?money(r.valeur,true):Math.round(r.pieces/tt*100)+" %"}</small></li>)}</ul></div>;})():<div className="stk-skel"/>}
       </article>
     </section>
     <section className="stk-dGrid trio" key={"t"+fk}>
@@ -120,6 +126,12 @@ export default function StockDashboard({api,ctx,go,openPiece}){
         {o?<HBars rows={o.par_machine} k="machine" v="quantite" color="var(--apx-chart-5)" empty="Aucune sortie rattachée à une machine sur la période."/>:<div className="stk-skel"/>}
       </article>}
     </section>
+    {c&&<section className="stk-dGrid solo" key={"u"+fk}>
+      <article className="stk-card2 stk-dCard">
+        <header><div><h3>Coût de maintenance par unité</h3><span>Pièces sorties, {per}, en DA</span></div></header>
+        <HBars rows={(c.par_unite||[]).map(r=>({...r,unite:unitLabel(r.unite)}))} k="unite" v="cout" color="var(--apx-chart-2)" fmtV={v=>money(v,true)} empty="Aucun coût de pièces sur la période."/>
+      </article>
+    </section>}
     <section className="stk-dGrid solo" key={"f"+fk}>
       <article className="stk-card2 stk-dCard">
         <header><div><h3>Entrées et sorties</h3><span>30 derniers jours, quantités par jour</span></div>
@@ -129,20 +141,20 @@ export default function StockDashboard({api,ctx,go,openPiece}){
     </section>
     <section className="stk-dashGrid">
       <article className="stk-card2">
-        <header><div><h3>Risques de rupture</h3><span>Classés par urgence</span></div><button type="button" onClick={()=>go("alertes")}>Alertes <ArrowUpRight/></button></header>
+        <header><div><h3>Rupture de stock</h3><span>Classés par urgence</span></div><button type="button" onClick={()=>go("alertes")}>Alertes <ArrowUpRight/></button></header>
         {risks.length?<ul className="stk-riskList">{risks.map(r=><li key={r.piece_id}><button type="button" onClick={()=>openPiece(r.piece_id)}><AlertTriangle className={SANTE[r.sante][1]}/>
           <div><strong>{r.reference}</strong><small>{r.designation}</small></div>
           <div className="r"><b>{fmt(r.disponible)}</b><small>{r.date_rupture?"rupture ~ "+dateOnly(r.date_rupture):r.besoins_pm?"besoin PM "+fmt(r.besoins_pm):SANTE[r.sante][0]}</small></div></button></li>)}</ul>
           :<p className="stk-meta">Aucun risque détecté.</p>}
       </article>
       <article className="stk-card2">
-        <header><div><h3>Suggestions de réapprovisionnement</h3><span>Quantité pour revenir au niveau cible</span></div><button type="button" onClick={()=>go("analyse")}>Tout voir <ArrowUpRight/></button></header>
+        <header><div><h3>Commander maintenant</h3><span>Quantité pour revenir au niveau cible</span></div><button type="button" onClick={()=>go("analyse")}>Tout voir <ArrowUpRight/></button></header>
         {reappro.length?<ul className="stk-riskList">{reappro.map(r=><li key={r.piece_id}><button type="button" onClick={()=>openPiece(r.piece_id)}><Layers className="info"/>
           <div><strong>{r.reference}</strong><small>{r.designation}</small></div><div className="r"><b>+{fmt(r.a_reapprovisionner)}</b><small>{r.unite||""} · dispo {fmt(r.disponible)}</small></div></button></li>)}</ul>
-          :<p className="stk-meta">Aucun réapprovisionnement nécessaire.</p>}
+          :<p className="stk-meta">Rien à commander maintenant.</p>}
       </article>
     </section>
-    <p className="stk-meta stk-method"><Gauge/> Méthode : disponible = physique − réservé. Consommation journalière = sorties WO, PM et manuelles des 90 derniers jours (ou 12 mois). Couverture = (disponible − besoins PM) ÷ consommation journalière. Les filtres s'appliquent aux indicateurs, aux graphiques et aux listes ; « À faire maintenant » reste sur tous vos magasins.</p>
+    <p className="stk-meta stk-method"><Gauge/> Méthode : disponible = stock physique. Consommation journalière = sorties WO, PM et manuelles des 90 derniers jours (ou 12 mois). Couverture = (disponible − besoins PM) ÷ consommation journalière. Les filtres s'appliquent aux indicateurs, aux graphiques et aux listes ; « À faire maintenant » reste sur tous vos magasins.</p>
   </div>;
 }
 const sumConso=rows=>(rows||[]).reduce((t,r)=>t+Number(r.WO||0)+Number(r.PM||0)+Number(r.Autre||0),0);

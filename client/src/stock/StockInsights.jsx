@@ -159,8 +159,7 @@ function AnalysisSettings({api,onSaved,onError}){
   const [d,setD]=useState(null);
   useEffect(()=>{api("/api/stock/analyse").then(x=>setD(x.parametres)).catch(()=>{});},[]);
   if(!d)return null;
-  const F=[["horizon_pm_jours","Horizon des besoins PM (jours)","PM planifiées prises en compte."],["reservation_pm_jours","Réserver les kits PM (jours avant)","Réservation automatique avant la date."],
-    ["couverture_cible_jours","Couverture cible (jours)","Stock visé pour le réapprovisionnement."],["jours_dormant","Pièce dormante après (jours)","Sans aucune sortie pendant cette durée."]];
+  const F=[["horizon_pm_jours","Horizon des besoins PM (jours)","PM planifiées prises en compte."],["couverture_cible_jours","Couverture cible (jours)","Stock visé pour le réapprovisionnement."]];
   return <article className="stk-setCard">
     <form className="stk-paramGrid stk-setParams" onSubmit={async e=>{e.preventDefault();try{setD(await api("/api/stock/parametres/analyse",{method:"PUT",body:JSON.stringify(d)}));onSaved("Paramètres d'analyse enregistrés.");}catch(x){onError(x.message);}}}>
       {F.map(([k,l,h])=><label key={k} className="stk-field"><span>{l}</span><input type="number" min="0" value={d[k]} onChange={e=>setD({...d,[k]:e.target.value})}/><small>{h}</small></label>)}

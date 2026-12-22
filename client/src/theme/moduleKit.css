@@ -727,3 +727,46 @@
 :root[data-theme] .stk-dangerBtn:disabled{opacity:.45;cursor:not-allowed}
 :root[data-theme] .stk-dangerBtn svg{width:16px;height:16px}
 @media (max-width:640px){:root[data-theme] .stk-dangerBtn{flex:1 1 100%;justify-content:center}}
+
+/* Accueil : Pièce en stock ? (tout le monde) */
+:root[data-theme] .stk-lookup .stk-lookupSub{display:block;color:var(--apx-muted);font-size:13px;margin-top:2px}
+:root[data-theme] .stk-lookupField{display:flex;align-items:center;gap:8px;margin-top:10px;padding:0 12px;min-height:44px;border:1px solid var(--apx-border);border-radius:10px;background:var(--apx-field)}
+:root[data-theme] .stk-lookupField svg{width:18px;height:18px;color:var(--apx-muted);flex:none}
+:root[data-theme] .stk-lookupField input{flex:1;min-width:0;border:0;background:transparent;color:var(--apx-text);font-size:15px;outline:none;min-height:42px;padding:0}
+:root[data-theme] .stk-lookupField:focus-within{border-color:var(--apx-primary);box-shadow:0 0 0 3px var(--apx-primary-soft)}
+:root[data-theme] .stk-lookupMsg{margin:10px 0 0;color:var(--apx-muted);font-size:14px}
+:root[data-theme] .stk-lookupList{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px}
+:root[data-theme] .stk-lookupList li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 12px;border:1px solid var(--apx-border);border-radius:10px}
+:root[data-theme] .stk-lookupList li>div{min-width:0}
+:root[data-theme] .stk-lookupList strong{display:block;color:var(--apx-text)}
+:root[data-theme] .stk-lookupList small{display:block;color:var(--apx-muted);font-size:12.5px;overflow:hidden;text-overflow:ellipsis}
+:root[data-theme] .stk-lookupTag{display:inline-flex;align-items:center;gap:6px;flex:none;flex-wrap:wrap;justify-content:flex-end;font-weight:700;font-size:13px;padding:4px 10px;border-radius:999px;max-width:50%}
+:root[data-theme] .stk-lookupTag svg{width:15px;height:15px}
+:root[data-theme] .stk-lookupTag small{flex-basis:100%;text-align:right;font-weight:500}
+:root[data-theme] .stk-lookupTag.ok{background:var(--apx-success-soft);color:var(--apx-success-text)}
+:root[data-theme] .stk-lookupTag.out{background:var(--apx-danger-soft);color:var(--apx-danger-text)}
+
+/* Tableau de bord Stock : réapprovisionnement en 4 états */
+:root[data-theme] .stk-reappro4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0}
+:root[data-theme] .stk-r4{--tc:var(--apx-primary);--ts:var(--apx-primary-soft);--tt:var(--apx-primary);display:flex;align-items:center;gap:12px;text-align:left;min-height:76px;padding:12px 14px;
+  border:1px solid var(--apx-border);border-left:4px solid var(--tc);border-radius:12px;background:var(--apx-surface);color:var(--apx-text);cursor:pointer;transition:border-color .15s,transform .15s}
+:root[data-theme] .stk-r4:hover{border-color:var(--tc);transform:translateY(-1px)}
+:root[data-theme] .stk-r4:focus-visible{outline:2px solid var(--tc);outline-offset:2px}
+:root[data-theme] .stk-r4.t-red{--tc:var(--apx-danger);--ts:var(--apx-danger-soft);--tt:var(--apx-danger-text)}
+:root[data-theme] .stk-r4.t-amber{--tc:var(--apx-warning);--ts:var(--apx-warning-soft);--tt:var(--apx-warning-text)}
+:root[data-theme] .stk-r4.t-green{--tc:var(--apx-success);--ts:var(--apx-success-soft);--tt:var(--apx-success-text)}
+:root[data-theme] .stk-r4 .ic{display:grid;place-items:center;width:40px;height:40px;border-radius:10px;background:var(--ts);color:var(--tt);flex:none}
+:root[data-theme] .stk-r4 .ic svg{width:20px;height:20px}
+:root[data-theme] .stk-r4 .tx{display:grid;min-width:0}
+:root[data-theme] .stk-r4 .tx>span{font-size:13px;font-weight:650;color:var(--apx-muted)}
+:root[data-theme] .stk-r4 .tx strong{font-size:24px;line-height:1.1;color:var(--tt)}
+:root[data-theme] .stk-r4 .tx small{font-size:12px;color:var(--apx-subtle);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:900px){:root[data-theme] .stk-reappro4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (prefers-reduced-motion:reduce){:root[data-theme] .stk-r4{transition:none}:root[data-theme] .stk-r4:hover{transform:none}}
+@media (min-width:901px){:root:root[data-theme] .stk-dash .stk-health.stk-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media (max-width:640px){:root:root[data-theme] .stk-topActions{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%}
+  :root:root[data-theme] .stk-topActions>button{min-width:0;width:100%;white-space:normal;line-height:1.2;text-align:left;min-height:44px}}
+:root:root[data-theme] .stk-lookupField input{border:0 !important;box-shadow:none !important;background:transparent !important;height:auto}
+:root:root[data-theme] .stk-orderChk{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:44px}
+:root:root[data-theme] .stk-orderChk input[type=checkbox]{width:20px !important;height:20px !important;min-height:0 !important;padding:0 !important;flex:none;accent-color:var(--apx-primary-solid)}
+:root:root[data-theme] .stk-orderChk small{flex-basis:100%;font-weight:500;color:var(--apx-muted)}

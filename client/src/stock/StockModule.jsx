@@ -56,7 +56,7 @@ export default function StockModule({api,user,preset,onNavigate,tools}){
   const shared={api,ctx,user,pieces,reloadPieces:loadPieces,reloadCtx:loadCtx,openPiece:id=>setDetail(id),onNavigate,go:pick};
   const active=pieces.filter(p=>p.actif!==false);
   // Pastilles : ce qui attend l'utilisateur dans chaque section (données du centre d'actions).
-  const badge={tableau:0,bons:(counts.bons_a_approuver||0)+(counts.bons_a_servir||0),pm:counts.pm_a_reserver||0,
+  const badge={tableau:0,bons:(counts.bons_a_approuver||0)+(counts.bons_a_servir||0),pm:0,
     transferts:(counts.transferts_a_approuver||0)+(counts.transferts_a_expedier||0)+(counts.transferts_a_recevoir||0),
     inventaires:(counts.inventaires_a_valider||0),alertes:counts.ruptures||0,analyse:counts.a_reapprovisionner||0};
   const tone={alertes:"bad",analyse:"warn"};
@@ -74,7 +74,7 @@ export default function StockModule({api,user,preset,onNavigate,tools}){
       <div className="stk-topStats"><span><b>{fmt(active.length)}</b> pièces</span><span><b>{fmt(ctx.magasins.filter(m=>(ctx.admin||ctx.mes_magasins.includes(m.id))&&m.statut==="Actif").length)}</b> magasins</span><span><b>{fmt(active.reduce((a,p)=>a+Number(p.disponible||0),0))}</b> disponible</span></div></>}
       <div className="stk-topActions">
         {ctx.droits.stock_bons?.create&&<button type="button" className="stk-ghost" onClick={()=>{setReqPreset({nouvelle:true});setReqKey(k=>k+1);pick("bons");}}><ClipboardList/> Demander des pièces</button>}
-        {ctx.droits.stock_mouvements.create&&<button type="button" className="primary" onClick={()=>setMoving({type:"ENTREE"})}><PackagePlus/> Mouvement</button>}
+        {ctx.droits.stock_mouvements.create&&<button type="button" className="primary" onClick={()=>setMoving({type:"SORTIE"})}><PackagePlus/> Mouvement de matériel</button>}
       </div>
     </header>
     {/* Hors du bandeau : le panneau de la cloche garde les couleurs normales du thème et n'est pas rogné. */}
@@ -133,27 +133,28 @@ function Balances({api,ctx,openPiece,pieces}){
     <div className="stk-toolbar">
       <div className="stk-search"><Search/><input placeholder="Référence, désignation, catégorie…" value={q} onChange={e=>setQ(e.target.value)}/></div>
       <MagasinSelect magasins={ctx.magasins} only={ctx.admin?undefined:ctx.mes_magasins} value={mag} onChange={setMag} placeholder="Tous les magasins"/>
-      <select value={only} onChange={e=>setOnly(e.target.value)}><option value="">Toutes les lignes</option><option value="dispo">Disponible</option><option value="reserve">Avec réservation</option><option value="vide">Sans disponible</option></select>
+      <select value={only} onChange={e=>setOnly(e.target.value)}><option value="">Toutes les lignes</option><option value="dispo">Disponible</option><option value="vide">Sans disponible</option></select>
       <ExcelTools api={api} sheet="stock" canImport={ctx.droits.stock_mouvements.create} onImported={load}/>
-      {ctx.droits.stock_mouvements.create&&<button className="primary" type="button" onClick={()=>setMoving({type:"ENTREE"})}><Plus/> Mouvement</button>}
+      {ctx.droits.stock_mouvements.create&&<button className="primary" type="button" onClick={()=>setMoving({type:"SORTIE"})}><Plus/> Mouvement de matériel</button>}
     </div>
     <Notice message={msg} onClose={()=>setMsg(null)}/>
-    <div className="stk-kpiRow"><div><span>Quantité physique</span><strong>{fmt(tot.p)}</strong></div><div><span>Réservée</span><strong>{fmt(tot.r)}</strong></div><div><span>Disponible</span><strong>{fmt(tot.p-tot.r)}</strong></div><div><span>Lignes</span><strong>{list.length}</strong></div></div>
+    <div className="stk-kpiRow"><div><span>Quantité physique</span><strong>{fmt(tot.p)}</strong></div><div><span>Disponible</span><strong>{fmt(tot.p-tot.r)}</strong></div><div><span>Lignes</span><strong>{list.length}</strong></div></div>
     {loading?<div className="stk-empty">Chargement du stock…</div>:!list.length?<div className="stk-empty"><Boxes/>{rows.length?"Aucune ligne pour ces filtres.":ctx.magasins.length?"Aucun stock enregistré. Utilisez « Mouvement » puis « Stock initial ».":"Créez d'abord un magasin dans l'onglet Magasins."}</div>:
-    <><RowLimitBar state={lim} unit="ligne(s)"/><div className={"tableWrap stk-table stk-stackMobile"+(lim.expanded?" rl-scroll":"")}><table><thead><tr><th>Référence</th><th>Désignation</th><th>Magasin</th><th>Emplacements</th><th className="num">Physique</th><th className="num">Réservé</th><th className="num">Disponible</th><th>Criticité</th><th/></tr></thead>
+    <><RowLimitBar state={lim} unit="ligne(s)"/><div className={"tableWrap stk-table stk-stackMobile"+(lim.expanded?" rl-scroll":"")}><table><thead><tr><th>Référence</th><th>Désignation</th><th>Magasin</th><th>Emplacements</th><th className="num">Physique</th><th className="num">Disponible</th><th>Criticité</th><th/></tr></thead>
       <tbody>{lim.visible.map(r=><tr key={r.piece_id+":"+r.magasin_id} className={r.disponible<=0?"stk-rowOut":r.disponible<r.stock_min?"stk-rowLow":""}>
         <td className="sm-head"><button type="button" className="stk-link" onClick={()=>openPiece(r.piece_id)}>{r.reference}</button></td><td className="sm-head2">{r.designation}<small>{r.categorie}</small></td><td data-label="Magasin">{magName(r.magasin_id)}</td>
         <td data-label="Emplacements" className={r.emplacements.length?"":"sm-hide"}>{r.emplacements.map(e=><span className="stk-chip" key={e.emplacement_id}><MapPin/>{empName(r.magasin_id,e.emplacement_id)} · {fmt(e.qte)}</span>)}</td>
-        <td className="num" data-label="Physique">{fmt(r.physique)}</td><td className="num" data-label="Réservé">{fmt(r.reservee)}</td><td className="num strong" data-label="Disponible">{fmt(r.disponible)} <small>{r.unite}</small></td><td data-label="Criticité"><span className={"stk-crit c-"+(r.criticite||"Moyenne")}>{critLabel(r.criticite)}</span></td>
+        <td className="num" data-label="Physique">{fmt(r.physique)}</td><td className="num strong" data-label="Disponible">{fmt(r.disponible)} <small>{r.unite}</small></td><td data-label="Criticité"><span className={"stk-crit c-"+(r.criticite||"Moyenne")}>{critLabel(r.criticite)}</span></td>
         <td className="sm-actions">{ctx.droits.stock_mouvements.create&&ctx.mes_magasins.includes(r.magasin_id)&&<button type="button" className="stk-mini" onClick={()=>setMoving({type:"SORTIE",piece_id:r.piece_id,magasin_id:r.magasin_id})}>Mouvement</button>}</td>
       </tr>)}</tbody></table></div></>}
     {moving&&<MovementForm api={api} ctx={ctx} pieces={pieces} initial={moving} onClose={()=>setMoving(null)} onDone={m=>{setMoving(null);setMsg({ok:m});load();}}/>}
   </section>;
 }
 
-const MANUAL=[["INITIAL","Stock initial"],["ENTREE","Entrée autorisée"],["SORTIE","Sortie"],["RETOUR","Retour"],["AJUSTEMENT","Ajustement"]];
+// Mouvement de matériel (demande de Merouane, 22 déc) : sortie, retour, ajustement du stock d'ouverture. Les réceptions passent par « Nouvelle réception ».
+const MANUAL=[["SORTIE","Sortie"],["RETOUR","Retour"],["AJUSTEMENT","Ajustement du stock d'ouverture"]];
 export function MovementForm({api,ctx,pieces,initial,onClose,onDone}){
-  const [d,setD]=useState({type:"ENTREE",sens:"+",quantite:"",motif:"",emplacement_id:"",machine_tag:"",...initial}),[busy,setBusy]=useState(false),[err,setErr]=useState("");
+  const [d,setD]=useState({type:"SORTIE",sens:"+",quantite:"",motif:"",emplacement_id:"",machine_tag:"",...initial,type:MANUAL.some(t=>t[0]===initial?.type)?initial.type:"SORTIE"}),[busy,setBusy]=useState(false),[err,setErr]=useState("");
   const [cle]=useState(()=>crypto.randomUUID?crypto.randomUUID():String(Date.now()));
   const mags=ctx.magasins.filter(m=>ctx.mes_magasins.includes(m.id));
   const emps=ctx.magasins.find(m=>String(m.id)===String(d.magasin_id))?.emplacements.filter(e=>e.actif!==false)||[];
@@ -161,16 +162,16 @@ export function MovementForm({api,ctx,pieces,initial,onClose,onDone}){
   const submit=async()=>{setBusy(true);setErr("");
     try{await api("/api/stock/mouvements",{method:"POST",body:JSON.stringify({...d,cle})});
       onDone((types.find(t=>t[0]===d.type)?.[1]||"Mouvement")+" enregistré(e).");}catch(e){setErr(e.message);}finally{setBusy(false);}};
-  return <Modal title="Nouveau mouvement de stock" onClose={onClose} onSubmit={submit} busy={busy}>
+  return <Modal title="Mouvement de matériel" onClose={onClose} onSubmit={submit} busy={busy}>
     {err&&<Notice message={{err}}/>}
     {!mags.length&&<Notice message={{err:"Aucun magasin n'est affecté à vos unités."}}/>}
     <div className="stk-form">
-      <Field label="Type"><select value={d.type} onChange={e=>setD({...d,type:e.target.value})}>{types.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></Field>
+      <Field label="Mouvement"><select value={d.type} onChange={e=>setD({...d,type:e.target.value})}>{types.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></Field>
       {d.type==="AJUSTEMENT"&&<Field label="Sens"><select value={d.sens} onChange={e=>setD({...d,sens:e.target.value})}><option value="+">Augmenter (+)</option><option value="-">Diminuer (−)</option></select></Field>}
       <Field label="Pièce" full><PieceSelect pieces={pieces} value={d.piece_id} onChange={v=>setD({...d,piece_id:v})} required/></Field>
       <Field label="Magasin"><MagasinSelect magasins={mags} value={d.magasin_id} onChange={v=>setD({...d,magasin_id:v,emplacement_id:""})} required/></Field>
       <Field label="Emplacement"><select value={d.emplacement_id} onChange={e=>setD({...d,emplacement_id:e.target.value})}><option value="">{["INITIAL","ENTREE","RETOUR"].includes(d.type)||d.sens==="+"?"Sans emplacement":"Automatique"}</option>{emps.map(e=><option key={e.id} value={e.id}>{e.code}{e.nom?" — "+e.nom:""}</option>)}</select></Field>
-      <Field label="Quantité"><input type="number" min="0.01" step="any" value={d.quantite} onChange={e=>setD({...d,quantite:e.target.value})} required/></Field>
+      <Field label={d.type==="SORTIE"?"Quantité sortie":d.type==="RETOUR"?"Quantité retournée":"Quantité"}><input type="number" min="0.01" step="any" value={d.quantite} onChange={e=>setD({...d,quantite:e.target.value})} required/></Field>
       <Field label="Machine concernée" hint="Facultatif : sert à l'historique de consommation par équipement."><input list="stk-machines" value={d.machine_tag} onChange={e=>setD({...d,machine_tag:e.target.value})} placeholder="TAG machine"/>
         <datalist id="stk-machines">{ctx.machines.map(m=><option key={m.tag} value={m.tag}>{m.designation}</option>)}</datalist></Field>
       <Field label={"Motif"+(["SORTIE","RETOUR","AJUSTEMENT"].includes(d.type)?" (obligatoire)":"")} full><input value={d.motif} onChange={e=>setD({...d,motif:e.target.value})} maxLength={300}/></Field>

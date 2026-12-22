@@ -94,11 +94,10 @@ function BonDetail({api,bon,onClose,onDone}){
       {b.machine_tag&&<><dt>Machine</dt><dd>{b.machine_tag}</dd></>}<dt>Priorité</dt><dd>{b.priorite}{b.date_besoin?" · besoin le "+dateOnly(b.date_besoin):""}</dd>
       {b.commentaire&&<><dt>Commentaire</dt><dd>{b.commentaire}</dd></>}{b.commentaire_approbation&&<><dt>Note d'approbation</dt><dd>{b.commentaire_approbation}</dd></>}
       {b.motif_refus&&<><dt>Motif du refus</dt><dd className="neg">{b.motif_refus}</dd></>}</dl>
-    <div className="tableWrap stk-table compact stk-bonTable"><table><thead><tr><th>Pièce</th><th>Empl.</th><th className="num">Dem.</th><th className="num">Appr.</th><th className="num">Rés.</th><th className="num" title="Disponible dans le magasin">Dispo</th><th className="num">Servie</th>
+    <div className="tableWrap stk-table compact stk-bonTable"><table><thead><tr><th>Pièce</th><th>Empl.</th><th className="num">Dem.</th><th className="num">Appr.</th><th className="num" title="Disponible dans le magasin">Dispo</th><th className="num">Servie</th>
       {mode&&<th className="num">{mode==="approuver"?"À approuver":"À sortir"}</th>}</tr></thead>
       <tbody>{b.lignes.map(l=><tr key={l.id}><td><strong>{l.reference}</strong><small>{l.designation}</small></td><td>{l.emplacements.join(", ")||"—"}</td>
-        <td className="num">{fmt(l.qte_demandee)}</td><td className="num">{l.qte_approuvee==null?"—":fmt(l.qte_approuvee)}</td><td className="num">{fmt(l.qte_reservee)}</td>
-        <td className={"num "+(Number(l.disponible)<=0?"neg":"")}>{fmt(l.disponible)}</td><td className="num strong">{fmt(l.qte_servie)}</td>
+        <td className="num">{fmt(l.qte_demandee)}</td><td className="num">{l.qte_approuvee==null?"—":fmt(l.qte_approuvee)}</td>        <td className={"num "+(Number(l.disponible)<=0?"neg":"")}>{fmt(l.disponible)}</td><td className="num strong">{fmt(l.qte_servie)}</td>
         {mode&&<td className="num"><input className="stk-qty" type="number" min="0" step="any" max={mode==="approuver"?l.qte_demandee:l.qte_approuvee} value={val(l)} onChange={e=>setQty({...qty,[l.id]:e.target.value})} aria-label={"Quantité "+l.reference}/></td>}</tr>)}</tbody></table></div>
     {mode==="approuver"&&<Field label="Note pour le magasinier (facultatif)" full><input value={comment} onChange={e=>setComment(e.target.value)} maxLength={500}/></Field>}
     {mode==="servir"&&<p className="stk-meta">La sortie enlève les quantités du stock. Ce qui reste réservé et n'est pas sorti est libéré.</p>}

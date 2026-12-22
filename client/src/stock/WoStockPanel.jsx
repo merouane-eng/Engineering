@@ -19,7 +19,7 @@ export default function WoStockPanel({api,panne,onClose}){
       <div className="stk-modalBody">
         {err&&<Notice message={{err}}/>}
         <div className="stk-woHead"><div><strong>{panne.machine}</strong><small>{String(panne.probleme||"").slice(0,140)}</small></div>
-          <div className="stk-woStats"><span><Lock/> Réservé <b>{fmt(reserve)}</b></span><span><PackageMinus/> Sorti <b>{fmt(sorti)}</b></span><span>Demandes <b>{wo?.demandes.length??"—"}</b></span></div></div>
+          <div className="stk-woStats"><span><PackageMinus/> Sorti <b>{fmt(sorti)}</b></span><span>Demandes <b>{wo?.demandes.length??"—"}</b></span></div></div>
         {wo?.panne?.cloture&&<p className="stk-meta">WO clôturé : les quantités réservées non sorties ont été libérées automatiquement.</p>}
         {wo?.bons?.length>0&&<><h4 className="stk-formTitle">Demandes de pièces (bons de sortie)</h4>
           <div className="tableWrap stk-table compact"><table><thead><tr><th>Bon</th><th>Statut</th><th>Pièces</th><th>Demandeur</th><th>Magasin</th></tr></thead>

@@ -98,12 +98,15 @@ export function analyzePieces({pieces,totals,moves,needsByPiece=new Map(),settin
     else if(net<seuil||(couverture!=null&&couverture<15))sante="attention";
     else if(surstock)sante="surstock";
     else if(dormant)sante="dormant";
+    // État de réapprovisionnement (4 états) : case « En commande » cochée, puis urgence selon le seuil et la couverture.
+    const etat=p.en_commande===true?"en_commande":reappro>0&&(dispo<=seuil||net<0||sante==="rupture")?"maintenant"
+      :reappro>0||(seuil>0&&dispo<=seuil*1.5)?"bientot":"ok";
     return {piece_id:p.id,reference:p.reference,designation:p.designation,criticite:p.criticite,unite:p.unite,categorie_id:p.categorie_id,
       physique:num(t.physique),reservee:num(t.reservee),disponible:dispo,besoins_pm:besoinsPm,net,
       conso_90j:round1(s.c90),conso_12m:round1(s.c365),conso_jour:round1(daily*1000)/1000,couverture_jours:couverture,date_rupture:rupture,
       classe:abc.get(p.id)||"—",dormant,surstock,sante,seuil,
       stock_min:num(p.stock_min),stock_max:p.stock_max==null||p.stock_max===""?null:num(p.stock_max),stock_securite:num(p.stock_securite),point_commande:num(p.point_commande),
-      min_suggere:minSug,max_suggere:maxSug,a_reapprovisionner:reappro,
+      min_suggere:minSug,max_suggere:maxSug,a_reapprovisionner:reappro,en_commande:p.en_commande===true,etat_reappro:etat,
       dernier_mouvement:s.lastMove?new Date(s.lastMove).toISOString():null};
   });
 }
@@ -118,6 +121,7 @@ export function summarize(rows,needs){
     taux_service_critiques:crit.length?Math.round(crit.filter(r=>r.disponible>0).length/crit.length*100):null,
     couverture_mediane:withCov.length?[...withCov.map(r=>r.couverture_jours)].sort((a,b)=>a-b)[Math.floor(withCov.length/2)]:null,
     a_reapprovisionner:rows.filter(r=>r.a_reapprovisionner>0).length,
+    reappro:Object.fromEntries(["maintenant","bientot","en_commande","ok"].map(k=>[k,rows.filter(r=>r.etat_reappro===k).length])),
     dormantes:rows.filter(r=>r.dormant).length,
     abc:{A:rows.filter(r=>r.classe==="A").length,B:rows.filter(r=>r.classe==="B").length,C:rows.filter(r=>r.classe==="C").length},
     pm_a_venir:needs.length,

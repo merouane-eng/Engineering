@@ -21,11 +21,11 @@ export const MOVE_LABELS={INITIAL:"Stock initial",ENTREE:"Entrée autorisée",SO
 export const CONSUMPTION_TYPES=new Set(["CONSO_WO","CONSO_PM","SORTIE"]);
 // Coût de maintenance (pièces) : quantité sortie × prix unitaire figé sur le mouvement (trigger SQL),
 // à défaut le prix actuel de la pièce. Les sorties sans prix connu sont comptées à part.
-export function computeCosts(pieces,moves,now=new Date(),nbMois=6){
+export function computeCosts(pieces,moves,now=new Date(),nbMois=6,unitOf=null){
   const pm=new Map(pieces.map(p=>[p.id,p])),n=v=>Number(v)||0;
   const key=d=>d.toISOString().slice(0,7),cur=key(now),prev=key(new Date(now.getFullYear(),now.getMonth()-1,15)),year=String(now.getFullYear());
   const months=[];for(let i=nbMois-1;i>=0;i--)months.push(key(new Date(now.getFullYear(),now.getMonth()-i,15)));
-  const byMonth=new Map(months.map(m=>[m,{mois:m,WO:0,PM:0,Autre:0}])),byMachine=new Map(),byPiece=new Map();
+  const byMonth=new Map(months.map(m=>[m,{mois:m,WO:0,PM:0,Autre:0}])),byMachine=new Map(),byPiece=new Map(),byUnit=new Map();
   let mois=0,precedent=0,annee=0,six=0,sansPrix=0;const missing=new Set();
   for(const m of moves){
     if(!CONSUMPTION_TYPES.has(m.type))continue;
@@ -36,6 +36,7 @@ export function computeCosts(pieces,moves,now=new Date(),nbMois=6){
     const row=byMonth.get(k);
     if(row){six+=c;row[m.type==="CONSO_WO"||m.panne_id?"WO":m.type==="CONSO_PM"?"PM":"Autre"]+=c;
       if(m.machine_tag)byMachine.set(m.machine_tag,(byMachine.get(m.machine_tag)||0)+c);
+      if(unitOf){const u=unitOf(m)||"Non affectée";byUnit.set(u,(byUnit.get(u)||0)+c);}
       const b=byPiece.get(m.piece_id)||{reference:p?.reference||"?",designation:p?.designation||"",quantite:0,cout:0};b.quantite+=q;b.cout+=c;byPiece.set(m.piece_id,b);}
   }
   const r2=v=>Math.round(v*100)/100;
@@ -43,6 +44,7 @@ export function computeCosts(pieces,moves,now=new Date(),nbMois=6){
     evolution:precedent>0?Math.round((mois-precedent)/precedent*100):null,
     par_mois:[...byMonth.values()].map(r=>({...r,WO:r2(r.WO),PM:r2(r.PM),Autre:r2(r.Autre)})),
     par_machine:[...byMachine].map(([machine,cout])=>({machine,cout:r2(cout)})).sort((a,b)=>b.cout-a.cout).slice(0,10),
+    par_unite:[...byUnit].map(([unite,cout])=>({unite,cout:r2(cout)})).sort((a,b)=>b.cout-a.cout),
     par_piece:[...byPiece.values()].map(b=>({...b,cout:r2(b.cout)})).sort((a,b)=>b.cout-a.cout).slice(0,10),
     pieces_sans_prix:missing.size,quantite_sans_prix:sansPrix,
     prix_renseignes:pieces.filter(p=>p.actif!==false&&p.prix_unitaire!=null).length,pieces_actives:pieces.filter(p=>p.actif!==false).length};
@@ -359,6 +361,10 @@ export function registerStockRoutes(app,deps){
       magasin_id:Number(b.magasin_id)||null,emplacement_id:Number(b.emplacement_id)||null};
     // N° de commande d'achat (CA), facultatif.
     if(b.numero_ca!==undefined)body.numero_ca=txt(b.numero_ca,60).toUpperCase()||null;
+    // Code ERP, facultatif (colonne code_article, restée vide jusque-là).
+    if(b.code_erp!==undefined)body.code_article=txt(b.code_erp,60).toUpperCase()||null;
+    // Réapprovisionnement : pièce commandée, en attente de réception.
+    if(b.en_commande!==undefined){body.en_commande=b.en_commande===true;if(body.en_commande&&current?.en_commande!==true)body.en_commande_le=new Date().toISOString();if(!body.en_commande)body.en_commande_le=null;}
     if(b.stock_max!==undefined)body.stock_max=b.stock_max===""||b.stock_max==null?null:Math.max(0,num(b.stock_max));
     for(const k of ["stock_securite","point_commande"])if(b[k]!==undefined)body[k]=Math.max(0,num(b[k]));
     // Origine : pièce locale ou importée, pays, fournisseur et délai d'approvisionnement.
@@ -434,7 +440,7 @@ export function registerStockRoutes(app,deps){
   });
   app.put("/api/stock/pieces/:id",requireAuth,need("stock","edit"),async(req,res)=>{
     try{
-      const current=(await get("stk_pieces","?select=id,unite_affectee,unites_affectees,devise,prix_devise,taux_change,taux_date&id=eq."+Number(req.params.id)))[0];
+      const current=(await get("stk_pieces","?select=id,unite_affectee,unites_affectees,devise,prix_devise,taux_change,taux_date,en_commande&id=eq."+Number(req.params.id)))[0];
       if(!current)return res.status(404).json({error:"Pièce introuvable."});
       const body={...(await pieceBody(req.body,req.user,current)),modifie_le:new Date().toISOString()};
       // Stock physique corrigé directement dans le formulaire : on enregistre l'écart comme ajustement tracé.
@@ -470,7 +476,8 @@ export function registerStockRoutes(app,deps){
         for(const l of del)await supabaseRequest("stk_piece_machines",{method:"DELETE",query:"?id=eq."+l.id,prefer:"return=minimal"});
       }
       let avertissement=null;
-      if(ops.length){try{await apply(req.user,ops);audit(req.user,"correction_quantite","stk_mouvements",current.id,{magasin_id,quantite:num(q)});}
+      if(ops.length){try{await apply(req.user,ops);audit(req.user,"correction_quantite","stk_mouvements",current.id,{magasin_id,quantite:num(q)});
+          if(ops.some(o=>o.sens==="+"))await receptionFaite(current.id);}
         catch(e){avertissement="Pièce modifiée, mais la quantité n'a pas pu être corrigée : "+String(e.message).slice(0,200);}}
       audit(req.user,"piece_modifiee","stk_pieces",req.params.id,{champs:Object.keys(body)});
       res.json({...rows[0],avertissement,quantite_corrigee:ops.length>0});
@@ -493,6 +500,24 @@ export function registerStockRoutes(app,deps){
       audit(req.user,"compatibilite_retiree","stk_piece_machines",req.params.id);
       res.json({ok:true});
     }catch(e){fail(res,e,"Retrait impossible");}
+  });
+  // Recherche « en stock oui / non » ouverte à tout utilisateur connecté (demande de Merouane, 22 déc) :
+  // pièce, magasins où elle est disponible, sans quantité ni prix.
+  app.get("/api/stock/en-stock",requireAuth,async(req,res)=>{
+    try{
+      const q=txt(req.query.q,60);
+      if(q.length<2)return res.json([]);
+      const like="*"+q.replace(/[*,()]/g," ").trim()+"*";
+      const or="(reference.ilike."+enc(like)+",designation.ilike."+enc(like)+",ref_fabricant.ilike."+enc(like)+",code_article.ilike."+enc(like)+")";
+      const pieces=await get("stk_pieces","?select=id,reference,designation,ref_fabricant,unite&actif=is.true&or="+or+"&order=reference.asc&limit=20");
+      if(!pieces.length)return res.json([]);
+      const [soldes,mags]=await Promise.all([get("stk_soldes","?select=piece_id,magasin_id,qte_physique,qte_reservee&piece_id="+inList(pieces.map(p=>p.id))),get("stk_magasins","?select=id,code,nom")]);
+      const mm=new Map(mags.map(m=>[m.id,m]));
+      res.json(pieces.map(p=>{const here=new Map();
+        for(const x of soldes)if(x.piece_id===p.id){here.set(x.magasin_id,(here.get(x.magasin_id)||0)+num(x.qte_physique)-num(x.qte_reservee));}
+        const where=[...here].filter(([,v])=>v>0).map(([id])=>mm.get(id)?.code||"?").sort();
+        return {reference:p.reference,designation:p.designation,ref_fabricant:p.ref_fabricant||"",en_stock:where.length>0,magasins:where};}));
+    }catch(e){fail(res,e,"Recherche impossible");}
   });
   // Suppression définitive de pièces (admins seulement) : une, plusieurs ou toutes.
   // Efface aussi leurs soldes, mouvements, lignes de demandes/bons/transferts/inventaires ; les bons et demandes vidés partent avec.
@@ -740,6 +765,8 @@ export function registerStockRoutes(app,deps){
       res.json((await get("stk_mouvements","?select=*&order=cree_le.desc&limit=1000"+(f.length?"&"+f.join("&"):""))).map(priceFilter(req.user)));
     }catch(e){fail(res,e,"Chargement des mouvements impossible");}
   });
+  // Réception : la case « En commande » se décoche toute seule.
+  const receptionFaite=pid=>patch("stk_pieces","?id=eq."+Number(pid)+"&en_commande=is.true",{en_commande:false,en_commande_le:null}).catch(()=>{});
   app.post("/api/stock/mouvements",requireAuth,need("stock_mouvements","create"),async(req,res)=>{
     try{
       const b=req.body||{},type=String(b.type||"");
@@ -756,6 +783,7 @@ export function registerStockRoutes(app,deps){
         machine_tag:txt(b.machine_tag,80)||null,cle:b.cle?("manuel:"+txt(b.cle,80)):null};
       const out=await apply(req.user,[op]);
       if(type==="AJUSTEMENT")audit(req.user,"ajustement","stk_mouvements",piece_id,{magasin_id,quantite,sens:op.sens,motif});
+      if(["ENTREE","INITIAL"].includes(type)||(type==="AJUSTEMENT"&&op.sens==="+"))await receptionFaite(piece_id);
       res.status(201).json(out);
     }catch(e){sendError(res,e,"Mouvement impossible");}
   });
@@ -1103,7 +1131,7 @@ export function registerStockRoutes(app,deps){
     return {pieces,soldes,cats,totals,links,mags:mags.filter(m=>scopeIds.has(Number(m.id))),
       moves:moves.filter(m=>scopeIds.has(Number(m.magasin_id))&&vis.has(m.piece_id))};
   }
-  function buildOverview({pieces,soldes,cats,totals,mags,moves},nbMois=6){
+  function buildOverview({pieces,soldes,cats,totals,mags,moves},nbMois=6,unitOf=null){
     const active=pieces.filter(p=>p.actif!==false),pm=new Map(pieces.map(p=>[p.id,p]));
     const alerts=computeAlerts(active,totals,consumptionByPiece(moves));
     let physique=0,reservee=0;for(const p of active){const t=totals.get(p.id);if(t){physique+=t.physique;reservee+=t.reservee;}}
@@ -1135,14 +1163,23 @@ export function registerStockRoutes(app,deps){
       historique:[...daily.values()],
       criticite:crit,
       alertes:alerts.slice(0,8),
-      couts:computeCosts(pieces,moves,new Date(),nbMois),periode_mois:nbMois,
+      couts:computeCosts(pieces,moves,new Date(),nbMois,unitOf),periode_mois:nbMois,
+      // Répartition Locale / Importée : nombre de pièces actives et valeur du stock physique (prix connu).
+      origines:["Locale","Importée",""].map(o=>{const list=active.filter(p=>(p.origine||"")===o);
+        return {origine:o||"Non précisée",pieces:list.length,quantite:list.reduce((t,p)=>t+num(totals.get(p.id)?.physique),0),
+          valeur:Math.round(list.reduce((t,p)=>t+num(totals.get(p.id)?.physique)*num(p.prix_unitaire),0))};}),
       recents:moves.slice(-8).reverse().map(m=>({...m,reference_piece:pm.get(m.piece_id)?.reference,designation:pm.get(m.piece_id)?.designation,
         magasin:mags.find(x=>x.id===m.magasin_id)?.code,libelle:MOVE_LABELS[m.type]}))
     };
   }
   app.get("/api/stock/overview",requireAuth,consult,async(req,res)=>{
     try{const mois=[3,6,12].includes(Number(req.query.mois))?Number(req.query.mois):6;
-      const o=buildOverview(narrow(await overview(req.user),req.query),mois);if(!can(req.user,"stock_couts","view"))o.couts=null;res.json(o);}catch(e){fail(res,e,"Vue d'ensemble du stock indisponible");}
+      const data=narrow(await overview(req.user),req.query);
+      const machUnit=new Map((await visibleMachineRows(req.user).catch(()=>[])).map(m=>[m.tag,m.unite]));
+      const magUnit=new Map((await magasinsWithUnits().catch(()=>[])).map(m=>[m.id,(m.unites||[])[0]]));
+      const unitOf=m=>machUnit.get(m.machine_tag)||magUnit.get(m.magasin_id)||null;
+      const o=buildOverview(data,mois,unitOf);
+      if(!can(req.user,"stock_couts","view")){o.couts=null;o.origines=o.origines.map(({valeur,...r})=>r);}res.json(o);}catch(e){fail(res,e,"Vue d'ensemble du stock indisponible");}
   });
   app.get("/api/stock/couts",requireAuth,need("stock_couts","view"),async(req,res)=>{
     try{const o=await overview(req.user);res.json(computeCosts(o.pieces,o.moves));}catch(e){fail(res,e,"Coûts indisponibles");}

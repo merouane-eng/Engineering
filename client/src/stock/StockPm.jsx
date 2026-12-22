@@ -23,20 +23,15 @@ function Upcoming({api,ctx,openPiece}){
   const act=async(n,kind)=>{setBusy(n.pm_id);try{await api("/api/stock/pm/"+n.pm_id+"/"+kind,{method:"POST",body:"{}"});
     setMsg({ok:kind==="reserver"?"Kit de la PM "+n.machine_tag+" réservé : il ne peut plus être pris par un autre WO ou une autre PM.":"Réservation libérée."});load();}
     catch(e){setMsg({err:e.message});}finally{setBusy(null);}};
-  const reserveAll=async()=>{const due=list.filter(n=>!n.statut.startsWith("Réservée")&&n.jours<=x.parametres.reservation_pm_jours);let ok=0,ko=[];
-    for(const n of due){try{await api("/api/stock/pm/"+n.pm_id+"/reserver",{method:"POST",body:"{}"});ok++;}catch(e){ko.push(n.machine_tag+" : "+e.message);}}
-    setMsg(ko.length?{err:ok+" kit(s) réservé(s). Échecs : "+ko.join(" · ")}:{ok:ok+" kit(s) réservé(s)."});load();};
   if(err)return <Notice message={{err}}/>;
   if(!x)return <div className="stk-skel tall"/>;
   const list=x.besoins.filter(n=>matches(q,n.machine_tag,n.machine_designation,n.frequence,n.lignes.map(l=>l.reference).join(" "))&&(!statut||n.statut===statut));
-  const due=list.filter(n=>!n.statut.startsWith("Réservée")&&n.jours<=x.parametres.reservation_pm_jours).length;
   return <>
     <div className="stk-toolbar wrap">
       <div className="stk-search"><Search/><input placeholder="Machine, fréquence, pièce…" value={q} onChange={e=>setQ(e.target.value)}/></div>
       <select value={statut} onChange={e=>setStatut(e.target.value)}><option value="">Tous les statuts</option>{["Non couverte","Partielle","Couverte","Réservée","Réservée partiellement"].map(s=><option key={s}>{s}</option>)}</select>
-      {canReserve&&due>0&&<button type="button" className="primary" onClick={reserveAll}><Lock/> Réserver les {due} kit(s) dus</button>}
     </div>
-    <div className="stk-flow"><span>1. Un kit de pièces est défini par machine (et fréquence)</span><span>2. Le stock est alloué aux PM par ordre de date</span><span>3. Réservation {x.parametres.reservation_pm_jours} j avant</span><span>4. À la réalisation, seule la consommation réelle est déduite</span></div>
+    <div className="stk-flow"><span>1. Un kit de pièces est défini par machine (et fréquence)</span><span>2. Le stock est alloué aux PM par ordre de date</span><span>3. À la réalisation, seule la consommation réelle est déduite</span></div>
     <Notice message={msg} onClose={()=>setMsg(null)}/>
     {!list.length?<div className="stk-empty"><CalendarClock/>Aucune PM planifiée avec kit sur les {x.parametres.horizon_pm_jours} prochains jours. Ajoutez des kits dans l'onglet « Kits par machine ».</div>:
     <div className="stk-pmList">{list.map(n=><article key={n.pm_id} className={"stk-pmCard "+pmTone(n.statut)}>
@@ -45,8 +40,7 @@ function Upcoming({api,ctx,openPiece}){
         <span className={"stk-badge "+pmTone(n.statut)}>{n.statut}</span></header>
       <ul>{n.lignes.map(l=><li key={l.piece_id}><button type="button" className="stk-link" onClick={()=>openPiece(l.piece_id)}>{l.reference}</button><span>{l.designation}</span>
         <span className="q">× {fmt(l.quantite)}</span>{l.reservee>0&&<span className="stk-badge info">réservé {fmt(l.reservee)}</span>}{l.manque>0&&<span className="stk-badge bad">manque {fmt(l.manque)}</span>}</li>)}</ul>
-      {canReserve&&<footer>{n.demande_id?<><span className="stk-meta">Réservation {n.demande_numero}</span><button type="button" className="stk-ghost" disabled={busy===n.pm_id} onClick={()=>act(n,"liberer")}><Unlock/> Libérer</button></>
-        :<button type="button" className="primary" disabled={busy===n.pm_id||n.statut==="Non couverte"} onClick={()=>act(n,"reserver")}><Lock/> Réserver le kit</button>}</footer>}
+      {canReserve&&n.demande_id&&<footer><span className="stk-meta">Ancienne réservation {n.demande_numero}</span><button type="button" className="stk-ghost" disabled={busy===n.pm_id} onClick={()=>act(n,"liberer")}><Unlock/> Libérer</button></footer>}
     </article>)}</div>}
   </>;
 }

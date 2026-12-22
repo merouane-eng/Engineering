@@ -56,7 +56,7 @@ export function PartsCatalogue({api,ctx,pieces,reloadPieces,openPiece}){
   const [sel,setSel]=useState(()=>new Set()),[size,setSize]=useState(()=>localStorage.getItem("qr_piece_size")||"small"),[copies,setCopies]=useState(1),[busy,setBusy]=useState(false),[grouped,setGrouped]=useState(()=>localStorage.getItem("stk_cat_group")!=="0");
   const units=[...new Set(pieces.flatMap(unitsOf))].sort();
   const topOf=p=>{const c=ctx.categories.find(x=>x.id===p.categorie_id);return c?.parent_id?ctx.categories.find(x=>x.id===c.parent_id):c;};
-  const list=pieces.filter(p=>matches(q,p.reference,p.designation,p.fabricant,p.ref_fabricant,p.numero_ca,p.modele,p.sous_categorie,p.fournisseur,p.pays_origine,p.machines.join(" "))&&(!cat||String(p.categorie_id)===cat||String(ctx.categories.find(c=>c.id===p.categorie_id)?.parent_id)===cat)&&(!crit||p.criticite===crit)
+  const list=pieces.filter(p=>matches(q,p.reference,p.designation,p.fabricant,p.ref_fabricant,p.numero_ca,p.code_article,p.modele,p.sous_categorie,p.fournisseur,p.pays_origine,p.machines.join(" "))&&(!cat||String(p.categorie_id)===cat||String(ctx.categories.find(c=>c.id===p.categorie_id)?.parent_id)===cat)&&(!crit||p.criticite===crit)
     &&(!etat||status(p)[0]===etat)&&(actifs!=="1"||p.actif!==false)&&(!unit||(unit==="-"?!unitsOf(p).length:unitsOf(p).includes(unit)))&&(!mag||String(p.magasin_id)===mag)&&(!orig||(orig==="-"?!p.origine:p.origine===orig))).sort((a,b)=>a.reference.localeCompare(b.reference));
   // Regroupement : tri par catégorie puis référence, pour que chaque page garde ses catégories ensemble.
   const catKey=p=>topOf(p)?.nom||"Sans catégorie";
@@ -238,6 +238,8 @@ export function PartForm({api,ctx,initial,onClose,onDone}){
       <Field label="Fabricant"><input value={d.fabricant||""} onChange={e=>set("fabricant",e.target.value)}/></Field>
       <Field label="Référence fabricant"><input value={d.ref_fabricant||""} onChange={e=>set("ref_fabricant",e.target.value)}/></Field>
       <Field label="N° de commande d'achat (CA)" hint="Facultatif."><input value={d.numero_ca||""} onChange={e=>set("numero_ca",e.target.value.toUpperCase())} maxLength={60}/></Field>
+      <Field label="Code ERP" hint="Facultatif."><input value={d.code_erp??d.code_article??""} onChange={e=>set("code_erp",e.target.value.toUpperCase())} maxLength={60}/></Field>
+      <Field label="Réapprovisionnement"><label className="stk-check stk-orderChk"><input type="checkbox" checked={Boolean(d.en_commande)} onChange={e=>set("en_commande",e.target.checked)}/> En commande <small>Se décoche toute seule à la réception.</small></label></Field>
       <Field label="Modèle"><input value={d.modele||""} onChange={e=>set("modele",e.target.value)}/></Field>
       <Field label="Unité de mesure"><select value={d.unite||"Pièce"} onChange={e=>set("unite",e.target.value)}>{ctx.unites_mesure.filter(u=>u.actif!==false||u.code===d.unite).map(u=><option key={u.code} value={u.code}>{u.libelle}</option>)}</select></Field>
       <Field label="N° de série (facultatif)"><input value={d.numero_serie||""} onChange={e=>set("numero_serie",e.target.value)}/></Field>
@@ -337,7 +339,7 @@ export function PartDetail({api,ctx,id,reference,onClose,reloadPieces,onNavigate
       <div className="stk-detailInfo">
         <div className="stk-chips"><span className={"stk-badge "+tone}>{s}</span><Badge value={p.criticite} label={"Criticité "+critLabel(p.criticite)}/>{p.actif===false&&<span className="stk-badge muted">Inactive</span>}</div>
         <dl><dt>Catégorie</dt><dd>{[p.categorie,p.sous_categorie].filter(Boolean).join(" / ")||"—"}</dd><dt>Fabricant</dt><dd>{p.fabricant||"—"}</dd>
-          <dt>Réf. fabricant</dt><dd>{p.ref_fabricant||"—"}</dd><dt>N° CA</dt><dd>{p.numero_ca||"—"}</dd><dt>Modèle</dt><dd>{p.modele||"—"}</dd><dt>Unité de mesure</dt><dd>{p.unite}</dd>
+          <dt>Réf. fabricant</dt><dd>{p.ref_fabricant||"—"}</dd><dt>N° CA</dt><dd>{p.numero_ca||"—"}</dd><dt>Code ERP</dt><dd>{p.code_article||"—"}</dd><dt>En commande</dt><dd>{p.en_commande?"Oui":"Non"}</dd><dt>Modèle</dt><dd>{p.modele||"—"}</dd><dt>Unité de mesure</dt><dd>{p.unite}</dd>
           <dt>Unités dédiées</dt><dd>{unitsOf(p).length?unitsOf(p).map(u=>localisationName(u)||u).join(", "):"Commune à toutes"}</dd><dt>Magasin dédié</dt><dd>{placeLabel(p,ctx)||"—"}</dd>{p.numero_serie&&<><dt>N° série</dt><dd>{p.numero_serie}</dd></>}
           <dt>Origine</dt><dd>{p.origine?<span className={"stk-badge "+(p.origine==="Importée"?"info":"ok")}>{p.origine}</span>:"—"}{p.pays_origine?" "+p.pays_origine:""}</dd>
           {p.fournisseur&&<><dt>Fournisseur</dt><dd>{p.fournisseur}</dd></>}{p.delai_appro_jours!=null&&<><dt>Délai d'appro.</dt><dd>{p.delai_appro_jours} j</dd></>}</dl>
@@ -351,8 +353,8 @@ export function PartDetail({api,ctx,id,reference,onClose,reloadPieces,onNavigate
       <div><span>Stock minimum</span><strong>{fmt(p.stock_min)}</strong></div>{ctx.droits.stock_couts?.view&&<div><span>Prix unitaire</span><strong>{p.prix_unitaire!=null?money(p.prix_unitaire):"—"}</strong>
         {p.devise&&p.devise!=="DZD"&&p.prix_devise!=null&&<small className="stk-fxNote">{Number(p.prix_devise).toLocaleString("fr-FR",{minimumFractionDigits:2})} {p.devise==="USD"?"$":"€"} × {Number(p.taux_change).toLocaleString("fr-FR")}</small>}</div>}</div>
     <div className="stk-subtabs" role="tablist">{[["stock","Stock par magasin"],["machines","Machines ("+p.machines.length+")"],["historique","Historique ("+p.mouvements.length+")"]].map(([k,l])=><button key={k} type="button" className={tab===k?"active":""} onClick={()=>setTab(k)}>{l}</button>)}</div>
-    {tab==="stock"&&(p.stock.length?<div className="tableWrap stk-table"><table><thead><tr><th>Magasin</th><th>Emplacements</th><th className="num">Physique</th><th className="num">Réservé</th><th className="num">Disponible</th></tr></thead>
-      <tbody>{p.stock.map(s=><tr key={s.magasin_id}><td><strong>{s.code}</strong><small>{s.nom}</small></td><td>{s.emplacements.map((e,i)=><span key={i} className="stk-chip">{e.code} · {fmt(e.qte)}</span>)}</td><td className="num">{fmt(s.physique)}</td><td className="num">{fmt(s.reservee)}</td><td className="num strong">{fmt(s.disponible)}</td></tr>)}</tbody></table></div>
+    {tab==="stock"&&(p.stock.length?<div className="tableWrap stk-table"><table><thead><tr><th>Magasin</th><th>Emplacements</th><th className="num">Physique</th><th className="num">Disponible</th></tr></thead>
+      <tbody>{p.stock.map(s=><tr key={s.magasin_id}><td><strong>{s.code}</strong><small>{s.nom}</small></td><td>{s.emplacements.map((e,i)=><span key={i} className="stk-chip">{e.code} · {fmt(e.qte)}</span>)}</td><td className="num">{fmt(s.physique)}</td><td className="num strong">{fmt(s.disponible)}</td></tr>)}</tbody></table></div>
       :<div className="stk-empty">Aucun stock enregistré pour cette pièce.</div>)}
     {tab==="machines"&&<>
       {p.machines.length?<div className="tableWrap stk-table"><table><thead><tr><th>Machine</th><th>Localisation</th><th className="num">Qté / machine</th><th>Critique</th><th className="num">Consommé</th><th/></tr></thead>
