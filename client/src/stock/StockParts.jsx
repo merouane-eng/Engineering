@@ -3,7 +3,7 @@ import React,{useEffect,useMemo,useState} from "react";
 import {Search,Plus,Package,Pencil,QrCode,Printer,Download,Trash2,Link2,FileText,Wrench,MapPin,Users,ClipboardList,LayoutGrid,List,ChevronLeft,ChevronRight,ChevronsLeft,ChevronsRight} from "lucide-react";
 import {localisationName} from "../locationModel.js";
 import {UnitPicker} from "./UnitPicker.jsx";
-import {fmt,money,dateTime,matches,Modal,Badge,Notice,Field,ExcelTools,critLabel,CritOptions} from "./stockShared.jsx";
+import {fmt,money,dateTime,matches,Modal,Badge,Notice,Field,ExcelTools,critLabel,CritOptions,CritPicker} from "./stockShared.jsx";
 import {partQrDataUrl,partUrl} from "../qr/qrModel.js";
 import {printQrLabels,LABEL_SIZES,sizeHint} from "../qr/qrLabels.js";
 import "../qr/qr.css";
@@ -51,18 +51,18 @@ function Pager({info,total,onPage}){
 }
 
 export function PartsCatalogue({api,ctx,pieces,reloadPieces,openPiece}){
-  const [q,setQ]=useState(""),[cat,setCat]=useState(""),[crit,setCrit]=useState(""),[etat,setEtat]=useState(""),[actifs,setActifs]=useState("1"),[unit,setUnit]=useState(""),[mag,setMag]=useState(""),[edit,setEdit]=useState(null),[msg,setMsg]=useState(null);
+  const [q,setQ]=useState(""),[cat,setCat]=useState(""),[crit,setCrit]=useState(""),[etat,setEtat]=useState(""),[actifs,setActifs]=useState("1"),[unit,setUnit]=useState(""),[mag,setMag]=useState(""),[orig,setOrig]=useState(""),[edit,setEdit]=useState(null),[msg,setMsg]=useState(null);
   const [view,setView]=useState(()=>localStorage.getItem("stk_parts_view")==="liste"?"liste":"cartes"),[page,setPage]=useState(1);
   const [sel,setSel]=useState(()=>new Set()),[size,setSize]=useState(()=>localStorage.getItem("qr_piece_size")||"small"),[copies,setCopies]=useState(1),[busy,setBusy]=useState(false),[grouped,setGrouped]=useState(()=>localStorage.getItem("stk_cat_group")!=="0");
   const units=[...new Set(pieces.flatMap(unitsOf))].sort();
   const topOf=p=>{const c=ctx.categories.find(x=>x.id===p.categorie_id);return c?.parent_id?ctx.categories.find(x=>x.id===c.parent_id):c;};
-  const list=pieces.filter(p=>matches(q,p.reference,p.designation,p.fabricant,p.ref_fabricant,p.modele,p.sous_categorie,p.machines.join(" "))&&(!cat||String(p.categorie_id)===cat||String(ctx.categories.find(c=>c.id===p.categorie_id)?.parent_id)===cat)&&(!crit||p.criticite===crit)
-    &&(!etat||status(p)[0]===etat)&&(actifs!=="1"||p.actif!==false)&&(!unit||(unit==="-"?!unitsOf(p).length:unitsOf(p).includes(unit)))&&(!mag||String(p.magasin_id)===mag)).sort((a,b)=>a.reference.localeCompare(b.reference));
+  const list=pieces.filter(p=>matches(q,p.reference,p.designation,p.fabricant,p.ref_fabricant,p.modele,p.sous_categorie,p.fournisseur,p.pays_origine,p.machines.join(" "))&&(!cat||String(p.categorie_id)===cat||String(ctx.categories.find(c=>c.id===p.categorie_id)?.parent_id)===cat)&&(!crit||p.criticite===crit)
+    &&(!etat||status(p)[0]===etat)&&(actifs!=="1"||p.actif!==false)&&(!unit||(unit==="-"?!unitsOf(p).length:unitsOf(p).includes(unit)))&&(!mag||String(p.magasin_id)===mag)&&(!orig||(orig==="-"?!p.origine:p.origine===orig))).sort((a,b)=>a.reference.localeCompare(b.reference));
   // Regroupement : tri par catégorie puis référence, pour que chaque page garde ses catégories ensemble.
   const catKey=p=>topOf(p)?.nom||"Sans catégorie";
   const ordered=useMemo(()=>grouped?[...list].sort((a,b)=>{const x=catKey(a),y=catKey(b);
     return x===y?0:x==="Sans catégorie"?1:y==="Sans catégorie"?-1:x.localeCompare(y);}):list,[list,grouped]);
-  useEffect(()=>{setPage(1);},[q,cat,crit,etat,actifs,unit,mag,grouped,view]);
+  useEffect(()=>{setPage(1);},[q,cat,crit,etat,actifs,unit,mag,orig,grouped,view]);
   const info=pageSlice(ordered,page,PER_PAGE[view]),shown=info.items;
   const goPage=n=>{setPage(n);document.querySelector(".stk-partsTop")?.scrollIntoView({block:"start",behavior:"smooth"});};
   const qr=usePartQrs(view==="cartes"?shown.map(p=>p.reference):[]);
@@ -86,6 +86,7 @@ export function PartsCatalogue({api,ctx,pieces,reloadPieces,openPiece}){
       <select value={etat} onChange={e=>setEtat(e.target.value)}><option value="">Tous les états</option><option>Disponible</option><option>Sous le minimum</option><option>Rupture</option></select>
       <select value={unit} onChange={e=>setUnit(e.target.value)} aria-label="Unité"><option value="">Toutes unités</option><option value="-">Pièces communes</option>{units.map(u=><option key={u} value={u}>{unitName(u)}</option>)}</select>
       <select value={mag} onChange={e=>setMag(e.target.value)} aria-label="Magasin"><option value="">Tous magasins</option>{ctx.magasins.filter(m=>ctx.admin||ctx.mes_magasins.includes(m.id)).map(m=><option key={m.id} value={m.id}>{m.code}</option>)}</select>
+      <select value={orig} onChange={e=>setOrig(e.target.value)} aria-label="Origine"><option value="">Locales et importées</option><option value="Locale">Locales</option><option value="Importée">Importées</option><option value="-">Origine non précisée</option></select>
       <select value={actifs} onChange={e=>setActifs(e.target.value)}><option value="1">Actives</option><option value="">Toutes</option></select>
       <div className="stk-viewSwitch" role="group" aria-label="Affichage">
         <button type="button" className={view==="cartes"?"active":""} aria-pressed={view==="cartes"} onClick={()=>pickView("cartes")} title="Cartes (10 par page)"><LayoutGrid/> Cartes</button>
@@ -172,7 +173,10 @@ function PartCard({p,ctx,qr,selected,onToggle,onOpen}){
 }
 
 export function PartForm({api,ctx,initial,onClose,onDone}){
-  const [d,setD]=useState({...initial,documents:initial.documents||[],unites_affectees:unitsOf(initial)}),[busy,setBusy]=useState(false),[err,setErr]=useState("");
+  const [d,setD]=useState({...initial,documents:initial.documents||[],unites_affectees:unitsOf(initial),origine:initial.origine||"",devise:initial.devise||"DZD",
+    prix_devise:initial.prix_devise??""}),[busy,setBusy]=useState(false),[err,setErr]=useState(""),[rates,setRates]=useState(null);
+  const canPrice=Boolean(ctx.droits.stock_couts?.edit);
+  useEffect(()=>{if(canPrice)api("/api/stock/taux").then(setRates).catch(()=>setRates({taux:{},erreur:"indisponible"}));},[]);
   const set=(k,v)=>setD(x=>({...x,[k]:v}));
   // Catégorie principale + sous-catégorie choisie dans les sous-catégories créées dans l'écran Catégories.
   const tops=ctx.categories.filter(c=>!c.parent_id&&(c.actif!==false||c.id===Number(d.categorie_id)));
@@ -192,7 +196,8 @@ export function PartForm({api,ctx,initial,onClose,onDone}){
   const qVal=d.qte_physique??(qMag?qCur:"");
   const submit=async()=>{setBusy(true);setErr("");try{
     const changed=d.id&&canFix&&d.qte_physique!==undefined&&d.qte_physique!==""&&Number(d.qte_physique)!==qCur;
-    const {stock,mouvements,qte_physique,...rest}=d;
+    const {stock,mouvements,qte_physique,...all}=d;
+    const rest=d.devise==="DZD"?{...all,prix_devise:undefined}:{...all,prix_unitaire:undefined};
     const payload=changed?{...rest,qte_physique:Number(d.qte_physique),qte_magasin_id:qMag}:rest;
     const out=await api(d.id?"/api/stock/pieces/"+d.id:"/api/stock/pieces",{method:d.id?"PUT":"POST",body:JSON.stringify(payload)});
     onDone(out?.avertissement?{err:out.avertissement}:{ok:d.id?"Pièce "+d.reference+" modifiée"+(changed?" : stock physique dans "+(qMagInfo?.code||"le magasin")+" passé de "+fmt(qCur)+" à "+fmt(d.qte_physique)+".":"."):"Pièce "+(d.reference||"")+" créée"+(Number(d.qte_initiale)>0?" avec "+d.qte_initiale+" en stock dans "+(mag?.code||"le magasin")+".":".")});}
@@ -212,7 +217,7 @@ export function PartForm({api,ctx,initial,onClose,onDone}){
       <Field label="Modèle"><input value={d.modele||""} onChange={e=>set("modele",e.target.value)}/></Field>
       <Field label="Unité de mesure"><select value={d.unite||"Pièce"} onChange={e=>set("unite",e.target.value)}>{ctx.unites_mesure.filter(u=>u.actif!==false||u.code===d.unite).map(u=><option key={u.code} value={u.code}>{u.libelle}</option>)}</select></Field>
       <Field label="N° de série (facultatif)"><input value={d.numero_serie||""} onChange={e=>set("numero_serie",e.target.value)}/></Field>
-      <Field label="Criticité"><select value={d.criticite} onChange={e=>set("criticite",e.target.value)}><CritOptions/></select></Field>
+      <div className="stk-field full"><span>Criticité</span><CritPicker value={d.criticite} onChange={v=>set("criticite",v)}/></div>
       <Field label="Description technique" full><textarea rows={3} value={d.description||""} onChange={e=>set("description",e.target.value)}/></Field>
     </div>
     <h4 className="stk-formTitle">Unités et magasin dédiés</h4>
@@ -224,6 +229,18 @@ export function PartForm({api,ctx,initial,onClose,onDone}){
       <Field label="Emplacement"><select value={d.emplacement_id||""} onChange={e=>set("emplacement_id",e.target.value)} disabled={!mag}><option value="">{mag?"—":"Choisissez d'abord un magasin"}</option>
         {(mag?.emplacements||[]).filter(e=>e.actif!==false||e.id===Number(d.emplacement_id)).map(e=><option key={e.id} value={e.id}>{e.code}{e.nom?" — "+e.nom:""}</option>)}</select></Field>
     </div>
+    <h4 className="stk-formTitle">Origine et approvisionnement</h4>
+    <div className="stk-form">
+      <div className="stk-field"><span>Origine</span><div className="stk-seg" role="radiogroup" aria-label="Origine">
+        {[["","Non précisée"],["Locale","Locale"],["Importée","Importée"]].map(([k,l])=><button type="button" key={l} role="radio" aria-checked={d.origine===k} className={d.origine===k?"on":""}
+          onClick={()=>setD(x=>({...x,origine:k,pays_origine:k==="Locale"&&!x.pays_origine?"Algérie":k==="Importée"&&x.pays_origine==="Algérie"?"":x.pays_origine,
+            devise:k==="Importée"&&x.devise==="DZD"&&!x.prix_unitaire?"USD":x.devise}))}>{l}</button>)}</div></div>
+      <Field label="Pays d'origine"><input value={d.pays_origine||""} onChange={e=>set("pays_origine",e.target.value)} list="stk-pays" maxLength={80} placeholder={d.origine==="Importée"?"ex. Allemagne":"Algérie"}/>
+        <datalist id="stk-pays">{PAYS.map(p=><option key={p} value={p}/>)}</datalist></Field>
+      <Field label="Fournisseur"><input value={d.fournisseur||""} onChange={e=>set("fournisseur",e.target.value)} maxLength={160}/></Field>
+      <Field label="Délai d'approvisionnement (jours)" hint={d.origine==="Importée"?"Commande, transport et dédouanement compris.":"Entre la commande et la réception."}>
+        <input type="number" min="0" max="3650" step="1" inputMode="numeric" value={d.delai_appro_jours??""} onChange={e=>set("delai_appro_jours",e.target.value)} placeholder={d.origine==="Importée"?"ex. 60":"ex. 7"}/></Field>
+    </div>
     <h4 className="stk-formTitle">Stock</h4>
     <div className="stk-form">
       <Field label="Stock minimum" hint="En dessous, la pièce passe en alerte."><input type="number" min="0" step="any" value={d.stock_min??""} onChange={e=>set("stock_min",e.target.value)}/></Field>
@@ -231,7 +248,7 @@ export function PartForm({api,ctx,initial,onClose,onDone}){
           <input type="number" min={qRes||0} step="any" value={qVal} disabled={!canFix} onChange={e=>set("qte_physique",e.target.value)}/></Field>
         :<Field label="Stock physique (quantité disponible)" hint={!canQty?"Saisie réservée aux utilisateurs autorisés à faire des mouvements.":!mag?"Choisissez le magasin dédié pour enregistrer la quantité.":"Enregistrée comme stock initial dans "+mag.code+"."}>
           <input type="number" min="0" step="any" value={d.qte_initiale??""} disabled={!canQty||!mag} onChange={e=>set("qte_initiale",e.target.value)} placeholder="0"/></Field>}
-      {ctx.droits.stock_couts?.edit&&<Field label="Prix unitaire (DA, facultatif)" hint="Sert au calcul du coût de maintenance des sorties WO, PM et bons."><input type="number" min="0" step="0.01" inputMode="decimal" value={d.prix_unitaire??""} onChange={e=>set("prix_unitaire",e.target.value)} placeholder="Non renseigné"/></Field>}
+      {canPrice&&<PriceFields d={d} set={set} rates={rates} initial={initial}/>}
     </div>
     <h4 className="stk-formTitle">Documents</h4>
     <div className="stk-form">
@@ -278,7 +295,9 @@ export function PartDetail({api,ctx,id,reference,onClose,reloadPieces,onNavigate
         <div className="stk-chips"><span className={"stk-badge "+tone}>{s}</span><Badge value={p.criticite} label={"Criticité "+critLabel(p.criticite)}/>{p.actif===false&&<span className="stk-badge muted">Inactive</span>}</div>
         <dl><dt>Catégorie</dt><dd>{[p.categorie,p.sous_categorie].filter(Boolean).join(" / ")||"—"}</dd><dt>Fabricant</dt><dd>{p.fabricant||"—"}</dd>
           <dt>Réf. fabricant</dt><dd>{p.ref_fabricant||"—"}</dd><dt>Modèle</dt><dd>{p.modele||"—"}</dd><dt>Unité de mesure</dt><dd>{p.unite}</dd>
-          <dt>Unités dédiées</dt><dd>{unitsOf(p).length?unitsOf(p).map(u=>localisationName(u)||u).join(", "):"Commune à toutes"}</dd><dt>Magasin dédié</dt><dd>{placeLabel(p,ctx)||"—"}</dd>{p.numero_serie&&<><dt>N° série</dt><dd>{p.numero_serie}</dd></>}</dl>
+          <dt>Unités dédiées</dt><dd>{unitsOf(p).length?unitsOf(p).map(u=>localisationName(u)||u).join(", "):"Commune à toutes"}</dd><dt>Magasin dédié</dt><dd>{placeLabel(p,ctx)||"—"}</dd>{p.numero_serie&&<><dt>N° série</dt><dd>{p.numero_serie}</dd></>}
+          <dt>Origine</dt><dd>{p.origine?<span className={"stk-badge "+(p.origine==="Importée"?"info":"ok")}>{p.origine}</span>:"—"}{p.pays_origine?" "+p.pays_origine:""}</dd>
+          {p.fournisseur&&<><dt>Fournisseur</dt><dd>{p.fournisseur}</dd></>}{p.delai_appro_jours!=null&&<><dt>Délai d'appro.</dt><dd>{p.delai_appro_jours} j</dd></>}</dl>
         {p.description&&<p className="stk-desc">{p.description}</p>}
         {p.documents?.length>0&&<div className="stk-chips">{p.documents.map((d,i)=><a key={i} className="stk-chip" href={d.url} target="_blank" rel="noreferrer"><FileText/>{d.nom||"Document"}</a>)}</div>}
       </div>
@@ -286,7 +305,8 @@ export function PartDetail({api,ctx,id,reference,onClose,reloadPieces,onNavigate
         <a className="stk-mini" href={qr} download={"QR_"+p.reference+".png"}><Download/> PNG</a></div><small>{partUrl(p.reference).replace(/^https?:\/\//,"")}</small></div>}
     </div>
     <div className="stk-kpiRow"><div><span>Physique</span><strong>{fmt(p.physique)}</strong></div><div><span>Réservé</span><strong>{fmt(p.reservee)}</strong></div><div><span>Disponible</span><strong>{fmt(p.disponible)}</strong></div>
-      <div><span>Stock minimum</span><strong>{fmt(p.stock_min)}</strong></div>{ctx.droits.stock_couts?.view&&<div><span>Prix unitaire</span><strong>{p.prix_unitaire!=null?money(p.prix_unitaire):"—"}</strong></div>}</div>
+      <div><span>Stock minimum</span><strong>{fmt(p.stock_min)}</strong></div>{ctx.droits.stock_couts?.view&&<div><span>Prix unitaire</span><strong>{p.prix_unitaire!=null?money(p.prix_unitaire):"—"}</strong>
+        {p.devise&&p.devise!=="DZD"&&p.prix_devise!=null&&<small className="stk-fxNote">{Number(p.prix_devise).toLocaleString("fr-FR",{minimumFractionDigits:2})} {p.devise==="USD"?"$":"€"} × {Number(p.taux_change).toLocaleString("fr-FR")}</small>}</div>}</div>
     <div className="stk-subtabs" role="tablist">{[["stock","Stock par magasin"],["machines","Machines ("+p.machines.length+")"],["historique","Historique ("+p.mouvements.length+")"]].map(([k,l])=><button key={k} type="button" className={tab===k?"active":""} onClick={()=>setTab(k)}>{l}</button>)}</div>
     {tab==="stock"&&(p.stock.length?<div className="tableWrap stk-table"><table><thead><tr><th>Magasin</th><th>Emplacements</th><th className="num">Physique</th><th className="num">Réservé</th><th className="num">Disponible</th></tr></thead>
       <tbody>{p.stock.map(s=><tr key={s.magasin_id}><td><strong>{s.code}</strong><small>{s.nom}</small></td><td>{s.emplacements.map((e,i)=><span key={i} className="stk-chip">{e.code} · {fmt(e.qte)}</span>)}</td><td className="num">{fmt(s.physique)}</td><td className="num">{fmt(s.reservee)}</td><td className="num strong">{fmt(s.disponible)}</td></tr>)}</tbody></table></div>
@@ -316,4 +336,33 @@ export function PartScan({api,reference,onClose,onNavigate}){
   if(err)return <div className="stk"><Notice message={{err}}/><button type="button" className="stk-ghost" onClick={onClose}>Fermer</button></div>;
   if(!ctx)return <div className="stk"><div className="stk-skel"/></div>;
   return <div className="stk"><PartDetail api={api} ctx={ctx} reference={reference} onClose={onClose} onNavigate={onNavigate}/></div>;
+}
+
+const PAYS=["Algérie","Allemagne","France","Italie","Espagne","Suisse","Belgique","Pays-Bas","Royaume-Uni","Suède","Danemark","Autriche","Turquie","Chine","Inde","Japon","Corée du Sud","Taïwan","États-Unis","Canada","Tunisie","Maroc","Égypte","Émirats arabes unis"];
+const moneyIn=(v,c)=>Number(v).toLocaleString("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:2})+" "+(c==="DZD"?"DA":c==="USD"?"$":"€");
+// Prix : en DA, ou en dollar / euro converti automatiquement en DA au taux du jour (figé à l'enregistrement).
+function PriceFields({d,set,rates,initial}){
+  const foreign=d.devise!=="DZD",r=rates?.taux?.[d.devise];
+  const same=initial.devise===d.devise&&String(initial.prix_devise??"")===String(d.prix_devise??"")&&initial.taux_change!=null;
+  const rate=same&&!d.reconvertir?{taux:Number(initial.taux_change),maj_le:initial.taux_date,source:"enregistré"}:r;
+  const pd=Number(String(d.prix_devise??"").replace(",","."));
+  const conv=foreign&&rate&&d.prix_devise!==""&&pd>=0?Math.round(pd*rate.taux*100)/100:null;
+  const when=x=>x?new Date(x).toLocaleString("fr-FR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"";
+  return <>
+    <Field label="Devise du prix"><select value={d.devise} onChange={e=>set("devise",e.target.value)}>
+      <option value="DZD">Dinar algérien (DA)</option><option value="USD">Dollar américain ($)</option><option value="EUR">Euro (€)</option></select></Field>
+    {!foreign?<Field label="Prix unitaire (DA, facultatif)" hint="Sert au calcul du coût de maintenance des sorties WO, PM et bons.">
+        <input type="number" min="0" step="0.01" inputMode="decimal" value={d.prix_unitaire??""} onChange={e=>set("prix_unitaire",e.target.value)} placeholder="Non renseigné"/></Field>
+      :<Field label={"Prix unitaire en "+(d.devise==="USD"?"dollars ($)":"euros (€)")} hint="Le prix en DA est calculé automatiquement et figé à l'enregistrement.">
+        <input type="number" min="0" step="0.01" inputMode="decimal" value={d.prix_devise??""} onChange={e=>set("prix_devise",e.target.value)} placeholder="ex. 18.50"/></Field>}
+    {foreign&&<div className="stk-field full"><div className="stk-fx" aria-live="polite">
+      {!rates?<span>Chargement du taux de change…</span>
+        :!rate?<span className="stk-fxErr">Taux {d.devise} → DA indisponible pour le moment. Un administrateur peut le fixer dans Stock › Paramètres › Taux de change.</span>
+        :<><span className="stk-fxRate">1 {d.devise==="USD"?"$":"€"} = <strong>{moneyIn(rate.taux,"DZD")}</strong>
+            <small>{rate.source==="manuel"?"taux fixé à la main":rate.source==="enregistré"?"taux enregistré avec la pièce":"taux automatique"}{rate.maj_le?" · "+when(rate.maj_le):""}</small></span>
+          <span className="stk-fxResult">{conv!=null?<>Prix en DA : <strong>{moneyIn(conv,"DZD")}</strong></>:"Saisissez le prix pour voir sa valeur en DA."}</span></>}
+      {same&&r&&Number(initial.taux_change)!==Number(r.taux)&&<label className="stk-check"><input type="checkbox" checked={Boolean(d.reconvertir)} onChange={e=>set("reconvertir",e.target.checked)}/>
+        Recalculer au taux du jour (1 {d.devise==="USD"?"$":"€"} = {moneyIn(r.taux,"DZD")})</label>}
+    </div></div>}
+  </>;
 }

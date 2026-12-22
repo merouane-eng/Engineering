@@ -31,6 +31,18 @@ export const Badge=({value,tone,label})=><span className={"stk-badge "+(tone||TO
 // Criticité affichée A / B / C (valeurs enregistrées inchangées : Haute / Moyenne / Basse).
 export const CRITICITE_LABELS={Haute:"A",Moyenne:"B",Basse:"C"};
 export const critLabel=v=>CRITICITE_LABELS[v||"Moyenne"]||v||"B";
+// Définition courte de chaque classe de criticité (affichée dans le formulaire de pièce).
+export const CRITICITE_DEFS={
+  Haute:["A","La plus critique","Sa panne arrête une machine critique ou une ligne, ou touche la qualité ou la sécurité. Difficile à remplacer : toujours en stock."],
+  Moyenne:["B","Criticité moyenne","Sa panne ralentit ou dégrade la production, mais un contournement existe. Stock selon la consommation."],
+  Basse:["C","Faible criticité","Sans effet direct sur la production, facile à trouver chez un fournisseur. Achat à la demande."]
+};
+export function CritPicker({value,onChange}){
+  const v=value||"Moyenne";
+  return <div className="stk-critPick" role="radiogroup" aria-label="Criticité">{Object.entries(CRITICITE_DEFS).map(([k,[l,t,def]])=>
+    <button type="button" key={k} role="radio" aria-checked={v===k} className={"stk-critOpt crit-"+l.toLowerCase()+(v===k?" on":"")} onClick={()=>onChange(k)}>
+      <span className="stk-critLetter">{l}</span><span className="stk-critText"><strong>{t}</strong><small>{def}</small></span></button>)}</div>;
+}
 export const CritOptions=()=><>{Object.entries(CRITICITE_LABELS).map(([v,l])=><option key={v} value={v}>{l}</option>)}</>;
 
 export function Notice({message,onClose}){

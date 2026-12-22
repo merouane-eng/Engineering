@@ -105,7 +105,8 @@ const remoteResources = new Map([
   ...STOCK_TABLES.map(table=>[table,["stk_piece_machines","stk_magasin_unites","stk_emplacements","stk_bons"].includes(table)?"GET POST PATCH DELETE":"GET POST PATCH"]),
   ["rpc/stk_appliquer", "POST"],
   ["stk_acces", "GET POST DELETE"],
-  ["stk_magasin_personnes", "GET POST DELETE"], // responsables et magasiniers de chaque magasin // liste nominative d'accès au Stock (admins seuls, server/stockAccess.js)
+  ["stk_magasin_personnes", "GET POST DELETE"],
+  ["stk_taux_change", "GET POST PATCH"], // taux USD/EUR → DA (server/stockDevise.js) // responsables et magasiniers de chaque magasin // liste nominative d'accès au Stock (admins seuls, server/stockAccess.js)
   // Skill matrix : l'admin peut supprimer un élément (ses évaluations partent avec, l'historique reste).
   ["skm_elements", "GET POST PATCH DELETE"],
   ["skm_evaluations", "GET POST PATCH DELETE"],

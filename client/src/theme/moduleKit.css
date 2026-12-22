@@ -309,3 +309,37 @@
 .stk .stk-peopleOpt strong{font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .stk .stk-peopleOpt small{font-size:12px;color:var(--apx-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .stk .stk-peopleNone{padding:10px;color:var(--apx-muted);font-size:13px}
+
+/* Criticité A / B / C avec définition */
+.stk .stk-critPick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.stk .stk-critOpt{display:flex;align-items:flex-start;gap:10px;min-width:0;min-height:44px;padding:10px 12px;text-align:left;border-radius:10px;cursor:pointer;
+  border:1.5px solid var(--apx-border);background:var(--apx-surface);color:var(--apx-text);transition:border-color .15s,background .15s}
+.stk .stk-critOpt:hover{border-color:color-mix(in srgb,var(--apx-mod-stock) 45%,var(--apx-border))}
+.stk .stk-critOpt.on{border-color:var(--apx-mod-stock);background:var(--apx-mod-stock-soft)}
+.stk .stk-critOpt:focus-visible{outline:2px solid var(--apx-mod-stock);outline-offset:2px}
+.stk .stk-critLetter{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:8px;font-weight:800;font-size:15px;color:var(--apx-surface)}
+.stk .crit-a .stk-critLetter{background:var(--apx-danger)}
+.stk .crit-b .stk-critLetter{background:var(--apx-warning)}
+.stk .crit-c .stk-critLetter{background:var(--apx-success)}
+.stk .stk-critText{display:grid;gap:2px;min-width:0}
+.stk .stk-critText strong{font-size:13.5px}
+.stk .stk-critText small{font-size:12px;line-height:1.4;color:var(--apx-muted);white-space:normal}
+@media (max-width:700px){.stk .stk-critPick{grid-template-columns:minmax(0,1fr)}}
+
+/* Origine (segments) et conversion de devise */
+.stk .stk-seg{display:flex;gap:4px;padding:3px;border:1px solid var(--apx-border);border-radius:10px;background:var(--apx-surface)}
+.stk .stk-seg button{flex:1;min-height:34px;padding:0 10px;border:0;border-radius:7px;background:transparent;color:var(--apx-muted);font-weight:600;cursor:pointer;white-space:nowrap}
+.stk .stk-seg button.on{background:var(--apx-mod-stock-soft);color:var(--apx-text);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--apx-mod-stock) 40%,transparent)}
+.stk .stk-seg button:focus-visible{outline:2px solid var(--apx-mod-stock);outline-offset:1px}
+.stk .stk-fx{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding:10px 12px;border-radius:10px;border:1px dashed color-mix(in srgb,var(--apx-mod-stock) 45%,var(--apx-border));background:var(--apx-mod-stock-soft);font-size:13.5px}
+.stk .stk-fxRate,.stk .stk-fxResult{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:6px}
+.stk .stk-fxRate small{color:var(--apx-muted);font-size:12px}
+.stk .stk-fxResult strong{font-size:15px}
+.stk .stk-fxErr{color:var(--apx-danger)}
+.stk .stk-fx .stk-check{flex-basis:100%;margin:0}
+.stk .stk-fxNote{display:block;font-size:11.5px;color:var(--apx-muted)}
+.stk .stk-rates{display:grid;gap:12px}
+.stk .stk-rate{display:grid;gap:6px;padding:10px 12px;border:1px solid var(--apx-border);border-radius:10px}
+.stk .stk-rateHead{display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:space-between}
+.stk .stk-rate small{color:var(--apx-muted);font-size:12px}
+.stk .stk-rate .stk-inline input{max-width:160px}

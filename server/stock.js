@@ -1,6 +1,7 @@
 // Module Stock intelligent : catalogue, magasins, mouvements, demandes WO, PM, transferts, inventaires, alertes.
 // Toute variation de quantité passe par la fonction SQL stk_appliquer (transaction, verrou, idempotence).
-// Achats, fournisseurs, prix et valorisation financière sont volontairement absents.
+// Achats et valorisation financière sont hors périmètre ; prix unitaire (DA, ou devise convertie) et origine des pièces sont gérés.
+import {createRateService,registerDeviseRoutes,convertir,DEVISES,ORIGINES} from "./stockDevise.js";
 import crypto from "node:crypto";
 import {makeXlsx} from "./excel.js";
 import {isClosedPanne} from "../client/src/panneStatus.js";
@@ -225,6 +226,8 @@ export function registerStockRoutes(app,deps){
     }
   }
   const sendError=(res,error,fallback)=>error?.stock?res.status(409).json({error:error.message}):fail(res,error,fallback);
+  const rates=createRateService({get,supabaseRequest});
+  registerDeviseRoutes(app,{requireAuth,need,rates,supabaseRequest,who,audit,fail});
 
   async function magasinsWithUnits(){
     const [mags,links,emps,staff]=await Promise.all([get("stk_magasins","?select=*&order=code.asc"),get("stk_magasin_unites","?select=*"),get("stk_emplacements","?select=*&order=code.asc"),
@@ -292,7 +295,7 @@ export function registerStockRoutes(app,deps){
   });
 
   // Prix masqués pour qui n'a pas le droit « Prix et coûts — Voir ».
-  const priceFilter=user=>{const ok=can(user,"stock_couts","view");return row=>{if(ok||!row)return row;const {prix_unitaire,...rest}=row;return rest;};};
+  const priceFilter=user=>{const ok=can(user,"stock_couts","view");return row=>{if(ok||!row)return row;const {prix_unitaire,prix_devise,taux_change,taux_date,devise,...rest}=row;return rest;};};
   async function pieceDetail(where,user){
     const found=await get("stk_pieces","?select=*&"+where+"&limit=1");
     const p=found[0];if(!p)return null;
@@ -338,8 +341,27 @@ export function registerStockRoutes(app,deps){
       magasin_id:Number(b.magasin_id)||null,emplacement_id:Number(b.emplacement_id)||null};
     if(b.stock_max!==undefined)body.stock_max=b.stock_max===""||b.stock_max==null?null:Math.max(0,num(b.stock_max));
     for(const k of ["stock_securite","point_commande"])if(b[k]!==undefined)body[k]=Math.max(0,num(b[k]));
-    if(b.prix_unitaire!==undefined&&can(user,"stock_couts","edit")){const v=b.prix_unitaire===""||b.prix_unitaire==null?null:Math.round(num(b.prix_unitaire)*100)/100;
-      if(v!=null&&!(v>=0))throw Object.assign(new Error("Prix unitaire invalide."),{status:400});body.prix_unitaire=v;}
+    // Origine : pièce locale ou importée, pays, fournisseur et délai d'approvisionnement.
+    if(b.origine!==undefined){body.origine=ORIGINES.includes(b.origine)?b.origine:null;
+      body.pays_origine=txt(b.pays_origine,80)||null;body.fournisseur=txt(b.fournisseur,160)||null;
+      const dl=b.delai_appro_jours===""||b.delai_appro_jours==null?null:Math.round(num(b.delai_appro_jours));
+      if(dl!=null&&!(dl>=0&&dl<=3650))throw Object.assign(new Error("Délai d'approvisionnement invalide (jours)."),{status:400});body.delai_appro_jours=dl;}
+    if(can(user,"stock_couts","edit")){
+      const devise=DEVISES.includes(b.devise)?b.devise:"DZD";
+      if(devise!=="DZD"&&b.prix_devise!==undefined){
+        // Prix saisi en devise : converti en DA au taux du jour, puis figé (recalculé seulement si le prix ou la devise change, ou sur demande).
+        const pd=b.prix_devise===""||b.prix_devise==null?null:Math.round(num(String(b.prix_devise).replace(",","."))*100)/100;
+        if(pd!=null&&!(pd>=0))throw Object.assign(new Error("Prix en devise invalide."),{status:400});
+        if(pd==null){Object.assign(body,{devise,prix_devise:null,prix_unitaire:null,taux_change:null,taux_date:null});}
+        else{
+          const same=current&&current.devise===devise&&Number(current.prix_devise)===pd&&current.taux_change!=null&&!b.reconvertir;
+          const r=same?{taux:Number(current.taux_change),maj_le:current.taux_date}:await rates.tauxPour(devise);
+          Object.assign(body,{devise,prix_devise:pd,taux_change:r.taux,taux_date:r.maj_le,prix_unitaire:convertir(pd,r.taux)});
+        }
+      }else if(b.prix_unitaire!==undefined){const v=b.prix_unitaire===""||b.prix_unitaire==null?null:Math.round(num(b.prix_unitaire)*100)/100;
+        if(v!=null&&!(v>=0))throw Object.assign(new Error("Prix unitaire invalide."),{status:400});body.prix_unitaire=v;
+        if(b.devise!==undefined)Object.assign(body,{devise:v==null?null:"DZD",prix_devise:null,taux_change:null,taux_date:null});}
+    }
     if(b.image_url!==undefined)body.image_url=/^https?:\/\//.test(txt(b.image_url,600))?txt(b.image_url,600):null;
     if(!body.designation)throw Object.assign(new Error("Désignation obligatoire."),{status:400});
     if(body.stock_max!=null&&body.stock_max<body.stock_min)body.stock_max=null;
@@ -386,7 +408,7 @@ export function registerStockRoutes(app,deps){
   });
   app.put("/api/stock/pieces/:id",requireAuth,need("stock","edit"),async(req,res)=>{
     try{
-      const current=(await get("stk_pieces","?select=id,unite_affectee,unites_affectees&id=eq."+Number(req.params.id)))[0];
+      const current=(await get("stk_pieces","?select=id,unite_affectee,unites_affectees,devise,prix_devise,taux_change,taux_date&id=eq."+Number(req.params.id)))[0];
       if(!current)return res.status(404).json({error:"Pièce introuvable."});
       const body={...(await pieceBody(req.body,req.user,current)),modifie_le:new Date().toISOString()};
       // Stock physique corrigé directement dans le formulaire : on enregistre l'écart comme ajustement tracé.
@@ -1381,7 +1403,7 @@ export function registerStockRoutes(app,deps){
     return null;
   }
   const bonsApi=registerBonRoutes(app,{requireAuth,supabaseRequest,need,can,get,post,patch,apply,scope,pieceVisibility,who,audit,isAdmin,allowedUnitsForUser,fail,sendError,numero,recordHistory,notify:()=>{try{deps.notify?.();}catch{}}});
-  registerStockExcel(app,{requireAuth,need,consult,can,get,all,post,patch,apply,scope,pieceVisibility,who,audit,isAdmin,allowedUnitsForUser,fail,supabaseRequest});
+  registerStockExcel(app,{requireAuth,need,consult,can,get,all,post,patch,apply,scope,pieceVisibility,who,audit,isAdmin,allowedUnitsForUser,fail,supabaseRequest,rates});
   // Notifications de la cloche : demandes de pièces + ruptures de pièces critiques (pour les responsables).
   async function notificationsFor(user){
     // Notifications du stock réservées aux personnes qui ont le module Stock (admins + liste « Accès au module »).

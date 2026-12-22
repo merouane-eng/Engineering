@@ -1,4 +1,5 @@
 // Import / export Excel et modèles pour chaque écran du module Stock.
+import {convertir} from "./stockDevise.js";
 // Un modèle = une ligne d'en-têtes (* = obligatoire), une ligne d'exemple et une feuille « Instructions ».
 // Toute variation de quantité importée passe par stk_appliquer (mouvement INITIAL ou ENTREE).
 import crypto from "node:crypto";
@@ -34,6 +35,12 @@ export const SHEETS={
     ["criticite","Criticité",false,"A, B ou C (A = la plus critique).","A"],
     ["stock_min","Stock minimum",false,"Nombre ≥ 0.","4"],
     ["prix_unitaire","Prix unitaire (DA)",false,"Facultatif. Sert au calcul du coût de maintenance. Laissez vide si inconnu.","2500"],
+    ["origine","Origine",false,"Locale ou Importée.","Importée"],
+    ["pays_origine","Pays d'origine",false,"","Allemagne"],
+    ["fournisseur","Fournisseur",false,"","SKF Algérie"],
+    ["delai_appro_jours","Délai d'appro. (jours)",false,"Nombre de jours entre la commande et la réception.","45"],
+    ["devise","Devise du prix",false,"DZD, USD ou EUR. En USD ou EUR, remplissez « Prix en devise » : le prix en DA est calculé au taux du jour.","USD"],
+    ["prix_devise","Prix en devise",false,"Prix unitaire dans la devise ci-dessus (USD ou EUR).","18.50"],
     ["unites","Unités",false,"Codes des unités séparés par des virgules (vide = commune à toutes).","U1, U4"],
     ["magasin","Magasin",false,"Code du magasin dédié.","MAG-U1"],
     ["emplacement","Emplacement",false,"Code de l'emplacement dans ce magasin.","A-01"],
@@ -78,7 +85,7 @@ export const SHEETS={
 };
 
 export function registerStockExcel(app,h){
-  const {requireAuth,need,consult,can,get,all,post,patch,apply,scope,pieceVisibility,who,audit,isAdmin,allowedUnitsForUser,fail,supabaseRequest}=h;
+  const {requireAuth,need,consult,can,get,all,post,patch,apply,scope,pieceVisibility,who,audit,isAdmin,allowedUnitsForUser,fail,supabaseRequest,rates}=h;
   const send=(res,name,buffer)=>{res.setHeader("Content-Type","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
     res.setHeader("Content-Disposition",'attachment; filename="'+name+'.xlsx"');res.send(buffer);};
   const bad=(status,message)=>Object.assign(new Error(message),{status});
@@ -95,7 +102,8 @@ export function registerStockExcel(app,h){
         const m=mag.get(Number(p.magasin_id)),e=m?.emplacements.find(x=>x.id===Number(p.emplacement_id));
         const ss=soldes.filter(x=>x.piece_id===p.id&&(isAdmin(user)||s.ids.has(x.magasin_id))),phys=ss.reduce((a,x)=>a+Number(x.qte_physique||0),0),res=ss.reduce((a,x)=>a+Number(x.qte_reservee||0),0);
         return {reference:p.reference,designation:p.designation,categorie:top?.nom||"",sous_categorie:p.sous_categorie||(c?.parent_id?c.nom:""),fabricant:p.fabricant,ref_fabricant:p.ref_fabricant,modele:p.modele,
-          unite_mesure:p.unite,criticite:({Haute:"A",Moyenne:"B",Basse:"C"})[p.criticite]||p.criticite,stock_min:p.stock_min,prix_unitaire:p.prix_unitaire??"",unites:pieceUnits(p).join(", "),magasin:m?.code||"",emplacement:e?.code||"",
+          unite_mesure:p.unite,criticite:({Haute:"A",Moyenne:"B",Basse:"C"})[p.criticite]||p.criticite,stock_min:p.stock_min,prix_unitaire:p.prix_unitaire??"",origine:p.origine||"",pays_origine:p.pays_origine||"",fournisseur:p.fournisseur||"",
+          delai_appro_jours:p.delai_appro_jours??"",devise:p.devise||"",prix_devise:p.prix_devise??"",unites:pieceUnits(p).join(", "),magasin:m?.code||"",emplacement:e?.code||"",
           machines:links.filter(l=>l.piece_id===p.id).map(l=>l.machine_tag).join(", "),qte_initiale:"",description:p.description,actif:p.actif===false?"Non":"Oui",disponible:phys-res,reservee:res};});
     }
     if(key==="stock"){
@@ -135,7 +143,7 @@ export function registerStockExcel(app,h){
       const sheet=SHEETS[req.params.key];if(!sheet)return res.status(404).json({error:"Export inconnu."});
       const template=req.query.template==="1"&&!sheet.exportOnly;
       const hidePrice=!can(req.user,"stock_couts","view");
-      const cols=[...sheet.cols,...(template?[]:(sheet.extraExport||[]).map(([k,l])=>[k,l]))].filter(c=>!(hidePrice&&c[0]==="prix_unitaire"));
+      const cols=[...sheet.cols,...(template?[]:(sheet.extraExport||[]).map(([k,l])=>[k,l]))].filter(c=>!(hidePrice&&["prix_unitaire","devise","prix_devise"].includes(c[0])));
       const instructions=template?[["Comment remplir","Une ligne par élément. Gardez la première ligne (en-têtes). Les colonnes marquées * sont obligatoires. Supprimez la ligne d'exemple avant d'importer."],
         ...cols.map(c=>[c[1],(c[3]||"")+(c[2]?" (obligatoire)":"")])]:[];
       const rows=template?[cols.map(c=>c[4]||"")]:(await exportRows(req.params.key,req.user)).map(r=>cols.map(c=>r[c[0]]??""));
@@ -283,9 +291,17 @@ export function registerStockExcel(app,h){
         const min=txt(v.stock_min)?num(v.stock_min):0;if(!(min>=0))throw new Error("Stock minimum invalide.");
         const pu=txt(v.prix_unitaire)?Math.round(num(String(v.prix_unitaire).replace(/\s/g,"").replace(",","."))*100)/100:null;
         if(pu!=null&&!(pu>=0))throw new Error("Prix unitaire invalide.");
+        const orig=/^imp/i.test(txt(v.origine))?"Importée":/^loc/i.test(txt(v.origine))?"Locale":null;
+        const dl=txt(v.delai_appro_jours)?Math.round(num(v.delai_appro_jours)):null;if(dl!=null&&!(dl>=0))throw new Error("Délai d'approvisionnement invalide.");
+        const dev=txt(v.devise).toUpperCase().replace("DA","DZD").replace("$","USD").replace("€","EUR");
+        let money={};
+        if(can(user,"stock_couts","edit")&&["USD","EUR"].includes(dev)&&txt(v.prix_devise)){
+          const pd=Math.round(num(String(v.prix_devise).replace(/\s/g,"").replace(",","."))*100)/100;if(!(pd>=0))throw new Error("Prix en devise invalide.");
+          const r=await rates.tauxPour(dev);money={devise:dev,prix_devise:pd,taux_change:r.taux,taux_date:r.maj_le,prix_unitaire:convertir(pd,r.taux)};
+        }else if(txt(v.prix_unitaire)&&can(user,"stock_couts","edit"))money={prix_unitaire:pu,devise:"DZD",prix_devise:null,taux_change:null,taux_date:null};
         const crit=({a:"Haute",b:"Moyenne",c:"Basse"})[txt(v.criticite).toLowerCase()]||["Haute","Moyenne","Basse"].find(c=>c.toLowerCase()===txt(v.criticite).toLowerCase())||"Moyenne";
         const body={designation,categorie_id:top?.id||null,sous_categorie:txt(v.sous_categorie,120)||null,fabricant:txt(v.fabricant,120)||null,ref_fabricant:txt(v.ref_fabricant,120)||null,
-          modele:txt(v.modele,120)||null,unite:txt(v.unite_mesure,40)||"Pièce",criticite:crit,stock_min:min,...(txt(v.prix_unitaire)&&can(user,"stock_couts","edit")?{prix_unitaire:pu}:{}),description:txt(v.description,2000)||null,actif:yes(v.actif),
+          modele:txt(v.modele,120)||null,unite:txt(v.unite_mesure,40)||"Pièce",criticite:crit,stock_min:min,...money,...(txt(v.origine)?{origine:orig}:{}),...(txt(v.pays_origine)?{pays_origine:txt(v.pays_origine,80)}:{}),...(txt(v.fournisseur)?{fournisseur:txt(v.fournisseur,160)}:{}),...(dl!=null?{delai_appro_jours:dl}:{}),description:txt(v.description,2000)||null,actif:yes(v.actif),
           unites_affectees:units,unite_affectee:units[0]||null,magasin_id:m?.id||null,emplacement_id:e?.id||null};
         let id;
         if(cur){await patch("stk_pieces","?id=eq."+cur.id,{...body,modifie_le:new Date().toISOString()});id=cur.id;maj++;}
