@@ -277,3 +277,16 @@
 :root[data-theme] .stk-catCard2 > footer .stk-mini { margin-right: auto; }
 :root[data-theme] .stk-catCard2 > footer .stk-icon { width: 32px; height: 32px; color: var(--apx-muted); }
 @media (max-width: 620px) { :root[data-theme] .stk-catSort { margin-left: 0; } }
+/* Le contenu des cartes de catégories reste dans la carte (noms longs, petits écrans) */
+:root[data-theme] .stk-catCard2 { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+:root[data-theme] .stk-catCard2 > * { min-width: 0; }
+:root[data-theme] .stk-catCard2 .stk-catRow { min-width: 0; gap: 6px; }
+:root[data-theme] .stk-catCard2 .stk-catRow .stk-catName { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.3; overflow-wrap: anywhere; }
+:root[data-theme] .stk-catCard2 .stk-catRow .stk-catCount, :root[data-theme] .stk-catCard2 .stk-catActions { flex: none; }
+:root[data-theme] .stk-catCard2 .stk-catActions .stk-icon { width: 30px; height: 30px; }
+:root[data-theme] .stk-catCard2 h3 { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+:root[data-theme] .stk-catCard2 > header .n { flex: none; }
+:root[data-theme] .stk-catCard2 > footer { flex-wrap: wrap; }
+:root[data-theme] .stk-catCard2 .stk-catEdit { min-width: 0; }
+:root[data-theme] .stk-catCard2 .stk-catEdit :is(input, select) { min-width: 0; flex: 1 1 120px; }
+@media (max-width: 620px) { :root[data-theme] .stk-catGrid2 { grid-template-columns: minmax(0, 1fr); } }
