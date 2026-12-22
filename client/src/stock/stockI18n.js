@@ -641,6 +641,9 @@ export const STOCK_EN = {
   "Annulée": "Cancelled",
   "Aucune commande d'achat pour cette pièce.": "No purchase order for this part.",
   "Conditions, référence du devis, contact…": "Terms, quote reference, contact…",
+  "Nouvelle réception": "New receipt",
+  "Supprimer toutes les pièces": "Delete all parts",
+  "Cochez les pièces sur les cartes ou dans la liste. Suppression définitive, avec leur stock et leurs mouvements.": "Tick parts on the cards or in the list. Permanent deletion, including their stock and movements.",
   "Approbation (responsable)": "Approval (manager)",
   "Approbation du responsable (magasin ou unité)": "Approval by the manager (warehouse or unit)",
   "Responsables": "Managers",
@@ -929,6 +932,8 @@ export const STOCK_EN = {
 
 // Textes construits avec des nombres.
 export const STOCK_PATTERNS = [
+  [/^Supprimer la sélection(.*)$/, "Delete selection$1"],
+  [/^(\d+) pièce\(s\) supprimée\(s\)\.$/, "$1 part(s) deleted."],
   [/^(\d+) derniers mois, (en DA|quantités sorties)$/,(n,t)=>"Last "+n+" months, "+(t==="en DA"?"in DA":"quantities issued")],
   [/^Classe ([ABC])$/,l=>"Class "+l],
   [/^Aucun(e)? (coût rattaché|sortie rattachée) à une machine sur la période\.$/,(x,t)=>t.startsWith("coût")?"No cost linked to a machine in this period.":"No issue linked to a machine in this period."],

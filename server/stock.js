@@ -494,6 +494,35 @@ export function registerStockRoutes(app,deps){
       res.json({ok:true});
     }catch(e){fail(res,e,"Retrait impossible");}
   });
+  // Suppression définitive de pièces (admins seulement) : une, plusieurs ou toutes.
+  // Efface aussi leurs soldes, mouvements, lignes de demandes/bons/transferts/inventaires ; les bons et demandes vidés partent avec.
+  app.post("/api/stock/pieces/supprimer",requireAuth,async(req,res)=>{
+    if(!isAdmin(req.user))return res.status(403).json({error:"Seuls les administrateurs peuvent supprimer des pièces."});
+    try{
+      const tout=req.body?.tout===true;
+      const list=tout?(await all("stk_pieces","?select=id")).map(p=>p.id):ids(req.body?.ids);
+      if(!list.length)return res.status(400).json({error:"Aucune pièce à supprimer."});
+      const del=(table,query)=>supabaseRequest(table,{method:"DELETE",query,prefer:"return=minimal"});
+      const bons=new Set(),dems=new Set();
+      for(let i=0;i<list.length;i+=150){
+        const chunk=inList(list.slice(i,i+150));
+        const [bl,dl]=await Promise.all([get("stk_bon_lignes","?select=bon_id&piece_id="+chunk),get("stk_demande_lignes","?select=demande_id&piece_id="+chunk)]);
+        bl.forEach(x=>bons.add(x.bon_id));dl.forEach(x=>dems.add(x.demande_id));
+        for(const t of ["stk_bon_lignes","stk_demande_lignes","stk_transfert_lignes","stk_inventaire_lignes","stk_soldes","stk_mouvements","stk_kits_pm","stk_piece_machines"])
+          await del(t,"?piece_id="+chunk);
+        await del("stk_pieces","?id="+chunk);
+      }
+      // Bons et demandes qui n'ont plus aucune ligne.
+      for(const [parent,child,fk,set] of [["stk_bons","stk_bon_lignes","bon_id",bons],["stk_demandes","stk_demande_lignes","demande_id",dems]]){
+        const idsP=[...set];if(!idsP.length)continue;
+        const left=new Set((await get(child,"?select="+fk+"&"+fk+"="+inList(idsP))).map(x=>x[fk]));
+        const empty=idsP.filter(id=>!left.has(id));
+        if(empty.length)await del(parent,"?id="+inList(empty));
+      }
+      audit(req.user,tout?"pieces_toutes_supprimees":"pieces_supprimees","stk_pieces",list.length===1?list[0]:"",{nombre:list.length});
+      res.json({ok:true,supprimees:list.length});
+    }catch(e){fail(res,e,"Suppression impossible");}
+  });
   // Pièces compatibles avec une machine, avec disponibilité (fiche machine, scan, PM, demandes WO).
   app.get("/api/stock/machine/:tag",requireAuth,need("stock","view"),async(req,res)=>{
     try{

@@ -76,6 +76,15 @@ export function PartsCatalogue({api,ctx,pieces,reloadPieces,openPiece}){
   const print=async()=>{setBusy(true);try{await printPartLabels(chosen,ctx,size,{copies});}finally{setBusy(false);}};
   const pickCategory=id=>{if(!id)return;const items=pieces.filter(p=>(p.actif!==false)&&(String(p.categorie_id)===id||String(ctx.categories.find(c=>c.id===p.categorie_id)?.parent_id)===id));setMany(items,true);
     setMsg({ok:items.length+" pièce(s) de « "+(ctx.categories.find(c=>String(c.id)===id)?.nom||"")+" » ajoutée(s) à la sélection."});};
+  const removeParts=async tout=>{
+    const n=tout?pieces.length:sel.size;
+    if(tout){if(window.prompt("Supprimer définitivement les "+n+" pièces du catalogue, avec leur stock et leurs mouvements ?\nTapez SUPPRIMER pour confirmer.")!=="SUPPRIMER")return;}
+    else if(!window.confirm("Supprimer définitivement "+n+" pièce(s), avec leur stock et leurs mouvements ?"))return;
+    setBusy(true);
+    try{const out=await api("/api/stock/pieces/supprimer",{method:"POST",body:JSON.stringify(tout?{tout:true}:{ids:[...sel]})});
+      setSel(new Set());setMsg({ok:out.supprimees+" pièce(s) supprimée(s)."});reloadPieces();}
+    catch(e){setMsg({err:e.message});}finally{setBusy(false);}
+  };
   const allOn=list.length>0&&list.every(p=>sel.has(p.id));
   const [qrOpen,setQrOpen]=useState(()=>typeof window!=="undefined"&&window.innerWidth>760);
   return <section className="stk-panel stk-partsTop">
@@ -87,8 +96,13 @@ export function PartsCatalogue({api,ctx,pieces,reloadPieces,openPiece}){
         <button type="button" className={view==="liste"?"active":""} aria-pressed={view==="liste"} onClick={()=>pickView("liste")} title="Liste (20 par page)"><List/> Liste</button>
       </div>
       <ExcelTools api={api} sheet="pieces" canImport={ctx.droits.stock.edit} onImported={reloadPieces}/>
-      {ctx.droits.stock.edit&&<button className="primary" type="button" onClick={()=>setEdit({criticite:"Moyenne",unite:"Pièce",actif:true,machines:[],stock_min:0,qte_initiale:"",unites_affectees:!ctx.admin&&ctx.unites.length===1?[ctx.unites[0]]:[],magasin_id:ctx.mes_magasins.length===1?ctx.mes_magasins[0]:""})}><Plus/> Nouvelle pièce</button>}
+      {ctx.droits.stock.edit&&<button className="primary" type="button" onClick={()=>setEdit({criticite:"Moyenne",unite:"Pièce",actif:true,machines:[],stock_min:0,qte_initiale:"",unites_affectees:!ctx.admin&&ctx.unites.length===1?[ctx.unites[0]]:[],magasin_id:ctx.mes_magasins.length===1?ctx.mes_magasins[0]:""})}><Plus/> Nouvelle réception</button>}
     </div>
+    {ctx.admin&&<div className="stk-delBar">
+      <button type="button" className="stk-dangerBtn" disabled={!sel.size||busy} onClick={()=>removeParts(false)}><Trash2/> Supprimer la sélection{sel.size?" ("+sel.size+")":""}</button>
+      <button type="button" className="stk-dangerBtn ghost" disabled={!pieces.length||busy} onClick={()=>removeParts(true)}><Trash2/> Supprimer toutes les pièces</button>
+      <small>Cochez les pièces sur les cartes ou dans la liste. Suppression définitive, avec leur stock et leurs mouvements.</small>
+    </div>}
     <div className="stk-catFilters">
       <select value={cat} onChange={e=>setCat(e.target.value)}><option value="">Toutes catégories</option>{ctx.categories.filter(c=>!c.parent_id).map(c=><React.Fragment key={c.id}><option value={c.id}>{c.nom}</option>
         {ctx.categories.filter(x=>Number(x.parent_id)===c.id).map(x=><option key={x.id} value={x.id}>   └ {x.nom}</option>)}</React.Fragment>)}</select>
@@ -211,7 +225,7 @@ export function PartForm({api,ctx,initial,onClose,onDone}){
     const out=await api(d.id?"/api/stock/pieces/"+d.id:"/api/stock/pieces",{method:d.id?"PUT":"POST",body:JSON.stringify(payload)});
     onDone(out?.avertissement?{err:out.avertissement}:{ok:d.id?"Pièce "+d.reference+" modifiée"+(changed?" : stock physique dans "+(qMagInfo?.code||"le magasin")+" passé de "+fmt(qCur)+" à "+fmt(d.qte_physique)+".":"."):"Pièce "+(d.reference||"")+" créée"+(Number(d.qte_initiale)>0?" avec "+d.qte_initiale+" en stock dans "+(mag?.code||"le magasin")+".":".")});}
     catch(e){setErr(e.message);}finally{setBusy(false);}};
-  return <Modal title={d.id?"Modifier "+d.reference:"Nouvelle pièce de rechange"} onClose={onClose} onSubmit={submit} busy={busy} wide>
+  return <Modal title={d.id?"Modifier "+d.reference:"Nouvelle réception"} onClose={onClose} onSubmit={submit} busy={busy} wide>
     {err&&<Notice message={{err}}/>}
     <h4 className="stk-formTitle">Identification</h4>
     <div className="stk-form">

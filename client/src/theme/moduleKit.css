@@ -717,3 +717,13 @@
   :root:root[data-theme] .stk .stk-stackMobile tbody td.sm-head2{border-bottom:1px dashed var(--apx-border)!important}
   :root:root[data-theme] .stk .stk-stackMobile tbody td.sm-actions{justify-items:stretch}
 }
+
+/* Catalogue : suppression de pièces (admins) */
+:root[data-theme] .stk-delBar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 0 0;border-top:1px dashed var(--apx-border)}
+:root[data-theme] .stk-delBar small{color:var(--apx-muted);flex:1 1 220px}
+:root[data-theme] .stk-dangerBtn{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;border-radius:8px;
+  border:1px solid var(--apx-danger-solid);background:var(--apx-danger-solid);color:var(--apx-on-primary);font-weight:600;cursor:pointer}
+:root[data-theme] .stk-dangerBtn.ghost{background:transparent;color:var(--apx-danger-text)}
+:root[data-theme] .stk-dangerBtn:disabled{opacity:.45;cursor:not-allowed}
+:root[data-theme] .stk-dangerBtn svg{width:16px;height:16px}
+@media (max-width:640px){:root[data-theme] .stk-dangerBtn{flex:1 1 100%;justify-content:center}}
