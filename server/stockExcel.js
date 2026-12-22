@@ -84,7 +84,7 @@ export const SHEETS={
     ["machine","Machine *",true,"TAG de la machine.","BLIST-01"],["frequence","Fréquence",false,"Vide = toutes les fréquences.","Mensuelle"],
     ["reference","Référence *",true,"Référence interne de la pièce.","ROUL-6205"],["quantite","Quantité *",true,"Quantité par PM.","2"]]},
   mouvements:{nom:"Mouvements",fichier:"Mouvements",exportOnly:true,cols:[["date","Date"],["type","Type"],["reference","Référence"],["designation","Désignation"],["magasin","Magasin"],
-    ["quantite","Quantité"],["reserve","Variation réservée"],["solde","Solde après"],["machine","Machine"],["wo","WO"],["pm","PM"],["utilisateur","Utilisateur"],["motif","Motif"]]},
+    ["quantite","Quantité"],["solde","Solde après"],["machine","Machine"],["wo","WO"],["pm","PM"],["utilisateur","Utilisateur"],["motif","Motif"]]},
   bons:{nom:"Demandes de pièces",fichier:"Demandes_pieces",exportOnly:true,cols:[["numero","N° bon"],["date","Date"],["statut","Statut"],["demandeur","Demandeur"],["unite","Unité"],["magasin","Magasin"],
     ["objet","Objet"],["machine","Machine"],["reference","Référence"],["designation","Désignation"],["demandee","Qté demandée"],["approuvee","Qté approuvée"],["servie","Qté servie"],
     ["approbateur","Approuvé par"],["magasinier","Servi par"]]},
@@ -133,7 +133,7 @@ export function registerStockExcel(app,h){
       return kits.filter(k=>pById.has(k.piece_id)).map(k=>({machine:k.machine_tag,frequence:k.frequence||"",reference:ref(k.piece_id),quantite:k.quantite}));}
     if(key==="mouvements"){const mv=(await get("stk_mouvements","?select=*&order=cree_le.desc&limit=5000")).filter(m=>m.type!=="RESERVATION"&&m.type!=="LIBERATION");
       return mv.filter(x=>pById.has(x.piece_id)&&(isAdmin(user)||s.ids.has(x.magasin_id))).map(x=>({date:String(x.cree_le).replace("T"," ").slice(0,16),type:x.type,reference:ref(x.piece_id),designation:des(x.piece_id),
-        magasin:mag.get(x.magasin_id)?.code,quantite:x.quantite,reserve:x.variation_reservee,solde:x.solde_apres,machine:x.machine_tag,wo:x.wo,pm:x.pm_programmee_id,utilisateur:x.utilisateur_nom,motif:x.motif}));}
+        magasin:mag.get(x.magasin_id)?.code,quantite:x.quantite,solde:x.solde_apres,machine:x.machine_tag,wo:x.wo,pm:x.pm_programmee_id,utilisateur:x.utilisateur_nom,motif:x.motif}));}
     if(key==="bons"){const bons=await get("stk_bons","?select=*&order=cree_le.desc&limit=2000");const me=who(user).id,lead=isLead(user);
       const units=new Set(await allowedUnitsForUser(user));
       const mine=bons.filter(b=>isAdmin(user)||b.demandeur_id===me||units.has(b.unite)&&lead||s.ids.has(Number(b.magasin_id))&&can(user,"stock_bons","edit"));
