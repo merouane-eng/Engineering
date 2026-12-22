@@ -1,10 +1,10 @@
 // Catégories et sous-catégories des pièces : création, renommage, rangement, activation.
 import React,{useState} from "react";
-import {Plus,Pencil,Check,X,FolderTree,FolderPlus,Power,Search} from "lucide-react";
+import {Plus,Pencil,Check,X,FolderTree,FolderPlus,Power,Search,Folder,ArrowDownWideNarrow,ArrowDownAZ} from "lucide-react";
 import {fmt,Notice,matches,ExcelTools} from "./stockShared.jsx";
 
 export function StockCategories({api,ctx,pieces,reloadCtx,reloadPieces}){
-  const [msg,setMsg]=useState(null),[nom,setNom]=useState(""),[parent,setParent]=useState(""),[editing,setEditing]=useState(null),[q,setQ]=useState(""),[showOff,setShowOff]=useState(false);
+  const [msg,setMsg]=useState(null),[nom,setNom]=useState(""),[parent,setParent]=useState(""),[editing,setEditing]=useState(null),[q,setQ]=useState(""),[showOff,setShowOff]=useState(false),[sort,setSort]=useState("pieces");
   const canEdit=ctx.droits.stock.edit;
   const cats=ctx.categories;
   const tops=cats.filter(c=>!c.parent_id).sort((a,b)=>a.nom.localeCompare(b.nom));
@@ -16,6 +16,10 @@ export function StockCategories({api,ctx,pieces,reloadCtx,reloadPieces}){
     run(()=>api("/api/stock/categories",{method:"POST",body:JSON.stringify({nom:n,parent_id:parent||null})}),(parent?"Sous-catégorie":"Catégorie")+" « "+n+" » créée.").then(()=>setNom(""));};
   const save=c=>run(()=>api("/api/stock/categories/"+c.id,{method:"PUT",body:JSON.stringify({nom:editing.nom,parent_id:editing.parent_id||null})}),"Catégorie modifiée.").then(()=>setEditing(null));
   const toggle=c=>run(()=>api("/api/stock/categories/"+c.id,{method:"PUT",body:JSON.stringify({actif:c.actif===false})}),c.actif===false?"« "+c.nom+" » réactivée.":"« "+c.nom+" » désactivée : elle n'est plus proposée dans le formulaire.");
+  const totalPieces=pieces.filter(p=>p.actif!==false).length||1;
+  const sansCat=pieces.filter(p=>p.actif!==false&&!p.categorie_id).length;
+  const nbSubs=cats.filter(c=>c.parent_id&&c.actif!==false).length;
+  const ordered=[...tops].sort((a,b)=>sort==="nom"?a.nom.localeCompare(b.nom):(countTop(b)-countTop(a))||a.nom.localeCompare(b.nom));
   const visible=c=>(showOff||c.actif!==false)&&(!q||matches(q,c.nom,...children(c.id).map(s=>s.nom)));
   const row=(c,isSub,parentId)=>{
     const n=isSub?countSub(c,parentId):countTop(c),e=editing?.id===c.id;
@@ -41,9 +45,31 @@ export function StockCategories({api,ctx,pieces,reloadCtx,reloadPieces}){
       <label className="stk-check"><input type="checkbox" checked={showOff} onChange={e=>setShowOff(e.target.checked)}/> Afficher les inactives</label>
       <ExcelTools api={api} sheet="categories" canImport={ctx.droits.stock.edit} onImported={()=>{reloadCtx?.();reloadPieces?.();}}/></div>
     {!tops.length?<div className="stk-empty"><FolderTree/>Aucune catégorie.</div>:
-    <div className="stk-catGrid">{tops.filter(visible).map(c=><article key={c.id} className="stk-catCard">
-      <ul>{row(c,false)}{children(c.id).filter(s=>showOff||s.actif!==false).map(s=>row(s,true,c.id))}</ul>
-      {!children(c.id).length&&<p className="stk-muted small">Pas de sous-catégorie.</p>}
-    </article>)}</div>}
+    <>
+    <div className="stk-catSummary"><span><b>{fmt(tops.filter(c=>c.actif!==false).length)}</b> catégories</span><span><b>{fmt(nbSubs)}</b> sous-catégories</span>
+      <span className={sansCat?"warn":""}><b>{fmt(sansCat)}</b> pièce(s) sans catégorie</span>
+      <div className="stk-catSort" role="group" aria-label="Trier les catégories">
+        <button type="button" className={sort==="pieces"?"active":""} aria-pressed={sort==="pieces"} onClick={()=>setSort("pieces")}><ArrowDownWideNarrow/> Plus de pièces</button>
+        <button type="button" className={sort==="nom"?"active":""} aria-pressed={sort==="nom"} onClick={()=>setSort("nom")}><ArrowDownAZ/> Nom</button></div></div>
+    <div className="stk-catGrid2">{ordered.filter(visible).map((c,i)=>{const n=countTop(c),subs=children(c.id).filter(x=>showOff||x.actif!==false),e=editing?.id===c.id;
+      return <article key={c.id} className={"stk-catCard2"+(c.actif===false?" off":"")} style={{"--i":i}}>
+      <header>
+        <span className="ic"><Folder/></span>
+        {e?<form className="stk-catEdit" onSubmit={ev=>{ev.preventDefault();save(c);}}>
+          <input value={editing.nom} onChange={ev=>setEditing({...editing,nom:ev.target.value})} aria-label="Nom" autoFocus maxLength={80}/>
+          <select value={editing.parent_id||""} onChange={ev=>setEditing({...editing,parent_id:ev.target.value})} aria-label="Rangée sous">
+            <option value="">Catégorie principale</option>{tops.filter(t=>t.id!==c.id).map(t=><option key={t.id} value={t.id}>Sous « {t.nom} »</option>)}</select>
+          <button type="submit" className="stk-icon" aria-label="Enregistrer"><Check/></button><button type="button" className="stk-icon" aria-label="Annuler" onClick={()=>setEditing(null)}><X/></button></form>
+        :<div className="t"><h3 title={c.nom}>{c.nom}</h3><small>{subs.length?subs.length+" sous-catégorie(s)":"Pas de sous-catégorie."}{c.actif===false&&<> · <span className="stk-badge muted">Inactive</span></>}</small></div>}
+        <b className="n">{fmt(n)}<small>pièce(s)</small></b>
+      </header>
+      <div className="bar" aria-hidden="true"><i style={{width:Math.max(n?3:0,Math.round(n/totalPieces*100))+"%"}}/></div>
+      {subs.length>0&&<ul>{subs.map(x=>row(x,true,c.id))}</ul>}
+      {canEdit&&!e&&<footer>
+        <button type="button" className="stk-mini" onClick={()=>{setParent(String(c.id));document.getElementById("stk-cat-new")?.focus();}}><FolderPlus/> Sous-catégorie</button>
+        <button type="button" className="stk-icon" aria-label={"Renommer "+c.nom} title="Renommer" onClick={()=>setEditing({id:c.id,nom:c.nom,parent_id:c.parent_id||""})}><Pencil/></button>
+        <button type="button" className="stk-icon" aria-label={(c.actif===false?"Réactiver ":"Désactiver ")+c.nom} title={c.actif===false?"Réactiver":"Désactiver"} onClick={()=>toggle(c)}><Power/></button>
+      </footer>}
+    </article>;})}</div></>}
   </section>;
 }

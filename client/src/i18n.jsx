@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { EXTRA_EN } from "./i18nExtra.js";
+import { STOCK_EN, STOCK_PATTERNS } from "./stock/stockI18n.js";
 
 const EN = {
   "Accueil":"Home",
@@ -218,7 +219,7 @@ const EN = {
 };
 
 // All current UI strings and newer modules. Stored business values are unchanged.
-const TRANSLATIONS={...EN,...EXTRA_EN};
+const TRANSLATIONS={...STOCK_EN,...EN,...EXTRA_EN};
 const DISPLAY_FR = {
   "Open":"Ouverte", "Close":"Clôturée", "Closed":"Clôturée",
   "WEEKLY":"Hebdomadaire", "MONTHLY":"Mensuelle",
@@ -262,7 +263,8 @@ const patterns=[
   [/^Machine\s*:\s*(.+)$/i,v=>"Machine: "+v],
   [/^Site\s*:\s*(.+)$/i,v=>"Site: "+v],
   [/^(\d+)\s+équipements? dans le périmètre$/i,n=>n+" assets in scope"],
-  [/^Taux\s*:\s*(.+)$/i,v=>"Rate: "+v]
+  [/^Taux\s*:\s*(.+)$/i,v=>"Rate: "+v],
+  ...STOCK_PATTERNS
 ];
 const reversePatterns=[
   [/^(\d+)\s*\/\s*(\d+)\s+PM displayed$/i,(a,b)=>a+" / "+b+" PM affichée(s)"],
