@@ -1,6 +1,7 @@
 // Module Stock intelligent : catalogue, magasins, mouvements, demandes WO, PM, transferts, inventaires, alertes.
 // Toute variation de quantité passe par la fonction SQL stk_appliquer (transaction, verrou, idempotence).
 // Achats et valorisation financière sont hors périmètre ; prix unitaire (DA, ou devise convertie) et origine des pièces sont gérés.
+import {registerFournisseurRoutes} from "./stockFournisseurs.js";
 import {createRateService,registerDeviseRoutes,convertir,DEVISES,ORIGINES} from "./stockDevise.js";
 import crypto from "node:crypto";
 import {makeXlsx} from "./excel.js";
@@ -228,6 +229,7 @@ export function registerStockRoutes(app,deps){
   const sendError=(res,error,fallback)=>error?.stock?res.status(409).json({error:error.message}):fail(res,error,fallback);
   const rates=createRateService({get,supabaseRequest});
   registerDeviseRoutes(app,{requireAuth,need,rates,supabaseRequest,who,audit,fail});
+  registerFournisseurRoutes(app,{requireAuth,need,get,post,patch,supabaseRequest,who,audit,fail,isAdmin});
 
   async function magasinsWithUnits(){
     const [mags,links,emps,staff]=await Promise.all([get("stk_magasins","?select=*&order=code.asc"),get("stk_magasin_unites","?select=*"),get("stk_emplacements","?select=*&order=code.asc"),
@@ -272,12 +274,13 @@ export function registerStockRoutes(app,deps){
   // ---------- Contexte ----------
   app.get("/api/stock/context",requireAuth,need("stock","view"),async(req,res)=>{
     try{
-      const [s,cats,unitsMesure,units,machines]=await Promise.all([scope(req.user),get("stk_categories","?select=*&order=nom.asc"),
-        get("stk_unites_mesure","?select=*&order=code.asc"),allowedUnitsForUser(req.user),visibleMachineRows(req.user)]);
+      const [s,cats,unitsMesure,units,machines,fournisseurs]=await Promise.all([scope(req.user),get("stk_categories","?select=*&order=nom.asc"),
+        get("stk_unites_mesure","?select=*&order=code.asc"),allowedUnitsForUser(req.user),visibleMachineRows(req.user),
+        get("stk_fournisseurs","?select=id,code,nom,origine,pays,devise,delai_jours,actif&order=nom.asc").catch(()=>[])]);
       const r={};for(const m of ["stock","stock_mouvements","stock_magasins","stock_transferts","stock_inventaire","stock_bons","stock_couts"])
         r[m]=Object.fromEntries(["view","create","edit"].map(a=>[a,can(req.user,m,a)]));
       res.json({categories:cats,unites_mesure:unitsMesure,magasins:s.mags,mes_magasins:[...s.ids],unites:units,
-        machines:machines.map(m=>({tag:m.tag,designation:m.designation,unite:m.unite})),droits:r,
+        machines:machines.map(m=>({tag:m.tag,designation:m.designation,unite:m.unite})),fournisseurs,droits:r,
         moi:who(req.user),admin:isAdmin(req.user),types:MOVE_LABELS});
     }catch(e){fail(res,e,"Chargement du stock impossible");}
   });
@@ -343,7 +346,13 @@ export function registerStockRoutes(app,deps){
     for(const k of ["stock_securite","point_commande"])if(b[k]!==undefined)body[k]=Math.max(0,num(b[k]));
     // Origine : pièce locale ou importée, pays, fournisseur et délai d'approvisionnement.
     if(b.origine!==undefined){body.origine=ORIGINES.includes(b.origine)?b.origine:null;
-      body.pays_origine=txt(b.pays_origine,80)||null;body.fournisseur=txt(b.fournisseur,160)||null;
+      body.pays_origine=txt(b.pays_origine,80)||null;body.fournisseur=txt(b.fournisseur,160)||null;}
+    // Fournisseur choisi dans la liste (facultatif) : le nom est recopié en texte.
+    if(b.fournisseur_id!==undefined){const fid=Number(b.fournisseur_id)||null;body.fournisseur_id=fid;
+      if(fid){const f=(await get("stk_fournisseurs","?select=id,nom&id=eq."+fid))[0];
+        if(!f)throw Object.assign(new Error("Fournisseur introuvable."),{status:400});body.fournisseur=f.nom;}
+      else if(b.origine!==undefined&&!txt(b.fournisseur))body.fournisseur=null;}
+    if(b.origine!==undefined){
       const dl=b.delai_appro_jours===""||b.delai_appro_jours==null?null:Math.round(num(b.delai_appro_jours));
       if(dl!=null&&!(dl>=0&&dl<=3650))throw Object.assign(new Error("Délai d'approvisionnement invalide (jours)."),{status:400});body.delai_appro_jours=dl;}
     if(can(user,"stock_couts","edit")){

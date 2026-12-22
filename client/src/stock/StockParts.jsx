@@ -240,7 +240,13 @@ export function PartForm({api,ctx,initial,onClose,onDone}){
             devise:k==="Importée"&&x.devise==="DZD"&&!x.prix_unitaire?"USD":x.devise}))}>{l}</button>)}</div></div>
       <Field label="Pays d'origine"><input value={d.pays_origine||""} onChange={e=>set("pays_origine",e.target.value)} list="stk-pays" maxLength={80} placeholder={d.origine==="Importée"?"ex. Allemagne":"Algérie"}/>
         <datalist id="stk-pays">{PAYS.map(p=><option key={p} value={p}/>)}</datalist></Field>
-      <Field label="Fournisseur"><input value={d.fournisseur||""} onChange={e=>set("fournisseur",e.target.value)} maxLength={160}/></Field>
+      <Field label="Fournisseur (facultatif)" hint={!d.fournisseur_id&&d.fournisseur?"Nom saisi avant : "+d.fournisseur+". Choisissez la fiche correspondante pour la lier.":!(ctx.fournisseurs||[]).length?"Ajoutez vos fournisseurs dans Stock › Fournisseurs.":undefined}>
+        <select value={d.fournisseur_id||""} onChange={e=>{const f=(ctx.fournisseurs||[]).find(x=>String(x.id)===e.target.value);
+          setD(x=>!f?{...x,fournisseur_id:"",fournisseur:""}:{...x,fournisseur_id:f.id,fournisseur:f.nom,
+            origine:x.origine||(f.origine==="Étranger"?"Importée":f.origine==="Local"?"Locale":""),pays_origine:x.pays_origine||f.pays||"",
+            delai_appro_jours:x.delai_appro_jours!=null&&x.delai_appro_jours!==""?x.delai_appro_jours:(f.delai_jours??""),devise:x.prix_unitaire||x.prix_devise?x.devise:(f.devise||x.devise)});}}>
+          <option value="">— Aucun fournisseur —</option>
+          {(ctx.fournisseurs||[]).filter(f=>f.actif!==false||f.id===Number(d.fournisseur_id)).map(f=><option key={f.id} value={f.id}>{f.nom}{f.pays?" · "+f.pays:""}</option>)}</select></Field>
       <Field label="Délai d'approvisionnement (jours)" hint={d.origine==="Importée"?"Commande, transport et dédouanement compris.":"Entre la commande et la réception."}>
         <input type="number" min="0" max="3650" step="1" inputMode="numeric" value={d.delai_appro_jours??""} onChange={e=>set("delai_appro_jours",e.target.value)} placeholder={d.origine==="Importée"?"ex. 60":"ex. 7"}/></Field>
     </div>

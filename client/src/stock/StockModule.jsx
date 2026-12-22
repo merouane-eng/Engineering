@@ -1,7 +1,7 @@
 // Module Stock intelligent (pièces de rechange) intégré à Engineering : une seule entrée de navigation,
 // une navigation interne regroupée (Pilotage, Stock, Opérations, Configuration).
 import React,{useEffect,useMemo,useState} from "react";
-import {Boxes,Package,Warehouse,ArrowLeftRight,ClipboardList,ClipboardCheck,BellRing,FileBarChart,Settings2,History,Plus,Search,RotateCcw,MapPin,Pencil,LayoutDashboard,BrainCircuit,CalendarClock,PackagePlus,Map as MapIcon,FolderTree,ShieldCheck} from "lucide-react";
+import {Truck,Boxes,Package,Warehouse,ArrowLeftRight,ClipboardList,ClipboardCheck,BellRing,FileBarChart,Settings2,History,Plus,Search,RotateCcw,MapPin,Pencil,LayoutDashboard,BrainCircuit,CalendarClock,PackagePlus,Map as MapIcon,FolderTree,ShieldCheck} from "lucide-react";
 import "./stock.css";
 import {useRowLimit,RowLimitBar} from "../table/RowLimit.jsx";
 import {fmt,dateTime,matches,Modal,Badge,Notice,Field,PieceSelect,MagasinSelect,ExcelTools,critLabel} from "./stockShared.jsx";
@@ -14,13 +14,14 @@ import {StockPlan} from "./StockPlan.jsx";
 import {StockCategories} from "./StockCategories.jsx";
 import {UnitPicker,PeoplePicker} from "./UnitPicker.jsx";
 import {StockBons} from "./StockBons.jsx";
+import {StockSuppliers} from "./StockSuppliers.jsx";
 import {localisationName} from "../locationModel.js";
 import {stockDemandeSeule} from "../accessPolicy.js";
 const AccessPanel=React.lazy(()=>import("../projects/AccessPanel.jsx"));
 
 const GROUPS=[
   ["Pilotage",[["tableau","Tableau de bord",LayoutDashboard,d=>d.stock.view],["analyse","Analyse & réappro",BrainCircuit,d=>d.stock.view],["alertes","Alertes",BellRing,d=>d.stock.view]]],
-  ["Stock",[["stock","Stock par magasin",Boxes,d=>d.stock.view],["pieces","Catalogue",Package,d=>d.stock.view],["emplacements","Emplacements & plan",MapIcon,d=>d.stock.view],["mouvements","Mouvements",History,d=>d.stock_mouvements.view]]],
+  ["Stock",[["stock","Stock par magasin",Boxes,d=>d.stock.view],["pieces","Catalogue",Package,d=>d.stock.view],["fournisseurs","Fournisseurs",Truck,d=>d.stock.view],["emplacements","Emplacements & plan",MapIcon,d=>d.stock.view],["mouvements","Mouvements",History,d=>d.stock_mouvements.view]]],
   ["Opérations",[["bons","Demandes de pièces",ClipboardList,d=>d.stock_bons?.view],
     ["transferts","Transferts",ArrowLeftRight,d=>d.stock_transferts.view],["inventaires","Inventaire",ClipboardCheck,d=>d.stock_inventaire.view]]],
   ["Configuration",[["magasins","Magasins",Warehouse,d=>d.stock_magasins.view],["categories","Catégories",FolderTree,d=>d.stock.view],["rapports","Rapports",FileBarChart,d=>d.stock.view],["parametres","Paramètres",Settings2,d=>d.stock.edit||d.stock_magasins.edit],["acces","Accès au module",ShieldCheck,(d,u)=>u?.role==="admin"]]]
@@ -104,6 +105,7 @@ export default function StockModule({api,user,preset,onNavigate,tools}){
         {current==="transferts"&&<Transfers {...shared}/>}
         {current==="inventaires"&&<Inventories {...shared}/>}
         {current==="magasins"&&<Warehouses {...shared}/>}
+        {current==="fournisseurs"&&<StockSuppliers {...shared}/>}
         {current==="alertes"&&<Alerts {...shared}/>}
         {current==="rapports"&&<Reports {...shared}/>}
         {current==="parametres"&&<StockSettings {...shared}/>}

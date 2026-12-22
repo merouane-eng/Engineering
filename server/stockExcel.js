@@ -1,5 +1,6 @@
 // Import / export Excel et modèles pour chaque écran du module Stock.
 import {convertir} from "./stockDevise.js";
+import {fournisseurBody} from "./stockFournisseurs.js";
 // Un modèle = une ligne d'en-têtes (* = obligatoire), une ligne d'exemple et une feuille « Instructions ».
 // Toute variation de quantité importée passe par stk_appliquer (mouvement INITIAL ou ENTREE).
 import crypto from "node:crypto";
@@ -37,7 +38,7 @@ export const SHEETS={
     ["prix_unitaire","Prix unitaire (DA)",false,"Facultatif. Sert au calcul du coût de maintenance. Laissez vide si inconnu.","2500"],
     ["origine","Origine",false,"Locale ou Importée.","Importée"],
     ["pays_origine","Pays d'origine",false,"","Allemagne"],
-    ["fournisseur","Fournisseur",false,"","SKF Algérie"],
+    ["fournisseur","Fournisseur",false,"Nom d'un fournisseur de l'écran Fournisseurs (lié automatiquement) ou texte libre.","SKF Algérie"],
     ["delai_appro_jours","Délai d'appro. (jours)",false,"Nombre de jours entre la commande et la réception.","45"],
     ["devise","Devise du prix",false,"DZD, USD ou EUR. En USD ou EUR, remplissez « Prix en devise » : le prix en DA est calculé au taux du jour.","USD"],
     ["prix_devise","Prix en devise",false,"Prix unitaire dans la devise ci-dessus (USD ou EUR).","18.50"],
@@ -62,6 +63,15 @@ export const SHEETS={
     ["responsable","Responsable",false,"Nom du responsable (texte).","Haddad M."],
     ["unites","Unités",false,"Codes des unités desservies, séparés par des virgules.","U1, U4"],
     ["statut","Statut",false,"Actif ou Inactif.","Actif"],["description","Description",false,"",""]]},
+  fournisseurs:{nom:"Fournisseurs",fichier:"Fournisseurs",right:["stock","edit"],cols:[
+    ["nom","Nom *",true,"Nom unique. S'il existe, la fiche est mise à jour.","SKF Algérie"],["code","Code",false,"Code court facultatif.","SKF"],
+    ["origine","Origine",false,"Local ou Étranger.","Local"],["pays","Pays",false,"","Algérie"],["ville","Ville",false,"","Alger"],["adresse","Adresse",false,"",""],
+    ["contact_nom","Contact",false,"Nom de la personne à contacter.","M. Benali"],["contact_fonction","Fonction du contact",false,"","Commercial"],
+    ["telephone","Téléphone",false,"","0550 00 00 00"],["email","E-mail",false,"","contact@exemple.dz"],["site_web","Site web",false,"",""],
+    ["devise","Devise",false,"DZD, USD ou EUR.","DZD"],["delai_jours","Délai (jours)",false,"Délai habituel de livraison.","15"],
+    ["conditions_paiement","Conditions de paiement",false,"","30 jours"],["nif","NIF",false,"",""],["rc","RC",false,"",""],
+    ["specialites","Spécialités",false,"Familles de pièces fournies.","Roulements, transmission"],["evaluation","Évaluation (1-5)",false,"","4"],
+    ["actif","Actif",false,"Oui ou Non.","Oui"],["notes","Notes",false,"",""]]},
   emplacements:{nom:"Emplacements",fichier:"Emplacements",right:["stock_magasins","create"],cols:[
     ["magasin","Magasin *",true,"Code du magasin.","MAG-U1"],["code","Code *",true,"Code de l'emplacement dans ce magasin.","A-01"],
     ["description","Description",false,"","Allée A, rayonnage 1"],["type","Type",false,PLACE_TYPES.join(", ")+".","Rayonnage"],
@@ -114,6 +124,7 @@ export function registerStockExcel(app,h){
         .sort((a,b)=>(a.magasin+a.reference).localeCompare(b.magasin+b.reference));
     }
     const myMags=isAdmin(user)?s.mags:s.mags.filter(m=>s.ids.has(m.id));
+    if(key==="fournisseurs")return (await get("stk_fournisseurs","?select=*&order=nom.asc")).map(f=>({...f,actif:f.actif===false?"Non":"Oui"}));
     if(key==="magasins")return myMags.map(m=>({code:m.code,nom:m.nom,localisation:m.localisation,responsable:m.responsable_nom,unites:m.unites.join(", "),statut:m.statut,description:m.description}));
     if(key==="emplacements")return myMags.flatMap(m=>m.emplacements.map(e=>({magasin:m.code,code:e.code,description:e.nom,type:e.type,colonne:e.pos_x==null?"":e.pos_x+1,ligne:e.pos_y==null?"":e.pos_y+1,largeur:e.largeur,hauteur:e.hauteur})));
     if(key==="categories"){const cats=await get("stk_categories","?select=*&order=nom.asc");const tops=cats.filter(c=>!c.parent_id);
@@ -206,6 +217,17 @@ export function registerStockExcel(app,h){
       }catch(e){errors.push({ligne,erreur:e.message});}}
       return {crees,maj:0,errors};
     },
+    async fournisseurs(rows,user){
+      const existing=await get("stk_fournisseurs","?select=id,nom,code"),errors=[];let crees=0,maj=0;
+      for(const {ligne,v} of rows){try{
+        const o=/^(etr|étr|imp|int)/i.test(txt(v.origine))?"Étranger":/^loc/i.test(txt(v.origine))?"Local":null;
+        const body=fournisseurBody({...v,origine:o,devise:txt(v.devise).toUpperCase().replace(/^DA$/,"DZD"),actif:yes(v.actif)});
+        const cur=existing.find(f=>f.nom.toLowerCase()===body.nom.toLowerCase());
+        if(cur){await patch("stk_fournisseurs","?id=eq."+cur.id,{...body,modifie_le:new Date().toISOString()});maj++;}
+        else{const row=(await post("stk_fournisseurs",[{...body,cree_par:who(user).nom}]))[0];existing.push(row);crees++;}
+      }catch(e){errors.push({ligne,erreur:/23505|duplicate/.test(e.message)?"Nom ou code déjà utilisé.":e.message});}}
+      return {crees,maj,errors};
+    },
     async magasins(rows,user){
       const s=await scope(user),allowed=new Set(await allowedUnitsForUser(user)),errors=[];let crees=0,maj=0;
       const canEdit=can(user,"stock_magasins","edit");
@@ -267,6 +289,7 @@ export function registerStockExcel(app,h){
       return {crees,maj:0,ignores,errors};
     },
     async pieces(rows,user,hash){
+      let fl=null;const fournisseursList=async()=>fl||(fl=await get("stk_fournisseurs","?select=id,nom").catch(()=>[]));
       const s=await scope(user),admin=isAdmin(user),mine=new Set(await allowedUnitsForUser(user)),errors=[];let crees=0,maj=0;
       const canQty=can(user,"stock_mouvements","create");
       const r=await categoryResolver();
@@ -291,6 +314,7 @@ export function registerStockExcel(app,h){
         const min=txt(v.stock_min)?num(v.stock_min):0;if(!(min>=0))throw new Error("Stock minimum invalide.");
         const pu=txt(v.prix_unitaire)?Math.round(num(String(v.prix_unitaire).replace(/\s/g,"").replace(",","."))*100)/100:null;
         if(pu!=null&&!(pu>=0))throw new Error("Prix unitaire invalide.");
+        const fr=txt(v.fournisseur)?(await fournisseursList()).find(f=>f.nom.toLowerCase()===txt(v.fournisseur,160).toLowerCase()):null;
         const orig=/^imp/i.test(txt(v.origine))?"Importée":/^loc/i.test(txt(v.origine))?"Locale":null;
         const dl=txt(v.delai_appro_jours)?Math.round(num(v.delai_appro_jours)):null;if(dl!=null&&!(dl>=0))throw new Error("Délai d'approvisionnement invalide.");
         const dev=txt(v.devise).toUpperCase().replace("DA","DZD").replace("$","USD").replace("€","EUR");
@@ -301,7 +325,7 @@ export function registerStockExcel(app,h){
         }else if(txt(v.prix_unitaire)&&can(user,"stock_couts","edit"))money={prix_unitaire:pu,devise:"DZD",prix_devise:null,taux_change:null,taux_date:null};
         const crit=({a:"Haute",b:"Moyenne",c:"Basse"})[txt(v.criticite).toLowerCase()]||["Haute","Moyenne","Basse"].find(c=>c.toLowerCase()===txt(v.criticite).toLowerCase())||"Moyenne";
         const body={designation,categorie_id:top?.id||null,sous_categorie:txt(v.sous_categorie,120)||null,fabricant:txt(v.fabricant,120)||null,ref_fabricant:txt(v.ref_fabricant,120)||null,
-          modele:txt(v.modele,120)||null,unite:txt(v.unite_mesure,40)||"Pièce",criticite:crit,stock_min:min,...money,...(txt(v.origine)?{origine:orig}:{}),...(txt(v.pays_origine)?{pays_origine:txt(v.pays_origine,80)}:{}),...(txt(v.fournisseur)?{fournisseur:txt(v.fournisseur,160)}:{}),...(dl!=null?{delai_appro_jours:dl}:{}),description:txt(v.description,2000)||null,actif:yes(v.actif),
+          modele:txt(v.modele,120)||null,unite:txt(v.unite_mesure,40)||"Pièce",criticite:crit,stock_min:min,...money,...(txt(v.origine)?{origine:orig}:{}),...(txt(v.pays_origine)?{pays_origine:txt(v.pays_origine,80)}:{}),...(txt(v.fournisseur)?{fournisseur:fr?.nom||txt(v.fournisseur,160),fournisseur_id:fr?.id||null}:{}),...(dl!=null?{delai_appro_jours:dl}:{}),description:txt(v.description,2000)||null,actif:yes(v.actif),
           unites_affectees:units,unite_affectee:units[0]||null,magasin_id:m?.id||null,emplacement_id:e?.id||null};
         let id;
         if(cur){await patch("stk_pieces","?id=eq."+cur.id,{...body,modifie_le:new Date().toISOString()});id=cur.id;maj++;}
