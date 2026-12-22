@@ -2,7 +2,6 @@
 // Toute variation de quantité passe par la fonction SQL stk_appliquer (transaction, verrou, idempotence).
 // Achats et valorisation financière sont hors périmètre ; prix unitaire (DA, ou devise convertie) et origine des pièces sont gérés.
 import {registerFournisseurRoutes} from "./stockFournisseurs.js";
-import {registerAchatRoutes} from "./stockAchats.js";
 import {createRateService,registerDeviseRoutes,convertir,DEVISES,ORIGINES} from "./stockDevise.js";
 import crypto from "node:crypto";
 import {makeXlsx} from "./excel.js";
@@ -231,7 +230,6 @@ export function registerStockRoutes(app,deps){
   const rates=createRateService({get,supabaseRequest});
   registerDeviseRoutes(app,{requireAuth,need,rates,supabaseRequest,who,audit,fail});
   registerFournisseurRoutes(app,{requireAuth,need,get,post,patch,supabaseRequest,who,audit,fail,isAdmin});
-  registerAchatRoutes(app,{requireAuth,need,can,get,post,patch,who,audit,fail});
 
   async function magasinsWithUnits(){
     const [mags,links,emps,staff]=await Promise.all([get("stk_magasins","?select=*&order=code.asc"),get("stk_magasin_unites","?select=*"),get("stk_emplacements","?select=*&order=code.asc"),
@@ -359,6 +357,8 @@ export function registerStockRoutes(app,deps){
       documents:(Array.isArray(b.documents)?b.documents:[]).map(d=>({nom:txt(d?.nom,120),url:txt(d?.url,600)})).filter(d=>/^https?:\/\//.test(d.url)).slice(0,20),
       criticite:CRITICITES.includes(b.criticite)?b.criticite:"Moyenne",stock_min:Math.max(0,num(b.stock_min)),actif:b.actif!==false,
       magasin_id:Number(b.magasin_id)||null,emplacement_id:Number(b.emplacement_id)||null};
+    // N° de commande d'achat (CA), facultatif.
+    if(b.numero_ca!==undefined)body.numero_ca=txt(b.numero_ca,60).toUpperCase()||null;
     if(b.stock_max!==undefined)body.stock_max=b.stock_max===""||b.stock_max==null?null:Math.max(0,num(b.stock_max));
     for(const k of ["stock_securite","point_commande"])if(b[k]!==undefined)body[k]=Math.max(0,num(b[k]));
     // Origine : pièce locale ou importée, pays, fournisseur et délai d'approvisionnement.

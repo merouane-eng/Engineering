@@ -107,7 +107,6 @@ const remoteResources = new Map([
   ["stk_acces", "GET POST DELETE"],
   ["stk_magasin_personnes", "GET POST DELETE"],
   ["stk_taux_change", "GET POST PATCH"],
-  ["stk_commandes_achat", "GET POST PATCH"], // commandes d'achat (server/stockAchats.js)
   ["stk_fournisseurs", "GET POST PATCH DELETE"], // fournisseurs du stock (suppression : admins, server/stockFournisseurs.js) // taux USD/EUR → DA (server/stockDevise.js) // responsables et magasiniers de chaque magasin // liste nominative d'accès au Stock (admins seuls, server/stockAccess.js)
   // Skill matrix : l'admin peut supprimer un élément (ses évaluations partent avec, l'historique reste).
   ["skm_elements", "GET POST PATCH DELETE"],
