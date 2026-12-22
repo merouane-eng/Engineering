@@ -56,7 +56,9 @@ export default function StockDashboard({api,ctx,go,openPiece}){
     [a.inventaires_a_valider+a.inventaires_en_cours,"Inventaires","En cours ou à valider",ClipboardCheck,"inventaires","info"]
   ].filter(r=>r[0]>0);
   const health=[["Pièces actives",s.pieces,"Catalogue de vos magasins",Package,"blue"],["Taux de service critiques",s.taux_service_critiques==null?"—":s.taux_service_critiques+" %","Pièces critiques disponibles",ShieldCheck,s.taux_service_critiques==null||s.taux_service_critiques>=95?"green":s.taux_service_critiques>=80?"amber":"red"],
-    ["Couverture médiane",s.couverture_mediane==null?"—":s.couverture_mediane+" j","Selon la consommation réelle",Hourglass,"blue"],
+    // Prix total du stock (disponible × prix unitaire en DA) : réservé au droit « coûts ».
+    ...(ctx?.droits?.stock_couts?.view?[["Prix total du stock",c&&o.origines?money(o.origines.reduce((t,r)=>t+Number(r.valeur||0),0)):"—",
+      c&&c.pieces_actives>c.prix_renseignes?(c.pieces_actives-c.prix_renseignes)+" pièce(s) sans prix":"Quantité × prix unitaire",Coins,"blue"]]:[]),
     ["Ruptures",s.sante.rupture,"Disponible nul sur pièce suivie",PackageX,s.sante.rupture?"red":"green"]];
   // Réapprovisionnement en 4 états (case « En commande » sur la fiche pièce).
   const R4=[["maintenant","Commander maintenant","Sous le seuil ou en rupture",ShoppingCart,"red"],["bientot","Commander bientôt","Proche du seuil",Hourglass,"amber"],
