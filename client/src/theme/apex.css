@@ -61,6 +61,13 @@
   --apx-hero-2: #1b3557;
   --apx-hero-text: #f1f5f9;
   --apx-hero-muted: #b4c2d4;
+  /* Couleur d'identité des modules (pastille, filet du bandeau, onglet actif) */
+  --apx-mod-stock: #b48bf2;
+  --apx-mod-stock-soft: rgba(180, 139, 242, .16);
+  --apx-mod-projets: #ff9f7f;
+  --apx-mod-projets-soft: rgba(255, 159, 127, .15);
+  --apx-mod-hi-stock: #c29af5;
+  --apx-mod-hi-projets: #ffa98a;
   /* Graphiques (palette catégorielle unique) */
   --apx-chart-1: #65a5f5;
   --apx-chart-2: #34c38f;
@@ -127,6 +134,12 @@
   --apx-hero-2: #245b9e;
   --apx-hero-text: #ffffff;
   --apx-hero-muted: #c9d6e6;
+  --apx-mod-stock: #7c4dcc;
+  --apx-mod-stock-soft: rgba(124, 77, 204, .10);
+  --apx-mod-projets: #d0583a;
+  --apx-mod-projets-soft: rgba(208, 88, 58, .10);
+  --apx-mod-hi-stock: #c29af5;
+  --apx-mod-hi-projets: #ffa98a;
   --apx-chart-1: #245b9e;
   --apx-chart-2: #16845b;
   --apx-chart-3: #d99420;

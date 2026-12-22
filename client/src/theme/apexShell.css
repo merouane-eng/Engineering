@@ -113,7 +113,7 @@ body { background: var(--apx-bg); color: var(--apx-text); -webkit-font-smoothing
    ([data-theme] répété) pour passer devant les anciennes surcharges
    chargées à la demande avec chaque module.
    ================================================================ */
-:root:root[data-theme][data-theme] :is(.hm-hero,.machineMaster .mm-hero,.pmcal-hero,.stk-hero,.stk-top,.skm-hero,.pf-hero,.ef-hero,.sm-hero,.ds-hero,.ms-hero,.statsHero,.dashboardHero,.stk-nav) {
+:root:root[data-theme][data-theme] :is(.hm-hero,.machineMaster .mm-hero,.pmcal-hero,.stk-hero,.stk-top,.skm-hero,.pf-hero,.ef-hero,.sm-hero,.ds-hero,.ms-hero,.statsHero,.dashboardHero) {
   --apx-text: var(--apx-hero-text); --apx-text-2: var(--apx-hero-muted); --apx-muted: var(--apx-hero-muted); --apx-subtle: var(--apx-hero-muted);
   --apx-surface: rgba(255,255,255,.08); --apx-surface-2: rgba(255,255,255,.06); --apx-surface-3: rgba(255,255,255,.12); --apx-field: rgba(255,255,255,.08);
   --apx-border: rgba(255,255,255,.16); --apx-border-strong: rgba(255,255,255,.24);
@@ -132,8 +132,6 @@ body { background: var(--apx-bg); color: var(--apx-text); -webkit-font-smoothing
   border: 1px solid color-mix(in srgb, var(--apx-hero-2) 60%, var(--apx-border));
   box-shadow: var(--apx-shadow);
 }
-:root:root[data-theme][data-theme] .stk-nav { background: var(--apx-hero-1); border: 1px solid color-mix(in srgb, var(--apx-hero-2) 50%, transparent); box-shadow: var(--apx-shadow-sm); }
-:root:root[data-theme][data-theme] .stk-nav .stk-navGroup button.active { color: #fff; background: rgba(156,198,255,.16); box-shadow: inset 3px 0 0 #9cc6ff; }
 :root:root[data-theme][data-theme] :is(.machineMaster .mm-hero,.pmcal-hero,.stk-hero,.stk-top,.skm-hero,.pf-hero,.ef-hero,.sm-hero,.ds-hero,.ms-hero,.statsHero,.dashboardHero) :is(h1,h2,h3,strong) { color: var(--apx-hero-text); }
 :root:root[data-theme][data-theme] :is(.machineMaster .mm-hero,.pmcal-hero,.stk-hero,.stk-top,.skm-hero,.pf-hero,.ef-hero,.sm-hero,.ds-hero,.ms-hero,.statsHero,.dashboardHero) p { color: var(--apx-hero-muted); }
 

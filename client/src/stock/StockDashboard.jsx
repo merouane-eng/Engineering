@@ -40,10 +40,10 @@ export default function StockDashboard({api,ctx,go,openPiece}){
         <span className="stk-actionIcon"><Icon/></span><span className="stk-actionText"><strong>{l}</strong><small>{sub}</small></span><b>{n}</b></button>)}</div>
         :<div className="stk-allGood"><CheckCircle2/> Aucune action en attente sur vos magasins.</div>}
     </section>
-    {c&&<section className="stk-health cost vivid">{[["Coût de maintenance du mois",money(c.mois),c.pieces_sans_prix?c.pieces_sans_prix+" pièce(s) sortie(s) sans prix":"Pièces sorties pour WO, PM et bons",Coins,"teal"],
-      ["Mois précédent",money(c.precedent),c.evolution==null?"Pas de comparaison":(c.evolution>0?"+":"")+c.evolution+" % ce mois-ci",TrendingUp,c.evolution>0?"amber":"green"],
-      ["Depuis janvier",money(c.annee),"Prix renseignés : "+c.prix_renseignes+" / "+c.pieces_actives+" pièces",CalendarRange,"blue"]].map(([l,v,sub,Icon,tone])=>
-      <article key={l} className={"stk-hCard t-"+tone}><span className="stk-hIcon"><Icon/></span><div><span>{l}</span><strong>{v}</strong><small>{sub}</small></div></article>)}</section>}
+    {c&&<section className="stk-costStrip" aria-label="Coût de maintenance en pièces">{[["Coût de maintenance du mois",money(c.mois),c.pieces_sans_prix?c.pieces_sans_prix+" pièce(s) sortie(s) sans prix":"Pièces sorties pour WO, PM et bons",Coins,""],
+      ["Mois précédent",money(c.precedent),c.evolution==null?"Pas de comparaison":(c.evolution>0?"+":"")+c.evolution+" % ce mois-ci",TrendingUp,c.evolution==null?"":c.evolution>0?"up":"down"],
+      ["Depuis janvier",money(c.annee),"Prix renseignés : "+c.prix_renseignes+" / "+c.pieces_actives+" pièces",CalendarRange,""]].map(([l,v,sub,Icon,trend])=>
+      <div key={l} className="stk-costSeg"><span className="ic"><Icon/></span><div><span>{l}</span><strong>{v}</strong><small className={trend}>{sub}</small></div></div>)}</section>}
     <section className="stk-health">{health.map(([l,v,sub,Icon,tone])=><article key={l} className={"stk-hCard t-"+tone}><span className="stk-hIcon"><Icon/></span><div><span>{l}</span><strong>{v}</strong><small>{sub}</small></div></article>)}</section>
     {grads()}
     <section className="stk-dashGrid wide">
@@ -53,8 +53,8 @@ export default function StockDashboard({api,ctx,go,openPiece}){
       </article>
       <article className="stk-card2">
         <header><div><h3>Santé du catalogue</h3><span>{s.pieces} pièce(s) actives</span></div><button type="button" onClick={()=>go("analyse")}>Analyse <ArrowUpRight/></button></header>
-        <div className="stk-santeBox"><Donut data={Object.entries(s.sante).map(([k,n])=>({name:SANTE[k][0],value:n,color:SANTE_C[k]}))} center={fmt(s.pieces)} sub="pièces" height={176}/>
-          <ul className="stk-santeList">{Object.entries(s.sante).map(([k,n])=><li key={k}><i style={{background:SANTE_C[k]}}/><span>{SANTE[k][0]}</span><b>{n}</b><small>{Math.round(n/total*100)} %</small></li>)}</ul></div>
+        <div className="stk-santeWrap"><div className="stk-santeBox"><Donut data={Object.entries(s.sante).map(([k,n])=>({name:SANTE[k][0],value:n,color:SANTE_C[k]}))} center={fmt(s.pieces)} sub="pièces" height={176}/>
+          <ul className="stk-santeList">{Object.entries(s.sante).map(([k,n])=><li key={k}><i style={{background:SANTE_C[k]}}/><span>{SANTE[k][0]}</span><b>{n}</b><small>{Math.round(n/total*100)} %</small></li>)}</ul></div></div>
         <div className="stk-abc">{["A","B","C"].map(c=><div key={c} className={"abc-"+c}><strong>{c}</strong><span>{s.abc[c]} pièce(s)</span><small>{c==="A"?"80 % des consommations":c==="B"?"15 % suivants":"5 % restants"}</small></div>)}</div>
       </article>
     </section>

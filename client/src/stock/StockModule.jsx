@@ -34,6 +34,8 @@ export default function StockModule({api,user,preset,onNavigate}){
   const loadCtx=()=>api("/api/stock/context").then(setCtx).catch(e=>setError(e.message));
   const loadCounts=()=>api("/api/stock/actions").then(setCounts).catch(()=>{});
   useEffect(()=>{loadCounts();},[tab]);
+  // Mobile : la puce active reste visible dans la barre de navigation défilante.
+  useEffect(()=>{const n=document.getElementById("stk-nav"),b=n?.querySelector("button.active");if(b&&n.scrollWidth>n.clientWidth)n.scrollLeft=b.offsetLeft-(n.clientWidth-b.offsetWidth)/2;},[tab,Boolean(ctx)]);
   const toggleNav=()=>{const v=!collapsed;setCollapsed(v);localStorage.setItem("stk_nav_collapsed",v?"1":"0");};
   const pick=(id,mag)=>{if(mag)setPlanFocus({magasin_id:mag,k:Date.now()});setTab(id);setDrawer(false);};
   const loadPieces=()=>api("/api/stock/pieces").then(setPieces).catch(e=>setError(e.message));
@@ -61,7 +63,7 @@ export default function StockModule({api,user,preset,onNavigate}){
   const CurrentIcon=flat.find(t=>t[0]===current)?.[2]||Boxes;
   return <div className="stk">
     <header className="stk-top">
-      <div className="stk-topTitle"><span className="stk-logo"><Boxes/></span><div><span className="stk-eyebrow">STOCK PIÈCES DE RECHANGE</span><h1>{label}</h1></div></div>
+      <div className="stk-topTitle"><span className="stk-logo"><Boxes/></span><div><span className="stk-eyebrow">Stock pièces de rechange</span><h1>{label}</h1></div></div>
       {!seule&&<><div className="stk-finder"><Search/><input placeholder="Trouver une pièce : référence, désignation, fabricant, machine…" value={find} onChange={e=>setFind(e.target.value)} aria-label="Rechercher une pièce"/>
         {hits.length>0&&<div className="stk-finderList" role="listbox">{hits.map(p=><button key={p.id} type="button" onClick={()=>{setDetail(p.id);setFind("");}}>
           <span><strong>{p.reference}</strong> {p.designation}<small>{p.categorie}{p.machines?.length?" · "+p.machines.slice(0,3).join(", "):""}</small></span><b className={p.disponible>0?"pos":"neg"}>{fmt(p.disponible)}</b></button>)}</div>}</div>

@@ -20,6 +20,7 @@ import {scannedTag,clearScanFromUrl,scannedPart,clearPartFromUrl} from "./qr/qrM
 import PartsPicker from "./parts/PartsPicker.jsx";
 import "./failure/panneForm.css";
 import "./theme/apexShell.css";
+import "./theme/moduleKit.css";
 import NotificationBell from "./notifications/NotificationBell.jsx";
 import { installSaveConfirmation } from "./saveConfirm/saveConfirm.js";
 const MachineScan = React.lazy(() => import("./qr/MachineScan.jsx"));

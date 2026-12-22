@@ -28,7 +28,7 @@ export default function ProjectsModule({ api, user, preset }) {
   const tabs = [["dashboard", "Tableau de bord", LayoutDashboard], ["portfolio", "Portefeuille", Briefcase], ["calendar", "Calendrier", CalendarDays], ["charge", "Charge équipe", Users], ...(user?.role === "admin" ? [["acces", "Accès au module", ShieldCheck]] : [])];
   return <div className="prj">
     {view !== "detail" && <section className="prj-hero">
-      <div className="prj-heroText"><span className="prj-eyebrow"><FolderKanban /> GESTION DE PROJETS · ENGINEERING</span>
+      <div className="prj-heroText"><span className="prj-heroLogo" aria-hidden="true"><FolderKanban /></span><span className="prj-eyebrow">Gestion de projets</span>
         <h1>Projets d'ingénierie</h1>
         <p>Installations, modifications, CAPEX et améliorations : planning, budget, risques et réception au même endroit.</p></div>
       {ctx.rights.create && <button type="button" className="prj-btn go big" onClick={() => setCreating(true)}><Plus /> Nouveau projet</button>}
