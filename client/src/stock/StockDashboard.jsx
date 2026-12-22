@@ -76,7 +76,7 @@ export default function StockDashboard({api,ctx,go,openPiece}){
     {err&&<Notice message={{err}}/>}
     <section className="stk-health stk-kpis" key={"k"+fk}>{health.map(([l,v,sub,Icon,tone],i)=><article key={l} className={"stk-hCard t-"+tone} style={{"--i":i}}><span className="stk-hIcon"><Icon/></span><div><span>{l}</span><strong><CountUp value={v}/></strong><small>{sub}</small></div></article>)}</section>
     <section className="stk-actionCenter">
-      <header><h2>À faire maintenant</h2><span>{(actions.length?actions.reduce((t,r)=>t+r[0],0)+" action(s) en attente":"Rien en attente")+" · tous vos magasins"}</span></header>
+      <header><h2>Demandes en attente</h2><span>{(actions.length?actions.reduce((t,r)=>t+r[0],0)+" action(s) en attente":"Rien en attente")+" · tous vos magasins"}</span></header>
       {actions.length?<div className="stk-actions">{actions.map(([n,l,sub,Icon,tab,tone])=><button key={l} type="button" className={"stk-action "+tone} onClick={()=>go(tab)}>
         <span className="stk-actionIcon"><Icon/></span><span className="stk-actionText"><strong>{l}</strong><small>{sub}</small></span><b>{n}</b></button>)}</div>
         :<div className="stk-allGood"><CheckCircle2/> Aucune action en attente sur vos magasins.</div>}
@@ -154,7 +154,7 @@ export default function StockDashboard({api,ctx,go,openPiece}){
           :<p className="stk-meta">Rien à commander maintenant.</p>}
       </article>
     </section>
-    <p className="stk-meta stk-method"><Gauge/> Méthode : disponible = stock physique. Consommation journalière = sorties WO, PM et manuelles des 90 derniers jours (ou 12 mois). Couverture = (disponible − besoins PM) ÷ consommation journalière. Les filtres s'appliquent aux indicateurs, aux graphiques et aux listes ; « À faire maintenant » reste sur tous vos magasins.</p>
+    <p className="stk-meta stk-method"><Gauge/> Méthode : disponible = stock physique. Consommation journalière = sorties WO, PM et manuelles des 90 derniers jours (ou 12 mois). Couverture = (disponible − besoins PM) ÷ consommation journalière. Les filtres s'appliquent aux indicateurs, aux graphiques et aux listes ; « Demandes en attente » reste sur tous vos magasins.</p>
   </div>;
 }
 const sumConso=rows=>(rows||[]).reduce((t,r)=>t+Number(r.WO||0)+Number(r.PM||0)+Number(r.Autre||0),0);

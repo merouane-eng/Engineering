@@ -38,6 +38,7 @@ export const STOCK_EN = {
 
   // Tableau de bord
   "À faire maintenant": "To do now",
+  "Demandes en attente": "Pending requests",
   "Rien en attente": "Nothing pending",
   "Aucune action en attente sur vos magasins.": "No pending action on your warehouses.",
   "Demandes à approuver": "Requests to approve",
