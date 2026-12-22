@@ -45,14 +45,15 @@
 :root[data-theme] .stk-v3 { display: grid; gap: 16px; }
 :root[data-theme] .stk-head { position: sticky; top: 0; z-index: 30; display: grid; gap: 8px; margin-top: -10px; padding-top: 10px; padding-bottom: 2px;
   background: linear-gradient(var(--apx-bg) 86%, transparent); }
-:root[data-theme] .stk-v3 .stk-top { grid-template-columns: minmax(190px, auto) minmax(220px, 1fr) auto auto auto; padding: 12px 16px 15px; }
+:root[data-theme] .stk-v3 .stk-top { grid-template-columns: minmax(190px, auto) minmax(220px, 1fr) auto auto; padding: 12px 16px 15px; }
+:root[data-theme] .stk-topWrap { position: relative; z-index: 25; }
+:root[data-theme] .stk-topWrap.withTools .stk-top { padding-right: 78px; }
 :root[data-theme] .stk-v3 .stk-topStats { display: none; }
 @media (min-width: 1560px) { :root[data-theme] .stk-v3 .stk-topStats { display: flex; } }
-:root[data-theme] .stk-topTools { display: flex; align-items: center; gap: 8px; padding-left: 12px; border-left: 1px solid rgba(255,255,255,.16); }
+:root[data-theme] .stk-topTools { position: absolute; z-index: 3; top: 14px; right: 16px; display: flex; align-items: center; gap: 8px; padding-left: 12px; border-left: 1px solid rgba(255,255,255,.16); }
 :root:root[data-theme][data-theme] .stk-topTools .topNotif { width: 40px; height: 40px; border-radius: 11px; background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.2); color: var(--apx-hero-text); box-shadow: none; }
 :root:root[data-theme][data-theme] .stk-topTools .topNotif:hover { background: rgba(255,255,255,.16); }
 :root:root[data-theme][data-theme] .stk-topTools .topNotif b { border-color: var(--apx-hero-1); }
-:root[data-theme] .stk-topTools .notifPanel { color: var(--apx-text); }
 
 :root[data-theme] .stk-nav2 { display: flex; flex-direction: row; justify-content: flex-start; align-items: center; gap: 12px; min-width: 0; padding: 6px; border: 1px solid var(--apx-border); border-radius: 14px; background: var(--apx-surface); box-shadow: var(--apx-shadow-sm); }
 :root[data-theme] .stk-groupTabs { display: inline-flex; flex: none; gap: 2px; padding: 3px; border-radius: 11px; background: var(--apx-surface-2); }
@@ -77,11 +78,13 @@
 
 /* Tablette */
 @media (max-width: 1180px) {
-  :root[data-theme] .stk-v3 .stk-top { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "title tools" "finder actions"; }
+  :root[data-theme] .stk-v3 .stk-top { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "title title" "finder actions"; }
   :root[data-theme] .stk-v3 .stk-topTitle { grid-area: title; }
   :root[data-theme] .stk-v3 .stk-top .stk-finder { grid-area: finder; }
   :root[data-theme] .stk-v3 .stk-topActions { grid-area: actions; }
-  :root[data-theme] .stk-v3 .stk-topTools { grid-area: tools; justify-self: end; padding-left: 0; border-left: 0; }
+  :root[data-theme] .stk-topTools { padding-left: 0; border-left: 0; }
+  :root[data-theme] .stk-topWrap.withTools .stk-top { padding-right: 16px; }
+  :root[data-theme] .stk-topWrap.withTools .stk-topTitle { padding-right: 56px; }
   :root[data-theme] .stk-nav2 { flex-direction: column; align-items: stretch; gap: 6px; }
   :root[data-theme] .stk-groupTabs { overflow-x: auto; scrollbar-width: none; }
   :root[data-theme] .stk-groupTabs button { flex: 1; justify-content: center; }
@@ -92,11 +95,13 @@
   :root[data-theme] .stk-head { display: contents; }
   :root[data-theme] .stk-nav2 { position: sticky; top: 66px; z-index: 20; }
   :root[data-theme] .stk-subTabs { -webkit-mask-image: linear-gradient(90deg, #000 90%, transparent); mask-image: linear-gradient(90deg, #000 90%, transparent); }
-  :root[data-theme] .stk-v3 .stk-top { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "title tools" "finder finder" "actions actions"; gap: 12px; padding: 14px 14px 17px; }
+  :root[data-theme] .stk-v3 .stk-top { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "title title" "finder finder" "actions actions"; gap: 12px; padding: 14px 14px 17px; }
+  :root[data-theme] .stk-topWrap.withTools .stk-top { padding-right: 14px; }
+  :root[data-theme] .stk-topTools { top: 14px; right: 14px; }
   :root[data-theme] .stk-v3 .stk-topActions { display: grid; grid-template-columns: 1fr 1fr; }
   :root[data-theme] .stk-v3 .stk-topActions > * { justify-content: center; }
   :root[data-theme] .stk-topTools { padding-left: 0; border-left: 0; }
-  :root[data-theme] .stk-topTools .notifPanel { position: fixed; left: 10px; right: 10px; top: 76px; width: auto; }
+  :root[data-theme] .stk-topTools .notifPanel { position: fixed; left: 10px; right: 10px; top: 76px; width: auto; max-height: calc(100dvh - 90px); }
   :root[data-theme] .stk-groupTabs button { padding: 0 8px; font-size: 12.5px; }
 }
 .mobileTopbar.stockHead .topScan { margin-left: auto; }

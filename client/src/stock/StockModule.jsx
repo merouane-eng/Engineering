@@ -64,6 +64,7 @@ export default function StockModule({api,user,preset,onNavigate,tools}){
   const groupBadge=items=>items.reduce((t,[id])=>t+(badge[id]||0),0);
   return <div className="stk stk-v3">
     <div className="stk-head">
+    <div className={"stk-topWrap"+(tools?" withTools":"")}>
     <header className="stk-top">
       <div className="stk-topTitle"><span className="stk-logo"><Boxes/></span><div><span className="stk-eyebrow">Stock pièces de rechange</span><h1>{label}</h1></div></div>
       {!seule&&<><div className="stk-finder"><Search/><input placeholder="Trouver une pièce : référence, désignation, fabricant, machine…" value={find} onChange={e=>setFind(e.target.value)} aria-label="Rechercher une pièce"/>
@@ -74,8 +75,10 @@ export default function StockModule({api,user,preset,onNavigate,tools}){
         {ctx.droits.stock_bons?.create&&<button type="button" className="stk-ghost" onClick={()=>{setReqPreset({nouvelle:true});setReqKey(k=>k+1);pick("bons");}}><ClipboardList/> Demander des pièces</button>}
         {ctx.droits.stock_mouvements.create&&<button type="button" className="primary" onClick={()=>setMoving({type:"ENTREE"})}><PackagePlus/> Mouvement</button>}
       </div>
-      {tools&&<div className="stk-topTools">{tools}</div>}
     </header>
+    {/* Hors du bandeau : le panneau de la cloche garde les couleurs normales du thème et n'est pas rogné. */}
+    {tools&&<div className="stk-topTools">{tools}</div>}
+    </div>
     <nav id="stk-nav" className="stk-nav2" aria-label="Sections du stock">
       {groups.length>1&&<div className="stk-groupTabs" role="tablist" aria-label="Rubriques">
         {groups.map(([g,items])=>{const on=curGroup[0]===g,n=groupBadge(items);return <button key={g} type="button" role="tab" aria-selected={on} className={on?"active":""} onClick={()=>!on&&pick(items[0][0])}>{g}{n>0&&<em>{n}</em>}</button>;})}
