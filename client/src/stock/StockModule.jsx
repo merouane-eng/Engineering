@@ -10,7 +10,6 @@ import {Requests,Transfers,Inventories} from "./StockOps.jsx";
 import {Alerts,Reports,StockSettings} from "./StockInsights.jsx";
 import StockDashboard from "./StockDashboard.jsx";
 import {StockAnalysis} from "./StockAnalysis.jsx";
-import {PmNeeds} from "./StockPm.jsx";
 import {StockPlan} from "./StockPlan.jsx";
 import {StockCategories} from "./StockCategories.jsx";
 import {UnitPicker} from "./UnitPicker.jsx";
@@ -22,7 +21,7 @@ const AccessPanel=React.lazy(()=>import("../projects/AccessPanel.jsx"));
 const GROUPS=[
   ["Pilotage",[["tableau","Tableau de bord",LayoutDashboard,d=>d.stock.view],["analyse","Analyse & réappro",BrainCircuit,d=>d.stock.view],["alertes","Alertes",BellRing,d=>d.stock.view]]],
   ["Stock",[["stock","Stock par magasin",Boxes,d=>d.stock.view],["pieces","Catalogue",Package,d=>d.stock.view],["emplacements","Emplacements & plan",MapIcon,d=>d.stock.view],["mouvements","Mouvements",History,d=>d.stock_mouvements.view]]],
-  ["Opérations",[["bons","Demandes de pièces",ClipboardList,d=>d.stock_bons?.view],["pm","Besoins PM & kits",CalendarClock,d=>d.stock.view],
+  ["Opérations",[["bons","Demandes de pièces",ClipboardList,d=>d.stock_bons?.view],
     ["transferts","Transferts",ArrowLeftRight,d=>d.stock_transferts.view],["inventaires","Inventaire",ClipboardCheck,d=>d.stock_inventaire.view]]],
   ["Configuration",[["magasins","Magasins",Warehouse,d=>d.stock_magasins.view],["categories","Catégories",FolderTree,d=>d.stock.view],["rapports","Rapports",FileBarChart,d=>d.stock.view],["parametres","Paramètres",Settings2,d=>d.stock.edit||d.stock_magasins.edit],["acces","Accès au module",ShieldCheck,(d,u)=>u?.role==="admin"]]]
 ];
@@ -90,7 +89,6 @@ export default function StockModule({api,user,preset,onNavigate}){
         {current==="emplacements"&&<StockPlan key={planFocus?.k||0} {...shared} focus={planFocus}/>}
         {current==="categories"&&<StockCategories {...shared}/>}
         {current==="bons"&&<StockBons key={reqKey} {...shared} preset={reqPreset} onChange={loadCounts}/>}
-        {current==="pm"&&<PmNeeds {...shared}/>}
         {current==="mouvements"&&<Movements {...shared}/>}
         {current==="transferts"&&<Transfers {...shared}/>}
         {current==="inventaires"&&<Inventories {...shared}/>}

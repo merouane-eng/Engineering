@@ -21,7 +21,6 @@ export default function StockDashboard({api,ctx,go,openPiece}){
   const actions=[
     [a.bons_a_approuver,"Demandes à approuver","Demandes de pièces de vos unités",ClipboardList,"bons","warn"],
     [a.bons_a_servir,"Bons à servir","Demandes approuvées à sortir du magasin",PackageMinus,"bons","info"],
-    [a.pm_a_reserver,"Kits PM à réserver","PM des "+x.parametres.reservation_pm_jours+" prochains jours",CalendarClock,"pm","warn"],
     [a.transferts_a_approuver+a.transferts_a_expedier,"Transferts à traiter","À approuver ou à expédier",Truck,"transferts","info"],
     [a.transferts_a_recevoir,"Réceptions","Transferts en transit vers vos magasins",PackageCheck,"transferts","info"],
     [a.inventaires_a_valider+a.inventaires_en_cours,"Inventaires","En cours ou à valider",ClipboardCheck,"inventaires","info"]
@@ -30,11 +29,9 @@ export default function StockDashboard({api,ctx,go,openPiece}){
     ["Couverture médiane",s.couverture_mediane==null?"—":s.couverture_mediane+" j","Selon la consommation réelle",Hourglass,"blue"],
     ["Ruptures",s.sante.rupture,"Disponible nul sur pièce suivie",PackageX,s.sante.rupture?"red":"green"],
     ["À réapprovisionner",s.a_reapprovisionner,"Sous le seuil ou besoin PM",ShoppingCart,s.a_reapprovisionner?"amber":"green"],
-    ["PM non couvertes",s.pm_non_couvertes+" / "+s.pm_a_venir,"Sur "+x.parametres.horizon_pm_jours+" jours (avec kit)",CalendarClock,s.pm_non_couvertes?"red":"green"],
     ["Pièces dormantes",s.dormantes,"Sans sortie depuis "+x.parametres.jours_dormant+" j",Moon,"slate"]];
   const risks=x.pieces.filter(p=>["rupture","critique","attention"].includes(p.sante)).slice(0,8);
   const reappro=x.pieces.filter(p=>p.a_reapprovisionner>0).sort((p,q)=>(p.couverture_jours??-1)-(q.couverture_jours??-1)).slice(0,8);
-  const pms=x.besoins_pm.slice(0,8);
   const total=Object.values(s.sante).reduce((t,v)=>t+v,0)||1;
   return <div className="stk-dash">
     <section className="stk-actionCenter">
@@ -71,15 +68,10 @@ export default function StockDashboard({api,ctx,go,openPiece}){
         <Ranked rows={c.par_machine} k="machine" v="cout" tone="violet" fmtV={v=>money(v,true)} empty="Aucun coût rattaché à une machine."/>
       </article>
     </section>}
-    <section className="stk-dashGrid wide">
+    <section className="stk-dashGrid solo">
       <article className="stk-card2 chart">
         <header><div><h3>Entrées et sorties</h3><span>30 derniers jours, quantités par jour</span></div><Legend items={[["Entrées",P.in],["Sorties",P.out]]}/></header>
         {o?<Flow data={o.historique}/>:<div className="stk-skel"/>}
-      </article>
-      <article className="stk-card2">
-        <header><div><h3>PM à venir avec kit</h3><span>{x.parametres.horizon_pm_jours} prochains jours, PM en retard comprises</span></div><button type="button" onClick={()=>go("pm")}>Besoins PM <ArrowUpRight/></button></header>
-        {pms.length?<ul className="stk-pmMini">{pms.map(n=><li key={n.pm_id}><span className={"stk-dot "+pmTone(n.statut)}/><div><strong>{n.machine_tag}</strong><small>{n.frequence} · {n.en_retard?"en retard ("+dateOnly(n.date_prevue)+")":n.jours===0?"aujourd'hui":"dans "+n.jours+" j"}</small></div><span className={"stk-badge "+pmTone(n.statut)}>{n.statut}</span></li>)}</ul>
-          :<p className="stk-meta">Aucune PM planifiée avec un kit de pièces. Définissez les kits par machine dans « Besoins PM ».</p>}
       </article>
     </section>
     <section className="stk-dashGrid">

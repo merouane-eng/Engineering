@@ -792,3 +792,4 @@ button.stk-chip{cursor:pointer;font:inherit;font-size:11.5px;font-weight:700}
 @media(max-width:640px){.stk-viewSwitch button{padding:0 9px}.stk-pager{justify-content:center}.stk-partTable th:nth-child(5),.stk-partTable td:nth-child(5),.stk-partTable th:nth-child(6),.stk-partTable td:nth-child(6){display:none}}
 .stk-planList .rl-bar{margin:8px 0 0;padding:6px 6px 6px 10px;box-shadow:none}
 .stk-mini.danger{color:var(--apx-danger-text);border-color:color-mix(in srgb,var(--apx-danger) 35%,var(--s-line));background:var(--apx-danger-soft)}
+.stk-dashGrid.solo{grid-template-columns:1fr}
