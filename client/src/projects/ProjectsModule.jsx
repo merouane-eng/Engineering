@@ -2,7 +2,7 @@
 // Chargement paresseux : chaque vue ne demande ses données qu'à l'ouverture (aucune interrogation périodique).
 import React, { useEffect, useMemo, useState, Suspense } from "react";
 import { FolderKanban, LayoutDashboard, Briefcase, CalendarDays, Users, Plus, Search, RefreshCw, FileSpreadsheet, AlertTriangle, CheckCircle2,
-  PauseCircle, XCircle, Activity, Flag, Clock, Target, Wallet, LayoutGrid, List, ChevronLeft, ChevronRight, Timer } from "lucide-react";
+  PauseCircle, XCircle, Activity, Flag, Clock, Target, Wallet, LayoutGrid, List, ChevronLeft, ChevronRight, Timer, ShieldCheck } from "lucide-react";
 import { ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ComposedChart, Line } from "recharts";
 import { PROJECT_CATEGORIES, PROJECT_STATUSES, PRIORITIES, labelOf, money, pct, fmtDay, CLOSED_PROJECT } from "./projectModel.js";
 import { Badge, Progress, Modal, Field, PersonSelect, Select, usePeople, personLabel, Avatar, useDebounced, Empty, download, J, useForm } from "./ui.jsx";
@@ -10,6 +10,7 @@ import ProjectCalendar from "./ProjectCalendar.jsx";
 import "./projects.css";
 
 const ProjectDetail = React.lazy(() => import("./ProjectDetail.jsx"));
+const AccessPanel = React.lazy(() => import("./AccessPanel.jsx"));
 const STATUS_COLORS = { brouillon: "var(--apx-subtle)", planifie: "var(--apx-chart-5)", en_cours: "var(--apx-primary)", en_attente: "var(--apx-warning)", termine: "var(--apx-success)", annule: "var(--apx-danger)" };
 
 export default function ProjectsModule({ api, user, preset }) {
@@ -24,7 +25,7 @@ export default function ProjectsModule({ api, user, preset }) {
   const back = () => { setView("portfolio"); setProjectId(null); setRefreshKey(k => k + 1); };
   if (error && !ctx) return <div className="prj"><div className="prj-alert"><AlertTriangle />{error}</div></div>;
   if (!ctx) return <div className="prj"><div className="prj-skel" /><div className="prj-skel tall" /></div>;
-  const tabs = [["dashboard", "Tableau de bord", LayoutDashboard], ["portfolio", "Portefeuille", Briefcase], ["calendar", "Calendrier", CalendarDays], ["charge", "Charge équipe", Users]];
+  const tabs = [["dashboard", "Tableau de bord", LayoutDashboard], ["portfolio", "Portefeuille", Briefcase], ["calendar", "Calendrier", CalendarDays], ["charge", "Charge équipe", Users], ...(user?.role === "admin" ? [["acces", "Accès au module", ShieldCheck]] : [])];
   return <div className="prj">
     {view !== "detail" && <section className="prj-hero">
       <div className="prj-heroText"><span className="prj-eyebrow"><FolderKanban /> GESTION DE PROJETS · ENGINEERING</span>
@@ -39,6 +40,7 @@ export default function ProjectsModule({ api, user, preset }) {
     {view === "portfolio" && <Portfolio api={api} ctx={ctx} onOpen={open} key={"p" + refreshKey} onCreate={() => setCreating(true)} />}
     {view === "calendar" && <ProjectCalendar api={api} ctx={ctx} onOpenProject={open} />}
     {view === "charge" && <Workload api={api} ctx={ctx} />}
+    {view === "acces" && user?.role === "admin" && <Suspense fallback={<div className="prj-skel tall" />}><AccessPanel api={api} /></Suspense>}
     {view === "detail" && projectId && <Suspense fallback={<div className="prj-skel tall" />}>
       <ProjectDetail api={api} ctx={ctx} user={user} id={projectId} initialTab={preset?.projet === projectId ? preset?.tab : null} onBack={back} /></Suspense>}
     {creating && <ProjectForm ctx={ctx} api={api} onClose={() => setCreating(false)} onSaved={row => { setCreating(false); open(row.id); }} />}

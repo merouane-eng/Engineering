@@ -93,7 +93,7 @@ export function projectErrorMessage(error){
   return m.length<220&&!/[{}]/.test(m)?m:"Opération Gestion de projets impossible.";
 }
 
-export function registerProjectRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll,permissionAllowed,storage,supabaseUrl,localisations}){
+export function registerProjectRoutes(app,{requireAuth,accessManager,supabaseRequest,supabaseReadAll,permissionAllowed,storage,supabaseUrl,localisations}){
   const rights=user=>projectRights(user,permissionAllowed);
   const need=action=>(req,res,next)=>rights(req.user)[action]?next():res.status(403).json({error:"Action non autorisée pour la Gestion de projets."});
   const fail=(res,e)=>res.status(e?.status||400).json({error:projectErrorMessage(e)});
@@ -146,6 +146,51 @@ export function registerProjectRoutes(app,{requireAuth,supabaseRequest,supabaseR
     return rows.filter(p=>p.actif===true&&!(String(p.date_depart||"").slice(0,10)&&String(p.date_depart).slice(0,10)<=now))
       .map(p=>({id:p.id,nom:[p.nom,p.prenom].filter(Boolean).join(" "),fonction:p.fonction||"",service:p.service||""}));
   }
+
+  // Accès au module : liste nominative tenue par les administrateurs (règles « personne » du système de droits existant).
+  const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const adminOnly=accessManager?.admin||((req,res,next)=>req.user?.role==="admin"?next():res.status(403).json({error:"Réservé aux administrateurs."}));
+  async function personRules(){
+    const list=await accessManager.rpc("list");
+    return (Array.isArray(list)?list:[]).filter(r=>r?.scope==="personne");
+  }
+  async function setProjectAccess(personId,choice){
+    if(!UUID.test(personId))throw bad("Personne introuvable.",404);
+    const people=await db("effectif","?select=id,role,actif&id=eq."+encodeURIComponent(personId)+"&limit=1");
+    const person=people[0];
+    if(!person||person.actif!==true)throw bad("Personne introuvable ou inactive.",404);
+    if(person.role==="admin")throw bad("Les administrateurs ont déjà accès au module.");
+    const current=(await personRules()).find(r=>String(r.subject)===personId)?.rules||{};
+    const next={...current};
+    if(choice?.view)next.projets={view:true,create:Boolean(choice.create),edit:Boolean(choice.edit)};
+    else delete next.projets;
+    await accessManager.rpc("set",{p_scope:"personne",p_subject:personId,p_rules:next});
+    accessManager.clearCache?.();
+    return next.projets||null;
+  }
+  app.get("/api/projets/acces",requireAuth,adminOnly,async(req,res)=>{
+    try{
+      const [rules,people]=await Promise.all([personRules(),db("effectif","?select=id,nom,prenom,fonction,service,role,actif&actif=eq.true&order=nom.asc,prenom.asc")]);
+      const byId=new Map(rules.map(r=>[String(r.subject),r.rules?.projets]));
+      const lite=p=>({id:p.id,nom:p.nom,prenom:p.prenom,fonction:p.fonction,service:p.service,role:p.role});
+      res.json({
+        membres:people.filter(p=>p.role!=="admin"&&byId.get(p.id)?.view===true).map(p=>({...lite(p),create:byId.get(p.id).create===true,edit:byId.get(p.id).edit===true})),
+        admins:people.filter(p=>p.role==="admin").map(lite),
+        personnes:people.filter(p=>p.role!=="admin"&&byId.get(p.id)?.view!==true).map(lite)
+      });
+    }catch(e){fail(res,e);}
+  });
+  app.put("/api/projets/acces/:pid",requireAuth,adminOnly,async(req,res)=>{
+    try{
+      const b=req.body||{};
+      const saved=await setProjectAccess(String(req.params.pid),{view:b.view!==false,create:b.create!==false,edit:b.edit!==false});
+      res.json({ok:true,projets:saved});
+    }catch(e){fail(res,e);}
+  });
+  app.delete("/api/projets/acces/:pid",requireAuth,adminOnly,async(req,res)=>{
+    try{await setProjectAccess(String(req.params.pid),{view:false});res.json({ok:true});}
+    catch(e){fail(res,e);}
+  });
 
   app.get("/api/projets/context",requireAuth,need("view"),async(req,res)=>{
     try{

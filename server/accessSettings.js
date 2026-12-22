@@ -118,5 +118,6 @@ export function createAccessManager({supabaseRequest}){
       }catch(e){fail(res,"Enregistrement des droits refusé : "+e.message);}
     });
   }
-  return {resolve,rpc,register};
+  const clearCache=()=>resolveCache.clear();
+  return {resolve,rpc,register,admin,clearCache};
 }

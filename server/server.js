@@ -2613,7 +2613,7 @@ const stock=registerStockRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll
 registerMachineDossierRoutes(app,{requireAuth,supabaseRequest,visibleMachineRows,allowedUnitsForUser,panneInDepartment,pmLocationsForUser,pmVisibility,isInstrumentation,permittedModule,
   todayLocal:()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Algiers",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())});
 registerSkillRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll,permissionAllowed,isAdmin,sameDepartment,allowedUnitsForUser});
-const projects=registerProjectRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll,permissionAllowed,storage:projectStorage,supabaseUrl:SUPABASE_URL,
+const projects=registerProjectRoutes(app,{requireAuth,accessManager,supabaseRequest,supabaseReadAll,permissionAllowed,storage:projectStorage,supabaseUrl:SUPABASE_URL,
   localisations:()=>{const byKey=new Map();
     for(const code of sortLocalisations([...new Set(LOCALISATION_GROUPS.flatMap(g=>g.codes).map(canonicalLocalisationCode))])){
       const name=localisationName(code,{withSite:true}),k=name.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/electricien/,"electricite");

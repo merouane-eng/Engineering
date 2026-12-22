@@ -124,6 +124,7 @@ export function resolvePermissions(user,rules=[]){
     if(!row||!row.rules||typeof row.rules!=="object")continue;
     for(const [module,actions] of Object.entries(row.rules)){
       if(!CATALOG.has(module)||module==="parametres"||!actions||typeof actions!=="object")continue;
+      if(module==="projets"&&scope!=="personne")continue; // Gestion de projets : liste nominative gérée par les admins.
       for(const [action,choice] of Object.entries(actions)){
         if(module==="sop"||module==="effectif"||(module==="operating"&&isInstrumentation(user))
           ||(module==="stock_couts"&&!isSkillsManager(user)))continue; // restrictions métier non délégables

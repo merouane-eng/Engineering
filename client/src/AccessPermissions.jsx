@@ -90,7 +90,7 @@ export default function AccessPermissions({api}){
     {loading?<p className="ap-status">Chargement des autorisations…</p>:data&&subject?
       <div className="ap-scroll"><table className="ap-matrix">
         <thead><tr><th>Module</th>{Object.values(ACTIONS).map(label=><th key={label}>{label}</th>)}</tr></thead>
-        <tbody>{data.modules.map(([id,label,actions])=><tr key={id}>
+        <tbody>{data.modules.filter(([id])=>id!=="projets"||scope==="personne").map(([id,label,actions])=><tr key={id}>
           <th>{label}{id==="parametres"&&<small>Réservé à l'administrateur</small>}</th>
           {Object.entries(ACTIONS).map(([action,heading])=>{
             const supported=actions.includes(action),locked=id==="parametres";
