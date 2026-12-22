@@ -439,7 +439,7 @@ function DataPage({ module, user, preset, onNavigate }) {
   const [presetLabel,setPresetLabel]=useState(module==="liste"?(preset?.label||""):"");
   const [rows,setRows]=useState(()=>cachedApi("/api/modules/"+module)||[]), [query,setQuery]=useState(module==="liste"?(preset?.query||""):""), [editing,setEditing]=useState(null);
   const [context,setContext]=useState(()=>(module==="liste"&&cachedApi("/api/saisie/context"))||{units:[],services:[],zones:[],technicians:[]});
-  const [unitFilter,setUnitFilter]=useState(""), [departmentFilter,setDepartmentFilter]=useState(""), [areaFilter,setAreaFilter]=useState(""), [technicianFilter,setTechnicianFilter]=useState(""), [monthFilter,setMonthFilter]=useState(module==="liste"?(preset?.month||""):"");
+  const [unitFilter,setUnitFilter]=useState(""), [departmentFilter,setDepartmentFilter]=useState(""), [areaFilter,setAreaFilter]=useState(""), [technicianFilter,setTechnicianFilter]=useState(""), [machineFilter,setMachineFilter]=useState(""), [monthFilter,setMonthFilter]=useState(module==="liste"?(preset?.month||""):"");
   const load=()=>api("/api/modules/"+module).then(setRows);
   const [woStock,setWoStock]=useState(null);
   const [printAsk,setPrintAsk]=useState(null);
@@ -449,7 +449,7 @@ function DataPage({ module, user, preset, onNavigate }) {
   const canSelectPannes=module==="liste";
   const toggleSelected=id=>setSelected(current=>{const next=new Set(current);next.has(id)?next.delete(id):next.add(id);return next;});
   const confirmDelete=async()=>{const ids=deleteAsk||[];setDeleteBusy(true);try{const result=await api("/api/pannes/supprimer",{method:"POST",body:JSON.stringify({ids})});setSelected(new Set());setDeleteAsk(null);setListMessage({ok:result?.supprimees??ids.length});await load();}catch(err){setDeleteAsk(null);setListMessage({err:err.message});}finally{setDeleteBusy(false);}};
-  const filtered=rows.filter(row=>{if(!JSON.stringify(row).toLowerCase().includes(query.toLowerCase()))return false;if(module!=="liste")return true;const date=String(row.date_panne||"").slice(0,10);return(!unitFilter||row.unite===unitFilter)&&(!departmentFilter||row.service===departmentFilter)&&(!areaFilter||(row.area||row.zone)===areaFilter)&&(!technicianFilter||row.technicien===technicianFilter)&&(!monthFilter||date.startsWith(monthFilter))&&(!statusFilter||(statusFilter==="open"?isOpenPanne(row.statut):isClosedPanne(row.statut)));});
+  const filtered=rows.filter(row=>{if(!JSON.stringify(row).toLowerCase().includes(query.toLowerCase()))return false;if(module!=="liste")return true;const date=String(row.date_panne||"").slice(0,10);return(!unitFilter||row.unite===unitFilter)&&(!departmentFilter||row.service===departmentFilter)&&(!areaFilter||(row.area||row.zone)===areaFilter)&&(!technicianFilter||row.technicien===technicianFilter)&&(!machineFilter||String(row.machine||"").trim()===machineFilter)&&(!monthFilter||date.startsWith(monthFilter))&&(!statusFilter||(statusFilter==="open"?isOpenPanne(row.statut):isClosedPanne(row.statut)));});
   const rowLimit=useRowLimit(filtered);
   const save=async values=>{const table=tables[module];await api(editing?.id?"/api/tables/"+table+"/"+editing.id:"/api/tables/"+table,{method:editing?.id?"PUT":"POST",body:JSON.stringify(values)});setEditing(null);load();};
   const [statusBusy,setStatusBusy]=useState(null);
@@ -458,8 +458,10 @@ function DataPage({ module, user, preset, onNavigate }) {
   const title=modules.find(item=>item[0]===module)?.[1]||module;
   const unique=values=>[...new Set(values.filter(value=>value&&String(value).trim()).map(value=>String(value).trim()))].sort((a,b)=>a.localeCompare(b,"fr"));
   const units=unique([...(context.units||[]),...rows.map(r=>r.unite)]), departments=unique([...(context.services||[]),...rows.map(r=>r.service)]), areas=unique([...(context.zones||[]),...rows.map(r=>r.area||r.zone)]), technicians=unique([...(context.technicians||[]).map(t=>typeof t==="string"?t:t.name),...rows.map(r=>r.technicien)]);
+  // Machines ayant au moins une panne, limitées à la localisation choisie.
+  const machineChoices=unique(rows.filter(r=>!unitFilter||r.unite===unitFilter).map(r=>r.machine));
   const openCount=rows.filter(r=>isOpenPanne(r.statut)).length, closedCount=rows.length-openCount, currentMonth=new Date().toISOString().slice(0,7), monthCount=rows.filter(r=>String(r.date_panne||"").slice(0,7)===currentMonth).length;
-  const reset=()=>{setQuery("");setUnitFilter("");setDepartmentFilter("");setAreaFilter("");setTechnicianFilter("");setMonthFilter("");setStatusFilter("");setPresetLabel("");};
+  const reset=()=>{setQuery("");setUnitFilter("");setDepartmentFilter("");setAreaFilter("");setTechnicianFilter("");setMachineFilter("");setMonthFilter("");setStatusFilter("");setPresetLabel("");};
   return <div className={module==="liste"?"breakdownListMaster":""}>
     <PageTitle title={title} subtitle={filtered.length+" / "+rows.length+" enregistrement(s)"} />
     {module==="liste"&&<>
@@ -471,7 +473,8 @@ function DataPage({ module, user, preset, onNavigate }) {
       </section>
       <section className="bl-filters">
         <div className="bl-search"><Search/><input placeholder="Rechercher WO, machine, problème..." value={query} onChange={e=>setQuery(e.target.value)}/></div>
-        <div className="bl-filter"><label>Localisation</label><select value={unitFilter} onChange={e=>setUnitFilter(e.target.value)}><option value="">Toutes les localisations</option><LocalisationOptions codes={units}/></select></div>
+        <div className="bl-filter"><label>Localisation</label><select value={unitFilter} onChange={e=>{setUnitFilter(e.target.value);setMachineFilter("");}}><option value="">Toutes les localisations</option><LocalisationOptions codes={units}/></select></div>
+        <div className="bl-filter bl-machineFilter"><label>Machine</label><select value={machineFilter} onChange={e=>setMachineFilter(e.target.value)}><option value="">Toutes les machines ({machineChoices.length})</option>{machineFilter&&!machineChoices.includes(machineFilter)&&<option value={machineFilter}>{machineFilter}</option>}{machineChoices.map(v=><option key={v} value={v}>{v}</option>)}</select></div>
         <div className="bl-filter"><label>Département</label><select value={departmentFilter} onChange={e=>setDepartmentFilter(e.target.value)}><option value="">Tous les départements</option>{departments.map(v=><option key={v}>{v}</option>)}</select></div>
         <div className="bl-filter"><label>Area / Zone</label><select value={areaFilter} onChange={e=>setAreaFilter(e.target.value)}><option value="">Toutes les areas</option>{areas.map(v=><option key={v}>{v}</option>)}</select></div>
         <div className="bl-filter"><label>Technicien</label><select value={technicianFilter} className={technicianFilter&&activeTechs&&!activeTechs.has(techKey(technicianFilter))?"bl-inactiveSelected":""} onChange={e=>setTechnicianFilter(e.target.value)}><option value="">Tous les techniciens</option>{technicians.filter(v=>!activeTechs||activeTechs.has(techKey(v))).map(v=><option key={v}>{v}</option>)}{activeTechs&&technicians.some(v=>!activeTechs.has(techKey(v)))&&<optgroup label={String(languageForUI()).startsWith("en")?"Inactive technicians":"Techniciens inactifs"} className="bl-inactiveGroup">{technicians.filter(v=>!activeTechs.has(techKey(v))).map(v=><option key={v} value={v} className="bl-inactive" style={{color:"var(--apx-danger)"}}>{v}</option>)}</optgroup>}</select></div>

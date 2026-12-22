@@ -902,6 +902,7 @@ export const STOCK_EN = {
 
 // Textes construits avec des nombres.
 export const STOCK_PATTERNS = [
+  [/^Toutes les machines \((\d+)\)$/,n=>"All machines ("+n+")"],
   [/^Quantités sorties, (\d+) derniers mois(.*)$/,(n,r)=>"Quantities issued, last "+n+" months"+r.replace(" pièce(s)"," part(s)")],
   [/^(\d+) derniers mois, en DA(.*)$/,(n,r)=>"Last "+n+" months, in DA"+r],
   [/^Top 8, (\d+) derniers mois$/,n=>"Top 8, last "+n+" months"],
