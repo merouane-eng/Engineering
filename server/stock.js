@@ -1127,7 +1127,7 @@ export function registerStockRoutes(app,deps){
       for(const r of x.rows){
         const common={piece_id:r.piece_id,reference:r.reference,designation:r.designation,criticite:r.criticite,critique:r.criticite==="Haute",physique:r.physique,reservee:r.reservee,disponible:r.disponible,
           stock_min:r.stock_min,stock_securite:r.stock_securite,point_commande:r.point_commande};
-        if(r.besoins_pm>0&&r.net<0)extra.push({...common,code:"besoin_pm",label:"Besoins PM à venir non couverts ("+r.besoins_pm+" nécessaires)",niveau:r.criticite==="Haute"?3:2});
+        // Besoins PM non couverts : retirés des alertes à la demande de Merouane (22 déc).
         if(r.disponible>0&&r.couverture_jours!=null&&r.couverture_jours<15)extra.push({...common,code:"rupture_prevue",label:"Rupture estimée vers le "+r.date_rupture.split("-").reverse().join("/")+" ("+r.couverture_jours+" j de couverture)",niveau:2});
         if(r.surstock)extra.push({...common,code:"surstock",label:"Au-dessus du stock maximum ("+r.stock_max+")",niveau:1});
         if(r.dormant)extra.push({...common,code:"dormant",label:"Aucune sortie depuis plus de "+x.settings.jours_dormant+" jours",niveau:1});

@@ -5,7 +5,7 @@ import {fmt,dateTime,Badge,Notice,Field,download,critLabel} from "./stockShared.
 import {useRowLimit,RowLimitBar} from "../table/RowLimit.jsx";
 
 // Alertes : familles (urgent / à surveiller / optimisation), groupes par type repliables, 5 lignes puis « Afficher tout ».
-const ALERT_TYPES=[["rupture","Ruptures","urgent"],["besoin_pm","Besoins PM non couverts","urgent"],["minimum","Sous minimum","watch"],
+const ALERT_TYPES=[["rupture","Ruptures","urgent"],["minimum","Sous minimum","watch"],
   ["rupture_prevue","Rupture prévue < 15 j","watch"],["consommation","Consommation inhabituelle","watch"],["surstock","Surstock","optim"],["dormant","Dormantes","optim"]];
 const ALERT_FAMILIES=[["urgent","Urgent","À traiter tout de suite"],["watch","À surveiller","Risque de rupture prochaine"],["optim","Optimisation","Stock immobilisé"]];
 const GROUP_LIMIT=5;
@@ -55,7 +55,7 @@ export function Alerts({api,openPiece}){
       </section>;})}</div>}
 
     <details className="stk-alertHelp"><summary>Comment les alertes sont-elles calculées ?</summary>
-      <p>Les alertes sont calculées sur le stock disponible (physique − réservé), la consommation réelle WO/PM (30 derniers jours comparés à la moyenne des 6 mois précédents) et les kits des PM planifiées. Les réglages se trouvent dans Stock › Paramètres › Analyse.</p></details>
+      <p>Les alertes sont calculées sur le stock disponible (physique − réservé), la consommation réelle WO/PM (30 derniers jours comparés à la moyenne des 6 mois précédents). Les réglages se trouvent dans Stock › Paramètres › Analyse.</p></details>
   </section>;
 }
 
