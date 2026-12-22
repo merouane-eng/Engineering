@@ -181,7 +181,7 @@ function PartCard({p,ctx,qr,selected,onToggle,onOpen}){
     </button>
     <div className="stk-pcardStock">
       <div className="stk-pcardDispo"><strong>{fmt(dispo)}</strong><span>{p.unite||"Pièce"} disponible(s)</span></div>
-      <div className="stk-pcardMeta"><span>Min <b>{fmt(min)}</b></span><span>Réservé <b>{fmt(p.reservee)}</b></span></div>
+      <div className="stk-pcardMeta"><span>Min <b>{fmt(min)}</b></span></div>
       <div className="stk-pcardBar" aria-hidden="true"><i style={{width:pct+"%"}}/>{min>0&&<em style={{left:Math.min(100,min/scale*100)+"%"}}/>}</div>
     </div>
     <footer className="stk-pcardFoot">
@@ -349,7 +349,7 @@ export function PartDetail({api,ctx,id,reference,onClose,reloadPieces,onNavigate
       {qr&&<div className="stk-qr"><img src={qr} alt={"QR code "+p.reference}/><div><button type="button" className="stk-mini" onClick={printQr}><Printer/> Imprimer</button>
         <a className="stk-mini" href={qr} download={"QR_"+p.reference+".png"}><Download/> PNG</a></div><small>{partUrl(p.reference).replace(/^https?:\/\//,"")}</small></div>}
     </div>
-    <div className="stk-kpiRow"><div><span>Physique</span><strong>{fmt(p.physique)}</strong></div><div><span>Réservé</span><strong>{fmt(p.reservee)}</strong></div><div><span>Disponible</span><strong>{fmt(p.disponible)}</strong></div>
+    <div className="stk-kpiRow"><div><span>Physique</span><strong>{fmt(p.physique)}</strong></div><div><span>Disponible</span><strong>{fmt(p.disponible)}</strong></div>
       <div><span>Stock minimum</span><strong>{fmt(p.stock_min)}</strong></div>{ctx.droits.stock_couts?.view&&<div><span>Prix unitaire</span><strong>{p.prix_unitaire!=null?money(p.prix_unitaire):"—"}</strong>
         {p.devise&&p.devise!=="DZD"&&p.prix_devise!=null&&<small className="stk-fxNote">{Number(p.prix_devise).toLocaleString("fr-FR",{minimumFractionDigits:2})} {p.devise==="USD"?"$":"€"} × {Number(p.taux_change).toLocaleString("fr-FR")}</small>}</div>}</div>
     <div className="stk-subtabs" role="tablist">{[["stock","Stock par magasin"],["machines","Machines ("+p.machines.length+")"],["historique","Historique ("+p.mouvements.length+")"]].map(([k,l])=><button key={k} type="button" className={tab===k?"active":""} onClick={()=>setTab(k)}>{l}</button>)}</div>

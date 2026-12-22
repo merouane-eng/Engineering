@@ -94,7 +94,7 @@ function IssueForm({ctx,d,pm,onClose,onRun}){
   const [q,setQ]=useState(Object.fromEntries(d.lignes.map(l=>[l.id,l.qte_reservee||""]))),[mag,setMag]=useState({}),[busy,setBusy]=useState(false);
   const submit=async()=>{setBusy(true);await onRun({cle,lignes:d.lignes.map(l=>({id:l.id,quantite:q[l.id],magasin_id:mag[l.id]||l.magasin_id})).filter(x=>Number(x.quantite)>0)});setBusy(false);};
   return <Modal title={"Sortie réelle — "+d.numero} onClose={onClose} onSubmit={submit} busy={busy} submitLabel="Enregistrer la sortie">
-    <p className="stk-meta">Indiquez les quantités réellement sorties du magasin. La réservation est consommée en premier ; le reste éventuel est pris sur le disponible.</p>
+    <p className="stk-meta">Indiquez les quantités réellement sorties du magasin.</p>
     <div className="stk-lines">{d.lignes.map(l=><div className="stk-line" key={l.id}><span className="stk-lineName">{lineLabel(pm,l.piece_id)}<small>réservé {fmt(l.qte_reservee)} · déjà sorti {fmt(l.qte_sortie)}</small></span>
       {!l.magasin_id&&<MagasinSelect magasins={ctx.magasins} only={ctx.mes_magasins} value={mag[l.id]} onChange={v=>setMag({...mag,[l.id]:v})}/>}
       <input type="number" min="0" step="any" value={q[l.id]} onChange={e=>setQ({...q,[l.id]:e.target.value})} aria-label="Quantité sortie"/></div>)}</div>

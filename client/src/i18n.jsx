@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { EXTRA_EN } from "./i18nExtra.js";
 import { STOCK_EN, STOCK_PATTERNS } from "./stock/stockI18n.js";
+import { STOCK_EN_MORE, STOCK_PATTERNS_MORE } from "./stock/stockI18nMore.js";
 
 const EN = {
   "Accueil":"Home",
@@ -219,7 +220,7 @@ const EN = {
 };
 
 // All current UI strings and newer modules. Stored business values are unchanged.
-const TRANSLATIONS={...STOCK_EN,...EN,...EXTRA_EN};
+const TRANSLATIONS={...STOCK_EN_MORE,...STOCK_EN,...EN,...EXTRA_EN};
 const DISPLAY_FR = {
   "Open":"Ouverte", "Close":"Clôturée", "Closed":"Clôturée",
   "WEEKLY":"Hebdomadaire", "MONTHLY":"Mensuelle",
@@ -264,7 +265,8 @@ const patterns=[
   [/^Site\s*:\s*(.+)$/i,v=>"Site: "+v],
   [/^(\d+)\s+équipements? dans le périmètre$/i,n=>n+" assets in scope"],
   [/^Taux\s*:\s*(.+)$/i,v=>"Rate: "+v],
-  ...STOCK_PATTERNS
+  ...STOCK_PATTERNS,
+  ...STOCK_PATTERNS_MORE
 ];
 const reversePatterns=[
   [/^(\d+)\s*\/\s*(\d+)\s+PM displayed$/i,(a,b)=>a+" / "+b+" PM affichée(s)"],
@@ -335,6 +337,27 @@ function translateDOM(root,language){
     attrOrigins.set(element,cache);
   });
 }
+// Boîtes du navigateur (confirm, prompt, alert) : elles ne sont pas dans la page,
+// on traduit donc le message lui-même, phrase par phrase si besoin.
+function translateMessage(message){
+  if(typeof message!=="string"||!message)return message;
+  try{if(localStorage.getItem("engineering_language")!=="en")return message;}catch{return message;}
+  return message.split("\n").map(line=>{
+    const whole=translateValue(line,"en");
+    if(whole!==line)return whole;
+    return line.split(/(?<=[?.!])\s+/).map(part=>translateValue(part,"en")).join(" ");
+  }).join("\n");
+}
+let dialogsWrapped=false;
+function wrapDialogs(){
+  if(dialogsWrapped||typeof window==="undefined")return;
+  dialogsWrapped=true;
+  for(const name of ["confirm","prompt","alert"]){
+    const original=window[name];
+    if(typeof original!=="function")continue;
+    window[name]=function(message,...rest){return original.call(window,translateMessage(message),...rest);};
+  }
+}
 export function useLanguage(){
   const [language,setLanguageState]=useState(()=>{
     try{return localStorage.getItem("engineering_language")==="en"?"en":"fr";}catch{return "fr";}
@@ -349,6 +372,7 @@ export function useLanguage(){
     try{localStorage.setItem("engineering_language",language);}catch{}
     document.documentElement.lang=language;
     document.title="SOPHAL APEX — Engineering Management System";
+    wrapDialogs();
     const root=document.getElementById("root");
     if(!root)return;
     let queued=false;

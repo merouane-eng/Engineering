@@ -784,3 +784,7 @@
 :root[data-theme] .stk-place.vert em{writing-mode:horizontal-tb;transform:rotate(180deg)}
 :root[data-theme] .stk-place.vert .stk-placeCode{max-width:none;max-height:100%}
 :root[data-theme] .stk-place.vert.dense small{display:none}
+
+/* Accueil : 6 tuiles Stock (réservation retirée) */
+.stk-homeTiles.six{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:760px){.stk-homeTiles.six{grid-template-columns:repeat(2,minmax(0,1fr))}}

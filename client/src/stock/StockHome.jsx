@@ -13,13 +13,13 @@ export default function StockHome({api,onNavigate,refreshKey}){
   if(err)return <section className="hm-panel stk-home"><p className="stk-meta">Indicateurs Stock indisponibles : {err}</p></section>;
   const k=o?.kpis||{};
   const tiles=[["Pièces de rechange",k.pieces,Package,"blue",{tab:"pieces"}],["Magasins",k.magasins,Warehouse,"violet",{tab:"magasins"}],["Quantité en stock",k.quantite,Layers,"teal",{tab:"stock"}],
-    ["Disponible",k.disponible,CheckCircle2,"green",{tab:"stock"}],["Réservé (WO / PM)",k.reservee,Lock,"amber",{tab:"stock"}],["Pièces critiques",k.critiques,ShieldAlert,"red",{tab:"pieces"}],
+    ["Pièces critiques",k.critiques,ShieldAlert,"red",{tab:"pieces"}],
     ["Stock bas",k.stock_bas,TrendingDown,"amber",{tab:"alertes"}],["Ruptures",k.ruptures,PackageX,"red",{tab:"alertes"}]];
   const empty=o&&!o.kpis.pieces;
   return <section className="stk-home">{grads()}
-    <div className="hm-sectionHead"><div><span className="hm-eyebrow2">STOCK PIÈCES DE RECHANGE</span><h2>Indicateurs Stock</h2><p>Données réelles du stock : soldes, réservations WO et consommations WO/PM.</p></div>
+    <div className="hm-sectionHead"><div><span className="hm-eyebrow2">STOCK PIÈCES DE RECHANGE</span><h2>Indicateurs Stock</h2><p>Données réelles du stock : soldes et consommations WO/PM.</p></div>
       <button type="button" className="hm-refresh" onClick={go({tab:"stock"})}><Boxes/> Ouvrir le stock</button></div>
-    <div className="stk-homeTiles">{tiles.map(([l,v,Icon,tone,p])=><button type="button" key={l} className={"stk-tile t-"+tone} onClick={go(p)}>
+    <div className="stk-homeTiles six">{tiles.map(([l,v,Icon,tone,p])=><button type="button" key={l} className={"stk-tile t-"+tone} onClick={go(p)}>
       <span className="stk-tileIcon"><Icon/></span><span className="stk-tileLabel">{l}</span><strong>{o?fmt(v):"—"}</strong></button>)}</div>
     {o&&!empty&&<CostSection c={o.couts} go={go}/>}
     {empty?<div className="hm-panel stk-homeEmpty"><Boxes/><div><strong>Le stock n'est pas encore alimenté.</strong><span>Créez vos magasins, votre catalogue de pièces puis le stock initial dans le module Stock.</span></div></div>:o&&<>

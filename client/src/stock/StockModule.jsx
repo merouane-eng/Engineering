@@ -166,7 +166,7 @@ export function MovementForm({api,ctx,pieces,initial,onClose,onDone}){
     {err&&<Notice message={{err}}/>}
     {!mags.length&&<Notice message={{err:"Aucun magasin n'est affecté à vos unités."}}/>}
     <div className="stk-form">
-      <Field label="Mouvement"><select value={d.type} onChange={e=>setD({...d,type:e.target.value})}>{types.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></Field>
+      <Field label="Mouvement"><select value={d.type} onChange={e=>setD({...d,type:e.target.value})}>{types.map(([v,l])=>v==="RETOUR"?<option key={v} value={v} data-i18n-skip="">{document.documentElement.lang==="en"?"Return":l}</option>:<option key={v} value={v}>{l}</option>)}</select></Field>
       {d.type==="AJUSTEMENT"&&<Field label="Sens"><select value={d.sens} onChange={e=>setD({...d,sens:e.target.value})}><option value="+">Augmenter (+)</option><option value="-">Diminuer (−)</option></select></Field>}
       <Field label="Pièce" full><PieceSelect pieces={pieces} value={d.piece_id} onChange={v=>setD({...d,piece_id:v})} required/></Field>
       <Field label="Magasin"><MagasinSelect magasins={mags} value={d.magasin_id} onChange={v=>setD({...d,magasin_id:v,emplacement_id:""})} required/></Field>

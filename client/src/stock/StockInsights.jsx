@@ -55,7 +55,7 @@ export function Alerts({api,openPiece}){
       </section>;})}</div>}
 
     <details className="stk-alertHelp"><summary>Comment les alertes sont-elles calculées ?</summary>
-      <p>Les alertes sont calculées sur le stock disponible (physique − réservé), la consommation réelle WO/PM (30 derniers jours comparés à la moyenne des 6 mois précédents). Les réglages se trouvent dans Stock › Paramètres › Analyse.</p></details>
+      <p>Les alertes sont calculées sur le stock disponible (stock physique), la consommation réelle WO/PM (30 derniers jours comparés à la moyenne des 6 mois précédents). Les réglages se trouvent dans Stock › Paramètres › Analyse.</p></details>
   </section>;
 }
 
@@ -92,10 +92,10 @@ const AUDIT_LABELS={ajustement:"Ajustement de stock",correction_quantite:"Correc
   fournisseur_modifie:"Fournisseur modifié",fournisseur_supprime:"Fournisseur supprimé",import_excel:"Import Excel",inventaire_cree:"Inventaire ouvert",
   inventaire_valide:"Inventaire validé",kit_retire:"Kit PM retiré",magasin_cree:"Magasin créé",magasin_modifie:"Magasin modifié",parametres_analyse:"Paramètres d'analyse",
   piece_creee:"Pièce créée",piece_modifiee:"Pièce modifiée",plan_modifie:"Plan modifié",seuils_modifies:"Seuils modifiés",taux_change:"Taux de change",
-  transfert_cree:"Transfert créé",transfert_expedie:"Transfert expédié",transfert_recu:"Transfert reçu"};
+  transfert_cree:"Transfert créé",transfert_expedie:"Transfert expédié",transfert_recu:"Transfert reçu",pieces_supprimees:"Pièces supprimées",pieces_toutes_supprimees:"Toutes les pièces supprimées",commande_achat_creee:"Commande d'achat créée"};
 const AUDIT_OBJETS={stk_mouvements:"Mouvement",stk_bons:"Demande",stk_categories:"Catégorie",stk_piece_machines:"Compatibilité",stk_demandes:"Demande WO",
   stk_emplacements:"Emplacement",stk_fournisseurs:"Fournisseur",stk_inventaires:"Inventaire",stk_kits_pm:"Kit PM",stk_magasins:"Magasin",stk_parametres:"Paramètres",
-  stk_pieces:"Pièce",stk_transferts:"Transfert",stk_taux_change:"Taux"};
+  stk_pieces:"Pièce",stk_transferts:"Transfert",stk_taux_change:"Taux",stk_commandes_achat:"Commande d'achat"};
 const auditFamille=a=>/^bon_|^demande_/.test(a)?"Demandes":/^piece|^seuils|^compatibilite|^kit|^categorie/.test(a)?"Catalogue":/^magasin|^emplacement|^plan/.test(a)?"Magasins":
   /^ajustement|^correction|^inventaire|^transfert/.test(a)?"Mouvements":/^fournisseur/.test(a)?"Fournisseurs":"Paramètres";
 const auditLabel=a=>AUDIT_LABELS[a]||(a.charAt(0).toUpperCase()+a.slice(1)).replace(/_/g," ");

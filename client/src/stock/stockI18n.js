@@ -397,7 +397,7 @@ export const STOCK_EN = {
   "Ajouter une sous-catégorie": "Add a subcategory",
   "Ajouter une sous-catégorie à": "Add a subcategory to",
   "Nom de la sous-catégorie": "Subcategory name",
-  "Sous-catégorie de «": "Subcategory of “",
+  "Sous-catégorie de «": "Subcategory of «",
   "Pas de sous-catégorie.": "No subcategory.",
   "Aucune catégorie.": "No category.",
   "Chercher une catégorie…": "Search a category…",

@@ -75,7 +75,7 @@ function BonDetail({api,bon,onClose,onDone}){
   const act=async(path,body,text)=>{setBusy(true);setErr("");try{const out=await api("/api/stock/bons/"+b.id+"/"+path,{method:"POST",body:JSON.stringify(body||{})});setB(out);onDone(out,text);}catch(e){setErr(e.message);}finally{setBusy(false);}};
   const approve=()=>act("approuver",{commentaire:comment,lignes:b.lignes.map(l=>({id:l.id,qte_approuvee:Number(val(l))}))},"Demande "+b.numero+" approuvée : le stock disponible est réservé.");
   const remove=async()=>{
-    if(!window.confirm("Supprimer définitivement la demande "+b.numero+" ?"+(b.statut==="Approuvée"?" Les pièces réservées seront libérées.":"")+(b.statut==="Servie"?" Les sorties déjà faites restent dans les mouvements de stock.":"")))return;
+    if(!window.confirm("Supprimer définitivement la demande "+b.numero+" ?"+(b.statut==="Servie"?" Les sorties déjà faites restent dans les mouvements de stock.":"")))return;
     setBusy(true);setErr("");
     try{await api("/api/stock/bons/"+b.id,{method:"DELETE"});onClose();onDone(null,"Demande "+b.numero+" supprimée.");}catch(e){setErr(e.message);setBusy(false);}
   };
