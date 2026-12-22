@@ -145,6 +145,8 @@ export function resolvePermissions(user,rules=[],{stockGate=null}={}){
     }
   }
   applyStockGate(result,stockGate);
+  // Entrée « Stock » du menu : admins et liste nominative seulement (les pièces restent dans Saisie panne et PM).
+  result._stock_module={view:!stockGate||stockGate.member===true};
   for(const [module,,actions] of ACCESS_MODULES){
     if(!result[module].view)for(const action of actions)if(action!=="view")result[module][action]=false;
   }
@@ -164,7 +166,8 @@ export function permissionAllowed(user,module,action="view"){
   const allow=typeof stored==="boolean"?stored:defaultPermission(user,module,action);
   return action==="view"?allow:allow&&permissionAllowed(user,module,"view");
 }
-export const permittedModule=(user,id)=>permissionAllowed(user,id,"view");
+export const stockModuleVisible=user=>isAdmin(user)||(permissionAllowed(user,"stock","view")&&user?.permissions?._stock_module?.view!==false);
+export const permittedModule=(user,id)=>id==="stock"?stockModuleVisible(user):permissionAllowed(user,id,"view");
 export const canPlanPM=user=>permissionAllowed(user,"pm","create");
 export const canManageMachines=user=>permissionAllowed(user,"machines","edit");
 export const canReadEffectif=user=>permissionAllowed(user,"effectif","view");

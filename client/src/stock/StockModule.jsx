@@ -99,7 +99,7 @@ export default function StockModule({api,user,preset,onNavigate}){
         {current==="rapports"&&<Reports {...shared}/>}
         {current==="parametres"&&<StockSettings {...shared}/>}
         {current==="acces"&&user?.role==="admin"&&<React.Suspense fallback={null}><AccessPanel api={api} base="/api/stock/acces" moduleName="Stock" withRights={false}
-          intro="Les administrateurs et les personnes de cette liste ont le module Stock complet, selon leur rôle. Les autres gardent seulement les demandes de pièces. Seuls les administrateurs modifient cette liste."/></React.Suspense>}
+          intro="Seuls les administrateurs et les personnes de cette liste voient le module Stock. Les autres ne l'ont plus dans le menu mais demandent toujours des pièces dans la saisie de panne et les PM. Seuls les administrateurs modifient cette liste."/></React.Suspense>}
       </main>
     </div>
     {detail&&<PartDetail {...shared} id={detail} onClose={()=>setDetail(null)} onLocate={locate} onRequest={p=>{setReqPreset({nouvelle:true,piece_id:p.id});setReqKey(k=>k+1);pick("bons");}}/>}
