@@ -341,6 +341,8 @@ export const EXTRA_EN = {
   "ligne(s)": "row(s)",
   "nouvelle(s)": "new",
   "mise(s) à jour RH": "HR updates",
+  "réalisation(s) ajoutée(s)": "completion(s) added",
+  "PM prévues et réalisées dans un seul fichier : dates, technicien, vérificateur, commentaires. Pour importer les PM d'un mois passé, remplis le Template avec le statut Réalisée.": "Planned and completed PMs in a single file: dates, technician, verifier, comments. To import PMs from a past month, fill in the Template with the status Réalisée.",
   "doublon(s) ignoré(s)": "duplicates skipped",
   "Fichier vérifié. L'import n'effacera aucune ligne existante.": "File verified. Import will not delete existing rows.",
   "Confirmer l'import": "Confirm import",

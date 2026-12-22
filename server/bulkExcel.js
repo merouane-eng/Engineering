@@ -6,6 +6,8 @@ import bcrypt from "bcryptjs";
 import {availableUsername} from "./accountCredentials.js";
 import { readXlsx, makeXlsx } from "./excel.js";
 import {localisationSite,SITES,LOCALISATION_CODES} from "../client/src/locationModel.js";
+import {isPMDone} from "../client/src/pmCalendarModel.js";
+import {PM_FIELDS,PM_ALIASES,PM_IGNORED,pmFrequencyCell,pmMoment,pmFromRow,pmExportRows,savePmAction} from "./pmExcel.js";
 
 export const EXCEL_MODULES = {
   machines: {
@@ -32,16 +34,15 @@ export const EXCEL_MODULES = {
   },
   pm:{
     title:"Maintenance préventive",table:"pm_programmees",key:["machine_tag","date_prevue","frequence"],
-    fields:["machine_tag","machine_designation","site","unite","frequence","tolerance_jours","date_prevue","statut","responsable","service_intervenant","commentaire","motif_report"],
-    required:["machine_tag","unite","frequence","date_prevue"],
-    help:["Une PM existante (machine + date prévue + fréquence) est ignorée. Une fréquence différente crée une nouvelle PM.","Les PM réalisées ne sont jamais modifiées.",
-      "Service intervenant : Électricité, Mécanique, etc. Si vide, la PM reste non attribuée."]
-  },
-  pm_planification:{
-    title:"Planification PM",table:"pm_programmees",key:["machine_tag","date_prevue","frequence"],
-    fields:["unite","machine_tag","date_prevue","frequence","tolerance_jours","responsable","service_intervenant","commentaire"],
-    required:["unite","machine_tag","date_prevue","frequence","service_intervenant"],
-    help:["Même champs que le formulaire « Programmer une PM ». La localisation et le TAG machine doivent correspondre.","Tolérance en jours (0 à 365).","Service intervenant obligatoire pour permettre la réalisation de la PM.","Les PM existantes (machine + date prévue + fréquence) et les doublons du fichier sont ignorés."]
+    fields:PM_FIELDS,aliases:PM_ALIASES,ignored:PM_IGNORED,maxRows:5000,
+    required:["machine_tag","frequence","date_prevue"],
+    help:["Une ligne = une PM prévue avec sa réalisation. Le fichier exporté peut être réimporté tel quel.",
+      "PM déjà réalisée (mois passés compris) : statut Réalisée, date_debut_realisation et technicien obligatoires ; date de fin, durée (minutes), ponctualité et commentaire_realisation facultatifs.",
+      "PM à venir : statut Planifiée et service_intervenant obligatoire ; laisser les colonnes de réalisation vides.",
+      "Les plannings habituels sont acceptés tels quels : Equipment ID, Frequency (MONTHLY-/+7), Plan Date, Start Date & Time, End Date & Time, Done By, Comment. Sans Localisation, celle de la machine est utilisée.",
+      "Dates : AAAA-MM-JJ ou JJ/MM/AAAA, avec l'heure si besoin (exemple 2026-11-15 14:30).",
+      "Vérificateur : personne qui a validé la PM. date_verification est obligatoire avec lui à partir de décembre 2026.",
+      "PM déjà présente (machine + date prévue + fréquence) : si elle est encore planifiée et réalisée dans le fichier, sa réalisation est ajoutée ; sinon la ligne est ignorée. Une PM déjà réalisée n'est jamais modifiée."]
   },
   operating:{
     title:"Operating Time",table:"operating_time",key:["machine","date_jour"],
@@ -193,22 +194,6 @@ function normalizeForSave(module,row,context,existing){
       pieces_consommees:coerce(row.pieces_consommees)||null,
       mois:monthNames[Number(dateValue(row.date_panne).slice(5,7))-1]||null};
   }
-  if(module==="pm"||module==="pm_planification"){
-    if(coerce(row.site)&&coerce(row.site)!==localisationSite(row.unite))throw new Error("Site incompatible avec la localisation.");
-    const machine=context.machines.get(coerce(row.machine_tag));
-    if(!machine||machine.unite!==coerce(row.unite))throw new Error("Machine inconnue ou localisation incohérente.");
-    const date=dateValue(row.date_prevue),tol=num(row.tolerance_jours??7);
-    if(tol===null||tol<0||tol>365)throw new Error("Tolérance PM invalide.");
-    if(coerce(row.statut).toLowerCase().includes("réalis"))throw new Error("Une PM réalisée ne peut pas être importée comme PM programmée.");
-    if(!coerce(row.service_intervenant))throw new Error("Service intervenant obligatoire (sinon la PM ne peut pas être réalisée).");
-    return {...common,machine_tag:coerce(row.machine_tag),machine_designation:coerce(row.machine_designation)||machine.designation,
-      unite:coerce(row.unite),
-      frequence:coerce(row.frequence),tolerance_jours:tol,date_prevue:date,
-      annee:Number(date.slice(0,4)),mois:monthNames[Number(date.slice(5,7))-1],
-      statut:coerce(row.statut)||"Planifiée",responsable:coerce(row.responsable)||null,
-      service_intervenant:coerce(row.service_intervenant)||null,commentaire:coerce(row.commentaire)||null,
-      motif_report:coerce(row.motif_report)||null};
-  }
   if(module==="operating"){
     const machine=context.machines.get(coerce(row.machine));
     if(!machine)throw new Error("Machine inconnue.");
@@ -221,7 +206,7 @@ function normalizeForSave(module,row,context,existing){
   throw new Error("Module non importable.");
 }
 function keyOf(module,row){
-  return EXCEL_MODULES[module].key.map(key=>(module==="pm"||module==="pm_planification")&&key==="frequence"?normalizePmFrequency(row[key]):coerce(row[key]).toLowerCase()).join("\u001f");
+  return EXCEL_MODULES[module].key.map(key=>module==="pm"&&key==="frequence"?normalizePmFrequency(row[key]):coerce(row[key]).toLowerCase()).join("\u001f");
 }
 async function getRows(module,supabaseRequest,remoteEffectifWithUnits,user){
   if(module==="effectif"){
@@ -229,9 +214,12 @@ async function getRows(module,supabaseRequest,remoteEffectifWithUnits,user){
     return employees.map(e=>({...e,unites:(e.units||[]).join("; "),actif:e.actif?"Oui":"Non",
       toutes_unites:e.toutes_unites?"Oui":"Non"}));
   }
+  return readTable(EXCEL_MODULES[module].table,supabaseRequest);
+}
+async function readTable(table,supabaseRequest){
   const rows=[];
   for(let offset=0;offset<10000;offset+=1000){
-    const page=await supabaseRequest(EXCEL_MODULES[module].table,{
+    const page=await supabaseRequest(table,{
       query:"?select=*&order=id.asc&limit=1000&offset="+offset
     });
     rows.push(...page);
@@ -248,7 +236,7 @@ function spreadsheet(module,rows,template=false) {
   }));
   const notes=[["Usage","Gabarit compatible avec le module "+schema.title],
     ["Import","Contrôle préalable obligatoire ; doublons ignorés ; aucune suppression automatique."],
-    ["Lignes","1 000 maximum par import. Les fichiers sont traités par petits lots pour éviter les délais d'attente."],
+    ["Lignes",(schema.maxRows||MAX_ROWS).toLocaleString("fr-FR")+" maximum par import. Les fichiers sont traités par petits lots pour éviter les délais d'attente."],
     ...schema.required.map(field=>[field,"Obligatoire pour un nouvel enregistrement."]),
     ...schema.help.map((s,i)=>["Note "+(i+1),s])];
   return makeXlsx(schema.fields.map(key=>key==="unite"?"Localisation":key==="unites"?"Localisations":key),values,{name:schema.title.replace(/\//g,"-"),instructions:notes});
@@ -263,26 +251,42 @@ async function parseValidated(module,encoded,deps){
     throw new Error("Fichier XLSX manquant ou trop volumineux.");
   const bytes=Buffer.from(encoded,"base64");
   if(bytes.length<100||bytes.subarray(0,2).toString()!=="PK")throw new Error("Sélectionner un véritable fichier .xlsx.");
-  const cells=readXlsx(bytes);
-  const schema=EXCEL_MODULES[module],headers=cells[0].map(value=>aliases[cleanHeader(value)]||cleanHeader(value));
+  const schema=EXCEL_MODULES[module],maxRows=schema.maxRows||MAX_ROWS;
+  const cells=readXlsx(bytes,schema.maxRows?{maxRows}:{});
+  const headersOf=row=>Array.from(row,value=>{
+    const header=cleanHeader(value);
+    return schema.fields.includes(header)?header:schema.aliases?.[header]||aliases[header]||header;
+  });
+  // Les plannings PM ont souvent un titre au-dessus du tableau : chercher la ligne d'en-têtes.
+  const headerRow=module==="pm"?Math.max(0,cells.slice(0,15).findIndex(row=>{
+    const found=headersOf(row);return found.includes("machine_tag")&&found.includes("date_prevue");})):0;
+  const headers=headersOf(cells[headerRow]);
   if(headers.some(h=>FORBIDDEN.has(h)))throw new Error("Colonnes de connexion ou système interdites : utiliser le template Excel.");
-  const unknown=headers.filter(h=>h&&!schema.fields.includes(h)&&h!=="groupe");
+  const unknown=headers.filter(h=>h&&!schema.fields.includes(h)&&h!=="groupe"&&!schema.ignored?.includes(h));
   if(unknown.length)throw new Error("Colonnes non reconnues : "+unknown.slice(0,5).join(", ")+". Télécharger le template.");
   if(new Set(headers.filter(Boolean)).size!==headers.filter(Boolean).length)throw new Error("Colonnes en double.");
   for(const required of schema.required)if(!headers.includes(required))throw new Error("Colonne obligatoire absente : "+required);
-  const list=cells.slice(1).filter(row=>row.some(c=>c!==""&&c!==undefined&&c!==null));
-  if(list.length>MAX_ROWS)throw new Error("Maximum "+MAX_ROWS+" lignes par import.");
+  const list=cells.slice(headerRow+1).filter(row=>row.some(c=>c!==""&&c!==undefined&&c!==null));
+  if(list.length>maxRows)throw new Error("Maximum "+maxRows+" lignes par import.");
   const [existing, machines]=await Promise.all([
     getRows(module,deps.supabaseRequest,deps.remoteEffectifWithUnits,deps.user),
     module==="machines"||module==="effectif"?Promise.resolve([]):deps.supabaseRequest("machines",{query:"?select=tag,unite,designation,groupe,zone&limit=5000"})
   ]);
   const keys=new Map(existing.map(row=>[keyOf(module,row),row]));
   const context={machines:new Map(machines.map(m=>[m.tag,m]))};
+  if(module==="pm"){
+    // Reprendre l'écriture déjà utilisée en base évite deux libellés pour une même fréquence.
+    context.frequencies=new Map(existing.map(row=>[normalizePmFrequency(row.frequence),row.frequence]));
+    context.stamp=deps.localTimestamp();
+    context.uuid=()=>crypto.randomUUID();
+  }
   const seen=new Set(),actions=[],errors=[];let duplicates=0,updates=0,creations=0;
   list.forEach((cells,i)=>{
-    const line=i+2;
+    const line=cells.line||i+2;
     try{
       const raw=Object.fromEntries(headers.map((key,j)=>[key,cells[j]]).filter(([key])=>key));
+      if(module==="pm")Object.assign(raw,pmFrequencyCell(raw,context));
+      if(module==="pm"&&coerce(raw.date_prevue))raw.date_prevue=pmMoment(raw.date_prevue,"Date prévue").slice(0,10);
       const row=normalizeRow(raw,schema.fields);
       const key=keyOf(module,row);
       if(!key||key.split("\u001f").some(x=>!x))throw new Error("Clé unique manquante ("+schema.key.join("+")+").");
@@ -290,6 +294,18 @@ async function parseValidated(module,encoded,deps){
       seen.add(key);
       for(const required of schema.required)if(!coerce(row[required]))throw new Error(required+" obligatoire.");
       const found=keys.get(key);
+      if(module==="pm"){
+        // Déjà réalisée (ou rien de nouveau) : jamais modifiée, donc pas de contrôle supplémentaire.
+        if(found&&isPMDone(found)){duplicates++;return;}
+        const {pm,realization}=pmFromRow({...row,separateComments:headers.includes("commentaire_realisation")},context);
+        if(!found){creations++;actions.push({kind:"insert-pm",values:pm,realization,line});return;}
+        if(!realization){duplicates++;return;}
+        const values={statut:"Réalisée",date_modification:context.stamp,validation_requise:pm.validation_requise,
+          valide_par:pm.valide_par,date_validation:pm.date_validation};
+        if(!coerce(found.service_intervenant)&&pm.service_intervenant)values.service_intervenant=pm.service_intervenant;
+        updates++;actions.push({kind:"complete-pm",id:found.id,previousStatus:found.statut,values,realization,line});
+        return;
+      }
       const payload=normalizeForSave(module,row,context,found);
       if(found && module==="machines" && updateMachines){
         const site=coerce(row.site)||localisationSite(row.unite);
@@ -316,6 +332,9 @@ async function parseValidated(module,encoded,deps){
         units:module==="effectif"?payload.units:[],line});
     }catch(e){errors.push({line,message:e.message});}
   });
+  // Position dans la liste importée : sert au découpage en lots, indépendamment des lignes vides du fichier.
+  const positions=new Map(list.map((cells,i)=>[cells.line||i+2,i]));
+  for(const action of actions)action.position=positions.get(action.line);
   return {module,total:list.length,creations,updates,duplicates,errors,actions,hash:crypto.createHash("sha256").update(bytes).update(module==="machines"?(updateMachines?"update-existing":"insert-only"):"standard").digest("hex")};
 }
 export function registerExcelRoutes(app,{requireAuth,supabaseRequest,remoteEffectifWithUnits,localTimestamp}){
@@ -336,11 +355,14 @@ export function registerExcelRoutes(app,{requireAuth,supabaseRequest,remoteEffec
   app.get("/api/excel/catalogue",requireAuth,admin,(_req,res)=>{
     res.json(Object.entries(EXCEL_MODULES).map(([id,s])=>({id,label:s.title})));
   });
+  // Ancien module « Planification PM », fusionné avec « Maintenance préventive » (écrans encore ouverts).
+  const moduleOf=req=>req.params.module==="pm_planification"?"pm":req.params.module;
   app.get("/api/excel/:module/:action",requireAuth,admin,async(req,res)=>{
     try{
-      const {module,action}=req.params;
+      const {action}=req.params,module=moduleOf(req);
       if(!EXCEL_MODULES[module]||!["export","template"].includes(action))return res.status(404).json({error:"Module Excel introuvable."});
-      const rows=action==="export"?await getRows(module,supabaseRequest,remoteEffectifWithUnits,req.user):[];
+      let rows=action==="export"?await getRows(module,supabaseRequest,remoteEffectifWithUnits,req.user):[];
+      if(module==="pm"&&action==="export")rows=pmExportRows(rows,await readTable("pm_realisees",supabaseRequest));
       const buffer=spreadsheet(module,rows,action==="template");
       res.set("Content-Type","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
       res.set("Content-Disposition","attachment; filename=\""+filename(module,action)+"\"");
@@ -349,7 +371,7 @@ export function registerExcelRoutes(app,{requireAuth,supabaseRequest,remoteEffec
     }catch(e){return res.status(502).json({error:"Excel : "+e.message});}
   });
   app.post("/api/excel/:module/:action",requireAuth,admin,async(req,res)=>{
-    const {module,action}=req.params;
+    const {action}=req.params,module=moduleOf(req);
     if(!EXCEL_MODULES[module]||!["preview","import"].includes(action))
       return res.status(404).json({error:"Module ou opération Excel introuvable."});
     try{
@@ -358,7 +380,7 @@ export function registerExcelRoutes(app,{requireAuth,supabaseRequest,remoteEffec
         return res.status(400).json({error:"Mode d’import inconnu."});
       if(mode==="update-existing"&&module!=="machines")
         return res.status(400).json({error:"Mise à jour réservée au module Machines."});
-      const preview=await parseValidated(module,req.body.file,{supabaseRequest,remoteEffectifWithUnits,user:req.user,mode});
+      const preview=await parseValidated(module,req.body.file,{supabaseRequest,remoteEffectifWithUnits,localTimestamp,user:req.user,mode});
       if(action==="preview")return res.json(Object.fromEntries(Object.entries(preview).filter(([k])=>k!=="actions")));
       if(preview.errors.length)return res.status(422).json({error:"Corriger les erreurs indiquées avant import.",...Object.fromEntries(Object.entries(preview).filter(([k])=>k!=="actions"))});
       if(preview.hash!==req.body.hash)return res.status(409).json({error:"Le fichier a changé depuis la prévisualisation."});
@@ -369,11 +391,15 @@ export function registerExcelRoutes(app,{requireAuth,supabaseRequest,remoteEffec
         const start=req.body.batchStart,size=req.body.batchSize;
         if(!Number.isInteger(start)||!Number.isInteger(size)||start<0||start>=preview.total||size<1||size>100)
           return res.status(400).json({error:"Lot d'import invalide (100 lignes maximum par requête)."});
-        selected=selected.filter(a=>a.line>=start+2&&a.line<start+size+2);
+        selected=selected.filter(a=>a.position>=start&&a.position<start+size);
       }
       let imported=0,updated=0;const failures=[];
       for(const action of selected){
         try{
+          if(module==="pm"){
+            if(await savePmAction(action,supabaseRequest)==="updated")updated++;else imported++;
+            continue;
+          }
           if(action.kind==="update-machine"){
             if(module!=="machines")throw new Error("Mise à jour machine invalide.");
             const result=await supabaseRequest("machines",{

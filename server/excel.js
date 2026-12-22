@@ -99,7 +99,7 @@ const attribute = (tag,key) => {
   const m=tag.match(new RegExp(key+'="([^"]*)"'));
   return m?unesc(m[1]):"";
 };
-export function readXlsx(buffer){
+export function readXlsx(buffer,{maxRows=MAX_ROWS}={}){
   const files=unzip(buffer);
   let sheet=files.get("xl/worksheets/sheet1.xml");
   if(!sheet){
@@ -114,14 +114,15 @@ export function readXlsx(buffer){
   if(!sheet) throw new Error("Première feuille Excel introuvable.");
   const shared=extract(files.get("xl/sharedStrings.xml")||"","si").map(innerText);
   const rows=[];
-  const rowRegex=new RegExp("<(?:[a-z]+:)?row[^>]*>("+anyXml+")</(?:[a-z]+:)?row>","g");
+  const rowRegex=new RegExp("<(?:[a-z]+:)?row([^>]*?)(?:/>|>("+anyXml+")</(?:[a-z]+:)?row>)","g");
   let match;
   while((match=rowRegex.exec(sheet))){
-    if(rows.length>=MAX_ROWS+1) throw new Error("Maximum 1 200 lignes par import.");
+    if(match[2]===undefined)continue; // ligne vide auto-fermante
+    if(rows.length>=maxRows+1) throw new Error("Maximum "+maxRows+" lignes par import.");
     const cells=[];
     const cellRegex=new RegExp("<(?:[a-z]+:)?c([^>]*?)(?:/>|>("+anyXml+")</(?:[a-z]+:)?c>)","g");
     let m;
-    while((m=cellRegex.exec(match[1]))){
+    while((m=cellRegex.exec(match[2]))){
       const attrs=m[1],content=m[2]||"",index=refToIndex(attribute(attrs,"r"));
       if(index>200) throw new Error("Trop de colonnes dans le fichier.");
       const t=attribute(attrs,"t");
@@ -135,6 +136,8 @@ export function readXlsx(buffer){
       }
       cells[index]=value??"";
     }
+    // Numéro réel de la ligne dans Excel (non énumérable : le contenu reste un simple tableau).
+    Object.defineProperty(cells,"line",{value:Number(attribute(match[1]," r"))||rows.length+1});
     rows.push(cells);
   }
   if(!rows.length)throw new Error("Classeur vide.");

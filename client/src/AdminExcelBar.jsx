@@ -6,7 +6,6 @@ const DATASETS=[
   {id:"effectif",label:"Effectif"},
   {id:"pannes",label:"Pannes / Work Orders"},
   {id:"pm",label:"Maintenance préventive"},
-  {id:"pm_planification",label:"Planification PM"},
   {id:"operating",label:"Operating Time"}
 ];
 const IMPORT_BATCH_SIZE=50;
@@ -113,6 +112,7 @@ export default function AdminExcelBar({module,onSuccess}){
         {DATASETS.map(x=><option value={x.id} key={x.id}>{x.label}</option>)}
       </select></div>
     </div>
+    {dataset==="pm"&&<p className="adminExcelHint">PM prévues et réalisées dans un seul fichier : dates, technicien, vérificateur, commentaires. Pour importer les PM d'un mois passé, remplis le Template avec le statut Réalisée.</p>}
     <div className="adminExcelActions">
       <button type="button" disabled={Boolean(busy)} className="adminExcelButton" onClick={()=>download("template")}><FileDown size={16}/> Template</button>
       <button type="button" disabled={Boolean(busy)} className="adminExcelButton" onClick={()=>download("export")}><Download size={16}/> Exporter</button>
@@ -134,7 +134,7 @@ export default function AdminExcelBar({module,onSuccess}){
       <div className="adminExcelNumbers">
         <span><strong>{preview.total}</strong> ligne(s)</span>
         <span><strong>{preview.creations}</strong> nouvelle(s)</span>
-        <span><strong>{preview.updates}</strong> mise(s) à jour {dataset==="machines"?"machines":"RH"}</span>
+        <span><strong>{preview.updates}</strong> {dataset==="pm"?"réalisation(s) ajoutée(s)":<>mise(s) à jour {dataset==="machines"?"machines":"RH"}</>}</span>
         <span><strong>{preview.duplicates}</strong> doublon(s) ignoré(s)</span>
       </div>
       {preview.errors?.length>0?<div className="adminExcelErrors"><AlertTriangle size={16}/> {preview.errors.length} erreur(s). Corrige le fichier :

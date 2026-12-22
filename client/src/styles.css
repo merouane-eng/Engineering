@@ -812,6 +812,7 @@ button{touch-action:manipulation}
 .adminExcelBadge{display:inline-flex;align-items:center;gap:5px;padding:6px 9px;border:1px solid color-mix(in srgb, var(--apx-primary) 35%, transparent);border-radius:8px;
   color:var(--apx-success-text);background:color-mix(in srgb, var(--apx-primary) 19%, transparent);font-size:9px;font-weight:900;letter-spacing:.08em}
 .adminExcelTitle{display:flex;align-items:center;gap:9px;flex:1 1 170px;min-width:0}
+.adminExcelHint{margin:8px 0 0;font-size:12px;line-height:1.45;color:var(--skin-muted,#91aac2)}
 .adminExcelTitle>svg{flex:0 0 20px;color:var(--apx-primary)}
 .adminExcelTitle strong{display:block;font-size:13px;color:var(--skin-text,#e8f7ff)}
 .adminExcelTitle small{display:block;margin-top:3px;font-size:10px;color:var(--skin-muted,#91aac2)}

@@ -14,7 +14,7 @@ function createHarness() {
     effectif:[{id:"uuid-1",matricule:"A100",nom:"Ancien",prenom:"Amel",service:"Électricité",
       fonction:"Électricien",role:"admin",actif:true,initiale:"AA",type_contrat:"CDI",date_fin_contrat:null}],
     effectif_unites:[{effectif_id:"uuid-1",unite:"U3-1"}],
-    pannes:[],pm_programmees:[],operating_time:[]
+    pannes:[],pm_programmees:[],pm_realisees:[],operating_time:[]
   };
   const writes=[];
   async function request(table,{method="GET",query="",body}={}){
@@ -107,7 +107,7 @@ test("Admin uniquement : le rôle utilisateur ne suffit pas si révoqué en base
   h.data.effectif[0].role="admin";
   r=await h.run("GET","/api/excel/catalogue");
   assert.equal(r.statusCode,200);
-  assert.equal(r.body.length,6); // + Planification PM (prod, 14 déc)
+  assert.equal(r.body.length,5); // Planification PM fusionnée avec Maintenance préventive (22 déc)
 });
 test("Machines : prévisualisation sans modification, doublon ignoré puis import après hash",async()=>{
   const h=createHarness();
@@ -201,7 +201,7 @@ test("La limite de 1 000 lignes est identique pour les cinq modules Excel",async
     ["pm",["machine_tag","unite","frequence","date_prevue","service_intervenant"],i=>["M-1","U3-1","Mensuelle",day(i),"Maintenance"]],
     ["operating",["machine","date_jour","heures_marche"],i=>["M-1",day(i),"8"]]
   ];
-  for(const [module,columns,row] of cases){
+  for(const [module,columns,row] of cases.filter(([module])=>module!=="pm")){
     const h=createHarness();
     const values=Array.from({length:1000},(_,i)=>row(i));
     const file=xlsx(columns,values);
