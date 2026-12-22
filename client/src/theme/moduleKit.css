@@ -503,3 +503,66 @@
   .stk .stk-alertAct{grid-column:1/-1;text-align:left;width:auto}
   .stk .stk-alertAct .stk-mini{width:100%;justify-content:center}
 }
+
+/* ---------- Tableau de bord Stock : filtres, outils de graphique, animations ---------- */
+.stk .stk-dashFilters{position:relative;display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 14px;padding:12px 14px;border:1px solid var(--apx-border);border-radius:14px;background:color-mix(in srgb,var(--apx-surface) 94%,transparent);backdrop-filter:blur(8px);box-shadow:var(--apx-shadow-sm,0 1px 2px rgba(0,0,0,.04))}
+.stk .stk-dashFilters .ttl{display:inline-flex;align-items:center;gap:6px;align-self:center;font-weight:750;font-size:13.5px;color:var(--apx-text)}
+.stk .stk-dashFilters .ttl svg{width:16px;height:16px;color:var(--apx-mod-stock)}
+.stk .stk-dashFilters .ttl b{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--apx-mod-stock);color:var(--apx-on-primary);font-size:11px}
+.stk .stk-dashFilters label,.stk .stk-dashFilters .grp{display:grid;gap:4px;min-width:0}
+.stk .stk-dashFilters label>span,.stk .stk-dashFilters .grp>span{font-size:11.5px;font-weight:650;color:var(--apx-muted)}
+.stk .stk-dashFilters select{min-width:170px;max-width:260px;height:38px;font-size:13.5px}
+.stk .stk-dashFilters .stk-seg button{min-height:30px;padding:0 11px;font-size:12.5px}
+.stk .stk-dashFilters .reset{display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 12px;border:1px dashed var(--apx-border);border-radius:10px;background:transparent;color:var(--apx-text);font-weight:600;cursor:pointer}
+.stk .stk-dashFilters .reset svg{width:15px;height:15px}
+.stk .stk-dashFilters .reset:hover{border-style:solid;border-color:var(--apx-mod-stock)}
+.stk .stk-dashBusy{align-self:center;margin-left:auto;font-size:12px;color:var(--apx-muted);display:inline-flex;align-items:center;gap:6px}
+.stk .stk-dashBusy::before{content:"";width:12px;height:12px;border-radius:50%;border:2px solid var(--apx-border);border-top-color:var(--apx-mod-stock);animation:stkSpin .8s linear infinite}
+.stk .stk-dash.isBusy>section:not(.stk-dashFilters):not(.stk-actionCenter){opacity:.6;transition:opacity .2s}
+@keyframes stkSpin{to{transform:rotate(360deg)}}
+.stk .stk-chartTools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.stk .stk-seg.sm{flex:none;width:auto;padding:2px;gap:2px}
+.stk .stk-seg.sm button{min-height:28px;padding:0 8px;display:inline-flex;align-items:center;gap:5px;font-size:12px}
+.stk .stk-seg.sm svg{width:15px;height:15px}
+.stk .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.stk .stk-card2>header{gap:10px;flex-wrap:wrap}
+.stk-rank.t-blue{--rk:var(--apx-primary);--rk2:color-mix(in srgb,var(--apx-primary) 40%,transparent)}
+/* Barres qui montent depuis l'axe, décalées mois par mois ; sorties (valeurs négatives) depuis le haut. */
+.stk-chartAnim.bars .recharts-bar-rectangle path,.stk-chartAnim.flow .recharts-bar-rectangle path{transform-box:fill-box;transform-origin:50% 100%;animation:stkBarUp .7s cubic-bezier(.2,.8,.2,1) both}
+.stk-chartAnim.flow .recharts-bar:nth-of-type(2) .recharts-bar-rectangle path{transform-origin:50% 0}
+.stk-chartAnim .recharts-bar-rectangle:nth-child(2) path{animation-delay:.05s}.stk-chartAnim .recharts-bar-rectangle:nth-child(3) path{animation-delay:.1s}
+.stk-chartAnim .recharts-bar-rectangle:nth-child(4) path{animation-delay:.15s}.stk-chartAnim .recharts-bar-rectangle:nth-child(5) path{animation-delay:.2s}
+.stk-chartAnim .recharts-bar-rectangle:nth-child(6) path{animation-delay:.25s}.stk-chartAnim .recharts-bar-rectangle:nth-child(n+7) path{animation-delay:.3s}
+@keyframes stkBarUp{from{transform:scaleY(0);opacity:.2}to{transform:scaleY(1);opacity:1}}
+/* Courbes dévoilées de gauche à droite. */
+.stk-chartAnim.area .recharts-area{animation:stkReveal .9s cubic-bezier(.3,.7,.2,1) both}
+@keyframes stkReveal{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+/* Anneau qui tourne en se remplissant, classements qui s'étirent. */
+.stk-donut.stk-chartAnim .recharts-pie{transform-box:fill-box;transform-origin:center;animation:stkDonut .8s cubic-bezier(.2,.8,.2,1) both}
+@keyframes stkDonut{from{transform:rotate(-90deg) scale(.82);opacity:0}to{transform:none;opacity:1}}
+.stk-rank.stk-chartAnim .bar i{transform-origin:left;animation:stkGrowX .7s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i,0) * 60ms)}
+@keyframes stkGrowX{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.stk-chartAnim .recharts-tooltip-cursor{transition:none}
+@media (prefers-reduced-motion: reduce){
+  .stk-chartAnim *,.stk-chartAnim,.stk .stk-dashBusy::before{animation:none!important}
+}
+/* Responsive : filtres en grille sur tablette, empilés et non collants sur téléphone. */
+@media (max-width: 980px){
+  .stk .stk-dashFilters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}
+  .stk .stk-dashFilters .ttl{grid-column:1/-1}
+  .stk .stk-dashFilters select{min-width:0;max-width:none;width:100%}
+  .stk .stk-dashFilters .stk-seg{width:100%}
+  .stk .stk-dashBusy{grid-column:1/-1;margin-left:0}
+}
+@media (max-width: 620px){
+  .stk .stk-dashFilters{padding:12px;gap:10px}
+  .stk .stk-dashFilters select{font-size:16px}
+  .stk .stk-dashFilters .grp{grid-column:1/-1}
+  .stk .stk-dashFilters .reset{grid-column:1/-1;justify-content:center}
+  .stk .stk-card2>header>div:first-child{flex:1 1 100%}
+  .stk .stk-chartTools{justify-content:space-between;width:100%}
+  .stk .stk-chartTools .stk-seg.sm{margin-left:auto}
+  .stk .stk-rank li{grid-template-columns:22px minmax(0,1fr) auto;row-gap:4px}
+  .stk .stk-rank li .bar{grid-column:2/4;grid-row:2}
+  .stk .stk-rank li.sum .bar{display:none}
+}

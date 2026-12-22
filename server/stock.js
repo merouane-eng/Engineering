@@ -21,10 +21,10 @@ export const MOVE_LABELS={INITIAL:"Stock initial",ENTREE:"Entrée autorisée",SO
 export const CONSUMPTION_TYPES=new Set(["CONSO_WO","CONSO_PM","SORTIE"]);
 // Coût de maintenance (pièces) : quantité sortie × prix unitaire figé sur le mouvement (trigger SQL),
 // à défaut le prix actuel de la pièce. Les sorties sans prix connu sont comptées à part.
-export function computeCosts(pieces,moves,now=new Date()){
+export function computeCosts(pieces,moves,now=new Date(),nbMois=6){
   const pm=new Map(pieces.map(p=>[p.id,p])),n=v=>Number(v)||0;
   const key=d=>d.toISOString().slice(0,7),cur=key(now),prev=key(new Date(now.getFullYear(),now.getMonth()-1,15)),year=String(now.getFullYear());
-  const months=[];for(let i=5;i>=0;i--)months.push(key(new Date(now.getFullYear(),now.getMonth()-i,15)));
+  const months=[];for(let i=nbMois-1;i>=0;i--)months.push(key(new Date(now.getFullYear(),now.getMonth()-i,15)));
   const byMonth=new Map(months.map(m=>[m,{mois:m,WO:0,PM:0,Autre:0}])),byMachine=new Map(),byPiece=new Map();
   let mois=0,precedent=0,annee=0,six=0,sansPrix=0;const missing=new Set();
   for(const m of moves){
@@ -270,6 +270,21 @@ export function registerStockRoutes(app,deps){
     return {pieces:pieces.filter(p=>isPieceVisible(p,u,s.ids,withStock)),soldes:mine,cats,totals:totalsByPiece(mine),ids:s.ids};
   }
   const since=days=>new Date(Date.now()-days*864e5).toISOString();
+  // Filtres du tableau de bord : magasin, catégorie (avec ses sous-catégories) et criticité.
+  function narrow(data,q={}){
+    const mag=Number(q.magasin)||null,cat=Number(q.categorie)||null,crit=["Haute","Moyenne","Basse"].includes(q.criticite)?q.criticite:null;
+    if(!mag&&!cat&&!crit)return data;
+    let {pieces,soldes}=data;
+    if(mag){soldes=soldes.filter(x=>Number(x.magasin_id)===mag);const has=new Set(soldes.map(x=>x.piece_id));pieces=pieces.filter(p=>has.has(p.id)||Number(p.magasin_id)===mag);}
+    if(cat){const ids=new Set([cat,...(data.cats||[]).filter(c=>Number(c.parent_id)===cat).map(c=>c.id)]);
+      pieces=pieces.filter(p=>ids.has(Number(p.categorie_id)));}
+    if(crit)pieces=pieces.filter(p=>(p.criticite||"Moyenne")===crit);
+    const keep=new Set(pieces.map(p=>p.id));soldes=soldes.filter(x=>keep.has(x.piece_id));
+    const out={...data,pieces,soldes,totals:totalsByPiece(soldes)};
+    if(data.moves)out.moves=data.moves.filter(m=>keep.has(m.piece_id)&&(!mag||Number(m.magasin_id)===mag));
+    if(data.mags&&mag)out.mags=data.mags.filter(m=>Number(m.id)===mag);
+    return out;
+  }
 
   // ---------- Contexte ----------
   app.get("/api/stock/context",requireAuth,need("stock","view"),async(req,res)=>{
@@ -1057,7 +1072,7 @@ export function registerStockRoutes(app,deps){
     return {pieces,soldes,cats,totals,links,mags:mags.filter(m=>scopeIds.has(Number(m.id))),
       moves:moves.filter(m=>scopeIds.has(Number(m.magasin_id))&&vis.has(m.piece_id))};
   }
-  function buildOverview({pieces,soldes,cats,totals,mags,moves}){
+  function buildOverview({pieces,soldes,cats,totals,mags,moves},nbMois=6){
     const active=pieces.filter(p=>p.actif!==false),pm=new Map(pieces.map(p=>[p.id,p]));
     const alerts=computeAlerts(active,totals,consumptionByPiece(moves));
     let physique=0,reservee=0;for(const p of active){const t=totals.get(p.id);if(t){physique+=t.physique;reservee+=t.reservee;}}
@@ -1065,7 +1080,7 @@ export function registerStockRoutes(app,deps){
     for(const s of soldes){const p=pm.get(s.piece_id);if(!p||p.actif===false)continue;
       const c=cat.get(p.categorie_id)||"Sans catégorie";byCat.set(c,(byCat.get(c)||0)+num(s.qte_physique));
       byMag.set(s.magasin_id,(byMag.get(s.magasin_id)||0)+num(s.qte_physique));}
-    const months=[];const now=new Date();for(let i=5;i>=0;i--){const d=new Date(now.getFullYear(),now.getMonth()-i,1);months.push(d.toISOString().slice(0,7));}
+    const months=[];const now=new Date();for(let i=nbMois-1;i>=0;i--){const d=new Date(now.getFullYear(),now.getMonth()-i,1);months.push(d.toISOString().slice(0,7));}
     const conso=new Map(months.map(m=>[m,{mois:m,WO:0,PM:0,Autre:0}])),byMachine=new Map(),daily=new Map();
     for(let i=29;i>=0;i--){const d=new Date(Date.now()-i*864e5).toISOString().slice(0,10);daily.set(d,{jour:d,entrees:0,sorties:0});}
     for(const m of moves){
@@ -1089,13 +1104,14 @@ export function registerStockRoutes(app,deps){
       historique:[...daily.values()],
       criticite:crit,
       alertes:alerts.slice(0,8),
-      couts:computeCosts(pieces,moves),
+      couts:computeCosts(pieces,moves,new Date(),nbMois),periode_mois:nbMois,
       recents:moves.slice(-8).reverse().map(m=>({...m,reference_piece:pm.get(m.piece_id)?.reference,designation:pm.get(m.piece_id)?.designation,
         magasin:mags.find(x=>x.id===m.magasin_id)?.code,libelle:MOVE_LABELS[m.type]}))
     };
   }
   app.get("/api/stock/overview",requireAuth,consult,async(req,res)=>{
-    try{const o=buildOverview(await overview(req.user));if(!can(req.user,"stock_couts","view"))o.couts=null;res.json(o);}catch(e){fail(res,e,"Vue d'ensemble du stock indisponible");}
+    try{const mois=[3,6,12].includes(Number(req.query.mois))?Number(req.query.mois):6;
+      const o=buildOverview(narrow(await overview(req.user),req.query),mois);if(!can(req.user,"stock_couts","view"))o.couts=null;res.json(o);}catch(e){fail(res,e,"Vue d'ensemble du stock indisponible");}
   });
   app.get("/api/stock/couts",requireAuth,need("stock_couts","view"),async(req,res)=>{
     try{const o=await overview(req.user);res.json(computeCosts(o.pieces,o.moves));}catch(e){fail(res,e,"Coûts indisponibles");}
@@ -1213,11 +1229,12 @@ export function registerStockRoutes(app,deps){
     const list=await demandesWithLines("&origine=eq.PM&statut=in.("+enc('"En attente","Validée"')+")&pm_programmee_id="+inList(pmIds));
     return new Map(list.map(d=>[d.pm_programmee_id,d]));
   }
-  async function intelligence(user,{scoped=true}={}){
+  async function intelligence(user,{scoped=true,filtre=null}={}){
     const settings=await loadSettings();
-    const [{pieces,soldes,cats,totals,ids:scopeIds},allMoves,kits,pms]=await Promise.all([snapshot(scoped?user:null),
+    const [snap,allMoves0,kits,pms]=await Promise.all([snapshot(scoped?user:null),
       all("stk_mouvements","?select=piece_id,magasin_id,type,quantite,cree_le&cree_le=gte."+since(365)+"&order=id.asc"),
       all("stk_kits_pm","?select=*&order=id.asc"),plannedPMs(scoped?user:null,settings.horizon_pm_jours)]);
+    const {pieces,soldes,cats,totals,ids:scopeIds,moves:allMoves}=filtre?narrow({...snap,moves:allMoves0},filtre):{...snap,moves:allMoves0};
     const moves=scopeIds?allMoves.filter(m=>scopeIds.has(Number(m.magasin_id))):allMoves;
     const withKit=pms.filter(p=>kits.some(k=>k.machine_tag===p.machine_tag));
     const reservations=await pmReservations(ids(withKit.map(p=>p.id)));
@@ -1229,7 +1246,10 @@ export function registerStockRoutes(app,deps){
     return {settings,rows,needs,kits,pieces:pm,totals,soldes};
   }
   app.get("/api/stock/analyse",requireAuth,consult,async(req,res)=>{
-    try{const x=await intelligence(req.user);res.json({parametres:x.settings,synthese:summarize(x.rows,x.needs),pieces:sortBySante(x.rows),besoins_pm:x.needs});}
+    try{const x=await intelligence(req.user,{filtre:req.query});
+      // Avec un filtre, les besoins PM ne gardent que les pièces retenues.
+      const keep=new Set(x.rows.map(r=>r.piece_id)),needs=(req.query.magasin||req.query.categorie||req.query.criticite)?x.needs.map(n=>({...n,lignes:n.lignes.filter(l=>keep.has(l.piece_id))})).filter(n=>n.lignes.length):x.needs;
+      res.json({parametres:x.settings,synthese:summarize(x.rows,needs),pieces:sortBySante(x.rows),besoins_pm:needs});}
     catch(e){fail(res,e,"Analyse du stock impossible");}
   });
   app.get("/api/stock/pm-besoins",requireAuth,consult,async(req,res)=>{

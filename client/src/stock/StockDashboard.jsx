@@ -1,6 +1,6 @@
 // Tableau de bord du module Stock : centre d'actions, santé du stock, besoins PM à venir, risques de rupture.
-import React,{useEffect,useRef,useState} from "react";
-import {ClipboardList,PackageMinus,Truck,PackageCheck,ClipboardCheck,CalendarClock,PackageX,ShoppingCart,ShieldCheck,Gauge,Moon,CheckCircle2,AlertTriangle,ArrowUpRight,Hourglass,Layers,Coins,CalendarRange,TrendingUp,Package} from "lucide-react";
+import React,{useEffect,useMemo,useRef,useState} from "react";
+import {SlidersHorizontal,RotateCcw,BarChart3,LineChart,Warehouse,Tags,ClipboardList,PackageMinus,Truck,PackageCheck,ClipboardCheck,CalendarClock,PackageX,ShoppingCart,ShieldCheck,Gauge,Moon,CheckCircle2,AlertTriangle,ArrowUpRight,Hourglass,Layers,Coins,CalendarRange,TrendingUp,Package} from "lucide-react";
 import {fmt,money,dateOnly,Notice,CRITICITE_LABELS} from "./stockShared.jsx";
 import {SERIES,P,grads,MonthBars,Flow,Ranked,Donut} from "./stockCharts.jsx";
 
@@ -9,14 +9,38 @@ const SANTE_C={rupture:"var(--apx-danger)",critique:"var(--apx-warning-solid)",a
 
 export const SANTE={rupture:["Rupture","bad"],critique:["Besoin PM non couvert","bad"],attention:["À surveiller","warn"],surstock:["Surstock","info"],dormant:["Dormante","muted"],ok:["Saine","ok"]};
 
+// Filtres mémorisés sur l'appareil : magasin, catégorie, criticité et période des graphiques.
+const FKEY="stk_dash_filtres",F0={magasin:"",categorie:"",criticite:"",mois:"6"};
+const readF=()=>{try{return {...F0,...JSON.parse(localStorage.getItem(FKEY)||"{}")};}catch{return F0;}};
+const qs=f=>{const p=new URLSearchParams();for(const k of ["magasin","categorie","criticite","mois"])if(f[k])p.set(k,f[k]);const t=p.toString();return t?"?"+t:"";};
+
 export default function StockDashboard({api,ctx,go,openPiece}){
   const [a,setA]=useState(null),[x,setX]=useState(null),[o,setO]=useState(null),[err,setErr]=useState("");
-  useEffect(()=>{Promise.all([api("/api/stock/actions"),api("/api/stock/analyse")]).then(([act,ana])=>{setA(act);setX(ana);}).catch(e=>setErr(e.message));
-    api("/api/stock/overview").then(setO).catch(()=>setO(null));},[]);
+  const [f,setF]=useState(readF),[busy,setBusy]=useState(false),[chart,setChart]=useState(()=>localStorage.getItem("stk_dash_graph")||"bars"),[rep,setRep]=useState("categorie");
+  const seq=useRef(0);
+  useEffect(()=>{api("/api/stock/actions").then(setA).catch(e=>setErr(e.message));},[]);
+  useEffect(()=>{localStorage.setItem(FKEY,JSON.stringify(f));const n=++seq.current,q=qs(f);setBusy(true);
+    Promise.all([api("/api/stock/analyse"+q),api("/api/stock/overview"+q).catch(()=>null)]).then(([ana,ov])=>{if(n!==seq.current)return;setX(ana);setO(ov);setErr("");})
+      .catch(e=>{if(n===seq.current)setErr(e.message);}).finally(()=>{if(n===seq.current)setBusy(false);});},[f.magasin,f.categorie,f.criticite,f.mois]);
+  useEffect(()=>{localStorage.setItem("stk_dash_graph",chart);},[chart]);
+  const mags=useMemo(()=>(ctx?.magasins||[]).filter(m=>m.statut==="Actif"&&(ctx.admin||(ctx.mes_magasins||[]).includes(m.id))),[ctx]);
+  const cats=useMemo(()=>(ctx?.categories||[]).filter(c=>!c.parent_id),[ctx]);
+  const set=(k,v)=>setF(p=>({...p,[k]:v}));
+  const actifs=["magasin","categorie","criticite"].filter(k=>f[k]).length;
   // Les coûts ne sont renvoyés par le serveur qu'aux personnes ayant le droit « Prix et coûts ».
   const c=ctx?.droits?.stock_couts?.view?o?.couts||null:null;
-  if(err)return <Notice message={{err}}/>;
+  if(err&&!x)return <Notice message={{err}}/>;
   if(!a||!x)return <div className="stk-dash"><div className="stk-skel"/><div className="stk-skel tall"/></div>;
+  const mois=Number(o?.periode_mois||f.mois),per=mois+" derniers mois";
+  const filtres=<section className="stk-dashFilters" aria-label="Filtres du tableau de bord">
+    <span className="ttl"><SlidersHorizontal/> Filtres{actifs>0&&<b>{actifs}</b>}</span>
+    <label><span>Magasin</span><select value={f.magasin} onChange={e=>set("magasin",e.target.value)}><option value="">Tous mes magasins</option>{mags.map(m=><option key={m.id} value={m.id}>{m.code}{m.nom&&m.nom!==m.code?" — "+m.nom:""}</option>)}</select></label>
+    <label><span>Catégorie</span><select value={f.categorie} onChange={e=>set("categorie",e.target.value)}><option value="">Toutes</option>{cats.map(k=><option key={k.id} value={k.id}>{k.nom}</option>)}</select></label>
+    <div className="grp"><span>Criticité</span><div className="stk-seg" role="group" aria-label="Criticité">{[["","Toutes"],...Object.entries(CRITICITE_LABELS)].map(([v,l])=><button key={l} type="button" aria-pressed={f.criticite===v} className={f.criticite===v?"on":""} onClick={()=>set("criticite",v)}>{l}</button>)}</div></div>
+    <div className="grp"><span>Période</span><div className="stk-seg" role="group" aria-label="Période des graphiques">{["3","6","12"].map(v=><button key={v} type="button" aria-pressed={f.mois===v} className={f.mois===v?"on":""} onClick={()=>set("mois",v)}>{v} mois</button>)}</div></div>
+    {(actifs>0||f.mois!=="6")&&<button type="button" className="reset" onClick={()=>setF(F0)}><RotateCcw/> Réinitialiser</button>}
+    {busy&&<span className="stk-dashBusy" role="status">Mise à jour…</span>}
+  </section>;
   const s=x.synthese;
   const actions=[
     [a.bons_a_approuver,"Demandes à approuver","Demandes de pièces de vos unités",ClipboardList,"bons","warn"],
@@ -35,10 +59,13 @@ export default function StockDashboard({api,ctx,go,openPiece}){
   const total=Object.values(s.sante).reduce((t,v)=>t+v,0)||1;
   // Criticité saisie sur la fiche pièce (A = Haute, B = Moyenne, C = Basse), comme dans le catalogue et l'Excel.
   const crit=Object.entries(CRITICITE_LABELS).map(([v,l])=>[l,x.pieces.filter(p=>(p.criticite||"Moyenne")===v).length]);
-  return <div className="stk-dash stk-anim">
-    <section className="stk-health stk-kpis">{health.map(([l,v,sub,Icon,tone],i)=><article key={l} className={"stk-hCard t-"+tone} style={{"--i":i}}><span className="stk-hIcon"><Icon/></span><div><span>{l}</span><strong><CountUp value={v}/></strong><small>{sub}</small></div></article>)}</section>
+  const fk=qs(f);
+  return <div className={"stk-dash stk-anim"+(busy?" isBusy":"")}>
+    {filtres}
+    {err&&<Notice message={{err}}/>}
+    <section className="stk-health stk-kpis" key={"k"+fk}>{health.map(([l,v,sub,Icon,tone],i)=><article key={l} className={"stk-hCard t-"+tone} style={{"--i":i}}><span className="stk-hIcon"><Icon/></span><div><span>{l}</span><strong><CountUp value={v}/></strong><small>{sub}</small></div></article>)}</section>
     <section className="stk-actionCenter">
-      <header><h2>À faire maintenant</h2><span>{actions.length?actions.reduce((t,r)=>t+r[0],0)+" action(s) en attente":"Rien en attente"}</span></header>
+      <header><h2>À faire maintenant</h2><span>{(actions.length?actions.reduce((t,r)=>t+r[0],0)+" action(s) en attente":"Rien en attente")+" · tous vos magasins"}</span></header>
       {actions.length?<div className="stk-actions">{actions.map(([n,l,sub,Icon,tab,tone])=><button key={l} type="button" className={"stk-action "+tone} onClick={()=>go(tab)}>
         <span className="stk-actionIcon"><Icon/></span><span className="stk-actionText"><strong>{l}</strong><small>{sub}</small></span><b>{n}</b></button>)}</div>
         :<div className="stk-allGood"><CheckCircle2/> Aucune action en attente sur vos magasins.</div>}
@@ -48,10 +75,13 @@ export default function StockDashboard({api,ctx,go,openPiece}){
       ["Depuis janvier",money(c.annee),"Prix renseignés : "+c.prix_renseignes+" / "+c.pieces_actives+" pièces",CalendarRange,""]].map(([l,v,sub,Icon,trend])=>
       <div key={l} className="stk-costSeg"><span className="ic"><Icon/></span><div><span>{l}</span><strong>{v}</strong><small className={trend}>{sub}</small></div></div>)}</section>}
     {grads()}
-    <section className="stk-dashGrid wide">
+    <section className="stk-dashGrid wide" key={"g"+fk+chart}>
       <article className="stk-card2 chart">
-        <header><div><h3>Consommation de pièces</h3><span>Quantités sorties, 6 derniers mois</span></div><Legend items={SERIES}/></header>
-        {o?<MonthBars data={o.consommation} unit="pièce(s)"/>:<div className="stk-skel"/>}
+        <header><div><h3>Consommation de pièces</h3><span>Quantités sorties, {per}{o?" · "+fmt(sumConso(o.consommation))+" pièce(s)":""}</span></div>
+          <div className="stk-chartTools"><Legend items={SERIES}/><div className="stk-seg sm" role="group" aria-label="Type de graphique">
+            <button type="button" aria-pressed={chart==="bars"} className={chart==="bars"?"on":""} onClick={()=>setChart("bars")} title="Barres"><BarChart3/><span className="sr">Barres</span></button>
+            <button type="button" aria-pressed={chart==="area"} className={chart==="area"?"on":""} onClick={()=>setChart("area")} title="Courbes"><LineChart/><span className="sr">Courbes</span></button></div></div></header>
+        {o?<MonthBars data={o.consommation} unit="pièce(s)" variant={chart}/>:<div className="stk-skel"/>}
       </article>
       <article className="stk-card2">
         <header><div><h3>Santé du catalogue</h3><span>{s.pieces} pièce(s) actives</span></div><button type="button" onClick={()=>go("analyse")}>Analyse <ArrowUpRight/></button></header>
@@ -61,20 +91,27 @@ export default function StockDashboard({api,ctx,go,openPiece}){
         <div className="stk-abc">{crit.map(([c,n])=><div key={c} className={"abc-"+c}><strong>{c}</strong><span>{fmt(n)} pièce(s)</span><small>{c==="A"?"La plus critique":c==="B"?"Criticité moyenne":"Faible criticité"}</small></div>)}</div>
       </article>
     </section>
-    {c&&<section className="stk-dashGrid wide">
+    {c&&<section className="stk-dashGrid wide" key={"c"+fk+chart}>
       <article className="stk-card2 chart">
-        <header><div><h3>Coût de maintenance (pièces)</h3><span>6 derniers mois, en DA</span></div><Legend items={SERIES}/></header>
-        <MonthBars data={c.par_mois} money/>
+        <header><div><h3>Coût de maintenance (pièces)</h3><span>{per}, en DA · {money(sumConso(c.par_mois),true)}</span></div><Legend items={SERIES}/></header>
+        <MonthBars data={c.par_mois} money variant={chart}/>
       </article>
       <article className="stk-card2">
-        <header><div><h3>Coût par équipement</h3><span>Top 8, 6 derniers mois</span></div></header>
+        <header><div><h3>Coût par équipement</h3><span>Top 8, {per}</span></div></header>
         <Ranked rows={c.par_machine} k="machine" v="cout" tone="violet" fmtV={v=>money(v,true)} empty="Aucun coût rattaché à une machine."/>
       </article>
     </section>}
-    <section className="stk-dashGrid solo">
+    <section className="stk-dashGrid wide" key={"f"+fk}>
       <article className="stk-card2 chart">
-        <header><div><h3>Entrées et sorties</h3><span>30 derniers jours, quantités par jour</span></div><Legend items={[["Entrées",P.in],["Sorties",P.out]]}/></header>
+        <header><div><h3>Entrées et sorties</h3><span>30 derniers jours{o?" · +"+fmt(o.historique.reduce((t,r)=>t+Number(r.entrees||0),0))+" / −"+fmt(o.historique.reduce((t,r)=>t+Number(r.sorties||0),0)):""}</span></div><Legend items={[["Entrées",P.in],["Sorties",P.out]]}/></header>
         {o?<Flow data={o.historique}/>:<div className="stk-skel"/>}
+      </article>
+      <article className="stk-card2">
+        <header><div><h3>Répartition du stock</h3><span>Quantité physique</span></div>
+          <div className="stk-seg sm" role="group" aria-label="Répartition par">
+            <button type="button" aria-pressed={rep==="categorie"} className={rep==="categorie"?"on":""} onClick={()=>setRep("categorie")} title="Par catégorie"><Tags/><span>Catégorie</span></button>
+            <button type="button" aria-pressed={rep==="magasin"} className={rep==="magasin"?"on":""} onClick={()=>setRep("magasin")} title="Par magasin"><Warehouse/><span>Magasin</span></button></div></header>
+        {o?<Ranked key={rep} rows={rep==="categorie"?o.par_categorie:o.par_magasin} k={rep} v="quantite" tone="blue" fmtV={v=>fmt(v)} empty="Aucun stock pour ces filtres."/>:<div className="stk-skel"/>}
       </article>
     </section>
     <section className="stk-dashGrid">
@@ -92,9 +129,10 @@ export default function StockDashboard({api,ctx,go,openPiece}){
           :<p className="stk-meta">Aucun réapprovisionnement nécessaire.</p>}
       </article>
     </section>
-    <p className="stk-meta stk-method"><Gauge/> Méthode : disponible = physique − réservé. Consommation journalière = sorties WO, PM et manuelles des 90 derniers jours (ou 12 mois). Couverture = (disponible − besoins PM) ÷ consommation journalière. Aucun prix ni fournisseur.</p>
+    <p className="stk-meta stk-method"><Gauge/> Méthode : disponible = physique − réservé. Consommation journalière = sorties WO, PM et manuelles des 90 derniers jours (ou 12 mois). Couverture = (disponible − besoins PM) ÷ consommation journalière. Les filtres s'appliquent aux indicateurs, aux graphiques et aux listes ; « À faire maintenant » reste sur tous vos magasins.</p>
   </div>;
 }
+const sumConso=rows=>(rows||[]).reduce((t,r)=>t+Number(r.WO||0)+Number(r.PM||0)+Number(r.Autre||0),0);
 const Legend=({items})=><div className="stk-legend">{items.map(([l,c])=><span key={l}><i style={{background:c}}/>{l}</span>)}</div>;
 export const pmTone=s=>s.startsWith("Réservée")?"info":s==="Couverte"?"ok":s==="Partielle"?"warn":"bad";
 
