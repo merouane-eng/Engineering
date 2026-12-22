@@ -3,6 +3,7 @@
 import React,{useEffect,useMemo,useRef,useState} from "react";
 import {Search,Plus,MapPin,Pencil,Move,X,Grid3x3,PackageSearch,Package,LocateFixed,EyeOff} from "lucide-react";
 import {fmt,Modal,Notice,Field,ExcelTools} from "./stockShared.jsx";
+import {useRowLimit,RowLimitBar} from "../table/RowLimit.jsx";
 
 export const PLACE_TYPES=["Rayonnage","Armoire","Étagère","Bac","Zone au sol","Palette","Tiroir"];
 const TYPE_TONE={"Rayonnage":"t1","Armoire":"t2","Étagère":"t3","Bac":"t4","Zone au sol":"t5","Palette":"t6","Tiroir":"t7"};
@@ -26,6 +27,7 @@ export function StockPlan({api,ctx,reloadCtx,openPiece,focus}){
   const first=focus?.magasin_id||ctx.mes_magasins.find(id=>mags.some(m=>m.id===id))||mags[0]?.id||"";
   const [magId,setMagId]=useState(first),[plan,setPlan]=useState(null),[err,setErr]=useState(""),[msg,setMsg]=useState(null);
   const [sel,setSel]=useState(focus?.emplacement_id||null),[edit,setEdit]=useState(false),[placing,setPlacing]=useState(null),[form,setForm]=useState(null);
+  const sansLim=useRowLimit(plan?.sans_emplacement||[],5); // liste courte (5), « Afficher tout » pour tout voir
   const [q,setQ]=useState(focus?.reference||""),[hits,setHits]=useState([]),[mark,setMark]=useState(new Set(focus?.emplacement_id?[focus.emplacement_id]:[]));
   const canCreate=ctx.droits.stock_magasins.create,canEdit=ctx.droits.stock_magasins.edit;
   const load=()=>{if(!magId)return;setErr("");api("/api/stock/plan/"+magId).then(setPlan).catch(e=>setErr(e.message));};
@@ -97,7 +99,7 @@ export function StockPlan({api,ctx,reloadCtx,openPiece,focus}){
           {plan.non_places.map(e=><div key={e.id} className={"stk-planItem"+(sel===e.id?" sel":"")}><button type="button" className="stk-link" onClick={()=>setSel(e.id)}><strong>{e.code}</strong> {e.nom}<small>{e.pieces.length} pièce(s)</small></button>
             {canEdit&&<button type="button" className="stk-mini" onClick={()=>{setEdit(true);setPlacing(e);}}><Move/> Placer</button>}</div>)}</div>}
         {plan.sans_emplacement.length>0&&<div className="stk-planList"><h4>Rangées sans emplacement ({plan.sans_emplacement.length})</h4>
-          {plan.sans_emplacement.slice(0,30).map(p=><button key={p.piece_id} type="button" className="stk-planItem stk-link" onClick={()=>openPiece(p.piece_id)}><strong>{p.reference}</strong> {p.designation}<small>{fmt(p.physique)} {p.unite}</small></button>)}</div>}
+          {sansLim.visible.map(p=><button key={p.piece_id} type="button" className="stk-planItem stk-link" onClick={()=>openPiece(p.piece_id)}><strong>{p.reference}</strong> {p.designation}<small>{fmt(p.physique)} {p.unite}</small></button>)}<RowLimitBar state={sansLim} unit="pièce(s)"/></div>}
       </aside>
     </div>}
     {form&&<PlaceForm api={api} magasin={plan.magasin} list={plan.emplacements} initial={form} onClose={()=>setForm(null)} onDone={(t,id)=>{setForm(null);setMsg({ok:t});if(id)setSel(id);load();reloadCtx();}}/>}
