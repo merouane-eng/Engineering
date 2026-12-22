@@ -1,5 +1,6 @@
 // Onglets « liste » d'un projet : jalons, budget, ressources, risques (+ matrice), problèmes, réunions,
 // réception / clôture, documents et historique. Chaque onglet charge ses données à son ouverture.
+import { compressImage } from "../compressImage.js";
 import React, { useEffect, useMemo, useState } from "react";
 import { Plus, Pencil, Trash2, AlertTriangle, CheckCircle2, Upload, Download, Eye, Link2, FileText, History, Search, PackageOpen, ShieldCheck, Layers } from "lucide-react";
 import { MILESTONE_STATUSES, EXPENSE_CATEGORIES, EXPENSE_STATUSES, RESOURCE_TYPES, RISK_STATUSES, RISK_CATEGORIES, ISSUE_STATUSES, ISSUE_TYPES, PRIORITIES, DOC_CATEGORIES,
@@ -238,18 +239,6 @@ export function Reception({ api, ctx, project, people, onChanged, onProjectPatch
 // ---------- Documents ----------
 const MAX = 10 * 1024 * 1024;
 async function sha256(buf) { const h = await crypto.subtle.digest("SHA-256", buf); return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, "0")).join(""); }
-// Images compressées avant l'envoi (WebP, 2000 px max) : moins de stockage et de bande passante.
-async function compressImage(file) {
-  if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size < 400 * 1024) return file;
-  try {
-    const bmp = await createImageBitmap(file); const scale = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
-    const c = document.createElement("canvas"); c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
-    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
-    const blob = await new Promise(r => c.toBlob(r, "image/webp", 0.82));
-    if (!blob || blob.size >= file.size) return file;
-    return new File([blob], file.name.replace(/\.(jpe?g|png)$/i, "") + ".webp", { type: "image/webp" });
-  } catch { return file; }
-}
 export function Documents({ api, ctx, project }) {
   const [rows, setRows] = useState(null), [error, setError] = useState(""), [q, setQ] = useState(""), dq = useDebounced(q, 200), [cat, setCat] = useState("");
   const [upload, setUpload] = useState(null), [busy, setBusy] = useState(""), [confirmNode, ask] = useConfirm();

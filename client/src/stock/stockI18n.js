@@ -214,7 +214,6 @@ export const STOCK_EN = {
   "Dispo": "Avail.",
   "Physique": "Physical",
   "Identification": "Identification",
-  "Référence interne (unique)": "Internal reference (unique)",
   "Sous-catégorie": "Subcategory",
   "Fabricant": "Manufacturer",
   "Référence fabricant": "Manufacturer reference",

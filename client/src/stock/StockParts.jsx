@@ -1,9 +1,10 @@
 // Catalogue des pièces de rechange, fiche pièce (stock, compatibilité machines, historique, QR).
-import React,{useEffect,useMemo,useState} from "react";
-import {Search,Plus,Package,Pencil,QrCode,Printer,Download,Trash2,Link2,FileText,Wrench,MapPin,Users,ClipboardList,LayoutGrid,List,ChevronLeft,ChevronRight,ChevronsLeft,ChevronsRight,Check} from "lucide-react";
+import React,{useEffect,useMemo,useRef,useState} from "react";
+import {Search,Plus,Package,Pencil,QrCode,Printer,Download,Trash2,Link2,Wrench,MapPin,Users,ClipboardList,LayoutGrid,List,ChevronLeft,ChevronRight,ChevronsLeft,ChevronsRight,Check} from "lucide-react";
 import {localisationName} from "../locationModel.js";
 import {UnitPicker} from "./UnitPicker.jsx";
 import {fmt,money,dateTime,matches,Modal,Badge,Notice,Field,ExcelTools,critLabel,CritOptions,CritPicker} from "./stockShared.jsx";
+import {DocumentsField,DocumentChips,uploadDocuments,abandonDocuments} from "./PartDocuments.jsx";
 import {partQrDataUrl,partUrl} from "../qr/qrModel.js";
 import {printQrLabels,LABEL_SIZES,sizeHint} from "../qr/qrLabels.js";
 import "../qr/qr.css";
@@ -82,7 +83,7 @@ export function PartsCatalogue({api,ctx,pieces,reloadPieces,openPiece}){
     else if(!window.confirm("Supprimer définitivement "+n+" pièce(s), avec leur stock et leurs mouvements ?"))return;
     setBusy(true);
     try{const out=await api("/api/stock/pieces/supprimer",{method:"POST",body:JSON.stringify(tout?{tout:true}:{ids:[...sel]})});
-      setSel(new Set());setMsg({ok:out.supprimees+" pièce(s) supprimée(s)."});reloadPieces();}
+      setSel(new Set());setMsg(out.avertissement?{err:out.avertissement}:{ok:out.supprimees+" pièce(s) supprimée(s)."});reloadPieces();}
     catch(e){setMsg({err:e.message});}finally{setBusy(false);}
   };
   const allOn=list.length>0&&list.every(p=>sel.has(p.id));
@@ -217,19 +218,24 @@ export function PartForm({api,ctx,initial,onClose,onDone}){
   const qRes=stockRows.filter(s=>s.magasin_id===qMag).reduce((t,s)=>t+Number(s.reservee||0),0);
   const canFix=Boolean(d.id&&canMove&&qMag&&(ctx.admin||ctx.mes_magasins.includes(qMag)));
   const qVal=d.qte_physique??(qMag?qCur:"");
+  // Fichiers déjà envoyés : effacés de Supabase si le formulaire est fermé sans enregistrer.
+  const sent=useRef([]);
+  const close=()=>{if(busy)return;abandonDocuments(api,sent.current);onClose();};
   const submit=async()=>{setBusy(true);setErr("");try{
     const changed=d.id&&canFix&&d.qte_physique!==undefined&&d.qte_physique!==""&&Number(d.qte_physique)!==qCur;
     const {stock,mouvements,qte_physique,machines,...all}=d;
+    all.documents=await uploadDocuments(api,d.documents,(url,docs)=>{sent.current.push(url);set("documents",docs);});
     const rest=d.devise==="DZD"?{...all,prix_devise:undefined}:{...all,prix_unitaire:undefined};
     const payload=changed?{...rest,qte_physique:Number(d.qte_physique),qte_magasin_id:qMag}:rest;
     const out=await api(d.id?"/api/stock/pieces/"+d.id:"/api/stock/pieces",{method:d.id?"PUT":"POST",body:JSON.stringify(payload)});
+    abandonDocuments(api,sent.current.filter(u=>!all.documents.some(x=>x.url===u)));
     onDone(out?.avertissement?{err:out.avertissement}:{ok:d.id?"Pièce "+d.reference+" modifiée"+(changed?" : stock physique dans "+(qMagInfo?.code||"le magasin")+" passé de "+fmt(qCur)+" à "+fmt(d.qte_physique)+".":"."):"Pièce "+(d.reference||"")+" créée"+(Number(d.qte_initiale)>0?" avec "+d.qte_initiale+" en stock dans "+(mag?.code||"le magasin")+".":".")});}
     catch(e){setErr(e.message);}finally{setBusy(false);}};
-  return <Modal title={d.id?"Modifier "+d.reference:"Nouvelle réception"} onClose={onClose} onSubmit={submit} busy={busy} wide>
+  return <Modal title={d.id?"Modifier "+d.reference:"Nouvelle réception"} onClose={close} onSubmit={submit} busy={busy} wide>
     {err&&<Notice message={{err}}/>}
     <h4 className="stk-formTitle">Identification</h4>
     <div className="stk-form">
-      <Field label="Référence interne (unique)"><input value={d.reference||""} disabled={Boolean(d.id)} onChange={e=>set("reference",e.target.value.toUpperCase())} required maxLength={60}/></Field>
+      <Field label="Référence interne (Code ERP)"><input value={d.reference||""} disabled={Boolean(d.id)} onChange={e=>set("reference",e.target.value.toUpperCase())} required maxLength={60}/></Field>
       <Field label="Désignation"><input value={d.designation||""} onChange={e=>set("designation",e.target.value)} required maxLength={200}/></Field>
       <Field label="Catégorie"><select value={d.categorie_id||""} onChange={e=>setD(x=>({...x,categorie_id:e.target.value,sous_categorie:""}))}><option value="">—</option>{tops.map(c=><option key={c.id} value={c.id}>{c.nom}</option>)}</select></Field>
       <Field label="Sous-catégorie" hint={d.categorie_id&&!subs.length?"Aucune sous-catégorie : créez-en dans Configuration › Catégories.":undefined}>
@@ -238,7 +244,6 @@ export function PartForm({api,ctx,initial,onClose,onDone}){
       <Field label="Fabricant"><input value={d.fabricant||""} onChange={e=>set("fabricant",e.target.value)}/></Field>
       <Field label="Référence fabricant"><input value={d.ref_fabricant||""} onChange={e=>set("ref_fabricant",e.target.value)}/></Field>
       <Field label="N° de commande d'achat (CA)" hint="Facultatif."><input value={d.numero_ca||""} onChange={e=>set("numero_ca",e.target.value.toUpperCase())} maxLength={60}/></Field>
-      <Field label="Code ERP" hint="Facultatif."><input value={d.code_erp??d.code_article??""} onChange={e=>set("code_erp",e.target.value.toUpperCase())} maxLength={60}/></Field>
       <Field label="Réapprovisionnement"><label className="stk-check stk-orderChk"><input type="checkbox" checked={Boolean(d.en_commande)} onChange={e=>set("en_commande",e.target.checked)}/> En commande <small>Se décoche toute seule à la réception.</small></label></Field>
       <Field label="Modèle"><input value={d.modele||""} onChange={e=>set("modele",e.target.value)}/></Field>
       <Field label="Unité de mesure"><select value={d.unite||"Pièce"} onChange={e=>set("unite",e.target.value)}>{ctx.unites_mesure.filter(u=>u.actif!==false||u.code===d.unite).map(u=><option key={u.code} value={u.code}>{u.libelle}</option>)}</select></Field>
@@ -285,11 +290,7 @@ export function PartForm({api,ctx,initial,onClose,onDone}){
       {canPrice&&<PriceFields d={d} set={set} rates={rates} initial={initial}/>}
     </div>
     <h4 className="stk-formTitle">Documents</h4>
-    <div className="stk-form">
-      {d.documents.map((doc,i)=><React.Fragment key={i}><Field label={"Document "+(i+1)}><input value={doc.nom} onChange={e=>set("documents",d.documents.map((x,j)=>j===i?{...x,nom:e.target.value}:x))} placeholder="Fiche technique"/></Field>
-        <Field label="Lien"><div className="stk-inline"><input type="url" value={doc.url} onChange={e=>set("documents",d.documents.map((x,j)=>j===i?{...x,url:e.target.value}:x))} placeholder="https://…"/><button type="button" className="stk-icon" aria-label="Retirer" onClick={()=>set("documents",d.documents.filter((_,j)=>j!==i))}><Trash2/></button></div></Field></React.Fragment>)}
-      <div className="stk-field full"><button type="button" className="stk-ghost" onClick={()=>set("documents",[...d.documents,{nom:"",url:""}])}><FileText/> Ajouter un document</button></div>
-    </div>
+    <DocumentsField value={d.documents} onChange={v=>set("documents",v)}/>
     {d.id&&<label className="stk-check"><input type="checkbox" checked={d.actif!==false} onChange={e=>set("actif",e.target.checked)}/> Pièce active</label>}
   </Modal>;
 }
@@ -339,12 +340,12 @@ export function PartDetail({api,ctx,id,reference,onClose,reloadPieces,onNavigate
       <div className="stk-detailInfo">
         <div className="stk-chips"><span className={"stk-badge "+tone}>{s}</span><Badge value={p.criticite} label={"Criticité "+critLabel(p.criticite)}/>{p.actif===false&&<span className="stk-badge muted">Inactive</span>}</div>
         <dl><dt>Catégorie</dt><dd>{[p.categorie,p.sous_categorie].filter(Boolean).join(" / ")||"—"}</dd><dt>Fabricant</dt><dd>{p.fabricant||"—"}</dd>
-          <dt>Réf. fabricant</dt><dd>{p.ref_fabricant||"—"}</dd><dt>N° CA</dt><dd>{p.numero_ca||"—"}</dd><dt>Code ERP</dt><dd>{p.code_article||"—"}</dd><dt>En commande</dt><dd>{p.en_commande?"Oui":"Non"}</dd><dt>Modèle</dt><dd>{p.modele||"—"}</dd><dt>Unité de mesure</dt><dd>{p.unite}</dd>
+          <dt>Réf. fabricant</dt><dd>{p.ref_fabricant||"—"}</dd><dt>N° CA</dt><dd>{p.numero_ca||"—"}</dd>{p.code_article&&<><dt>Code ERP</dt><dd>{p.code_article}</dd></>}<dt>En commande</dt><dd>{p.en_commande?"Oui":"Non"}</dd><dt>Modèle</dt><dd>{p.modele||"—"}</dd><dt>Unité de mesure</dt><dd>{p.unite}</dd>
           <dt>Unités dédiées</dt><dd>{unitsOf(p).length?unitsOf(p).map(u=>localisationName(u)||u).join(", "):"Commune à toutes"}</dd><dt>Magasin dédié</dt><dd>{placeLabel(p,ctx)||"—"}</dd>{p.numero_serie&&<><dt>N° série</dt><dd>{p.numero_serie}</dd></>}
           <dt>Origine</dt><dd>{p.origine?<span className={"stk-badge "+(p.origine==="Importée"?"info":"ok")}>{p.origine}</span>:"—"}{p.pays_origine?" "+p.pays_origine:""}</dd>
           {p.fournisseur&&<><dt>Fournisseur</dt><dd>{p.fournisseur}</dd></>}{p.delai_appro_jours!=null&&<><dt>Délai d'appro.</dt><dd>{p.delai_appro_jours} j</dd></>}</dl>
         {p.description&&<p className="stk-desc">{p.description}</p>}
-        {p.documents?.length>0&&<div className="stk-chips">{p.documents.map((d,i)=><a key={i} className="stk-chip" href={d.url} target="_blank" rel="noreferrer"><FileText/>{d.nom||"Document"}</a>)}</div>}
+        <DocumentChips api={api} piece={p} onError={m=>setMsg({err:m})}/>
       </div>
       {qr&&<div className="stk-qr"><img src={qr} alt={"QR code "+p.reference}/><div><button type="button" className="stk-mini" onClick={printQr}><Printer/> Imprimer</button>
         <a className="stk-mini" href={qr} download={"QR_"+p.reference+".png"}><Download/> PNG</a></div><small>{partUrl(p.reference).replace(/^https?:\/\//,"")}</small></div>}

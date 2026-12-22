@@ -9,6 +9,7 @@ import {isClosedPanne} from "../client/src/panneStatus.js";
 import {stockModuleVisible} from "../client/src/accessPolicy.js";
 import {registerBonRoutes} from "./stockBons.js";
 import {registerStockExcel} from "./stockExcel.js";
+import {createPieceDocuments,registerPieceDocumentRoutes} from "./stockDocuments.js";
 import {settingsFrom,pmNeeds,analyzePieces,summarize,sortBySante,kitFor} from "./stockIntelligence.js";
 
 export const STOCK_TABLES=["stk_categories","stk_unites_mesure","stk_pieces","stk_piece_machines","stk_magasins","stk_magasin_unites",
@@ -229,6 +230,7 @@ export function registerStockRoutes(app,deps){
     }
   }
   const sendError=(res,error,fallback)=>error?.stock?res.status(409).json({error:error.message}):fail(res,error,fallback);
+  const documents=createPieceDocuments({storage:deps.storage,supabaseUrl:deps.supabaseUrl,get});
   const rates=createRateService({get,supabaseRequest});
   registerDeviseRoutes(app,{requireAuth,need,rates,supabaseRequest,who,audit,fail});
   registerFournisseurRoutes(app,{requireAuth,need,get,post,patch,supabaseRequest,who,audit,fail,isAdmin});
@@ -314,6 +316,7 @@ export function registerStockRoutes(app,deps){
     }catch(e){fail(res,e,"Chargement du catalogue impossible");}
   });
 
+  registerPieceDocumentRoutes(app,{requireAuth,need,get,pieceVisibility,documents});
   // Prix masqués pour qui n'a pas le droit « Prix et coûts — Voir ».
   const priceFilter=user=>{const ok=can(user,"stock_couts","view");return row=>{if(ok||!row)return row;const {prix_unitaire,prix_devise,taux_change,taux_date,devise,...rest}=row;return rest;};};
   async function pieceDetail(where,user){
@@ -356,9 +359,9 @@ export function registerStockRoutes(app,deps){
     const body={designation:txt(b.designation,200),description:txt(b.description,2000)||null,categorie_id:Number(b.categorie_id)||null,
       sous_categorie:txt(b.sous_categorie,120)||null,fabricant:txt(b.fabricant,120)||null,ref_fabricant:txt(b.ref_fabricant,120)||null,
       modele:txt(b.modele,120)||null,unite:txt(b.unite,40)||"Pièce",numero_serie:txt(b.numero_serie,120)||null,
-      documents:(Array.isArray(b.documents)?b.documents:[]).map(d=>({nom:txt(d?.nom,120),url:txt(d?.url,600)})).filter(d=>/^https?:\/\//.test(d.url)).slice(0,20),
       criticite:CRITICITES.includes(b.criticite)?b.criticite:"Moyenne",stock_min:Math.max(0,num(b.stock_min)),actif:b.actif!==false,
       magasin_id:Number(b.magasin_id)||null,emplacement_id:Number(b.emplacement_id)||null};
+    if(b.documents!==undefined||!current)body.documents=documents.clean(b.documents);
     // N° de commande d'achat (CA), facultatif.
     if(b.numero_ca!==undefined)body.numero_ca=txt(b.numero_ca,60).toUpperCase()||null;
     // Code ERP, facultatif (colonne code_article, restée vide jusque-là).
@@ -440,7 +443,7 @@ export function registerStockRoutes(app,deps){
   });
   app.put("/api/stock/pieces/:id",requireAuth,need("stock","edit"),async(req,res)=>{
     try{
-      const current=(await get("stk_pieces","?select=id,unite_affectee,unites_affectees,devise,prix_devise,taux_change,taux_date,en_commande&id=eq."+Number(req.params.id)))[0];
+      const current=(await get("stk_pieces","?select=id,unite_affectee,unites_affectees,devise,prix_devise,taux_change,taux_date,en_commande,documents&id=eq."+Number(req.params.id)))[0];
       if(!current)return res.status(404).json({error:"Pièce introuvable."});
       const body={...(await pieceBody(req.body,req.user,current)),modifie_le:new Date().toISOString()};
       // Stock physique corrigé directement dans le formulaire : on enregistre l'écart comme ajustement tracé.
@@ -476,6 +479,11 @@ export function registerStockRoutes(app,deps){
         for(const l of del)await supabaseRequest("stk_piece_machines",{method:"DELETE",query:"?id=eq."+l.id,prefer:"return=minimal"});
       }
       let avertissement=null;
+      // Fichiers retirés du formulaire : effacés aussi du stockage Supabase.
+      if(body.documents){
+        const kept=new Set(documents.pathsOf(body.documents)),gone=documents.pathsOf(current.documents).filter(p=>!kept.has(p));
+        if(!await documents.release(gone))avertissement="Pièce modifiée, mais un fichier retiré n'a pas pu être effacé de Supabase.";
+      }
       if(ops.length){try{await apply(req.user,ops);audit(req.user,"correction_quantite","stk_mouvements",current.id,{magasin_id,quantite:num(q)});
           if(ops.some(o=>o.sens==="+"))await receptionFaite(current.id);}
         catch(e){avertissement="Pièce modifiée, mais la quantité n'a pas pu être corrigée : "+String(e.message).slice(0,200);}}
@@ -528,13 +536,14 @@ export function registerStockRoutes(app,deps){
       const list=tout?(await all("stk_pieces","?select=id")).map(p=>p.id):ids(req.body?.ids);
       if(!list.length)return res.status(400).json({error:"Aucune pièce à supprimer."});
       const del=(table,query)=>supabaseRequest(table,{method:"DELETE",query,prefer:"return=minimal"});
-      const bons=new Set(),dems=new Set();
+      const bons=new Set(),dems=new Set(),fichiers=[];
       for(let i=0;i<list.length;i+=150){
         const chunk=inList(list.slice(i,i+150));
         const [bl,dl]=await Promise.all([get("stk_bon_lignes","?select=bon_id&piece_id="+chunk),get("stk_demande_lignes","?select=demande_id&piece_id="+chunk)]);
         bl.forEach(x=>bons.add(x.bon_id));dl.forEach(x=>dems.add(x.demande_id));
         for(const t of ["stk_bon_lignes","stk_demande_lignes","stk_transfert_lignes","stk_inventaire_lignes","stk_soldes","stk_mouvements","stk_kits_pm","stk_piece_machines"])
           await del(t,"?piece_id="+chunk);
+        fichiers.push(...(await get("stk_pieces","?select=documents&id="+chunk)).flatMap(p=>documents.pathsOf(p.documents)));
         await del("stk_pieces","?id="+chunk);
       }
       // Bons et demandes qui n'ont plus aucune ligne.
@@ -545,7 +554,8 @@ export function registerStockRoutes(app,deps){
         if(empty.length)await del(parent,"?id="+inList(empty));
       }
       audit(req.user,tout?"pieces_toutes_supprimees":"pieces_supprimees","stk_pieces",list.length===1?list[0]:"",{nombre:list.length});
-      res.json({ok:true,supprimees:list.length});
+      const fichiersEffaces=await documents.release(fichiers);
+      res.json({ok:true,supprimees:list.length,avertissement:fichiersEffaces?null:"Pièces supprimées, mais certains fichiers n'ont pas pu être effacés de Supabase."});
     }catch(e){fail(res,e,"Suppression impossible");}
   });
   // Pièces compatibles avec une machine, avec disponibilité (fiche machine, scan, PM, demandes WO).

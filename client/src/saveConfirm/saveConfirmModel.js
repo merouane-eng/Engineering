@@ -13,6 +13,7 @@ const IGNORED = [
   /^\/api\/ai\/copilot\/chat$/,
   /^\/api\/ai\/causes\/ia$/,
   /^\/api\/projets\/\d+\/documents\/preparer$/, // préparation d'envoi d'un document (l'enregistrement suit)
+  /^\/api\/stock\/documents\/(preparer|abandonner)$/, // envoi d'un document de pièce (l'enregistrement suit)
   /^\/api\/ai\/rapport$/,
   /^\/api\/ai\/analyses$/,
   /^\/api\/ai\/parametres\/test$/,

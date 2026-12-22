@@ -9,11 +9,12 @@ import {bonRights} from "../server/stockBons.js";
 
 function fakeDb(seed){
   const db=JSON.parse(JSON.stringify(seed)),seq={},rpcCalls=[];
-  const parse=v=>{v=decodeURIComponent(v);const m=v.match(/^(eq|gte|lt|in)\.(.*)$/);if(!m)throw new Error("filtre invalide "+v);
+  const parse=v=>{v=decodeURIComponent(v);const m=v.match(/^(eq|gte|lt|in|cs)\.(.*)$/);if(!m)throw new Error("filtre invalide "+v);
     if(m[1]==="in"){if(!/^\(.*\)$/.test(m[2]))throw new Error("in invalide "+v);return {op:"in",val:m[2].slice(1,-1).split(",").map(x=>x.replace(/^"|"$/g,""))};}
     return {op:m[1],val:m[2]};};
   const match=(row,filters)=>filters.every(([k,f])=>{const x=row[k];
     if(f.op==="eq")return String(x)===f.val;if(f.op==="in")return f.val.includes(String(x));
+    if(f.op==="cs")return JSON.parse(f.val).every(w=>(x||[]).some(d=>Object.entries(w).every(([a,b])=>d[a]===b)));
     if(f.op==="gte")return String(x)>=f.val;if(f.op==="lt")return String(x)<f.val;return false;});
   async function request(table,{method="GET",query="",body}={}){
     if(table==="rpc/stk_appliquer"){rpcCalls.push(body);return applyOps(body);}
@@ -53,8 +54,10 @@ function harness(seed){
   const app=Object.fromEntries(Object.keys(routes).map(m=>[m,(path,...h)=>{routes[m][path]=h;}]));
   const f=fakeDb(seed);
   const units={tech:["U1"],sup:["U1"],mag:["U1"],admin:["U1","U2"]};
+  const removed=[];
+  const storage={signUpload:async p=>"https://db.test/up/"+p,signDownload:async p=>"https://db.test/signed/"+p,remove:async ps=>{removed.push(...ps);}};
   const stock=registerStockRoutes(app,{requireAuth:(r,s,n)=>n(),supabaseRequest:f.request,supabaseReadAll:(t,q)=>f.request(t,{query:q}),
-    permissionAllowed,isAdmin,allowedUnitsForUser:async u=>units[u.id]||[],visibleMachineRows:async()=>[{tag:"M1",designation:"Machine 1",unite:"U1"}],localTimestamp:()=>"2026-12-13 10:00:00"});
+    permissionAllowed,isAdmin,allowedUnitsForUser:async u=>units[u.id]||[],visibleMachineRows:async()=>[{tag:"M1",designation:"Machine 1",unite:"U1"}],localTimestamp:()=>"2026-12-13 10:00:00",supabaseUrl:"https://db.test",storage});
   async function call(method,path,user,{params={},body={},query={}}={}){
     const handlers=routes[method][path];assert.ok(handlers,"route "+method+" "+path);
     let status=200,payload;
@@ -63,7 +66,7 @@ function harness(seed){
     let i=0;const next=async()=>{const h=handlers[i++];if(h)await h(req,res,next);};
     await next();return {status,body:payload};
   }
-  return {call,f,stock};
+  return {call,f,stock,removed};
 }
 
 const seed={
@@ -464,4 +467,30 @@ test("Stock visible selon les unités des magasins ; l'admin voit tout", async()
   assert.equal((await call("get","/api/stock/soldes",admin)).body.length,2);
   assert.equal((await call("get","/api/stock/overview",sup)).body.kpis.quantite,5);
   assert.equal((await call("get","/api/stock/overview",admin)).body.kpis.quantite,12);
+});
+
+test("documents d'une pièce : import, ouverture, retrait effacé du stockage",async()=>{
+  const {call,f,removed}=harness(seed);
+  const admin={id:"admin",role:"admin",nom:"A"};
+  const prep=async nom=>(await call("post","/api/stock/documents/preparer",admin,{body:{nom,taille:60000}})).body;
+  assert.equal((await call("post","/api/stock/documents/preparer",admin,{body:{nom:"page.html",taille:10}})).status,400);
+  assert.equal((await call("post","/api/stock/documents/preparer",admin,{body:{nom:"a.pdf",taille:11*1024*1024}})).status,400);
+  const a=await prep("Fiche été.pdf"),b=await prep("plan.pdf");
+  assert.equal(a.mime,"application/pdf");assert.match(a.url,/^https:\/\/db\.test\/storage\/v1\/object\/pieces\/[0-9a-f-]{36}\/Fiche_ete\.pdf$/);
+  const lien={nom:"Site",url:"https://skf.com/x.pdf"};
+  const c=await call("post","/api/stock/pieces",admin,{body:{reference:"DOC-1",designation:"Doc",documents:[{nom:"Fiche",url:a.url,taille:60000},{nom:"Plan",url:b.url,taille:1},lien,{nom:"PC",url:"C:\\x.pdf"}]}});
+  assert.equal(c.status,201);
+  const piece=()=>f.db.stk_pieces.find(p=>p.reference==="DOC-1"),id=String(c.body.id);
+  assert.equal(piece().documents.length,3);
+  const open=url=>call("get","/api/stock/pieces/:id/documents/lien",admin,{params:{id},query:{url}});
+  assert.match((await open(a.url)).body.url,/^https:\/\/db\.test\/signed\//);
+  assert.equal((await open(a.url.replace("Fiche","Autre"))).status,404,"seul un document de la pièce s'ouvre");
+  await call("put","/api/stock/pieces/:id",admin,{params:{id},body:{designation:"Doc"}});
+  assert.equal(piece().documents.length,3,"documents non envoyés : conservés");assert.equal(removed.length,0);
+  await call("post","/api/stock/documents/abandonner",admin,{body:{urls:[a.url]}});
+  assert.equal(removed.length,0,"un fichier rattaché n'est jamais effacé");
+  await call("put","/api/stock/pieces/:id",admin,{params:{id},body:{designation:"Doc",documents:[{nom:"Plan",url:b.url},lien]}});
+  assert.equal(removed.length,1);assert.ok(removed[0].endsWith("Fiche_ete.pdf"));
+  await call("post","/api/stock/pieces/supprimer",admin,{body:{ids:[Number(id)]}});
+  assert.equal(removed.length,2);assert.ok(removed[1].endsWith("plan.pdf"));
 });

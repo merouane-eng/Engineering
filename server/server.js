@@ -14,6 +14,7 @@ import {registerNotificationRoutes,STATE_TABLE,SUB_TABLE} from "./notifications.
 import {registerStockRoutes,STOCK_TABLES} from "./stock.js";
 import {registerMachineDossierRoutes} from "./machineDossier.js";
 import {registerSkillRoutes} from "./skills.js";
+import {PIECES_BUCKET} from "./stockDocuments.js";
 import {registerStockAccessRoutes} from "./stockAccess.js";
 import {registerProjectRoutes} from "./projects.js";
 import { readAllSupabase } from "./paginatedSupabase.js";
@@ -143,9 +144,8 @@ const remoteResources = new Map([
   ["prj_v_synthese", "GET"]
 ]);
 
-// Stockage Supabase : seul le bucket privé « projets » est utilisé, par URL signées de courte durée.
+// Stockage Supabase : buckets privés « projets » et « pieces », par URL signées de courte durée.
 // Le fichier part directement du navigateur vers le stockage (pas de passage par la fonction Vercel).
-const PROJECT_BUCKET="projets";
 const storagePath=p=>String(p).split("/").map(encodeURIComponent).join("/");
 async function storageCall(pathPart,{method="POST",body}={}){
   if(!hasRemoteDatabase)throw new Error("Configuration Supabase serveur manquante");
@@ -156,12 +156,12 @@ async function storageCall(pathPart,{method="POST",body}={}){
   if(!response.ok){await recordControlEvent("error","storage",`Stockage ${method} · HTTP ${response.status}`,{error:String(text||"").slice(0,300)});throw new Error("Stockage des documents indisponible.");}
   return text?JSON.parse(text):null;
 }
-const projectStorage={
-  signUpload:async p=>{const r=await storageCall(`object/upload/sign/${PROJECT_BUCKET}/${storagePath(p)}`);return `${SUPABASE_URL}/storage/v1${r.url}`;},
-  signDownload:async(p,name)=>{const r=await storageCall(`object/sign/${PROJECT_BUCKET}/${storagePath(p)}`,{body:{expiresIn:600}});
+const bucketStorage=bucket=>({
+  signUpload:async p=>{const r=await storageCall(`object/upload/sign/${bucket}/${storagePath(p)}`,{body:{}});return `${SUPABASE_URL}/storage/v1${r.url}`;},
+  signDownload:async(p,name)=>{const r=await storageCall(`object/sign/${bucket}/${storagePath(p)}`,{body:{expiresIn:600}});
     return `${SUPABASE_URL}/storage/v1${r.signedURL||r.signedUrl}`+(name?`&download=${encodeURIComponent(name)}`:"");},
-  remove:async paths=>storageCall(`object/${PROJECT_BUCKET}`,{method:"DELETE",body:{prefixes:paths}})
-};
+  remove:async paths=>storageCall(`object/${bucket}`,{method:"DELETE",body:{prefixes:paths}})
+});
 
 function localTimestamp() {
   const now = new Date();
@@ -2614,12 +2614,13 @@ const notifications=registerNotificationRoutes(app,{requireAuth,supabaseRequest,
   todayLocal:()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Algiers",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())});
 registerStockAccessRoutes(app,{requireAuth,accessManager,supabaseRequest});
 const stock=registerStockRoutes(app,{requireAuth,accessManager,supabaseRequest,supabaseReadAll,permissionAllowed,isAdmin,allowedUnitsForUser,visibleMachineRows,localTimestamp,
+  storage:bucketStorage(PIECES_BUCKET),supabaseUrl:SUPABASE_URL,
   notify:()=>notifications.sweep({force:true}).catch(()=>{}),
   pmUnitsForUser:async user=>pmLocationsForUser(user,await allowedUnitsForUser(user))});
 registerMachineDossierRoutes(app,{requireAuth,supabaseRequest,visibleMachineRows,allowedUnitsForUser,panneInDepartment,pmLocationsForUser,pmVisibility,isInstrumentation,permittedModule,
   todayLocal:()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Algiers",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())});
 registerSkillRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll,permissionAllowed,isAdmin,sameDepartment,allowedUnitsForUser});
-const projects=registerProjectRoutes(app,{requireAuth,accessManager,supabaseRequest,supabaseReadAll,permissionAllowed,storage:projectStorage,supabaseUrl:SUPABASE_URL,
+const projects=registerProjectRoutes(app,{requireAuth,accessManager,supabaseRequest,supabaseReadAll,permissionAllowed,storage:bucketStorage("projets"),supabaseUrl:SUPABASE_URL,
   localisations:()=>{const byKey=new Map();
     for(const code of sortLocalisations([...new Set(LOCALISATION_GROUPS.flatMap(g=>g.codes).map(canonicalLocalisationCode))])){
       const name=localisationName(code,{withSite:true}),k=name.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/electricien/,"electricite");
