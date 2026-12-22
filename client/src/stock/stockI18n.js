@@ -490,6 +490,13 @@ export const STOCK_EN = {
   "Fixer un taux": "Set a rate",
   "Fixer": "Set",
   "Actualiser": "Refresh",
+  "Équipements compatibles": "Compatible equipment",
+  "Aucun équipement choisi": "No equipment selected",
+  "Cochez des unités plus haut pour ne voir que leurs équipements.": "Tick units above to see only their equipment.",
+  "Chercher un TAG ou une désignation…": "Search a TAG or description…",
+  "Aucun équipement trouvé": "No equipment found",
+  "Aucun équipement pour ces unités": "No equipment for these units",
+  "Équipement d'une unité non cochée": "Equipment of an unticked unit",
   "Approbation (responsable)": "Approval (manager)",
   "Approbation du responsable (magasin ou unité)": "Approval by the manager (warehouse or unit)",
   "Responsables": "Managers",
@@ -778,6 +785,8 @@ export const STOCK_EN = {
 
 // Textes construits avec des nombres.
 export const STOCK_PATTERNS = [
+  [/^(\d+) équipements? choisis?$/i, n => n + " equipment selected"],
+  [/^(\d+) équipement\(s\) dans (.+)$/i, (n, u) => n + " equipment in " + u],
   [/^Mis à jour le (.+?) par (.+)$/i, (d, n) => "Updated on " + d + " by " + n],
   [/^Mis à jour le (.+)$/i, d => "Updated on " + d],
   [/^Mise à jour automatique impossible pour le moment \((.+)\)\. Le dernier taux connu reste utilisé\.$/i, e => "Automatic update not possible right now (" + e + "). The last known rate is still used."],

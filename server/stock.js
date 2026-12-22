@@ -394,7 +394,7 @@ export function registerStockRoutes(app,deps){
         if(!can(req.user,"stock_mouvements","create"))return res.status(403).json({error:"Saisir une quantité en stock demande le droit de faire des mouvements."});
       }
       const row=(await post("stk_pieces",[{...body,reference,cree_par:who(req.user).nom}]))[0];
-      const tags=[...new Set((req.body.machines||[]).map(t=>txt(t,80)).filter(Boolean))];
+      const tags=[...new Set((req.body.machines_compatibles||req.body.machines||[]).map(t=>txt(t,80)).filter(Boolean))];
       if(tags.length)await post("stk_piece_machines",tags.map(machine_tag=>({piece_id:row.id,machine_tag})),"id");
       let avertissement=null;
       if(initiale>0){
@@ -433,6 +433,16 @@ export function registerStockRoutes(app,deps){
       }
       const rows=await patch("stk_pieces","?id=eq."+Number(req.params.id)+"&select=*",body);
       if(!rows.length)return res.status(404).json({error:"Pièce introuvable."});
+      // Équipements compatibles cochés dans le formulaire : ajout / retrait des liens, limité aux machines visibles par l'utilisateur.
+      if(Array.isArray(req.body.machines_compatibles)){
+        const visible=new Set((await visibleMachineRows(req.user)).map(m=>m.tag));
+        const wanted=new Set(req.body.machines_compatibles.map(t=>txt(t,80)).filter(t=>visible.has(t)));
+        const links=await get("stk_piece_machines","?select=id,machine_tag&piece_id=eq."+current.id);
+        const have=new Set(links.map(l=>l.machine_tag));
+        const add=[...wanted].filter(t=>!have.has(t)),del=links.filter(l=>visible.has(l.machine_tag)&&!wanted.has(l.machine_tag));
+        if(add.length)await post("stk_piece_machines",add.map(machine_tag=>({piece_id:current.id,machine_tag})),"id");
+        for(const l of del)await supabaseRequest("stk_piece_machines",{method:"DELETE",query:"?id=eq."+l.id,prefer:"return=minimal"});
+      }
       let avertissement=null;
       if(ops.length){try{await apply(req.user,ops);audit(req.user,"correction_quantite","stk_mouvements",current.id,{magasin_id,quantite:num(q)});}
         catch(e){avertissement="Pièce modifiée, mais la quantité n'a pas pu être corrigée : "+String(e.message).slice(0,200);}}

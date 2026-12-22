@@ -1,6 +1,6 @@
 // Catalogue des pièces de rechange, fiche pièce (stock, compatibilité machines, historique, QR).
 import React,{useEffect,useMemo,useState} from "react";
-import {Search,Plus,Package,Pencil,QrCode,Printer,Download,Trash2,Link2,FileText,Wrench,MapPin,Users,ClipboardList,LayoutGrid,List,ChevronLeft,ChevronRight,ChevronsLeft,ChevronsRight} from "lucide-react";
+import {Search,Plus,Package,Pencil,QrCode,Printer,Download,Trash2,Link2,FileText,Wrench,MapPin,Users,ClipboardList,LayoutGrid,List,ChevronLeft,ChevronRight,ChevronsLeft,ChevronsRight,Check} from "lucide-react";
 import {localisationName} from "../locationModel.js";
 import {UnitPicker} from "./UnitPicker.jsx";
 import {fmt,money,dateTime,matches,Modal,Badge,Notice,Field,ExcelTools,critLabel,CritOptions,CritPicker} from "./stockShared.jsx";
@@ -174,6 +174,7 @@ function PartCard({p,ctx,qr,selected,onToggle,onOpen}){
 
 export function PartForm({api,ctx,initial,onClose,onDone}){
   const [d,setD]=useState({...initial,documents:initial.documents||[],unites_affectees:unitsOf(initial),origine:initial.origine||"",devise:initial.devise||"DZD",
+    machines_compatibles:(initial.machines||[]).map(m=>typeof m==="string"?m:m.machine_tag).filter(Boolean),
     prix_devise:initial.prix_devise??""}),[busy,setBusy]=useState(false),[err,setErr]=useState(""),[rates,setRates]=useState(null);
   const canPrice=Boolean(ctx.droits.stock_couts?.edit);
   useEffect(()=>{if(canPrice)api("/api/stock/taux").then(setRates).catch(()=>setRates({taux:{},erreur:"indisponible"}));},[]);
@@ -196,7 +197,7 @@ export function PartForm({api,ctx,initial,onClose,onDone}){
   const qVal=d.qte_physique??(qMag?qCur:"");
   const submit=async()=>{setBusy(true);setErr("");try{
     const changed=d.id&&canFix&&d.qte_physique!==undefined&&d.qte_physique!==""&&Number(d.qte_physique)!==qCur;
-    const {stock,mouvements,qte_physique,...all}=d;
+    const {stock,mouvements,qte_physique,machines,...all}=d;
     const rest=d.devise==="DZD"?{...all,prix_devise:undefined}:{...all,prix_unitaire:undefined};
     const payload=changed?{...rest,qte_physique:Number(d.qte_physique),qte_magasin_id:qMag}:rest;
     const out=await api(d.id?"/api/stock/pieces/"+d.id:"/api/stock/pieces",{method:d.id?"PUT":"POST",body:JSON.stringify(payload)});
@@ -229,6 +230,8 @@ export function PartForm({api,ctx,initial,onClose,onDone}){
       <Field label="Emplacement"><select value={d.emplacement_id||""} onChange={e=>set("emplacement_id",e.target.value)} disabled={!mag}><option value="">{mag?"—":"Choisissez d'abord un magasin"}</option>
         {(mag?.emplacements||[]).filter(e=>e.actif!==false||e.id===Number(d.emplacement_id)).map(e=><option key={e.id} value={e.id}>{e.code}{e.nom?" — "+e.nom:""}</option>)}</select></Field>
     </div>
+    <h4 className="stk-formTitle">Équipements compatibles</h4>
+    <MachinesPicker machines={ctx.machines} units={d.unites_affectees} value={d.machines_compatibles} onChange={v=>set("machines_compatibles",v)}/>
     <h4 className="stk-formTitle">Origine et approvisionnement</h4>
     <div className="stk-form">
       <div className="stk-field"><span>Origine</span><div className="stk-seg" role="radiogroup" aria-label="Origine">
@@ -256,19 +259,30 @@ export function PartForm({api,ctx,initial,onClose,onDone}){
         <Field label="Lien"><div className="stk-inline"><input type="url" value={doc.url} onChange={e=>set("documents",d.documents.map((x,j)=>j===i?{...x,url:e.target.value}:x))} placeholder="https://…"/><button type="button" className="stk-icon" aria-label="Retirer" onClick={()=>set("documents",d.documents.filter((_,j)=>j!==i))}><Trash2/></button></div></Field></React.Fragment>)}
       <div className="stk-field full"><button type="button" className="stk-ghost" onClick={()=>set("documents",[...d.documents,{nom:"",url:""}])}><FileText/> Ajouter un document</button></div>
     </div>
-    {!d.id&&<><h4 className="stk-formTitle">Machines compatibles</h4>
-      <MachinesPicker machines={ctx.machines} value={d.machines||[]} onChange={v=>set("machines",v)}/></>}
     {d.id&&<label className="stk-check"><input type="checkbox" checked={d.actif!==false} onChange={e=>set("actif",e.target.checked)}/> Pièce active</label>}
   </Modal>;
 }
 
-function MachinesPicker({machines,value,onChange}){
+// Équipements compatibles : liste des machines des unités cochées pour la pièce (toutes si aucune unité), à cocher.
+function MachinesPicker({machines,units=[],value,onChange}){
   const [q,setQ]=useState("");
-  const hits=q.length<1?[]:machines.filter(m=>!value.includes(m.tag)&&matches(q,m.tag,m.designation)).slice(0,8);
-  return <div className="stk-machinePick">
-    <div className="stk-chips">{value.map(t=><span key={t} className="stk-chip">{t}<button type="button" aria-label={"Retirer "+t} onClick={()=>onChange(value.filter(x=>x!==t))}>×</button></span>)}</div>
-    <input placeholder="Tapez un TAG ou une désignation de machine…" value={q} onChange={e=>setQ(e.target.value)}/>
-    {hits.length>0&&<div className="stk-hits">{hits.map(m=><button type="button" key={m.tag} onClick={()=>{onChange([...value,m.tag]);setQ("");}}><strong>{m.tag}</strong> {m.designation}<small>{m.unite}</small></button>)}</div>}
+  const pool=units.length?machines.filter(m=>units.includes(m.unite)):machines;
+  const hits=pool.filter(m=>!q||matches(q,m.tag,m.designation)).sort((a,b)=>String(a.unite).localeCompare(String(b.unite))||a.tag.localeCompare(b.tag));
+  const byUnit=[...hits.reduce((g,m)=>g.set(m.unite||"—",[...(g.get(m.unite||"—")||[]),m]),new Map())];
+  const has=t=>value.includes(t),toggle=t=>onChange(has(t)?value.filter(x=>x!==t):[...value,t]);
+  const name=t=>machines.find(m=>m.tag===t);
+  const outside=value.filter(t=>units.length&&name(t)&&!units.includes(name(t).unite));
+  return <div className="stk-machinePick stk-equip">
+    <div className="stk-equipHead"><strong>{value.length?value.length+(value.length>1?" équipements choisis":" équipement choisi"):"Aucun équipement choisi"}</strong>
+      <small>{units.length?pool.length+" équipement(s) dans "+units.map(localisationName).join(", "):"Cochez des unités plus haut pour ne voir que leurs équipements."}</small></div>
+    {value.length>0&&<div className="stk-chips">{value.map(t=><span key={t} className={"stk-chip"+(outside.includes(t)?" off":"")} title={outside.includes(t)?"Équipement d'une unité non cochée":name(t)?.designation||""}>{t}
+      <button type="button" aria-label={"Retirer "+t} onClick={()=>toggle(t)}>×</button></span>)}</div>}
+    <div className="stk-search"><Search/><input placeholder="Chercher un TAG ou une désignation…" value={q} onChange={e=>setQ(e.target.value)} aria-label="Chercher un équipement"/></div>
+    <div className="stk-equipList">{!byUnit.length?<div className="stk-peopleNone">{pool.length?"Aucun équipement trouvé":"Aucun équipement pour ces unités"}</div>:byUnit.map(([u,list])=>
+      <div key={u} className="stk-equipGroup"><div className="stk-equipUnit"><span>{localisationName(u)||u}</span>
+        <button type="button" className="stk-unitAll" onClick={()=>{const all=list.every(m=>has(m.tag));onChange(all?value.filter(t=>!list.some(m=>m.tag===t)):[...new Set([...value,...list.map(m=>m.tag)])]);}}>{list.every(m=>has(m.tag))?"Décocher":"Tout cocher"}</button></div>
+        {list.map(m=><button type="button" key={m.tag} role="checkbox" aria-checked={has(m.tag)} className={"stk-equipRow"+(has(m.tag)?" on":"")} onClick={()=>toggle(m.tag)}>
+          <span className="stk-unitBox">{has(m.tag)&&<Check/>}</span><strong>{m.tag}</strong><span className="stk-equipName">{m.designation}</span></button>)}</div>)}</div>
   </div>;
 }
 
