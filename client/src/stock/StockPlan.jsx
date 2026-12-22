@@ -78,11 +78,11 @@ export function StockPlan({api,ctx,reloadCtx,openPiece,focus}){
         {placing&&<div className="stk-planHint"><Move/> Cliquez sur une case libre pour placer <b>{placing.code}</b> ({placing.largeur||1} × {placing.hauteur||1}). <button type="button" className="stk-mini" onClick={()=>setPlacing(null)}>Annuler</button></div>}
         {edit&&!placing&&canCreate&&<div className="stk-planHint"><Plus/> Cliquez sur une case libre pour créer un emplacement à cet endroit.</div>}
         <div className="stk-gridScroll">
-          <div className={"stk-grid"+(edit||placing?" editing":"")} style={{gridTemplateColumns:`repeat(${cols},minmax(46px,1fr))`,gridTemplateRows:`repeat(${rows},46px)`}} role="grid" aria-label={"Plan du magasin "+plan.magasin.code}>
+          <div className={"stk-grid"+(edit||placing?" editing":"")+(cols>24?" dense":"")} style={cols>24?{gridTemplateColumns:`repeat(${cols},minmax(16px,1fr))`,gridTemplateRows:`repeat(${rows},22px)`,gap:"2px"}:{gridTemplateColumns:`repeat(${cols},minmax(46px,1fr))`,gridTemplateRows:`repeat(${rows},46px)`}} role="grid" aria-label={"Plan du magasin "+plan.magasin.code}>
             {Array.from({length:cols*rows},(_,i)=>{const x=i%cols,y=Math.floor(i/cols);if(occ.has(x+":"+y))return null;
               return (edit||placing)?<button type="button" key={"c"+i} className="stk-cell" style={{gridColumn:x+1,gridRow:y+1}} aria-label={"Case "+(x+1)+", "+(y+1)} onClick={()=>clickCell(x,y)}/>
                 :<span key={"c"+i} className="stk-cell" style={{gridColumn:x+1,gridRow:y+1}}/>;})}
-            {plan.emplacements.map(e=><button type="button" key={e.id} className={["stk-place",TYPE_TONE[e.type]||"t1",state(e),sel===e.id?"sel":"",mark.has(e.id)?"hit":"",e.actif===false?"off":""].join(" ")}
+            {plan.emplacements.map(e=><button type="button" key={e.id} className={["stk-place",TYPE_TONE[e.type]||"t1",state(e),sel===e.id?"sel":"",mark.has(e.id)?"hit":"",e.actif===false?"off":"",(e.hauteur||1)>=3*(e.largeur||1)&&(e.largeur||1)<=2?"vert":"",cols>24?"dense":""].join(" ")}
               style={{gridColumn:`${e.pos_x+1} / span ${e.largeur||1}`,gridRow:`${e.pos_y+1} / span ${e.hauteur||1}`,...(e.couleur?{"--place":e.couleur}:{})}}
               onClick={()=>setSel(e.id)} title={e.code+(e.nom?" — "+e.nom:"")+" · "+e.pieces.length+" pièce(s)"}>
               <span className="stk-placeCode">{e.code}</span>{(e.hauteur||1)>1||(e.largeur||1)>1?<small>{e.pieces.length?e.pieces.length+" réf.":"vide"}</small>:null}

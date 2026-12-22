@@ -770,3 +770,17 @@
 :root:root[data-theme] .stk-orderChk{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:44px}
 :root:root[data-theme] .stk-orderChk input[type=checkbox]{width:20px !important;height:20px !important;min-height:0 !important;padding:0 !important;flex:none;accent-color:var(--apx-primary-solid)}
 :root:root[data-theme] .stk-orderChk small{flex-basis:100%;font-weight:500;color:var(--apx-muted)}
+
+/* Plan de magasin : grands plans (plus de 24 colonnes), emplacements colorés même vides, étiquettes verticales */
+:root[data-theme] .stk-place.vide{background:color-mix(in srgb,var(--place) 9%,var(--s-card))}
+:root[data-theme] .stk-grid.dense{padding:6px}
+:root[data-theme] .stk-grid.dense .stk-cell{border-radius:3px}
+:root[data-theme] .stk-place.dense{border-radius:5px;padding:2px;border-width:1.5px;border-style:solid;background:color-mix(in srgb,var(--place) 18%,var(--s-card))}
+:root[data-theme] .stk-place.dense.vide{border-style:solid;background:color-mix(in srgb,var(--place) 12%,var(--s-card))}
+:root[data-theme] .stk-place.dense .stk-placeCode{font-size:10.5px}
+:root[data-theme] .stk-place.dense small{font-size:9px}
+:root[data-theme] .stk-place.vert{writing-mode:vertical-rl;transform:rotate(180deg)}
+:root[data-theme] .stk-place.vert:hover{transform:rotate(180deg) translateY(1px)}
+:root[data-theme] .stk-place.vert em{writing-mode:horizontal-tb;transform:rotate(180deg)}
+:root[data-theme] .stk-place.vert .stk-placeCode{max-width:none;max-height:100%}
+:root[data-theme] .stk-place.vert.dense small{display:none}
