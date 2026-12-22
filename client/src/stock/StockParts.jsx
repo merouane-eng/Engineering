@@ -77,9 +77,19 @@ export function PartsCatalogue({api,ctx,pieces,reloadPieces,openPiece}){
   const pickCategory=id=>{if(!id)return;const items=pieces.filter(p=>(p.actif!==false)&&(String(p.categorie_id)===id||String(ctx.categories.find(c=>c.id===p.categorie_id)?.parent_id)===id));setMany(items,true);
     setMsg({ok:items.length+" pièce(s) de « "+(ctx.categories.find(c=>String(c.id)===id)?.nom||"")+" » ajoutée(s) à la sélection."});};
   const allOn=list.length>0&&list.every(p=>sel.has(p.id));
+  const [qrOpen,setQrOpen]=useState(()=>typeof window!=="undefined"&&window.innerWidth>760);
   return <section className="stk-panel stk-partsTop">
-    <div className="stk-toolbar wrap">
+    <div className="stk-catBar">
+    <div className="stk-catTop">
       <div className="stk-search"><Search/><input placeholder="Référence, désignation, fabricant, machine…" value={q} onChange={e=>setQ(e.target.value)}/></div>
+      <div className="stk-viewSwitch" role="group" aria-label="Affichage">
+        <button type="button" className={view==="cartes"?"active":""} aria-pressed={view==="cartes"} onClick={()=>pickView("cartes")} title="Cartes (10 par page)"><LayoutGrid/> Cartes</button>
+        <button type="button" className={view==="liste"?"active":""} aria-pressed={view==="liste"} onClick={()=>pickView("liste")} title="Liste (20 par page)"><List/> Liste</button>
+      </div>
+      <ExcelTools api={api} sheet="pieces" canImport={ctx.droits.stock.edit} onImported={reloadPieces}/>
+      {ctx.droits.stock.edit&&<button className="primary" type="button" onClick={()=>setEdit({criticite:"Moyenne",unite:"Pièce",actif:true,machines:[],stock_min:0,qte_initiale:"",unites_affectees:!ctx.admin&&ctx.unites.length===1?[ctx.unites[0]]:[],magasin_id:ctx.mes_magasins.length===1?ctx.mes_magasins[0]:""})}><Plus/> Nouvelle pièce</button>}
+    </div>
+    <div className="stk-catFilters">
       <select value={cat} onChange={e=>setCat(e.target.value)}><option value="">Toutes catégories</option>{ctx.categories.filter(c=>!c.parent_id).map(c=><React.Fragment key={c.id}><option value={c.id}>{c.nom}</option>
         {ctx.categories.filter(x=>Number(x.parent_id)===c.id).map(x=><option key={x.id} value={x.id}>   └ {x.nom}</option>)}</React.Fragment>)}</select>
       <select value={crit} onChange={e=>setCrit(e.target.value)}><option value="">Toute criticité</option><CritOptions/></select>
@@ -88,13 +98,10 @@ export function PartsCatalogue({api,ctx,pieces,reloadPieces,openPiece}){
       <select value={mag} onChange={e=>setMag(e.target.value)} aria-label="Magasin"><option value="">Tous magasins</option>{ctx.magasins.filter(m=>ctx.admin||ctx.mes_magasins.includes(m.id)).map(m=><option key={m.id} value={m.id}>{m.code}</option>)}</select>
       <select value={orig} onChange={e=>setOrig(e.target.value)} aria-label="Origine"><option value="">Locales et importées</option><option value="Locale">Locales</option><option value="Importée">Importées</option><option value="-">Origine non précisée</option></select>
       <select value={actifs} onChange={e=>setActifs(e.target.value)}><option value="1">Actives</option><option value="">Toutes</option></select>
-      <div className="stk-viewSwitch" role="group" aria-label="Affichage">
-        <button type="button" className={view==="cartes"?"active":""} aria-pressed={view==="cartes"} onClick={()=>pickView("cartes")} title="Cartes (10 par page)"><LayoutGrid/> Cartes</button>
-        <button type="button" className={view==="liste"?"active":""} aria-pressed={view==="liste"} onClick={()=>pickView("liste")} title="Liste (20 par page)"><List/> Liste</button>
-      </div>
-      <ExcelTools api={api} sheet="pieces" canImport={ctx.droits.stock.edit} onImported={reloadPieces}/>
-      {ctx.droits.stock.edit&&<button className="primary" type="button" onClick={()=>setEdit({criticite:"Moyenne",unite:"Pièce",actif:true,machines:[],stock_min:0,qte_initiale:"",unites_affectees:!ctx.admin&&ctx.unites.length===1?[ctx.unites[0]]:[],magasin_id:ctx.mes_magasins.length===1?ctx.mes_magasins[0]:""})}><Plus/> Nouvelle pièce</button>}
     </div>
+    </div>
+    <details className="stk-qrWrap" open={qrOpen||sel.size>0} onToggle={e=>setQrOpen(e.currentTarget.open)}>
+    <summary><QrCode/> Étiquettes QR{sel.size>0&&<b>{sel.size}</b>}<small>Sélectionner des pièces et imprimer leurs étiquettes</small></summary>
     <div className={"stk-qrBar"+(sel.size?" active":"")}>
       <label className="stk-qrAll"><input type="checkbox" checked={allOn} onChange={e=>setMany(list,e.target.checked)}/> Tout le filtre ({list.length})</label>
       <select value="" onChange={e=>pickCategory(e.target.value)} aria-label="Sélectionner une catégorie"><option value="">+ Sélectionner une catégorie…</option>
@@ -107,6 +114,7 @@ export function PartsCatalogue({api,ctx,pieces,reloadPieces,openPiece}){
       <label className="stk-qrCopies" title="Exemplaires par pièce">× <input type="number" min="1" max="20" value={copies} onChange={e=>setCopies(e.target.value)} aria-label="Exemplaires par pièce"/></label>
       <button type="button" className="primary" disabled={!sel.size||busy} onClick={print}><Printer/> {busy?"Préparation…":"Imprimer les QR"}</button>
     </div>
+    </details>
     <Notice message={msg} onClose={()=>setMsg(null)}/>
     {!list.length?<div className="stk-empty"><Package/>{pieces.length?"Aucune pièce pour ces filtres.":"Le catalogue est vide. Ajoutez la première pièce."}</div>:<>
     <Pager info={info} total={list.length} onPage={goPage}/>

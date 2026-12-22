@@ -625,6 +625,8 @@ export const STOCK_EN = {
   "Toutes catégories": "All categories",
   "Mesure": "Measure",
   "Consommation par équipement": "Consumption by equipment",
+  "Étiquettes QR": "QR labels",
+  "Sélectionner des pièces et imprimer leurs étiquettes": "Select parts and print their labels",
   "Approbation (responsable)": "Approval (manager)",
   "Approbation du responsable (magasin ou unité)": "Approval by the manager (warehouse or unit)",
   "Responsables": "Managers",

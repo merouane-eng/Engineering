@@ -641,3 +641,79 @@
   .stk .stk-rank li .bar{grid-column:2/4;grid-row:2}
   .stk .stk-rank li.sum .bar{display:none}
 }
+
+/* ---------- Revue générale du Stock (22 déc) ---------- */
+/* Catalogue : barre en deux rangées (recherche + actions, puis filtres alignés). */
+.stk .stk-catBar{display:grid;gap:10px;padding:12px;border:1px solid var(--apx-border);border-radius:14px;background:var(--apx-surface);box-shadow:var(--apx-shadow-sm)}
+.stk .stk-catTop{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.stk .stk-catTop .stk-search{flex:1 1 320px;min-width:0}
+.stk .stk-catTop>.primary{margin-left:auto}
+.stk .stk-catFilters{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+.stk .stk-catFilters select{width:100%;min-width:0;height:38px;font-size:13px}
+@media (max-width: 1280px){.stk .stk-catFilters{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media (max-width: 760px){.stk .stk-catFilters{grid-template-columns:repeat(2,minmax(0,1fr))}.stk .stk-catTop>.primary{margin-left:0;flex:1 1 100%}}
+@media (max-width: 620px){.stk .stk-catFilters select{font-size:16px}}
+/* Étiquettes QR : sélection à gauche, impression à droite. */
+.stk .stk-qrBar{border-radius:14px;padding:10px 12px;gap:8px 12px}
+.stk .stk-qrBar .stk-qrCopies{display:inline-flex;align-items:center;gap:6px;font-weight:700;color:var(--apx-muted)}
+.stk .stk-qrBar .stk-qrCopies input{width:58px;height:34px;text-align:center}
+/* Criticité : pastille teintée A rouge, B ambre, C vert, partout dans le Stock. */
+.stk .stk-crit{display:inline-grid;place-items:center;min-width:24px;height:22px;padding:0 7px;border-radius:7px;font-size:11.5px;font-weight:800;margin-right:4px;background:var(--apx-surface-2);color:var(--apx-muted);border:1px solid var(--apx-border)}
+.stk .stk-crit::before{content:none}
+.stk .stk-crit.c-Haute{background:var(--apx-danger-soft);color:var(--apx-danger-text);border-color:color-mix(in srgb,var(--apx-danger) 35%,transparent)}
+.stk .stk-crit.c-Moyenne{background:var(--apx-warning-soft);color:var(--apx-warning-text);border-color:color-mix(in srgb,var(--apx-warning) 35%,transparent)}
+.stk .stk-crit.c-Basse{background:var(--apx-success-soft);color:var(--apx-success-text);border-color:color-mix(in srgb,var(--apx-success) 35%,transparent)}
+.stk .stk-critTag{color:var(--apx-on-primary)}
+.stk .stk-critTag.crit-a{background:var(--apx-danger-solid)}.stk .stk-critTag.crit-b{background:var(--apx-warning-solid)}.stk .stk-critTag.crit-c{background:var(--apx-success-solid)}
+/* Demandes de pièces : statuts sur une ligne, date dessous, carte plus aérée. */
+.stk .stk-bon{padding:14px 16px;border-radius:14px;gap:16px;transition:box-shadow .18s ease,transform .18s ease,border-color .18s ease}
+.stk .stk-bon:hover{box-shadow:var(--apx-shadow);transform:translateY(-1px)}
+.stk .stk-bonSide{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:6px;max-width:300px}
+.stk .stk-bonSide>small{flex-basis:100%;text-align:right;order:3}
+.stk .stk-bonSide .stk-bonTodo{order:2}
+@media (max-width: 760px){.stk .stk-bonSide{justify-content:flex-start;max-width:none}.stk .stk-bonSide>small{text-align:left}}
+/* Cartes magasins : libellés alignés, lignes séparées. */
+.stk .stk-cards>.stk-card{border-radius:14px;padding:16px;gap:10px}
+.stk .stk-card dl{grid-template-columns:112px minmax(0,1fr);gap:0;font-size:12.5px;border-top:1px solid var(--apx-border)}
+.stk .stk-card dt,.stk .stk-card dd{padding:7px 0;border-bottom:1px solid var(--apx-border);display:flex;align-items:center;flex-wrap:wrap;gap:4px;min-height:22px}
+.stk .stk-card dt{color:var(--apx-muted);font-weight:650}
+.stk .stk-card dl>:nth-last-child(-n+2){border-bottom:0}
+.stk .stk-card footer{display:flex;flex-wrap:wrap;gap:6px}
+.stk .stk-qrWrap{border:1px solid var(--apx-border);border-radius:14px;background:var(--apx-surface)}
+.stk .stk-qrWrap>summary{display:flex;align-items:center;gap:8px;padding:10px 14px;cursor:pointer;list-style:none;font-weight:700;font-size:13.5px;color:var(--apx-text)}
+.stk .stk-qrWrap>summary::-webkit-details-marker{display:none}
+.stk .stk-qrWrap>summary::after{content:"";margin-left:auto;width:8px;height:8px;border-right:2px solid var(--apx-muted);border-bottom:2px solid var(--apx-muted);transform:rotate(45deg);transition:transform .2s}
+.stk .stk-qrWrap[open]>summary::after{transform:rotate(-135deg)}
+.stk .stk-qrWrap>summary svg{width:17px;height:17px;color:var(--apx-mod-stock)}
+.stk .stk-qrWrap>summary b{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--apx-mod-stock);color:var(--apx-on-primary);font-size:11px}
+.stk .stk-qrWrap>summary small{font-weight:500;color:var(--apx-muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.stk .stk-qrWrap>.stk-qrBar{border:0;border-top:1px solid var(--apx-border);border-radius:0 0 14px 14px;background:transparent}
+@media (max-width: 620px){.stk .stk-qrWrap>summary small{display:none}}
+.stk .stk-qrBar>select{flex:0 1 240px;min-width:0}
+@media (max-width: 760px){.stk .stk-catFilters select:last-child:nth-child(odd){grid-column:1/-1}.stk .stk-qrBar>select{flex:1 1 100%}}
+/* Stock par magasin : indicateurs 2 × 2 et tableau en fiches sur téléphone. */
+@media (max-width: 620px){
+  .stk .stk-kpiRow{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .stk .stk-stackMobile{overflow:visible!important;border:0!important;background:transparent!important;box-shadow:none!important}
+  .stk .stk-stackMobile table{min-width:0!important;width:100%;border-collapse:separate;border-spacing:0}
+  .stk .stk-stackMobile thead{display:none}
+  .stk .stk-stackMobile tbody{display:grid;gap:10px}
+  .stk .stk-stackMobile tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;padding:12px 14px;border:1px solid var(--apx-border);border-radius:14px;background:var(--apx-surface)!important}
+  .stk .stk-stackMobile tr.stk-rowOut{border-left:4px solid var(--apx-danger)}
+  .stk .stk-stackMobile tr.stk-rowLow{border-left:4px solid var(--apx-warning)}
+  .stk .stk-stackMobile td{display:grid;gap:2px;padding:0!important;border:0!important;background:transparent!important;text-align:left!important;white-space:normal!important;overflow:visible!important;max-width:none!important;box-shadow:none!important}
+  .stk .stk-stackMobile td::after{content:none!important}
+  .stk .stk-stackMobile td[data-label]::before{content:attr(data-label);font-size:11px;font-weight:650;color:var(--apx-muted)}
+  .stk .stk-stackMobile td.sm-head,.stk .stk-stackMobile td.sm-head2,.stk .stk-stackMobile td.sm-actions{grid-column:1/-1}
+  .stk .stk-stackMobile td.sm-head2{font-weight:600;margin-top:-4px;padding-bottom:6px!important;border-bottom:1px dashed var(--apx-border)!important}
+  .stk .stk-stackMobile td.sm-hide{display:none}
+  .stk .stk-stackMobile td.sm-actions:empty{display:none}
+  .stk .stk-stackMobile td.sm-actions .stk-mini{width:100%;justify-content:center}
+  .stk .stk-supCard>footer{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) 40px;gap:6px}
+  .stk .stk-supCard>footer>.stk-mini{min-width:0;padding:0 6px;justify-content:center}
+}
+@media (max-width: 620px){
+  :root:root[data-theme] .stk .stk-stackMobile tbody td{border:0!important;justify-items:start;box-shadow:none!important}
+  :root:root[data-theme] .stk .stk-stackMobile tbody td.sm-head2{border-bottom:1px dashed var(--apx-border)!important}
+  :root:root[data-theme] .stk .stk-stackMobile tbody td.sm-actions{justify-items:stretch}
+}
