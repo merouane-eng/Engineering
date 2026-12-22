@@ -63,6 +63,7 @@ export const STOCK_EN = {
   "Sous le seuil ou besoin PM": "Below threshold or PM need",
   "Pièces dormantes": "Dormant parts",
   "Coût de maintenance du mois": "Maintenance cost this month",
+  "Coût des pièces du mois": "Spare parts cost this month",
   "Coût de maintenance en pièces": "Maintenance cost in parts",
   "Pièces sorties pour WO, PM et bons": "Parts issued for WOs, PMs and slips",
   "Mois précédent": "Previous month",

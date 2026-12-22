@@ -83,7 +83,7 @@ export default function StockDashboard({api,ctx,go,openPiece}){
     </section>
     <section className="stk-reappro4" aria-label="Réapprovisionnement" key={"r"+fk}>{R4.map(([k,l,sub,Icon,tone],i)=><button type="button" key={k} className={"stk-r4 t-"+tone} style={{"--i":i}} onClick={()=>go("analyse")}>
       <span className="ic"><Icon/></span><span className="tx"><span>{l}</span><strong><CountUp value={s.reappro?.[k]??0}/></strong><small>{sub}</small></span></button>)}</section>
-    {c&&<section className="stk-costStrip" aria-label="Coût de maintenance en pièces">{[["Coût de maintenance du mois",money(c.mois),c.pieces_sans_prix?c.pieces_sans_prix+" pièce(s) sortie(s) sans prix":"Pièces sorties pour WO, PM et bons",Coins,""],
+    {c&&<section className="stk-costStrip" aria-label="Coût de maintenance en pièces">{[["Coût des pièces du mois",money(c.mois),c.pieces_sans_prix?c.pieces_sans_prix+" pièce(s) sortie(s) sans prix":"Pièces sorties pour WO, PM et bons",Coins,""],
       ["Mois précédent",money(c.precedent),c.evolution==null?"Pas de comparaison":(c.evolution>0?"+":"")+c.evolution+" % ce mois-ci",TrendingUp,c.evolution==null?"":c.evolution>0?"up":"down"],
       ["Depuis janvier",money(c.annee),"Prix renseignés : "+c.prix_renseignes+" / "+c.pieces_actives+" pièces",CalendarRange,""]].map(([l,v,sub,Icon,trend])=>
       <div key={l} className="stk-costSeg"><span className="ic"><Icon/></span><div><span>{l}</span><strong>{v}</strong><small className={trend}>{sub}</small></div></div>)}</section>}
