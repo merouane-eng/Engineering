@@ -104,7 +104,8 @@ const remoteResources = new Map([
   // Module Stock : aucune suppression de données sauf les liens de compatibilité et d'affectation, et les emplacements vides.
   ...STOCK_TABLES.map(table=>[table,["stk_piece_machines","stk_magasin_unites","stk_emplacements","stk_bons"].includes(table)?"GET POST PATCH DELETE":"GET POST PATCH"]),
   ["rpc/stk_appliquer", "POST"],
-  ["stk_acces", "GET POST DELETE"], // liste nominative d'accès au Stock (admins seuls, server/stockAccess.js)
+  ["stk_acces", "GET POST DELETE"],
+  ["stk_magasin_personnes", "GET POST DELETE"], // responsables et magasiniers de chaque magasin // liste nominative d'accès au Stock (admins seuls, server/stockAccess.js)
   // Skill matrix : l'admin peut supprimer un élément (ses évaluations partent avec, l'historique reste).
   ["skm_elements", "GET POST PATCH DELETE"],
   ["skm_evaluations", "GET POST PATCH DELETE"],
@@ -2610,7 +2611,7 @@ const notifications=registerNotificationRoutes(app,{requireAuth,supabaseRequest,
   extraItems:async user=>[...await stock.notificationsFor(user).catch(()=>[]),...await projects.notificationsFor(user).catch(()=>[])],
   todayLocal:()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Algiers",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())});
 registerStockAccessRoutes(app,{requireAuth,accessManager,supabaseRequest});
-const stock=registerStockRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll,permissionAllowed,isAdmin,allowedUnitsForUser,visibleMachineRows,localTimestamp,
+const stock=registerStockRoutes(app,{requireAuth,accessManager,supabaseRequest,supabaseReadAll,permissionAllowed,isAdmin,allowedUnitsForUser,visibleMachineRows,localTimestamp,
   notify:()=>notifications.sweep({force:true}).catch(()=>{}),
   pmUnitsForUser:async user=>pmLocationsForUser(user,await allowedUnitsForUser(user))});
 registerMachineDossierRoutes(app,{requireAuth,supabaseRequest,visibleMachineRows,allowedUnitsForUser,panneInDepartment,pmLocationsForUser,pmVisibility,isInstrumentation,permittedModule,

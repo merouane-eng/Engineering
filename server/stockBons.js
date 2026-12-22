@@ -11,10 +11,12 @@ const ids=list=>[...new Set((list||[]).map(Number).filter(n=>Number.isInteger(n)
 const inList=list=>"in.("+list.join(",")+")";
 
 // Droits sur un bon pour un utilisateur (fonction pure, testée).
-export function bonRights(bon,{me,admin,lead,units,magasinier,magasinIds,responsableDe}){
-  const mine=bon.demandeur_id===me;
-  const approver=admin||(lead&&units.has(bon.unite)&&!mine);
-  const storekeeper=admin||responsableDe.has(Number(bon.magasin_id))||(magasinier&&magasinIds.has(Number(bon.magasin_id)));
+// Approbation : lead de l'unité ou responsable du magasin (jamais son propre bon). Sortie : magasinier désigné du magasin,
+// responsable du magasin, ou détenteur du droit magasinier sur un de ses magasins.
+export function bonRights(bon,{me,admin,lead,units,magasinier,magasinIds,responsableDe,magasinierDe=new Set()}){
+  const mine=bon.demandeur_id===me,mag=Number(bon.magasin_id);
+  const approver=admin||(!mine&&((lead&&units.has(bon.unite))||responsableDe.has(mag)));
+  const storekeeper=admin||responsableDe.has(mag)||magasinierDe.has(mag)||(magasinier&&magasinIds.has(mag));
   return {
     voir:admin||mine||(lead&&units.has(bon.unite))||storekeeper,
     approuver:bon.statut==="En attente"&&approver,
@@ -34,7 +36,8 @@ export function registerBonRoutes(app,h){
     const [s,units]=await Promise.all([scope(user),allowedUnitsForUser(user)]);
     const me=who(user).id;
     return {me,admin:isAdmin(user),lead:isLead(user),units:new Set(units),magasinier:can(user,"stock_bons","edit"),magasinIds:s.ids,
-      responsableDe:new Set(s.mags.filter(m=>m.responsable_id&&m.responsable_id===me).map(m=>m.id)),mags:s.mags};
+      responsableDe:new Set(s.mags.filter(m=>m.statut!=="Inactif"&&((m.responsable_id&&m.responsable_id===me)||(m.responsables||[]).some(p=>p.id===String(me)))).map(m=>m.id)),
+      magasinierDe:new Set(s.mags.filter(m=>m.statut!=="Inactif"&&(m.magasiniers||[]).some(p=>p.id===String(me))).map(m=>m.id)),mags:s.mags};
   }
   async function enrich(bons,c){
     if(!bons.length)return [];
@@ -148,7 +151,7 @@ export function registerBonRoutes(app,h){
   app.post("/api/stock/bons/:id/approuver",requireAuth,need("stock_bons","view"),async(req,res)=>{
     try{
       const b=await load(req.params.id,req.user);
-      if(!b.droits.approuver)throw bad(403,"Seul un superviseur, shift leader ou manager de l'unité "+b.unite+" (autre que le demandeur) peut approuver cette demande.");
+      if(!b.droits.approuver)throw bad(403,"Seul un responsable du magasin, ou un superviseur, shift leader ou manager de l'unité "+b.unite+" (autre que le demandeur), peut approuver cette demande.");
       const want=new Map((req.body?.lignes||[]).map(l=>[Number(l.id),num(l.qte_approuvee)]));
       const me=who(req.user);
       const approved=b.lignes.map(l=>({...l,qte_approuvee:Math.max(0,Math.min(num(l.qte_demandee),want.has(l.id)?want.get(l.id):num(l.qte_demandee)))}));
@@ -172,7 +175,7 @@ export function registerBonRoutes(app,h){
   app.post("/api/stock/bons/:id/servir",requireAuth,need("stock_bons","view"),async(req,res)=>{
     try{
       const b=await load(req.params.id,req.user);
-      if(!b.droits.servir)throw bad(403,"Seul le magasinier (droit « Demandes de pièces — Modifier » sur ce magasin) ou le responsable du magasin peut valider la sortie.");
+      if(!b.droits.servir)throw bad(403,"Seul un magasinier ou un responsable de ce magasin peut valider la sortie, après l'approbation.");
       const want=new Map((req.body?.lignes||[]).map(l=>[Number(l.id),num(l.quantite)]));
       const plan=b.lignes.map(l=>({...l,servir:Math.max(0,Math.min(num(l.qte_approuvee),want.has(l.id)?want.get(l.id):num(l.qte_reservee)))}));
       if(!plan.some(l=>l.servir>0))throw bad(400,"Indiquez au moins une quantité à sortir, ou refusez le bon.");

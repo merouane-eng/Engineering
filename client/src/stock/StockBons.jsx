@@ -19,7 +19,7 @@ export async function printBon(b){
       ${card("Machine",b.machine_tag||"—")}${card("Priorité / besoin",b.priorite+(b.date_besoin?" — "+dateOnly(b.date_besoin):""))}${card("Objet",b.objet,"wide")}</div>
     <div class="sec"><h2>Pièces</h2><table><thead><tr><th>#</th><th>Référence</th><th>Désignation</th><th>Emplacement</th><th class="n">Demandée</th><th class="n">Approuvée</th><th class="n">Servie</th><th>Unité</th></tr></thead><tbody>${rows}</tbody></table></div>
     ${b.commentaire?`<div class="sec"><h2>Commentaire</h2><div class="box">${esc(b.commentaire)}</div></div>`:""}${b.motif_refus?`<div class="sec"><h2>Refus</h2><div class="box">Refusé par ${esc(b.refuse_par)} : ${esc(b.motif_refus)}</div></div>`:""}
-    <div class="sigs">${sig("Demandeur",b.demandeur_nom,b.demandeur_fonction,b.cree_le)}${sig("Approbation (superviseur / shift leader / manager)",b.approbateur_nom,b.approbateur_fonction,b.date_approbation)}${sig("Magasinier",b.magasinier_nom,"",b.date_sortie)}</div>
+    <div class="sigs">${sig("Demandeur",b.demandeur_nom,b.demandeur_fonction,b.cree_le)}${sig("Approbation (responsable)",b.approbateur_nom,b.approbateur_fonction,b.date_approbation)}${sig("Magasinier",b.magasinier_nom,"",b.date_sortie)}</div>
     <div class="grow"></div>${companyFooter(company,"Bon "+b.numero)}</section>`;
   writeDocument(w,{title:"Bon de sortie "+b.numero,company,body});
 }
@@ -38,7 +38,7 @@ export function StockBons({api,ctx,pieces,preset,onChange,reloadPieces}){
   useEffect(()=>{if(!loading&&view==="a_traiter"&&!todo.length&&rows.length)setView(rows.some(b=>b.demandeur_id===me)?"mes":"toutes");},[loading]);
   return <section className="stk-panel">
     <div className="stk-bonIntro">
-      <div className="stk-flow"><span><ClipboardList/> Demande</span><i/><span><UserCheck/> Approbation superviseur, shift leader ou manager</span><i/><span><Warehouse/> Validation et sortie par le magasinier</span><i/><span><FileText/> Bon de sortie</span></div>
+      <div className="stk-flow"><span><ClipboardList/> Demande</span><i/><span><UserCheck/> Approbation du responsable (magasin ou unité)</span><i/><span><Warehouse/> Validation et sortie par le magasinier</span><i/><span><FileText/> Bon de sortie</span></div>
     </div>
     <div className="stk-toolbar wrap">
       <div className="stk-seg" role="tablist">{views.map(([k,l,n])=><button key={k} type="button" role="tab" aria-selected={view===k} className={view===k?"active":""} onClick={()=>setView(k)}>{l}{n>0&&<em>{n}</em>}</button>)}</div>

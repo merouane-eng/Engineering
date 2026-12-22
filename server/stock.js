@@ -193,7 +193,7 @@ export function locatePieces(pieces,soldes,mags){
 }
 
 export function registerStockRoutes(app,deps){
-  const {requireAuth,supabaseRequest,supabaseReadAll,permissionAllowed,isAdmin,allowedUnitsForUser,visibleMachineRows,localTimestamp}=deps;
+  const {requireAuth,supabaseRequest,supabaseReadAll,permissionAllowed,isAdmin,allowedUnitsForUser,visibleMachineRows,localTimestamp,accessManager}=deps;
   const get=(table,query)=>supabaseRequest(table,{query});
   const all=(table,query)=>supabaseReadAll(table,query);
   const post=(table,body,select="*")=>supabaseRequest(table,{method:"POST",query:"?select="+select,prefer:"return=representation",body});
@@ -227,15 +227,23 @@ export function registerStockRoutes(app,deps){
   const sendError=(res,error,fallback)=>error?.stock?res.status(409).json({error:error.message}):fail(res,error,fallback);
 
   async function magasinsWithUnits(){
-    const [mags,links,emps]=await Promise.all([get("stk_magasins","?select=*&order=code.asc"),get("stk_magasin_unites","?select=*"),get("stk_emplacements","?select=*&order=code.asc")]);
-    return mags.map(m=>({...m,unites:links.filter(l=>l.magasin_id===m.id).map(l=>l.unite).sort(),emplacements:emps.filter(e=>e.magasin_id===m.id)}));
+    const [mags,links,emps,staff]=await Promise.all([get("stk_magasins","?select=*&order=code.asc"),get("stk_magasin_unites","?select=*"),get("stk_emplacements","?select=*&order=code.asc"),
+      get("stk_magasin_personnes","?select=magasin_id,effectif_id,role,nom&order=created_at.asc").catch(()=>null)]);
+    return mags.map(m=>{
+      const people=role=>(staff||[]).filter(p=>p.magasin_id===m.id&&p.role===role).map(p=>({id:String(p.effectif_id),nom:p.nom||""}));
+      // Sans la table (ancienne base) : le responsable unique de stk_magasins.
+      const responsables=staff?people("responsable"):(m.responsable_id?[{id:String(m.responsable_id),nom:m.responsable_nom||""}]:[]);
+      return {...m,unites:links.filter(l=>l.magasin_id===m.id).map(l=>l.unite).sort(),emplacements:emps.filter(e=>e.magasin_id===m.id),
+        responsables,magasiniers:people("magasinier")};
+    });
   }
+  const isStaff=(m,me)=>Boolean(me)&&[...(m.responsables||[]),...(m.magasiniers||[])].some(p=>p.id===String(me));
   // Magasins sur lesquels l'utilisateur peut agir : affectation à une de ses unités, ou responsable du magasin.
   async function scope(user){
     const mags=await magasinsWithUnits();
     if(isAdmin(user))return {mags,ids:new Set(mags.map(m=>m.id))};
     const units=new Set(await allowedUnitsForUser(user)),me=who(user).id;
-    return {mags,ids:new Set(mags.filter(m=>m.statut==="Actif"&&(m.responsable_id===me||m.unites.some(u=>units.has(u)))).map(m=>m.id))};
+    return {mags,ids:new Set(mags.filter(m=>m.statut==="Actif"&&(m.responsable_id===me||isStaff(m,me)||m.unites.some(u=>units.has(u)))).map(m=>m.id))};
   }
   const inScope=async(user,...magIds)=>{const s=await scope(user);return magIds.every(id=>s.ids.has(Number(id)));};
   // Personnalisation : une pièce dédiée à une unité et/ou un magasin n'est vue (et demandée) que par les utilisateurs
@@ -496,15 +504,42 @@ export function registerStockRoutes(app,deps){
     for(const u of del)await supabaseRequest("stk_magasin_unites",{method:"DELETE",query:"?magasin_id=eq."+magId+"&unite=eq."+enc(u),prefer:"return=minimal"});
     return {ajoutees:add,retirees:del};
   }
-  const magBody=b=>({nom:txt(b.nom,120),description:txt(b.description,500)||null,localisation:txt(b.localisation,200)||null,
-    responsable_id:txt(b.responsable_id,60)||null,responsable_nom:txt(b.responsable_nom,120)||null,statut:b.statut==="Inactif"?"Inactif":"Actif"});
+  // Responsables (plusieurs) et magasiniers (plusieurs) du magasin ; le 1er responsable reste dans stk_magasins.responsable_id (production).
+  const personList=v=>{const seen=new Set();return (Array.isArray(v)?v:[]).map(p=>({id:txt(p?.id??p,60),nom:txt(p?.nom,120)}))
+    .filter(p=>/^[0-9a-f-]{36}$/i.test(p.id)&&!seen.has(p.id)&&seen.add(p.id)).slice(0,30);};
+  async function savePeople(magId,body,user){
+    const out={};
+    for(const [key,role] of [["responsables","responsable"],["magasiniers","magasinier"]]){
+      if(!Array.isArray(body[key]))continue;
+      const wanted=personList(body[key]);
+      const current=await get("stk_magasin_personnes","?select=effectif_id&magasin_id=eq."+magId+"&role=eq."+role);
+      const have=new Set(current.map(r=>String(r.effectif_id)));
+      const del=[...have].filter(id=>!wanted.some(p=>p.id===id));
+      if(wanted.length)await supabaseRequest("stk_magasin_personnes",{method:"POST",query:"?on_conflict=magasin_id,effectif_id,role",prefer:"resolution=merge-duplicates,return=minimal",
+        body:wanted.map(p=>({magasin_id:magId,effectif_id:p.id,role,nom:p.nom||null,ajoute_par:who(user).nom}))});
+      if(del.length)await supabaseRequest("stk_magasin_personnes",{method:"DELETE",query:"?magasin_id=eq."+magId+"&role=eq."+role+"&effectif_id=in.("+del.join(",")+")",prefer:"return=minimal"});
+      out[key]=wanted.map(p=>p.nom||p.id);
+    }
+    if(Object.keys(out).length)accessManager?.clearCache?.();
+    return out;
+  }
+  const magBody=b=>{const r=Array.isArray(b.responsables)?personList(b.responsables):null;
+    if(r){b={...b,responsable_id:r[0]?.id||"",responsable_nom:r[0]?.nom||""};}
+    return {nom:txt(b.nom,120),description:txt(b.description,500)||null,localisation:txt(b.localisation,200)||null,
+    responsable_id:txt(b.responsable_id,60)||null,responsable_nom:txt(b.responsable_nom,120)||null,statut:b.statut==="Inactif"?"Inactif":"Actif"};};
+  // Personnes actives proposées comme responsables ou magasiniers d'un magasin.
+  app.get("/api/stock/magasins-personnes",requireAuth,async(req,res)=>{
+    if(!can(req.user,"stock_magasins","create")&&!can(req.user,"stock_magasins","edit"))return res.status(403).json({error:"Accès refusé."});
+    try{res.json(await get("effectif","?select=id,nom,prenom,fonction,service&actif=eq.true&order=nom.asc,prenom.asc"));}
+    catch(e){fail(res,e,"Chargement des personnes impossible");}
+  });
   app.post("/api/stock/magasins",requireAuth,need("stock_magasins","create"),async(req,res)=>{
     try{
       const code=txt(req.body.code,30).toUpperCase(),body=magBody(req.body);
       if(!code||!body.nom)return res.status(400).json({error:"Code et nom du magasin obligatoires."});
       const row=(await post("stk_magasins",[{...body,code,cree_par:who(req.user).nom}]))[0];
-      const units=await saveUnits(row.id,req.body.unites,req.user);
-      audit(req.user,"magasin_cree","stk_magasins",row.id,{code,...units});res.status(201).json(row);
+      const units=await saveUnits(row.id,req.body.unites,req.user),staff=await savePeople(row.id,req.body,req.user);
+      audit(req.user,"magasin_cree","stk_magasins",row.id,{code,...units,...staff});res.status(201).json(row);
     }catch(e){/duplicate|23505/.test(e.message)?res.status(409).json({error:"Ce code magasin existe déjà."}):fail(res,e,"Création du magasin impossible");}
   });
   app.put("/api/stock/magasins/:id",requireAuth,need("stock_magasins","edit"),async(req,res)=>{
@@ -514,7 +549,8 @@ export function registerStockRoutes(app,deps){
       const rows=await patch("stk_magasins","?id=eq."+id+"&select=*",{...body,modifie_le:new Date().toISOString()});
       if(!rows.length)return res.status(404).json({error:"Magasin introuvable."});
       const units=Array.isArray(req.body.unites)?await saveUnits(id,req.body.unites,req.user):{};
-      audit(req.user,"magasin_modifie","stk_magasins",id,{...body,...units});res.json(rows[0]);
+      const staff=await savePeople(id,req.body,req.user);
+      audit(req.user,"magasin_modifie","stk_magasins",id,{...body,...units,...staff});res.json(rows[0]);
     }catch(e){fail(res,e,"Modification du magasin impossible");}
   });
   app.post("/api/stock/magasins/:id/emplacements",requireAuth,need("stock_magasins","create"),async(req,res)=>{

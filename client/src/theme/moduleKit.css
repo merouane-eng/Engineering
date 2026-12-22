@@ -290,3 +290,22 @@
 :root[data-theme] .stk-catCard2 .stk-catEdit { min-width: 0; }
 :root[data-theme] .stk-catCard2 .stk-catEdit :is(input, select) { min-width: 0; flex: 1 1 120px; }
 @media (max-width: 620px) { :root[data-theme] .stk-catGrid2 { grid-template-columns: minmax(0, 1fr); } }
+
+/* Responsables / magasiniers d'un magasin : puces + recherche */
+.stk .stk-people{position:relative;display:grid;gap:8px;min-width:0}
+.stk .stk-peopleChips{display:flex;flex-wrap:wrap;gap:6px;min-height:32px;align-items:center}
+.stk .stk-personChip{display:inline-flex;align-items:center;gap:4px;max-width:100%;padding:4px 4px 4px 10px;border-radius:999px;
+  background:var(--apx-mod-stock-soft);color:var(--apx-text);border:1px solid color-mix(in srgb,var(--apx-mod-stock) 30%,transparent);font-size:13px;font-weight:600}
+.stk .stk-personChip button{display:grid;place-items:center;width:24px;height:24px;min-height:0;padding:0;border:0;border-radius:50%;background:transparent;color:var(--apx-muted);cursor:pointer}
+.stk .stk-personChip button:hover,.stk .stk-personChip button:focus-visible{background:color-mix(in srgb,var(--apx-mod-stock) 18%,transparent);color:var(--apx-text)}
+.stk .stk-personChip svg{width:14px;height:14px}
+.stk .stk-peopleEmpty{color:var(--apx-muted);font-size:13px}
+.stk .stk-peopleSearch{max-width:none;width:100%}
+.stk .stk-peopleList{position:absolute;z-index:20;left:0;right:0;top:100%;margin-top:4px;max-height:280px;overflow:auto;padding:4px;
+  background:var(--apx-surface);border:1px solid var(--apx-border);border-radius:10px;box-shadow:0 12px 28px color-mix(in srgb,var(--apx-text) 16%,transparent)}
+.stk .stk-peopleOpt{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:6px 10px;border:0;border-radius:8px;background:transparent;color:var(--apx-text);text-align:left;cursor:pointer}
+.stk .stk-peopleOpt:hover,.stk .stk-peopleOpt:focus-visible{background:var(--apx-mod-stock-soft)}
+.stk .stk-peopleOpt>span:last-child{display:grid;min-width:0}
+.stk .stk-peopleOpt strong{font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stk .stk-peopleOpt small{font-size:12px;color:var(--apx-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stk .stk-peopleNone{padding:10px;color:var(--apx-muted);font-size:13px}

@@ -45,8 +45,10 @@ export function createAccessManager({supabaseRequest}){
   let stockList={ids:null,expires:0,promise:null};
   async function stockMembers(){
     if(stockList.ids&&stockList.expires>Date.now())return stockList.ids;
-    if(!stockList.promise)stockList.promise=supabaseRequest("stk_acces",{query:"?select=effectif_id"})
-      .then(rows=>{stockList={ids:new Set((rows||[]).map(r=>String(r.effectif_id))),expires:Date.now()+20000,promise:null};return stockList.ids;})
+    // Les responsables et magasiniers désignés dans les paramètres d'un magasin ont aussi l'accès au module.
+    if(!stockList.promise)stockList.promise=Promise.all([supabaseRequest("stk_acces",{query:"?select=effectif_id"}),
+      supabaseRequest("stk_magasin_personnes",{query:"?select=effectif_id"}).catch(()=>[])])
+      .then(([rows,staff])=>{stockList={ids:new Set([...(rows||[]),...(staff||[])].map(r=>String(r.effectif_id))),expires:Date.now()+20000,promise:null};return stockList.ids;})
       .catch(e=>{stockList.promise=null;throw e;});
     return stockList.promise;
   }

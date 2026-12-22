@@ -12,7 +12,7 @@ import StockDashboard from "./StockDashboard.jsx";
 import {StockAnalysis} from "./StockAnalysis.jsx";
 import {StockPlan} from "./StockPlan.jsx";
 import {StockCategories} from "./StockCategories.jsx";
-import {UnitPicker} from "./UnitPicker.jsx";
+import {UnitPicker,PeoplePicker} from "./UnitPicker.jsx";
 import {StockBons} from "./StockBons.jsx";
 import {localisationName} from "../locationModel.js";
 import {stockDemandeSeule} from "../accessPolicy.js";
@@ -207,7 +207,7 @@ function Movements({api,ctx,pieces,openPiece}){
 // ---------- Magasins (création libre, affectation multiple aux unités) ----------
 function Warehouses({api,ctx,reloadCtx,go}){
   const [edit,setEdit]=useState(null),[place,setPlace]=useState(null),[msg,setMsg]=useState(null),[q,setQ]=useState("");
-  const list=ctx.magasins.filter(m=>(ctx.admin||ctx.mes_magasins.includes(m.id))&&matches(q,m.code,m.nom,m.localisation,m.responsable_nom,m.unites.join(" ")));
+  const list=ctx.magasins.filter(m=>(ctx.admin||ctx.mes_magasins.includes(m.id))&&matches(q,m.code,m.nom,m.localisation,m.responsable_nom,(m.responsables||[]).concat(m.magasiniers||[]).map(p=>p.nom).join(" "),m.unites.join(" ")));
   return <section className="stk-panel">
     <div className="stk-toolbar"><div className="stk-search"><Search/><input placeholder="Code, nom, unité…" value={q} onChange={e=>setQ(e.target.value)}/></div>
       <ExcelTools api={api} sheet="magasins" canImport={ctx.droits.stock_magasins.create} onImported={reloadCtx}/>
@@ -217,7 +217,8 @@ function Warehouses({api,ctx,reloadCtx,go}){
     <div className="stk-cards">{list.map(m=><article key={m.id} className={"stk-card"+(m.statut==="Inactif"?" off":"")}>
       <header><span className="stk-code">{m.code}</span><Badge value={m.statut}/>{ctx.mes_magasins.includes(m.id)&&<span className="stk-badge info">Mes unités</span>}</header>
       <h3>{m.nom}</h3>{m.description&&<p>{m.description}</p>}
-      <dl><dt>Localisation</dt><dd>{m.localisation||"—"}</dd><dt>Responsable</dt><dd>{m.responsable_nom||"—"}</dd>
+      <dl><dt>Localisation</dt><dd>{m.localisation||"—"}</dd><dt>Responsables</dt><dd>{(m.responsables||[]).length?m.responsables.map(p=><span key={p.id} className="stk-chip">{p.nom||"—"}</span>):(m.responsable_nom||"—")}</dd>
+        <dt>Magasiniers</dt><dd>{(m.magasiniers||[]).length?m.magasiniers.map(p=><span key={p.id} className="stk-chip">{p.nom||"—"}</span>):"—"}</dd>
         <dt>Unités</dt><dd>{m.unites.length?m.unites.map(u=><span key={u} className="stk-chip">{u}</span>):"Aucune unité affectée"}</dd>
         <dt>Emplacements</dt><dd>{m.emplacements.length?m.emplacements.map(e=><span key={e.id} className={"stk-chip"+(e.actif===false?" off":"")}>{e.code}</span>):"—"}</dd></dl>
       <footer>{ctx.droits.stock_magasins.edit&&<button type="button" className="stk-mini" onClick={()=>setEdit(m)}><Pencil/> Modifier</button>}
@@ -229,8 +230,10 @@ function Warehouses({api,ctx,reloadCtx,go}){
   </section>;
 }
 function WarehouseForm({api,ctx,initial,onClose,onDone}){
-  const [d,setD]=useState({...initial,unites:[...(initial.unites||[])]}),[busy,setBusy]=useState(false),[err,setErr]=useState(""),[people,setPeople]=useState([]);
-  useEffect(()=>{api("/api/settings/access").then(r=>setPeople((r.people||[]).filter(p=>p.actif!==false))).catch(()=>{});},[]);
+  const [d,setD]=useState({...initial,unites:[...(initial.unites||[])],
+    responsables:initial.responsables?[...initial.responsables]:initial.responsable_id?[{id:initial.responsable_id,nom:initial.responsable_nom||""}]:[],
+    magasiniers:[...(initial.magasiniers||[])]}),[busy,setBusy]=useState(false),[err,setErr]=useState(""),[people,setPeople]=useState([]);
+  useEffect(()=>{api("/api/stock/magasins-personnes").then(r=>setPeople(Array.isArray(r)?r:[])).catch(()=>{});},[]);
   const toggle=u=>setD({...d,unites:d.unites.includes(u)?d.unites.filter(x=>x!==u):[...d.unites,u]});
   const submit=async()=>{setBusy(true);setErr("");try{
     await api(d.id?"/api/stock/magasins/"+d.id:"/api/stock/magasins",{method:d.id?"PUT":"POST",body:JSON.stringify(d)});
@@ -241,10 +244,11 @@ function WarehouseForm({api,ctx,initial,onClose,onDone}){
       <Field label="Code magasin"><input value={d.code||""} disabled={Boolean(d.id)} onChange={e=>setD({...d,code:e.target.value.toUpperCase()})} required maxLength={30} placeholder="ex. MAG-STERILE-01"/></Field>
       <Field label="Nom"><input value={d.nom||""} onChange={e=>setD({...d,nom:e.target.value})} required maxLength={120}/></Field>
       <Field label="Localisation physique"><input value={d.localisation||""} onChange={e=>setD({...d,localisation:e.target.value})} maxLength={200}/></Field>
-      <Field label="Responsable">{people.length?<select value={d.responsable_id||""} onChange={e=>{const p=people.find(x=>x.id===e.target.value);setD({...d,responsable_id:e.target.value,responsable_nom:p?[p.nom,p.prenom].filter(Boolean).join(" "):""});}}>
-        <option value="">—</option>{people.map(p=><option key={p.id} value={p.id}>{p.nom} {p.prenom} {p.fonction?"· "+p.fonction:""}</option>)}</select>
-        :<input value={d.responsable_nom||""} onChange={e=>setD({...d,responsable_nom:e.target.value})}/>}</Field>
       <Field label="Statut"><select value={d.statut} onChange={e=>setD({...d,statut:e.target.value})}><option>Actif</option><option>Inactif</option></select></Field>
+      <div className="stk-field full"><span>Responsables du magasin</span><small>Ils approuvent les demandes de pièces de ce magasin. Le premier de la liste est le responsable principal.</small>
+        <PeoplePicker people={people} value={d.responsables} onChange={v=>setD(x=>({...x,responsables:v}))} label="Responsables du magasin" emptyLabel="Aucun responsable"/></div>
+      <div className="stk-field full"><span>Magasiniers</span><small>Ils ont accès au module Stock et valident la sortie des pièces une fois la demande approuvée.</small>
+        <PeoplePicker people={people} value={d.magasiniers} onChange={v=>setD(x=>({...x,magasiniers:v}))} label="Magasiniers" emptyLabel="Aucun magasinier"/></div>
       <Field label="Description" full><textarea rows={2} value={d.description||""} onChange={e=>setD({...d,description:e.target.value})}/></Field>
       <div className="stk-field full"><span>Unités affectées</span><small>Un magasin peut servir plusieurs unités, et une unité peut avoir plusieurs magasins. L'affectation donne l'accès aux opérations.</small>
         <UnitPicker units={ctx.unites} value={d.unites} onChange={v=>setD(x=>({...x,unites:v}))} emptyLabel="Aucune unité affectée"/></div>

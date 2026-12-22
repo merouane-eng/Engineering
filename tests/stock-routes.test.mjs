@@ -333,6 +333,13 @@ test("bonRights : approbateur = lead de l'unité, magasinier = droit Modifier su
   assert.equal(bonRights(ok,{...base,magasinier:true}).servir,true);
   assert.equal(bonRights(ok,{...base,magasinier:true,magasinIds:new Set([2])}).servir,false);
   assert.equal(bonRights(ok,{...base,responsableDe:new Set([1])}).servir,true);
+  // Responsable du magasin : approuve (sauf son propre bon) ; magasinier désigné : sort après approbation seulement.
+  assert.equal(bonRights(bon,{...base,units:new Set(),responsableDe:new Set([1])}).approuver,true);
+  assert.equal(bonRights({...bon,demandeur_id:"x"},{...base,responsableDe:new Set([1])}).approuver,false);
+  assert.equal(bonRights(bon,{...base,magasinierDe:new Set([1])}).servir,false);
+  assert.equal(bonRights(bon,{...base,magasinierDe:new Set([1])}).approuver,false);
+  assert.equal(bonRights(ok,{...base,magasinIds:new Set(),magasinierDe:new Set([1])}).servir,true);
+  assert.equal(bonRights(ok,{...base,magasinierDe:new Set([2])}).servir,false);
 });
 
 test("Excel stock : modèle avec instructions, import des pièces et du stock initial, réimport ignoré", async()=>{
