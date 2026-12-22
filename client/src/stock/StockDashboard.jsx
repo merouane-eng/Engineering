@@ -1,8 +1,9 @@
 // Tableau de bord du module Stock : centre d'actions, santé du stock, besoins PM à venir, risques de rupture.
 import React,{useEffect,useMemo,useRef,useState} from "react";
-import {SlidersHorizontal,RotateCcw,BarChart3,LineChart,Warehouse,Tags,ClipboardList,PackageMinus,Truck,PackageCheck,ClipboardCheck,CalendarClock,PackageX,ShoppingCart,ShieldCheck,Gauge,Moon,CheckCircle2,AlertTriangle,ArrowUpRight,Hourglass,Layers,Coins,CalendarRange,TrendingUp,Package} from "lucide-react";
-import {fmt,money,dateOnly,Notice,CRITICITE_LABELS} from "./stockShared.jsx";
-import {SERIES,P,grads,MonthBars,Flow,Ranked,Donut} from "./stockCharts.jsx";
+import {SlidersHorizontal,RotateCcw,Warehouse,Tags,Boxes,ShieldAlert,Activity,Signal,ClipboardList,PackageMinus,Truck,PackageCheck,ClipboardCheck,CalendarClock,PackageX,ShoppingCart,ShieldCheck,Gauge,Moon,CheckCircle2,AlertTriangle,ArrowUpRight,Hourglass,Layers,Coins,CalendarRange,TrendingUp,Package} from "lucide-react";
+import {fmt,money,dateOnly,Notice,CRITICITE_LABELS,CRITICITE_DEFS} from "./stockShared.jsx";
+import {SERIES,P,month} from "./stockCharts.jsx";
+import {TrendArea,FlowArea,HBars,Ring} from "./dashCharts.jsx";
 
 // Couleurs de la santé du catalogue (anneau et légende).
 const SANTE_C={rupture:"var(--apx-danger)",critique:"var(--apx-warning-solid)",attention:"var(--apx-warning)",surstock:"var(--apx-primary)",dormant:"var(--apx-secondary)",ok:"var(--apx-success)"};
@@ -16,13 +17,12 @@ const qs=f=>{const p=new URLSearchParams();for(const k of ["magasin","categorie"
 
 export default function StockDashboard({api,ctx,go,openPiece}){
   const [a,setA]=useState(null),[x,setX]=useState(null),[o,setO]=useState(null),[err,setErr]=useState("");
-  const [f,setF]=useState(readF),[busy,setBusy]=useState(false),[chart,setChart]=useState(()=>localStorage.getItem("stk_dash_graph")||"bars"),[rep,setRep]=useState("categorie");
+  const [f,setF]=useState(readF),[busy,setBusy]=useState(false),[metric,setMetric]=useState("qte"),[rep,setRep]=useState("categorie");
   const seq=useRef(0);
   useEffect(()=>{api("/api/stock/actions").then(setA).catch(e=>setErr(e.message));},[]);
   useEffect(()=>{localStorage.setItem(FKEY,JSON.stringify(f));const n=++seq.current,q=qs(f);setBusy(true);
     Promise.all([api("/api/stock/analyse"+q),api("/api/stock/overview"+q).catch(()=>null)]).then(([ana,ov])=>{if(n!==seq.current)return;setX(ana);setO(ov);setErr("");})
       .catch(e=>{if(n===seq.current)setErr(e.message);}).finally(()=>{if(n===seq.current)setBusy(false);});},[f.magasin,f.categorie,f.criticite,f.mois]);
-  useEffect(()=>{localStorage.setItem("stk_dash_graph",chart);},[chart]);
   const mags=useMemo(()=>(ctx?.magasins||[]).filter(m=>m.statut==="Actif"&&(ctx.admin||(ctx.mes_magasins||[]).includes(m.id))),[ctx]);
   const cats=useMemo(()=>(ctx?.categories||[]).filter(c=>!c.parent_id),[ctx]);
   const set=(k,v)=>setF(p=>({...p,[k]:v}));
@@ -32,14 +32,18 @@ export default function StockDashboard({api,ctx,go,openPiece}){
   if(err&&!x)return <Notice message={{err}}/>;
   if(!a||!x)return <div className="stk-dash"><div className="stk-skel"/><div className="stk-skel tall"/></div>;
   const mois=Number(o?.periode_mois||f.mois),per=mois+" derniers mois";
+  const mag=mags.find(m=>String(m.id)===f.magasin),cat=cats.find(k=>String(k.id)===f.categorie);
   const filtres=<section className="stk-dashFilters" aria-label="Filtres du tableau de bord">
-    <span className="ttl"><SlidersHorizontal/> Filtres{actifs>0&&<b>{actifs}</b>}</span>
-    <label><span>Magasin</span><select value={f.magasin} onChange={e=>set("magasin",e.target.value)}><option value="">Tous mes magasins</option>{mags.map(m=><option key={m.id} value={m.id}>{m.code}{m.nom&&m.nom!==m.code?" — "+m.nom:""}</option>)}</select></label>
-    <label><span>Catégorie</span><select value={f.categorie} onChange={e=>set("categorie",e.target.value)}><option value="">Toutes</option>{cats.map(k=><option key={k.id} value={k.id}>{k.nom}</option>)}</select></label>
-    <div className="grp"><span>Criticité</span><div className="stk-seg" role="group" aria-label="Criticité">{[["","Toutes"],...Object.entries(CRITICITE_LABELS)].map(([v,l])=><button key={l} type="button" aria-pressed={f.criticite===v} className={f.criticite===v?"on":""} onClick={()=>set("criticite",v)}>{l}</button>)}</div></div>
-    <div className="grp"><span>Période</span><div className="stk-seg" role="group" aria-label="Période des graphiques">{["3","6","12"].map(v=><button key={v} type="button" aria-pressed={f.mois===v} className={f.mois===v?"on":""} onClick={()=>set("mois",v)}>{v} mois</button>)}</div></div>
-    {(actifs>0||f.mois!=="6")&&<button type="button" className="reset" onClick={()=>setF(F0)}><RotateCcw/> Réinitialiser</button>}
-    {busy&&<span className="stk-dashBusy" role="status">Mise à jour…</span>}
+    <div className="fHead"><span className="ttl"><SlidersHorizontal/> Filtres{actifs>0&&<b>{actifs}</b>}</span>
+      <span className="fSum">{[mag?mag.code:"Tous mes magasins",cat?cat.nom:"Toutes catégories",f.criticite?"Classe "+CRITICITE_LABELS[f.criticite]:"Classes A, B, C",f.mois+" mois"].map((t,i)=><span key={i}>{t}</span>)}</span>
+      {busy&&<span className="stk-dashBusy" role="status">Mise à jour…</span>}
+      {(actifs>0||f.mois!=="6")&&<button type="button" className="reset" onClick={()=>setF(F0)}><RotateCcw/> Réinitialiser</button>}</div>
+    <div className="fGrid">
+      <label className="fField"><span><Warehouse/> Magasin</span><select value={f.magasin} onChange={e=>set("magasin",e.target.value)}><option value="">Tous mes magasins</option>{mags.map(m=><option key={m.id} value={m.id}>{m.code}{m.nom&&m.nom!==m.code?" — "+m.nom:""}</option>)}</select></label>
+      <label className="fField"><span><Tags/> Catégorie</span><select value={f.categorie} onChange={e=>set("categorie",e.target.value)}><option value="">Toutes</option>{cats.map(k=><option key={k.id} value={k.id}>{k.nom}</option>)}</select></label>
+      <div className="fField"><span><ShieldAlert/> Criticité</span><div className="stk-seg" role="group" aria-label="Criticité">{[["","Toutes"],...Object.entries(CRITICITE_LABELS)].map(([v,l])=><button key={l} type="button" aria-pressed={f.criticite===v} className={(f.criticite===v?"on ":"")+(v?"crit-"+l.toLowerCase():"")} onClick={()=>set("criticite",v)}>{l}</button>)}</div></div>
+      <div className="fField"><span><CalendarRange/> Période</span><div className="stk-seg" role="group" aria-label="Période des graphiques">{["3","6","12"].map(v=><button key={v} type="button" aria-pressed={f.mois===v} className={f.mois===v?"on":""} onClick={()=>set("mois",v)}>{v} mois</button>)}</div></div>
+    </div>
   </section>;
   const s=x.synthese;
   const actions=[
@@ -58,7 +62,11 @@ export default function StockDashboard({api,ctx,go,openPiece}){
   const reappro=x.pieces.filter(p=>p.a_reapprovisionner>0).sort((p,q)=>(p.couverture_jours??-1)-(q.couverture_jours??-1)).slice(0,8);
   const total=Object.values(s.sante).reduce((t,v)=>t+v,0)||1;
   // Criticité saisie sur la fiche pièce (A = Haute, B = Moyenne, C = Basse), comme dans le catalogue et l'Excel.
-  const crit=Object.entries(CRITICITE_LABELS).map(([v,l])=>[l,x.pieces.filter(p=>(p.criticite||"Moyenne")===v).length]);
+  const crit=Object.entries(CRITICITE_LABELS).map(([v,l])=>[v,l,x.pieces.filter(p=>(p.criticite||"Moyenne")===v).length]),critTot=crit.reduce((t,r)=>t+r[2],0)||1;
+  const serie=metric==="cout"&&c?c.par_mois:o?.consommation,rowSum=r=>Number(r.WO||0)+Number(r.PM||0)+Number(r.Autre||0);
+  const tot=(serie||[]).reduce((t,r)=>t+rowSum(r),0),peak=(serie||[]).reduce((b,r)=>!b||rowSum(r)>rowSum(b)?r:b,null);
+  const fv=v=>metric==="cout"?money(v,true):fmt(Math.round(v*10)/10);
+  const flowIn=(o?.historique||[]).reduce((t,r)=>t+Number(r.entrees||0),0),flowOut=(o?.historique||[]).reduce((t,r)=>t+Number(r.sorties||0),0);
   const fk=qs(f);
   return <div className={"stk-dash stk-anim"+(busy?" isBusy":"")}>
     {filtres}
@@ -74,44 +82,49 @@ export default function StockDashboard({api,ctx,go,openPiece}){
       ["Mois précédent",money(c.precedent),c.evolution==null?"Pas de comparaison":(c.evolution>0?"+":"")+c.evolution+" % ce mois-ci",TrendingUp,c.evolution==null?"":c.evolution>0?"up":"down"],
       ["Depuis janvier",money(c.annee),"Prix renseignés : "+c.prix_renseignes+" / "+c.pieces_actives+" pièces",CalendarRange,""]].map(([l,v,sub,Icon,trend])=>
       <div key={l} className="stk-costSeg"><span className="ic"><Icon/></span><div><span>{l}</span><strong>{v}</strong><small className={trend}>{sub}</small></div></div>)}</section>}
-    {grads()}
-    <section className="stk-dashGrid wide" key={"g"+fk+chart}>
-      <article className="stk-card2 chart">
-        <header><div><h3>Consommation de pièces</h3><span>Quantités sorties, {per}{o?" · "+fmt(sumConso(o.consommation))+" pièce(s)":""}</span></div>
-          <div className="stk-chartTools"><Legend items={SERIES}/><div className="stk-seg sm" role="group" aria-label="Type de graphique">
-            <button type="button" aria-pressed={chart==="bars"} className={chart==="bars"?"on":""} onClick={()=>setChart("bars")} title="Barres"><BarChart3/><span className="sr">Barres</span></button>
-            <button type="button" aria-pressed={chart==="area"} className={chart==="area"?"on":""} onClick={()=>setChart("area")} title="Courbes"><LineChart/><span className="sr">Courbes</span></button></div></div></header>
-        {o?<MonthBars data={o.consommation} unit="pièce(s)" variant={chart}/>:<div className="stk-skel"/>}
+    <section className="stk-dGrid dMain" key={"g"+fk+metric}>
+      <article className="stk-card2 stk-dCard">
+        <header><div><h3>{metric==="cout"?"Coût de maintenance (pièces)":"Consommation de pièces"}</h3><span>{per+(metric==="cout"?", en DA":", quantités sorties")}</span></div>
+          {c&&<div className="stk-seg sm" role="group" aria-label="Mesure"><button type="button" aria-pressed={metric==="qte"} className={metric==="qte"?"on":""} onClick={()=>setMetric("qte")}>Quantités</button><button type="button" aria-pressed={metric==="cout"} className={metric==="cout"?"on":""} onClick={()=>setMetric("cout")}>Coût DA</button></div>}</header>
+        {serie?<>
+          <div className="stk-dStats">{[["Total",fv(tot)],["Moyenne / mois",fv(tot/Math.max(1,serie.length))],["Mois le plus haut",peak&&tot?month(peak.mois)+" · "+fv(rowSum(peak)):"—"]].map(([l,v])=><div key={l}><span>{l}</span><strong>{v}</strong></div>)}
+            <div className="stk-dLegend">{SERIES.map(([l,col],i)=><span key={l}><i style={{background:col}}/>{l}<b>{fv(serie.reduce((t,r)=>t+Number(r[["WO","PM","Autre"][i]]||0),0))}</b></span>)}</div></div>
+          <TrendArea data={serie} money={metric==="cout"} series={[["WO","WO",P.wo],["PM","PM",P.pm],["Autre","Autres sorties",P.autre]]}/></>:<div className="stk-skel"/>}
       </article>
-      <article className="stk-card2">
+      <article className="stk-card2 stk-dCard">
         <header><div><h3>Santé du catalogue</h3><span>{s.pieces} pièce(s) actives</span></div><button type="button" onClick={()=>go("analyse")}>Analyse <ArrowUpRight/></button></header>
-        <div className="stk-santeWrap"><div className="stk-santeBox"><Donut data={Object.entries(s.sante).map(([k,n])=>({name:SANTE[k][0],value:n,color:SANTE_C[k]}))} center={fmt(s.pieces)} sub="pièces" height={176}/>
-          <ul className="stk-santeList">{Object.entries(s.sante).map(([k,n])=><li key={k}><i style={{background:SANTE_C[k]}}/><span>{SANTE[k][0]}</span><b>{n}</b><small>{Math.round(n/total*100)} %</small></li>)}</ul></div></div>
-        <h4 className="stk-critTitle">Criticité des pièces</h4>
-        <div className="stk-abc">{crit.map(([c,n])=><div key={c} className={"abc-"+c}><strong>{c}</strong><span>{fmt(n)} pièce(s)</span><small>{c==="A"?"La plus critique":c==="B"?"Criticité moyenne":"Faible criticité"}</small></div>)}</div>
+        <div className="stk-dHealth"><Ring data={Object.entries(s.sante).map(([k,n])=>({name:SANTE[k][0],value:n,color:SANTE_C[k]}))} center={fmt(s.pieces)} sub="pièces" size={176}/>
+          <ul className="stk-dHealthList">{Object.entries(s.sante).map(([k,n])=><li key={k}><i style={{background:SANTE_C[k]}}/><span>{SANTE[k][0]}</span><b>{fmt(n)}</b>
+            <em><u style={{width:Math.round(n/total*100)+"%",background:SANTE_C[k]}}/></em><small>{Math.round(n/total*100)} %</small></li>)}</ul></div>
       </article>
     </section>
-    {c&&<section className="stk-dashGrid wide" key={"c"+fk+chart}>
-      <article className="stk-card2 chart">
-        <header><div><h3>Coût de maintenance (pièces)</h3><span>{per}, en DA · {money(sumConso(c.par_mois),true)}</span></div><Legend items={SERIES}/></header>
-        <MonthBars data={c.par_mois} money variant={chart}/>
+    <section className="stk-dGrid trio" key={"t"+fk}>
+      <article className="stk-card2 stk-dCard">
+        <header><div><h3>Classification A / B / C</h3><span>Criticité saisie sur la fiche pièce</span></div></header>
+        <div className="stk-abcCards">{crit.map(([v,l,n])=>{const pct=Math.round(n/critTot*100);return <button type="button" key={v} className={"stk-abcCard crit-"+l.toLowerCase()+(f.criticite===v?" on":"")} onClick={()=>set("criticite",f.criticite===v?"":v)} aria-pressed={f.criticite===v} title={CRITICITE_DEFS[v][2]}>
+          <span className="lt">{l}</span><span className="tx"><strong>{fmt(n)} <small>pièce(s)</small></strong><small>{CRITICITE_DEFS[v][1]}</small></span>
+          <span className="pc"><b>{pct} %</b><em><u style={{width:pct+"%"}}/></em></span></button>;})}</div>
       </article>
-      <article className="stk-card2">
-        <header><div><h3>Coût par équipement</h3><span>Top 8, {per}</span></div></header>
-        <Ranked rows={c.par_machine} k="machine" v="cout" tone="violet" fmtV={v=>money(v,true)} empty="Aucun coût rattaché à une machine."/>
-      </article>
-    </section>}
-    <section className="stk-dashGrid wide" key={"f"+fk}>
-      <article className="stk-card2 chart">
-        <header><div><h3>Entrées et sorties</h3><span>30 derniers jours{o?" · +"+fmt(o.historique.reduce((t,r)=>t+Number(r.entrees||0),0))+" / −"+fmt(o.historique.reduce((t,r)=>t+Number(r.sorties||0),0)):""}</span></div><Legend items={[["Entrées",P.in],["Sorties",P.out]]}/></header>
-        {o?<Flow data={o.historique}/>:<div className="stk-skel"/>}
-      </article>
-      <article className="stk-card2">
-        <header><div><h3>Répartition du stock</h3><span>Quantité physique</span></div>
+      <article className="stk-card2 stk-dCard">
+        <header><div><h3>Répartition du stock</h3><span>Quantité physique, top 8</span></div>
           <div className="stk-seg sm" role="group" aria-label="Répartition par">
-            <button type="button" aria-pressed={rep==="categorie"} className={rep==="categorie"?"on":""} onClick={()=>setRep("categorie")} title="Par catégorie"><Tags/><span>Catégorie</span></button>
-            <button type="button" aria-pressed={rep==="magasin"} className={rep==="magasin"?"on":""} onClick={()=>setRep("magasin")} title="Par magasin"><Warehouse/><span>Magasin</span></button></div></header>
-        {o?<Ranked key={rep} rows={rep==="categorie"?o.par_categorie:o.par_magasin} k={rep} v="quantite" tone="blue" fmtV={v=>fmt(v)} empty="Aucun stock pour ces filtres."/>:<div className="stk-skel"/>}
+            <button type="button" aria-pressed={rep==="categorie"} className={rep==="categorie"?"on":""} onClick={()=>setRep("categorie")}>Catégorie</button>
+            <button type="button" aria-pressed={rep==="magasin"} className={rep==="magasin"?"on":""} onClick={()=>setRep("magasin")}>Magasin</button></div></header>
+        {o?<HBars key={rep} rows={rep==="categorie"?o.par_categorie:o.par_magasin} k={rep} v="quantite" color="var(--apx-chart-1)" empty="Aucun stock pour ces filtres."/>:<div className="stk-skel"/>}
+      </article>
+      {c?<article className="stk-card2 stk-dCard">
+        <header><div><h3>Coût par équipement</h3><span>Top 8, {per}</span></div></header>
+        <HBars rows={c.par_machine} k="machine" v="cout" color="var(--apx-chart-5)" fmtV={v=>money(v,true)} empty="Aucun coût rattaché à une machine sur la période."/>
+      </article>:<article className="stk-card2 stk-dCard">
+        <header><div><h3>Consommation par équipement</h3><span>Top 8, {per}</span></div></header>
+        {o?<HBars rows={o.par_machine} k="machine" v="quantite" color="var(--apx-chart-5)" empty="Aucune sortie rattachée à une machine sur la période."/>:<div className="stk-skel"/>}
+      </article>}
+    </section>
+    <section className="stk-dGrid solo" key={"f"+fk}>
+      <article className="stk-card2 stk-dCard">
+        <header><div><h3>Entrées et sorties</h3><span>30 derniers jours, quantités par jour</span></div>
+          {o&&<div className="stk-dLegend inline">{[["Entrées","var(--apx-success)",flowIn,"+"],["Sorties","var(--apx-danger)",flowOut,"−"],["Solde","var(--apx-muted)",flowIn-flowOut,flowIn-flowOut>=0?"+":"−"]].map(([l,col,v,sg])=><span key={l}><i style={{background:col}}/>{l}<b>{sg}{fmt(Math.abs(v))}</b></span>)}</div>}</header>
+        {o?<FlowArea data={o.historique}/>:<div className="stk-skel"/>}
       </article>
     </section>
     <section className="stk-dashGrid">
