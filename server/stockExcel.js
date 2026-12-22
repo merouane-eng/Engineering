@@ -31,7 +31,7 @@ export const SHEETS={
     ["sous_categorie","Sous-catégorie",false,"Nom de la sous-catégorie (créée sous la catégorie si besoin).","Roulements"],
     ["fabricant","Fabricant",false,"","SKF"],["ref_fabricant","Réf. fabricant",false,"","6205-2RSH"],["modele","Modèle",false,"",""],
     ["unite_mesure","Unité de mesure",false,"Pièce, Kg, Litre, Mètre… (Pièce par défaut).","Pièce"],
-    ["criticite","Criticité",false,"Haute, Moyenne ou Basse.","Haute"],
+    ["criticite","Criticité",false,"A, B ou C (A = la plus critique).","A"],
     ["stock_min","Stock minimum",false,"Nombre ≥ 0.","4"],
     ["prix_unitaire","Prix unitaire (DA)",false,"Facultatif. Sert au calcul du coût de maintenance. Laissez vide si inconnu.","2500"],
     ["unites","Unités",false,"Codes des unités séparés par des virgules (vide = commune à toutes).","U1, U4"],
@@ -95,7 +95,7 @@ export function registerStockExcel(app,h){
         const m=mag.get(Number(p.magasin_id)),e=m?.emplacements.find(x=>x.id===Number(p.emplacement_id));
         const ss=soldes.filter(x=>x.piece_id===p.id&&(isAdmin(user)||s.ids.has(x.magasin_id))),phys=ss.reduce((a,x)=>a+Number(x.qte_physique||0),0),res=ss.reduce((a,x)=>a+Number(x.qte_reservee||0),0);
         return {reference:p.reference,designation:p.designation,categorie:top?.nom||"",sous_categorie:p.sous_categorie||(c?.parent_id?c.nom:""),fabricant:p.fabricant,ref_fabricant:p.ref_fabricant,modele:p.modele,
-          unite_mesure:p.unite,criticite:p.criticite,stock_min:p.stock_min,prix_unitaire:p.prix_unitaire??"",unites:pieceUnits(p).join(", "),magasin:m?.code||"",emplacement:e?.code||"",
+          unite_mesure:p.unite,criticite:({Haute:"A",Moyenne:"B",Basse:"C"})[p.criticite]||p.criticite,stock_min:p.stock_min,prix_unitaire:p.prix_unitaire??"",unites:pieceUnits(p).join(", "),magasin:m?.code||"",emplacement:e?.code||"",
           machines:links.filter(l=>l.piece_id===p.id).map(l=>l.machine_tag).join(", "),qte_initiale:"",description:p.description,actif:p.actif===false?"Non":"Oui",disponible:phys-res,reservee:res};});
     }
     if(key==="stock"){
@@ -283,7 +283,7 @@ export function registerStockExcel(app,h){
         const min=txt(v.stock_min)?num(v.stock_min):0;if(!(min>=0))throw new Error("Stock minimum invalide.");
         const pu=txt(v.prix_unitaire)?Math.round(num(String(v.prix_unitaire).replace(/\s/g,"").replace(",","."))*100)/100:null;
         if(pu!=null&&!(pu>=0))throw new Error("Prix unitaire invalide.");
-        const crit=["Haute","Moyenne","Basse"].find(c=>c.toLowerCase()===txt(v.criticite).toLowerCase())||"Moyenne";
+        const crit=({a:"Haute",b:"Moyenne",c:"Basse"})[txt(v.criticite).toLowerCase()]||["Haute","Moyenne","Basse"].find(c=>c.toLowerCase()===txt(v.criticite).toLowerCase())||"Moyenne";
         const body={designation,categorie_id:top?.id||null,sous_categorie:txt(v.sous_categorie,120)||null,fabricant:txt(v.fabricant,120)||null,ref_fabricant:txt(v.ref_fabricant,120)||null,
           modele:txt(v.modele,120)||null,unite:txt(v.unite_mesure,40)||"Pièce",criticite:crit,stock_min:min,...(txt(v.prix_unitaire)&&can(user,"stock_couts","edit")?{prix_unitaire:pu}:{}),description:txt(v.description,2000)||null,actif:yes(v.actif),
           unites_affectees:units,unite_affectee:units[0]||null,magasin_id:m?.id||null,emplacement_id:e?.id||null};

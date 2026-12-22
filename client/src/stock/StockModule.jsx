@@ -4,7 +4,7 @@ import React,{useEffect,useMemo,useState} from "react";
 import {PanelLeftClose,PanelLeftOpen,ChevronDown,Boxes,Package,Warehouse,ArrowLeftRight,ClipboardList,ClipboardCheck,BellRing,FileBarChart,Settings2,History,Plus,Search,RotateCcw,MapPin,Pencil,LayoutDashboard,BrainCircuit,CalendarClock,PackagePlus,Map as MapIcon,FolderTree,ShieldCheck} from "lucide-react";
 import "./stock.css";
 import {useRowLimit,RowLimitBar} from "../table/RowLimit.jsx";
-import {fmt,dateTime,matches,Modal,Badge,Notice,Field,PieceSelect,MagasinSelect,ExcelTools} from "./stockShared.jsx";
+import {fmt,dateTime,matches,Modal,Badge,Notice,Field,PieceSelect,MagasinSelect,ExcelTools,critLabel} from "./stockShared.jsx";
 import {PartsCatalogue,PartDetail} from "./StockParts.jsx";
 import {Requests,Transfers,Inventories} from "./StockOps.jsx";
 import {Alerts,Reports,StockSettings} from "./StockInsights.jsx";
@@ -133,7 +133,7 @@ function Balances({api,ctx,openPiece,pieces}){
       <tbody>{lim.visible.map(r=><tr key={r.piece_id+":"+r.magasin_id} className={r.disponible<=0?"stk-rowOut":r.disponible<r.stock_min?"stk-rowLow":""}>
         <td><button type="button" className="stk-link" onClick={()=>openPiece(r.piece_id)}>{r.reference}</button></td><td>{r.designation}<small>{r.categorie}</small></td><td>{magName(r.magasin_id)}</td>
         <td>{r.emplacements.map(e=><span className="stk-chip" key={e.emplacement_id}><MapPin/>{empName(r.magasin_id,e.emplacement_id)} · {fmt(e.qte)}</span>)}</td>
-        <td className="num">{fmt(r.physique)}</td><td className="num">{fmt(r.reservee)}</td><td className="num strong">{fmt(r.disponible)} <small>{r.unite}</small></td><td><Badge value={r.criticite}/></td>
+        <td className="num">{fmt(r.physique)}</td><td className="num">{fmt(r.reservee)}</td><td className="num strong">{fmt(r.disponible)} <small>{r.unite}</small></td><td><Badge value={r.criticite} label={critLabel(r.criticite)}/></td>
         <td>{ctx.droits.stock_mouvements.create&&ctx.mes_magasins.includes(r.magasin_id)&&<button type="button" className="stk-mini" onClick={()=>setMoving({type:"SORTIE",piece_id:r.piece_id,magasin_id:r.magasin_id})}>Mouvement</button>}</td>
       </tr>)}</tbody></table></div></>}
     {moving&&<MovementForm api={api} ctx={ctx} pieces={pieces} initial={moving} onClose={()=>setMoving(null)} onDone={m=>{setMoving(null);setMsg({ok:m});load();}}/>}

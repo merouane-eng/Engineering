@@ -1027,7 +1027,7 @@ export function registerStockRoutes(app,deps){
       return {titre:"Stock par magasin",colonnes:["Magasin","Référence","Désignation","Catégorie","Physique","Réservé","Disponible","Unité"],lignes:rows.sort((a,b)=>String(a[0]).localeCompare(b[0])||String(a[1]).localeCompare(b[1]))};
     }
     if(type==="categorie"){
-      const rows=o.pieces.filter(p=>p.actif!==false).map(p=>{const t=o.totals.get(p.id)||{physique:0,reservee:0,disponible:0};return [cat.get(p.categorie_id)||"Sans catégorie",p.reference,p.designation,t.physique,t.reservee,t.disponible,p.stock_min,p.criticite];});
+      const rows=o.pieces.filter(p=>p.actif!==false).map(p=>{const t=o.totals.get(p.id)||{physique:0,reservee:0,disponible:0};return [cat.get(p.categorie_id)||"Sans catégorie",p.reference,p.designation,t.physique,t.reservee,t.disponible,p.stock_min,({Haute:"A",Moyenne:"B",Basse:"C"})[p.criticite]||p.criticite];});
       return {titre:"Stock par catégorie",colonnes:["Catégorie","Référence","Désignation","Physique","Réservé","Disponible","Stock min","Criticité"],lignes:rows.sort((a,b)=>a[0].localeCompare(b[0]))};
     }
     if(type==="equipement"){

@@ -3,7 +3,7 @@ import React,{useEffect,useMemo,useState} from "react";
 import {Search,Plus,Package,Pencil,QrCode,Printer,Download,Trash2,Link2,FileText,Wrench,MapPin,Users,ClipboardList,LayoutGrid,List,ChevronLeft,ChevronRight,ChevronsLeft,ChevronsRight} from "lucide-react";
 import {localisationName} from "../locationModel.js";
 import {UnitPicker} from "./UnitPicker.jsx";
-import {fmt,money,dateTime,matches,Modal,Badge,Notice,Field,ExcelTools} from "./stockShared.jsx";
+import {fmt,money,dateTime,matches,Modal,Badge,Notice,Field,ExcelTools,critLabel,CritOptions} from "./stockShared.jsx";
 import {partQrDataUrl,partUrl} from "../qr/qrModel.js";
 import {printQrLabels,LABEL_SIZES,sizeHint} from "../qr/qrLabels.js";
 import "../qr/qr.css";
@@ -82,7 +82,7 @@ export function PartsCatalogue({api,ctx,pieces,reloadPieces,openPiece}){
       <div className="stk-search"><Search/><input placeholder="Référence, désignation, fabricant, machine…" value={q} onChange={e=>setQ(e.target.value)}/></div>
       <select value={cat} onChange={e=>setCat(e.target.value)}><option value="">Toutes catégories</option>{ctx.categories.filter(c=>!c.parent_id).map(c=><React.Fragment key={c.id}><option value={c.id}>{c.nom}</option>
         {ctx.categories.filter(x=>Number(x.parent_id)===c.id).map(x=><option key={x.id} value={x.id}>   └ {x.nom}</option>)}</React.Fragment>)}</select>
-      <select value={crit} onChange={e=>setCrit(e.target.value)}><option value="">Toute criticité</option><option>Haute</option><option>Moyenne</option><option>Basse</option></select>
+      <select value={crit} onChange={e=>setCrit(e.target.value)}><option value="">Toute criticité</option><CritOptions/></select>
       <select value={etat} onChange={e=>setEtat(e.target.value)}><option value="">Tous les états</option><option>Disponible</option><option>Sous le minimum</option><option>Rupture</option></select>
       <select value={unit} onChange={e=>setUnit(e.target.value)} aria-label="Unité"><option value="">Toutes unités</option><option value="-">Pièces communes</option>{units.map(u=><option key={u} value={u}>{unitName(u)}</option>)}</select>
       <select value={mag} onChange={e=>setMag(e.target.value)} aria-label="Magasin"><option value="">Tous magasins</option>{ctx.magasins.filter(m=>ctx.admin||ctx.mes_magasins.includes(m.id)).map(m=><option key={m.id} value={m.id}>{m.code}</option>)}</select>
@@ -135,7 +135,7 @@ function PartTable({items,ctx,sel,toggle,setMany,openPiece}){
       <td className="num strong">{fmt(p.disponible)} <small>{p.unite||"Pièce"}</small></td>
       <td className="num">{fmt(p.stock_min)}</td>
       <td><span className={"stk-badge "+tone}>{s}</span></td>
-      <td><span className={"stk-crit c-"+(p.criticite||"Moyenne")}>{p.criticite||"Moyenne"}</span></td>
+      <td><span className={"stk-crit c-"+(p.criticite||"Moyenne")}>{critLabel(p.criticite)}</span></td>
     </tr>;})}</tbody></table></div>;
 }
 
@@ -162,7 +162,7 @@ function PartCard({p,ctx,qr,selected,onToggle,onOpen}){
       <div className="stk-pcardBar" aria-hidden="true"><i style={{width:pct+"%"}}/>{min>0&&<em style={{left:Math.min(100,min/scale*100)+"%"}}/>}</div>
     </div>
     <footer className="stk-pcardFoot">
-      <span className={"stk-crit c-"+(p.criticite||"Moyenne")}>{p.criticite||"Moyenne"}</span>
+      <span className={"stk-crit c-"+(p.criticite||"Moyenne")} title="Criticité">{critLabel(p.criticite)}</span>
       {u.length>0&&<span className="stk-chip" title={"Unités : "+u.join(", ")}><Users/>{u.length>2?u.slice(0,2).join(", ")+" +"+(u.length-2):u.join(", ")}</span>}
       {place&&<span className="stk-chip" title="Magasin dédié"><MapPin/>{place}</span>}
       {p.machines.length>0&&<span className="stk-chip"><Wrench/>{p.machines.length}</span>}
@@ -212,7 +212,7 @@ export function PartForm({api,ctx,initial,onClose,onDone}){
       <Field label="Modèle"><input value={d.modele||""} onChange={e=>set("modele",e.target.value)}/></Field>
       <Field label="Unité de mesure"><select value={d.unite||"Pièce"} onChange={e=>set("unite",e.target.value)}>{ctx.unites_mesure.filter(u=>u.actif!==false||u.code===d.unite).map(u=><option key={u.code} value={u.code}>{u.libelle}</option>)}</select></Field>
       <Field label="N° de série (facultatif)"><input value={d.numero_serie||""} onChange={e=>set("numero_serie",e.target.value)}/></Field>
-      <Field label="Criticité"><select value={d.criticite} onChange={e=>set("criticite",e.target.value)}><option>Haute</option><option>Moyenne</option><option>Basse</option></select></Field>
+      <Field label="Criticité"><select value={d.criticite} onChange={e=>set("criticite",e.target.value)}><CritOptions/></select></Field>
       <Field label="Description technique" full><textarea rows={3} value={d.description||""} onChange={e=>set("description",e.target.value)}/></Field>
     </div>
     <h4 className="stk-formTitle">Unités et magasin dédiés</h4>
@@ -275,7 +275,7 @@ export function PartDetail({api,ctx,id,reference,onClose,reloadPieces,onNavigate
     <div className="stk-detailHead">
       {p.image_url?<img className="stk-detailImg" src={p.image_url} alt=""/>:<span className="stk-partIcon big"><Package/></span>}
       <div className="stk-detailInfo">
-        <div className="stk-chips"><span className={"stk-badge "+tone}>{s}</span><Badge value={p.criticite}/>{p.actif===false&&<span className="stk-badge muted">Inactive</span>}</div>
+        <div className="stk-chips"><span className={"stk-badge "+tone}>{s}</span><Badge value={p.criticite} label={"Criticité "+critLabel(p.criticite)}/>{p.actif===false&&<span className="stk-badge muted">Inactive</span>}</div>
         <dl><dt>Catégorie</dt><dd>{[p.categorie,p.sous_categorie].filter(Boolean).join(" / ")||"—"}</dd><dt>Fabricant</dt><dd>{p.fabricant||"—"}</dd>
           <dt>Réf. fabricant</dt><dd>{p.ref_fabricant||"—"}</dd><dt>Modèle</dt><dd>{p.modele||"—"}</dd><dt>Unité de mesure</dt><dd>{p.unite}</dd>
           <dt>Unités dédiées</dt><dd>{unitsOf(p).length?unitsOf(p).map(u=>localisationName(u)||u).join(", "):"Commune à toutes"}</dd><dt>Magasin dédié</dt><dd>{placeLabel(p,ctx)||"—"}</dd>{p.numero_serie&&<><dt>N° série</dt><dd>{p.numero_serie}</dd></>}</dl>

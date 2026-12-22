@@ -27,7 +27,11 @@ export function Modal({title,onClose,onSubmit,children,submitLabel="Enregistrer"
 const TONES={"En attente":"warn","Validée":"ok","Rejetée":"bad","Clôturée":"muted","Annulée":"muted","Brouillon":"muted","En attente de validation":"warn",
   "Approuvé":"info","En transit":"info","Partiellement reçu":"warn","Reçu":"ok","Annulé":"muted","En cours":"info","Validé":"ok","Clôturé":"muted",
   Actif:"ok",Inactif:"muted",Haute:"bad",Moyenne:"warn",Basse:"info"};
-export const Badge=({value,tone})=><span className={"stk-badge "+(tone||TONES[value]||"muted")}>{value}</span>;
+export const Badge=({value,tone,label})=><span className={"stk-badge "+(tone||TONES[value]||"muted")}>{label??value}</span>;
+// Criticité affichée A / B / C (valeurs enregistrées inchangées : Haute / Moyenne / Basse).
+export const CRITICITE_LABELS={Haute:"A",Moyenne:"B",Basse:"C"};
+export const critLabel=v=>CRITICITE_LABELS[v||"Moyenne"]||v||"B";
+export const CritOptions=()=><>{Object.entries(CRITICITE_LABELS).map(([v,l])=><option key={v} value={v}>{l}</option>)}</>;
 
 export function Notice({message,onClose}){
   if(!message)return null;
