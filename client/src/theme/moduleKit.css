@@ -440,3 +440,66 @@
   .stk .stk-journalList li{grid-template-columns:auto minmax(0,1fr);row-gap:2px}
   .stk .stk-journalMeta{grid-column:2;justify-items:start;text-align:left;display:flex;gap:8px;flex-wrap:wrap}
 }
+
+/* Stock › Alertes : familles, groupes repliables, tableau */
+.stk .stk-alertsPage{display:grid;gap:16px}
+.stk .stk-alertFams{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.stk .stk-alertFam{display:grid;gap:10px;align-content:start;padding:14px;border:1px solid var(--apx-border);border-top:3px solid var(--fam);border-radius:14px;background:var(--apx-surface);min-width:0}
+.stk .stk-alertsPage{--fam:var(--apx-muted)}
+.stk .stk-alertsPage .fam-urgent{--fam:var(--apx-danger)}.stk .stk-alertsPage .fam-watch{--fam:var(--apx-warning)}.stk .stk-alertsPage .fam-optim{--fam:var(--apx-primary)}
+.stk .stk-alertFam header{text-align:left;display:flex;align-items:center;gap:10px}
+.stk .stk-alertFam header>div{flex:1;min-width:0}
+.stk .stk-alertFam h3{margin:0;font-size:14.5px}
+.stk .stk-alertFam header small{font-size:12px;color:var(--apx-muted)}
+.stk .stk-alertFam header strong{font-size:26px;line-height:1;color:var(--fam);font-variant-numeric:tabular-nums}
+.stk .stk-alertFam.isEmpty header strong{color:var(--apx-muted)}
+.stk .stk-famDot{flex:none;width:10px;height:10px;border-radius:50%;background:var(--fam)}
+.stk .stk-famTypes{display:grid;gap:4px}
+.stk .stk-famTypes button{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:36px;padding:0 10px;border:1px solid transparent;border-radius:8px;background:color-mix(in srgb,var(--fam) 6%,transparent);color:var(--apx-text);font-size:13px;cursor:pointer;text-align:left}
+.stk .stk-famTypes button b{font-variant-numeric:tabular-nums}
+.stk .stk-famTypes button:hover:not(:disabled),.stk .stk-famTypes button:focus-visible{border-color:color-mix(in srgb,var(--fam) 40%,transparent)}
+.stk .stk-famTypes button.on{border-color:var(--fam);background:color-mix(in srgb,var(--fam) 14%,transparent);font-weight:700}
+.stk .stk-famTypes button:disabled{opacity:.5;cursor:default}
+.stk .stk-alertTools{align-items:center}
+.stk .stk-alertTools .stk-check{margin:0;font-size:13px}
+.stk .stk-alertAll{margin-left:auto}
+.stk .stk-alertGroups{display:grid;gap:12px}
+.stk .stk-alertGroup{border:1px solid var(--apx-border);border-left:3px solid var(--fam);border-radius:12px;background:var(--apx-surface);overflow:hidden}
+.stk .stk-alertGroupHead{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:8px 14px;border:0;background:transparent;color:var(--apx-text);cursor:pointer;text-align:left}
+.stk .stk-alertGroupHead:hover,.stk .stk-alertGroupHead:focus-visible{background:color-mix(in srgb,var(--fam) 6%,transparent)}
+.stk .stk-alertGroupHead h4{margin:0;font-size:14px}
+.stk .stk-alertCount{min-width:24px;padding:1px 8px;border-radius:999px;background:color-mix(in srgb,var(--fam) 16%,transparent);color:var(--apx-text);font-size:12.5px;font-weight:700;text-align:center}
+.stk .stk-alertToggle{margin-left:auto;display:inline-flex;align-items:center;gap:4px;font-size:12.5px;font-weight:600;color:var(--apx-muted)}
+.stk .stk-alertToggle svg,.stk .stk-alertMore svg{width:15px;height:15px}
+.stk .stk-alertTable{border:0;border-top:1px solid var(--apx-border);border-radius:0;margin:0}
+.stk .stk-alertTable td small{display:block;font-size:12px;color:var(--apx-muted)}
+.stk .stk-alertTable b.bad{color:var(--apx-danger)}
+.stk .stk-alertAct{text-align:right;width:1%}
+.stk .stk-critTag{display:inline-grid;place-items:center;min-width:24px;height:22px;padding:0 6px;border-radius:6px;font-weight:800;font-size:12px;color:var(--apx-surface)}
+.stk .stk-critTag.crit-a{background:var(--apx-danger)}.stk .stk-critTag.crit-b{background:var(--apx-warning)}.stk .stk-critTag.crit-c{background:var(--apx-success)}
+.stk .stk-alertMore{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:40px;border:0;border-top:1px solid var(--apx-border);background:transparent;color:var(--apx-primary);font-weight:600;font-size:13px;cursor:pointer}
+.stk .stk-alertMore:hover,.stk .stk-alertMore:focus-visible{background:color-mix(in srgb,var(--apx-primary) 6%,transparent)}
+.stk .stk-alertHelp{font-size:13px;color:var(--apx-muted)}
+.stk .stk-alertHelp summary{cursor:pointer;font-weight:600;color:var(--apx-text);min-height:32px;display:flex;align-items:center}
+.stk .stk-alertHelp p{margin:6px 0 0;max-width:80ch;line-height:1.5}
+@media (max-width:980px){.stk .stk-alertFams{grid-template-columns:minmax(0,1fr)}.stk .stk-famTypes{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+@media (max-width:700px){
+  .stk .stk-alertAll{margin-left:0}
+  .stk .stk-alertTable table{min-width:0!important}
+  .stk .stk-alertTable table,.stk .stk-alertTable tbody,.stk .stk-alertTable tr,.stk .stk-alertTable td{display:block;width:auto}
+  .stk .stk-alertTable thead{display:none}
+  .stk .stk-alertTable tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:10px 14px;border-top:1px solid var(--apx-border)}
+  .stk .stk-alertTable tr:first-child{border-top:0}
+  .stk .stk-alertTable td{padding:0!important;border:0!important;text-align:left;background:transparent!important;overflow:visible!important;text-overflow:clip!important;white-space:normal!important;max-width:none!important;min-width:0!important;box-shadow:none!important;border-bottom:0!important}
+  .stk .stk-alertTable td::after{content:none!important}
+  .stk .stk-alertTable tr{background:transparent!important}
+  .stk .stk-alertTable td[data-label="Pièce"]{grid-column:1}
+  .stk .stk-alertTable td[data-label="Criticité"]{grid-column:2;grid-row:1;justify-self:end}
+  .stk .stk-alertTable td[data-label="Détail"]{grid-column:1/-1;font-size:13px;color:var(--apx-muted)}
+  .stk .stk-alertTable td[data-label="Disponible"],.stk .stk-alertTable td[data-label="Minimum"]{display:inline-flex;gap:4px;font-size:13px}
+  .stk .stk-alertTable td[data-label="Disponible"]::before{content:"Dispo";color:var(--apx-muted)}
+  .stk .stk-alertTable td[data-label="Minimum"]::before{content:"Min";color:var(--apx-muted)}
+  .stk .stk-alertTable td[data-label="Minimum"]{grid-column:2;justify-self:end}
+  .stk .stk-alertAct{grid-column:1/-1;text-align:left;width:auto}
+  .stk .stk-alertAct .stk-mini{width:100%;justify-content:center}
+}

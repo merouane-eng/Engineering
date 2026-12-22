@@ -1,24 +1,61 @@
 // Alertes intelligentes, rapports (Excel / PDF via impression) et paramètres du stock (catégories, unités, journal).
 import React,{useEffect,useState} from "react";
-import {BellRing,FileSpreadsheet,Printer,Plus,Tags,Ruler,ScrollText,AlertTriangle,Gauge,Coins,RefreshCw,ShieldCheck,Search} from "lucide-react";
-import {fmt,dateTime,Badge,Notice,Field,download} from "./stockShared.jsx";
+import {BellRing,FileSpreadsheet,Printer,Plus,Tags,Ruler,ScrollText,AlertTriangle,Gauge,Coins,RefreshCw,ShieldCheck,Search,X,ChevronDown,ChevronUp} from "lucide-react";
+import {fmt,dateTime,Badge,Notice,Field,download,critLabel} from "./stockShared.jsx";
 import {useRowLimit,RowLimitBar} from "../table/RowLimit.jsx";
 
+// Alertes : familles (urgent / à surveiller / optimisation), groupes par type repliables, 5 lignes puis « Afficher tout ».
+const ALERT_TYPES=[["rupture","Ruptures","urgent"],["besoin_pm","Besoins PM non couverts","urgent"],["minimum","Sous minimum","watch"],
+  ["rupture_prevue","Rupture prévue < 15 j","watch"],["consommation","Consommation inhabituelle","watch"],["surstock","Surstock","optim"],["dormant","Dormantes","optim"]];
+const ALERT_FAMILIES=[["urgent","Urgent","À traiter tout de suite"],["watch","À surveiller","Risque de rupture prochaine"],["optim","Optimisation","Stock immobilisé"]];
+const GROUP_LIMIT=5;
 export function Alerts({api,openPiece}){
-  const [rows,setRows]=useState(null),[err,setErr]=useState(""),[code,setCode]=useState("");
+  const [rows,setRows]=useState(null),[err,setErr]=useState(""),[code,setCode]=useState(""),[q,setQ]=useState(""),[crit,setCrit]=useState(false),
+    [closed,setClosed]=useState(()=>new Set()),[full,setFull]=useState(()=>new Set());
   useEffect(()=>{api("/api/stock/alertes").then(setRows).catch(e=>setErr(e.message));},[]);
   if(err)return <Notice message={{err}}/>;
   if(!rows)return <div className="stk-skel tall"/>;
-  const codes=[["rupture","Ruptures"],["minimum","Sous minimum"],["consommation","Consommation inhabituelle"],["besoin_pm","Besoins PM non couverts"],["rupture_prevue","Rupture prévue < 15 j"],["surstock","Surstock"],["dormant","Dormantes"]];
-  const list=rows.filter(a=>!code||a.code===code);
-  return <section className="stk-panel">
-    <div className="stk-alertSummary">{codes.map(([k,l])=>{const n=rows.filter(a=>a.code===k).length;return <button type="button" key={k} className={"a-"+k+(code===k?" active":"")} onClick={()=>setCode(code===k?"":k)}><strong>{n}</strong><span>{l}</span></button>;})}</div>
-    <p className="stk-meta">Les alertes sont calculées sur le stock disponible (physique − réservé), la consommation réelle WO/PM (30 derniers jours comparés à la moyenne des 6 mois précédents) et les kits des PM planifiées.</p>
-    {!list.length?<div className="stk-empty"><BellRing/>Aucune alerte.</div>:
-    <div className="stk-alertList">{list.map((a,i)=><button type="button" key={i} className={"stk-alert lvl"+a.niveau} onClick={()=>openPiece(a.piece_id)}>
-      <AlertTriangle/><div><strong>{a.reference} — {a.designation}</strong><span>{a.label}</span></div>
-      <div className="stk-alertNums"><span>Dispo <b>{fmt(a.disponible)}</b></span>{a.stock_min>0&&<span>Min {fmt(a.stock_min)}</span>}</div>
-      {a.critique&&<span className="stk-badge bad">Critique</span>}</button>)}</div>}
+  const count=k=>rows.filter(a=>a.code===k).length;
+  const list=rows.filter(a=>(!code||a.code===code)&&(!crit||a.critique)&&(!q||(a.reference+" "+a.designation).toLowerCase().includes(q.toLowerCase())));
+  const groups=ALERT_TYPES.map(([k,l,f])=>({k,l,f,items:list.filter(a=>a.code===k)})).filter(g=>g.items.length);
+  const flip=(set,setter,k)=>setter(s=>{const n=new Set(s);n.has(k)?n.delete(k):n.add(k);return n;});
+  const allClosed=groups.length>0&&groups.every(g=>closed.has(g.k));
+  return <section className="stk-panel stk-alertsPage">
+    <div className="stk-alertFams">{ALERT_FAMILIES.map(([f,l,sub])=>{const types=ALERT_TYPES.filter(t=>t[2]===f),n=types.reduce((t,[k])=>t+count(k),0);
+      return <article key={f} className={"stk-alertFam fam-"+f+(n?"":" isEmpty")}>
+        <header><span className="stk-famDot" aria-hidden="true"/><div><h3>{l}</h3><small>{sub}</small></div><strong>{n}</strong></header>
+        <div className="stk-famTypes">{types.map(([k,tl])=><button type="button" key={k} aria-pressed={code===k} className={code===k?"on":""} disabled={!count(k)&&code!==k}
+          onClick={()=>setCode(code===k?"":k)}><span>{tl}</span><b>{count(k)}</b></button>)}</div></article>;})}</div>
+
+    <div className="stk-toolbar wrap stk-alertTools">
+      <div className="stk-search"><Search/><input value={q} onChange={e=>setQ(e.target.value)} placeholder="Référence ou désignation…" aria-label="Chercher une alerte"/></div>
+      <label className="stk-check"><input type="checkbox" checked={crit} onChange={e=>setCrit(e.target.checked)}/> Pièces critiques (A) seulement</label>
+      {code&&<button type="button" className="stk-mini" onClick={()=>setCode("")}><X/> {ALERT_TYPES.find(t=>t[0]===code)?.[1]}</button>}
+      {groups.length>0&&<button type="button" className="stk-mini stk-alertAll" onClick={()=>setClosed(allClosed?new Set():new Set(groups.map(g=>g.k)))}>
+        {allClosed?<><ChevronDown/> Tout afficher</>:<><ChevronUp/> Tout réduire</>}</button>}
+    </div>
+
+    {!groups.length?<div className="stk-empty"><BellRing/>{rows.length?"Aucune alerte ne correspond aux filtres.":"Aucune alerte : le stock est en ordre."}</div>:
+    <div className="stk-alertGroups">{groups.map(g=>{const open=!closed.has(g.k),all=full.has(g.k),shown=all?g.items:g.items.slice(0,GROUP_LIMIT);
+      return <section key={g.k} className={"stk-alertGroup fam-"+g.f+(open?"":" closed")}>
+        <button type="button" className="stk-alertGroupHead" aria-expanded={open} onClick={()=>flip(closed,setClosed,g.k)}>
+          <span className="stk-famDot" aria-hidden="true"/><h4>{g.l}</h4><span className="stk-alertCount">{g.items.length}</span>
+          <span className="stk-alertToggle">{open?<><ChevronUp/> Réduire</>:<><ChevronDown/> Afficher</>}</span></button>
+        {open&&<><div className="tableWrap stk-table stk-alertTable"><table>
+          <thead><tr><th>Pièce</th><th>Détail</th><th className="num">Disponible</th><th className="num">Minimum</th><th>Criticité</th><th/></tr></thead>
+          <tbody>{shown.map((a,i)=><tr key={a.piece_id+"-"+i} className={"lvl"+a.niveau}>
+            <td data-label="Pièce"><strong>{a.reference}</strong><small>{a.designation}</small></td>
+            <td data-label="Détail">{a.label}</td>
+            <td className="num" data-label="Disponible"><b className={Number(a.disponible)<=0?"bad":""}>{fmt(a.disponible)}</b></td>
+            <td className="num" data-label="Minimum">{a.stock_min>0?fmt(a.stock_min):"—"}</td>
+            <td data-label="Criticité"><span className={"stk-critTag crit-"+critLabel(a.criticite).toLowerCase()}>{critLabel(a.criticite)}</span></td>
+            <td className="stk-alertAct"><button type="button" className="stk-mini" onClick={()=>openPiece(a.piece_id)}>Ouvrir</button></td></tr>)}</tbody></table></div>
+          {g.items.length>GROUP_LIMIT&&<button type="button" className="stk-alertMore" onClick={()=>flip(full,setFull,g.k)}>
+            {all?<><ChevronUp/> Réduire à {GROUP_LIMIT} lignes</>:<><ChevronDown/> Afficher tout ({g.items.length})</>}</button>}</>}
+      </section>;})}</div>}
+
+    <details className="stk-alertHelp"><summary>Comment les alertes sont-elles calculées ?</summary>
+      <p>Les alertes sont calculées sur le stock disponible (physique − réservé), la consommation réelle WO/PM (30 derniers jours comparés à la moyenne des 6 mois précédents) et les kits des PM planifiées. Les réglages se trouvent dans Stock › Paramètres › Analyse.</p></details>
   </section>;
 }
 
