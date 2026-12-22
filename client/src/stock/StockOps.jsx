@@ -140,7 +140,7 @@ function TransferForm({api,ctx,pieces,onClose,onDone}){
   const submit=async(soumettre)=>{setBusy(true);setErr("");try{await api("/api/stock/transferts",{method:"POST",body:JSON.stringify({...d,soumettre})});onDone(soumettre?"Transfert créé et envoyé en validation.":"Brouillon de transfert enregistré.");}catch(e){setErr(e.message);}finally{setBusy(false);}};
   return <Modal title="Nouveau transfert entre magasins" onClose={onClose} onSubmit={()=>submit(true)} busy={busy} submitLabel="Créer et soumettre" wide>
     {err&&<Notice message={{err}}/>}
-    <div className="stk-form"><Field label="Magasin source"><MagasinSelect magasins={ctx.magasins} value={d.source_magasin_id} onChange={v=>setD({...d,source_magasin_id:v})} required/></Field>
+    <div className="stk-form"><Field label="Magasin source"><MagasinSelect magasins={ctx.magasins} only={ctx.admin?undefined:ctx.mes_magasins} value={d.source_magasin_id} onChange={v=>setD({...d,source_magasin_id:v})} required/></Field>
       <Field label="Magasin destination"><MagasinSelect magasins={ctx.magasins.filter(m=>String(m.id)!==String(d.source_magasin_id))} value={d.dest_magasin_id} onChange={v=>setD({...d,dest_magasin_id:v})} required/></Field></div>
     <div className="stk-lines">{d.lignes.map((l,i)=><div className="stk-line" key={i}><PieceSelect pieces={pieces} value={l.piece_id} onChange={v=>setD({...d,lignes:d.lignes.map((x,j)=>j===i?{...x,piece_id:v}:x)})} required/>
       <input type="number" min="0.01" step="any" value={l.quantite} onChange={e=>setD({...d,lignes:d.lignes.map((x,j)=>j===i?{...x,quantite:e.target.value}:x)})} aria-label="Quantité"/>

@@ -94,7 +94,10 @@ export function registerNotificationRoutes(app,deps){
   async function readStates(id,keys){
     if(tablesReady===false||!keys.length)return new Map();
     try{
-      const rows=await supabaseRequest(STATE_TABLE,{query:"?select=cle,lu_at,push_envoye_at&effectif_id=eq."+encodeURIComponent(id)});
+      let rows;
+      // masque_at = notification supprimée par l'utilisateur (colonne additive ; repli si elle manque).
+      try{rows=await supabaseRequest(STATE_TABLE,{query:"?select=cle,lu_at,push_envoye_at,masque_at&effectif_id=eq."+encodeURIComponent(id)});}
+      catch{rows=await supabaseRequest(STATE_TABLE,{query:"?select=cle,lu_at,push_envoye_at&effectif_id=eq."+encodeURIComponent(id)});}
       tablesReady=true;
       return new Map(rows.map(r=>[r.cle,r]));
     }catch{tablesReady=false;return new Map();}
@@ -160,7 +163,7 @@ export function registerNotificationRoutes(app,deps){
       const id=userId(req.user);
       const items=await itemsFor(req.user);
       const states=await readStates(id,items.map(i=>i.cle));
-      const list=items.map(item=>({...item,lu:Boolean(states.get(item.cle)?.lu_at)}));
+      const list=items.filter(item=>!states.get(item.cle)?.masque_at).map(item=>({...item,lu:Boolean(states.get(item.cle)?.lu_at)}));
       await sweep();
       res.set("Cache-Control","no-store");
       res.json({items:list,nonLues:list.filter(i=>!i.lu).length,serveurEtat:tablesReady===true,push:{disponible:pushReady&&tablesReady===true,cle:pushReady?publicKey:""}});
@@ -171,6 +174,15 @@ export function registerNotificationRoutes(app,deps){
     const id=userId(req.user);
     const keys=(Array.isArray(req.body?.cles)?req.body.cles:[]).map(String).filter(Boolean).slice(0,300);
     const ok=await upsertStates(keys.map(cle=>({effectif_id:id,cle,lu_at:new Date().toISOString()})));
+    res.json({ok});
+  });
+
+  // Supprime définitivement (masque) des notifications déjà lues pour l'utilisateur connecté.
+  app.post("/api/notifications/supprimer",requireAuth,async(req,res)=>{
+    const id=userId(req.user);
+    const keys=(Array.isArray(req.body?.cles)?req.body.cles:[]).map(String).filter(Boolean).slice(0,300);
+    const at=new Date().toISOString();
+    const ok=await upsertStates(keys.map(cle=>({effectif_id:id,cle,lu_at:at,masque_at:at})));
     res.json({ok});
   });
 

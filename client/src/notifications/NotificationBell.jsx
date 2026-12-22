@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Bell, BellRing, Volume2, VolumeX, CheckCheck, AlertTriangle, ClipboardCheck, Clock3, Wrench, X, Smartphone, Package } from "lucide-react";
+import { Bell, BellRing, Volume2, VolumeX, CheckCheck, AlertTriangle, ClipboardCheck, Clock3, Wrench, X, Smartphone, Package, Trash2 } from "lucide-react";
 import { playNotificationSound, unlockAudio } from "./sounds.js";
 import "./notifications.css";
 
@@ -81,6 +81,15 @@ export default function NotificationBell({ api, onNavigate }) {
     const next = new Set(localRead); keys.forEach(k => next.add(k)); setLocalRead(next); writeLocal(READ_KEY, next);
     api("/api/notifications/lu", { method: "POST", body: JSON.stringify({ cles: keys }) }).catch(() => {});
   };
+  // Suppression définitive des notifications déjà lues (elles ne reviennent plus pour cet utilisateur).
+  const readItems = items.filter(isRead);
+  const removeRead = async () => {
+    if (!readItems.length) return;
+    if (!window.confirm("Supprimer définitivement les " + readItems.length + " notification(s) déjà lue(s) ?")) return;
+    const keys = readItems.map(i => i.cle);
+    setData(d => ({ ...d, items: (d.items || []).filter(i => !keys.includes(i.cle)) }));
+    api("/api/notifications/supprimer", { method: "POST", body: JSON.stringify({ cles: keys }) }).catch(() => load());
+  };
   const openItem = item => { markRead([item.cle]); setOpen(false); onNavigate?.(item.link?.module, item.link?.preset); };
   const toggleSound = () => { const next = !sound; setSound(next); localStorage.setItem(SOUND_KEY, next ? "on" : "off"); if (next) playNotificationSound("info"); };
   const enablePush = async () => {
@@ -116,6 +125,7 @@ export default function NotificationBell({ api, onNavigate }) {
         <div><strong>Notifications</strong><small><span>{unread.length}</span> <span>non lue(s)</span></small></div>
         <button type="button" title={sound ? "Couper le son" : "Activer le son"} aria-label={sound ? "Couper le son" : "Activer le son"} onClick={toggleSound}>{sound ? <Volume2 /> : <VolumeX />}</button>
         <button type="button" title="Tout marquer comme lu" aria-label="Tout marquer comme lu" onClick={() => markRead(unread.map(i => i.cle))}><CheckCheck /></button>
+        {data.serveurEtat && readItems.length > 0 && <button type="button" className="notifDelete" title="Supprimer les notifications lues" aria-label="Supprimer les notifications lues" onClick={removeRead}><Trash2 /></button>}
         <button type="button" aria-label="Fermer" onClick={() => setOpen(false)}><X /></button>
       </header>
       {pushState !== "unsupported" && <div className="notifPush">

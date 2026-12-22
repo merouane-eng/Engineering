@@ -4,6 +4,7 @@
 import crypto from "node:crypto";
 import {makeXlsx} from "./excel.js";
 import {isClosedPanne} from "../client/src/panneStatus.js";
+import {stockModuleVisible} from "../client/src/accessPolicy.js";
 import {registerBonRoutes} from "./stockBons.js";
 import {registerStockExcel} from "./stockExcel.js";
 import {settingsFrom,pmNeeds,analyzePieces,summarize,sortBySante,kitFor} from "./stockIntelligence.js";
@@ -134,7 +135,9 @@ export function isPieceVisible(p,units,magIds,withStock){
   const u=pieceUnits(p),m=Number(p.magasin_id)||null;
   if(withStock?.has(Number(p.id)))return true;
   if(!u.length&&!m)return !withStock;
-  return Boolean(u.some(x=>units.has(x))||(m&&magIds.has(m)));
+  // 22 déc (demande de Merouane) : une pièce rangée dans un magasin n'est vue que par les unités de ce magasin.
+  if(m)return magIds.has(m);
+  return u.some(x=>units.has(x));
 }
 export function categoryCycle(cats,id,parent){
   const byId=new Map(cats.map(c=>[Number(c.id),c]));
@@ -433,6 +436,9 @@ export function registerStockRoutes(app,deps){
       const pIds=ids(links.map(l=>l.piece_id));
       const [pieces,soldes,mags,moves]=await Promise.all([pIds.length?get("stk_pieces","?select=*&id="+inList(pIds)):[],pIds.length?get("stk_soldes","?select=*&piece_id="+inList(pIds)):[],
         get("stk_magasins","?select=id,code,nom"),get("stk_mouvements","?select=piece_id,type,quantite,cree_le&machine_tag=eq."+enc(tag)+"&order=cree_le.desc&limit=500")]);
+      // Hors admin : seulement le stock et les magasins des unités de l'utilisateur.
+      const s0=isAdmin(req.user)?null:await scope(req.user);
+      if(s0){const mine=soldes.filter(x=>s0.ids.has(Number(x.magasin_id)));soldes.length=0;soldes.push(...mine);}
       const totals=totalsByPiece(soldes),visible=await pieceVisibility(req.user);
       res.json(links.map(l=>{const p=pieces.find(x=>x.id===l.piece_id)||{};const parMag=new Map();
         for(const s of soldes.filter(s=>s.piece_id===l.piece_id)){const t=parMag.get(s.magasin_id)||0;parMag.set(s.magasin_id,t+num(s.qte_physique)-num(s.qte_reservee));}
@@ -1342,7 +1348,8 @@ export function registerStockRoutes(app,deps){
   registerStockExcel(app,{requireAuth,need,consult,can,get,all,post,patch,apply,scope,pieceVisibility,who,audit,isAdmin,allowedUnitsForUser,fail,supabaseRequest});
   // Notifications de la cloche : demandes de pièces + ruptures de pièces critiques (pour les responsables).
   async function notificationsFor(user){
-    if(!can(user,"stock","view"))return [];
+    // Notifications du stock réservées aux personnes qui ont le module Stock (admins + liste « Accès au module »).
+    if(!can(user,"stock","view")||!stockModuleVisible(user))return [];
     const items=can(user,"stock_bons","view")?await bonsApi.notifications(user).catch(()=>[]):[];
     if(isAdmin(user)||can(user,"stock_mouvements","edit")){
       try{const {pieces,totals}=await snapshot(user),visible=await pieceVisibility(user);

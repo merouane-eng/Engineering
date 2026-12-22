@@ -45,3 +45,6 @@
 .notifItem.stock .notifIcon{background:color-mix(in srgb,var(--apx-violet) 16%,transparent);color:#7c3aed}
 .notifItem.stock.alert .notifIcon{background:color-mix(in srgb,var(--apx-danger-solid) 14%,transparent);color:#d64545}
 .notifItem.stock:not(.read){box-shadow:inset 3px 0 0 #7c3aed}
+
+.notifPanel header .notifDelete{color:var(--apx-danger-text,#b42318)}
+.notifPanel header .notifDelete:hover{background:var(--apx-danger-soft,#fde8e8)}
