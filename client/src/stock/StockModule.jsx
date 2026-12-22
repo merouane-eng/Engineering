@@ -1,7 +1,7 @@
 // Module Stock intelligent (pièces de rechange) intégré à Engineering : une seule entrée de navigation,
 // une navigation interne regroupée (Pilotage, Stock, Opérations, Configuration).
 import React,{useEffect,useMemo,useState} from "react";
-import {PanelLeftClose,PanelLeftOpen,ChevronDown,Boxes,Package,Warehouse,ArrowLeftRight,ClipboardList,ClipboardCheck,BellRing,FileBarChart,Settings2,History,Plus,Search,RotateCcw,MapPin,Pencil,LayoutDashboard,BrainCircuit,CalendarClock,PackagePlus,Map as MapIcon,FolderTree,ShieldCheck} from "lucide-react";
+import {Boxes,Package,Warehouse,ArrowLeftRight,ClipboardList,ClipboardCheck,BellRing,FileBarChart,Settings2,History,Plus,Search,RotateCcw,MapPin,Pencil,LayoutDashboard,BrainCircuit,CalendarClock,PackagePlus,Map as MapIcon,FolderTree,ShieldCheck} from "lucide-react";
 import "./stock.css";
 import {useRowLimit,RowLimitBar} from "../table/RowLimit.jsx";
 import {fmt,dateTime,matches,Modal,Badge,Notice,Field,PieceSelect,MagasinSelect,ExcelTools,critLabel} from "./stockShared.jsx";
@@ -26,7 +26,7 @@ const GROUPS=[
   ["Configuration",[["magasins","Magasins",Warehouse,d=>d.stock_magasins.view],["categories","Catégories",FolderTree,d=>d.stock.view],["rapports","Rapports",FileBarChart,d=>d.stock.view],["parametres","Paramètres",Settings2,d=>d.stock.edit||d.stock_magasins.edit],["acces","Accès au module",ShieldCheck,(d,u)=>u?.role==="admin"]]]
 ];
 
-export default function StockModule({api,user,preset,onNavigate}){
+export default function StockModule({api,user,preset,onNavigate,tools}){
   const [ctx,setCtx]=useState(null),[error,setError]=useState("");
   const [tab,setTab]=useState(preset?.tab||"tableau");
   const [pieces,setPieces]=useState([]),[detail,setDetail]=useState(preset?.piece||null),[find,setFind]=useState(""),[moving,setMoving]=useState(null),[msg,setMsg]=useState(null);
@@ -35,8 +35,7 @@ export default function StockModule({api,user,preset,onNavigate}){
   const loadCounts=()=>api("/api/stock/actions").then(setCounts).catch(()=>{});
   useEffect(()=>{loadCounts();},[tab]);
   // Mobile : la puce active reste visible dans la barre de navigation défilante.
-  useEffect(()=>{const n=document.getElementById("stk-nav"),b=n?.querySelector("button.active");if(b&&n.scrollWidth>n.clientWidth)n.scrollLeft=b.offsetLeft-(n.clientWidth-b.offsetWidth)/2;},[tab,Boolean(ctx)]);
-  const toggleNav=()=>{const v=!collapsed;setCollapsed(v);localStorage.setItem("stk_nav_collapsed",v?"1":"0");};
+  useEffect(()=>{const n=document.querySelector(".stk-subTabs"),b=n?.querySelector("button.active");if(b&&n.scrollWidth>n.clientWidth)n.scrollLeft=b.offsetLeft-(n.clientWidth-b.offsetWidth)/2;},[tab,Boolean(ctx)]);
   const pick=(id,mag)=>{if(mag)setPlanFocus({magasin_id:mag,k:Date.now()});setTab(id);setDrawer(false);};
   const loadPieces=()=>api("/api/stock/pieces").then(setPieces).catch(e=>setError(e.message));
   useEffect(()=>{loadCtx();loadPieces();},[]);
@@ -60,8 +59,11 @@ export default function StockModule({api,user,preset,onNavigate}){
     transferts:(counts.transferts_a_approuver||0)+(counts.transferts_a_expedier||0)+(counts.transferts_a_recevoir||0),
     inventaires:(counts.inventaires_a_valider||0),alertes:counts.ruptures||0,analyse:counts.a_reapprovisionner||0};
   const tone={alertes:"bad",analyse:"warn"};
-  const CurrentIcon=flat.find(t=>t[0]===current)?.[2]||Boxes;
-  return <div className="stk">
+  // Navigation à deux niveaux : la rubrique (Pilotage, Stock, Opérations, Configuration) puis ses écrans.
+  const curGroup=groups.find(([,items])=>items.some(t=>t[0]===current))||groups[0];
+  const groupBadge=items=>items.reduce((t,[id])=>t+(badge[id]||0),0);
+  return <div className="stk stk-v3">
+    <div className="stk-head">
     <header className="stk-top">
       <div className="stk-topTitle"><span className="stk-logo"><Boxes/></span><div><span className="stk-eyebrow">Stock pièces de rechange</span><h1>{label}</h1></div></div>
       {!seule&&<><div className="stk-finder"><Search/><input placeholder="Trouver une pièce : référence, désignation, fabricant, machine…" value={find} onChange={e=>setFind(e.target.value)} aria-label="Rechercher une pièce"/>
@@ -72,15 +74,19 @@ export default function StockModule({api,user,preset,onNavigate}){
         {ctx.droits.stock_bons?.create&&<button type="button" className="stk-ghost" onClick={()=>{setReqPreset({nouvelle:true});setReqKey(k=>k+1);pick("bons");}}><ClipboardList/> Demander des pièces</button>}
         {ctx.droits.stock_mouvements.create&&<button type="button" className="primary" onClick={()=>setMoving({type:"ENTREE"})}><PackagePlus/> Mouvement</button>}
       </div>
+      {tools&&<div className="stk-topTools">{tools}</div>}
     </header>
-    <div className={"stk-layout"+(collapsed?" collapsed":"")}>
-      <button type="button" className="stk-navToggle" aria-expanded={drawer} aria-controls="stk-nav" onClick={()=>setDrawer(!drawer)}><CurrentIcon/><span>{label}</span>{badge[current]>0&&<em>{badge[current]}</em>}<ChevronDown className={drawer?"up":""}/></button>
-      <nav id="stk-nav" className={"stk-nav"+(drawer?" open":"")} aria-label="Sections du stock">
-        {groups.map(([g,items])=><div key={g} className="stk-navGroup"><span>{g}</span>
-          {items.map(([id,l,Icon])=><button key={id} type="button" title={collapsed?l:undefined} aria-current={current===id?"page":undefined} className={current===id?"active":""} onClick={()=>pick(id)}>
-            <Icon/><span className="stk-navLabel">{l}</span>{badge[id]>0&&<em className={tone[id]||""}>{badge[id]}</em>}</button>)}</div>)}
-        <button type="button" className="stk-collapse" onClick={toggleNav} aria-label={collapsed?"Déplier le menu":"Replier le menu"}>{collapsed?<PanelLeftOpen/>:<><PanelLeftClose/><span className="stk-navLabel">Replier le menu</span></>}</button>
-      </nav>
+    <nav id="stk-nav" className="stk-nav2" aria-label="Sections du stock">
+      {groups.length>1&&<div className="stk-groupTabs" role="tablist" aria-label="Rubriques">
+        {groups.map(([g,items])=>{const on=curGroup[0]===g,n=groupBadge(items);return <button key={g} type="button" role="tab" aria-selected={on} className={on?"active":""} onClick={()=>!on&&pick(items[0][0])}>{g}{n>0&&<em>{n}</em>}</button>;})}
+      </div>}
+      <div className="stk-subTabs">
+        {curGroup[1].map(([id,l,Icon])=><button key={id} type="button" aria-current={current===id?"page":undefined} className={current===id?"active":""} onClick={()=>pick(id)}>
+          <Icon/><span>{l}</span>{badge[id]>0&&<em className={tone[id]||""}>{badge[id]}</em>}</button>)}
+      </div>
+    </nav>
+    </div>
+    <div className="stk-layout2">
       <main className="stk-main">
         {error&&<Notice message={{err:error}} onClose={()=>setError("")}/>}
         <Notice message={msg} onClose={()=>setMsg(null)}/>

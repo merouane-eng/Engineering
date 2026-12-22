@@ -25,14 +25,14 @@ export function StockAnalysis({api,ctx,openPiece,reloadPieces}){
     <div className="stk-toolbar wrap">
       <div className="stk-search"><Search/><input placeholder="Référence, désignation, catégorie…" value={q} onChange={e=>setQ(e.target.value)}/></div>
       <select value={sante} onChange={e=>setSante(e.target.value)}><option value="">Toutes les santés</option>{Object.entries(SANTE).map(([k,[l]])=><option key={k} value={k}>{l} ({x.synthese.sante[k]})</option>)}</select>
-      <select value={classe} onChange={e=>setClasse(e.target.value)}><option value="">Classes A, B, C</option>{["A","B","C","—"].map(c=><option key={c} value={c}>{c==="—"?"Sans consommation":"Classe "+c}</option>)}</select>
+      <select value={classe} onChange={e=>setClasse(e.target.value)}><option value="">Classe de consommation</option>{["A","B","C","—"].map(c=><option key={c} value={c}>{c==="—"?"Sans consommation":"Classe "+c}</option>)}</select>
       <select value={only} onChange={e=>setOnly(e.target.value)}><option value="">Toutes les pièces</option><option value="reappro">À réapprovisionner</option><option value="seuils">Minimum à revoir</option></select>
       <button type="button" className="stk-ghost" onClick={()=>{setQ("");setSante("");setClasse("");setOnly("");}}><RotateCcw/> Effacer</button>
       <button type="button" className="stk-ghost" onClick={exportCsv}><FileSpreadsheet/> Export</button>
     </div>
     <Notice message={msg} onClose={()=>setMsg(null)}/>
     {!list.length?<div className="stk-empty">Aucune pièce pour ces filtres.</div>:
-    <><RowLimitBar state={lim} unit="pièce(s)"/><div className={"tableWrap stk-table"+(lim.expanded?" rl-scroll":"")}><table><thead><tr><th>Pièce</th><th>Santé</th><th>ABC</th><th className="num">Disponible</th><th className="num">Besoins PM</th><th className="num">Conso 90 j</th><th className="num">Couverture</th><th>Rupture estimée</th><th className="num">Minimum</th><th className="num">Min suggéré</th><th className="num">À réappro.</th><th/></tr></thead>
+    <><RowLimitBar state={lim} unit="pièce(s)"/><div className={"tableWrap stk-table"+(lim.expanded?" rl-scroll":"")}><table><thead><tr><th>Pièce</th><th>Santé</th><th title="Classe ABC de consommation sur 12 mois (A = 80 % des sorties). À ne pas confondre avec la criticité.">Classe conso.</th><th className="num">Disponible</th><th className="num">Besoins PM</th><th className="num">Conso 90 j</th><th className="num">Couverture</th><th>Rupture estimée</th><th className="num">Minimum</th><th className="num">Min suggéré</th><th className="num">À réappro.</th><th/></tr></thead>
       <tbody>{lim.visible.map(r=><tr key={r.piece_id} className={r.sante==="rupture"||r.sante==="critique"?"stk-rowOut":r.sante==="attention"?"stk-rowLow":""}>
         <td><button type="button" className="stk-link" onClick={()=>openPiece(r.piece_id)}>{r.reference}</button><small>{r.designation}</small></td>
         <td><span className={"stk-badge "+SANTE[r.sante][1]}>{SANTE[r.sante][0]}</span></td><td><span className={"stk-abcTag c"+r.classe}>{r.classe}</span></td>

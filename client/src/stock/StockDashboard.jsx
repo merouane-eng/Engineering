@@ -1,7 +1,7 @@
 // Tableau de bord du module Stock : centre d'actions, santé du stock, besoins PM à venir, risques de rupture.
-import React,{useEffect,useState} from "react";
-import {ClipboardList,PackageMinus,Truck,PackageCheck,ClipboardCheck,CalendarClock,PackageX,ShoppingCart,ShieldCheck,Gauge,Moon,CheckCircle2,AlertTriangle,ArrowUpRight,Hourglass,Layers,Coins,CalendarRange,TrendingUp} from "lucide-react";
-import {fmt,money,dateOnly,Notice} from "./stockShared.jsx";
+import React,{useEffect,useRef,useState} from "react";
+import {ClipboardList,PackageMinus,Truck,PackageCheck,ClipboardCheck,CalendarClock,PackageX,ShoppingCart,ShieldCheck,Gauge,Moon,CheckCircle2,AlertTriangle,ArrowUpRight,Hourglass,Layers,Coins,CalendarRange,TrendingUp,Package} from "lucide-react";
+import {fmt,money,dateOnly,Notice,CRITICITE_LABELS} from "./stockShared.jsx";
 import {SERIES,P,grads,MonthBars,Flow,Ranked,Donut} from "./stockCharts.jsx";
 
 // Couleurs de la santé du catalogue (anneau et légende).
@@ -25,7 +25,7 @@ export default function StockDashboard({api,ctx,go,openPiece}){
     [a.transferts_a_recevoir,"Réceptions","Transferts en transit vers vos magasins",PackageCheck,"transferts","info"],
     [a.inventaires_a_valider+a.inventaires_en_cours,"Inventaires","En cours ou à valider",ClipboardCheck,"inventaires","info"]
   ].filter(r=>r[0]>0);
-  const health=[["Taux de service critiques",s.taux_service_critiques==null?"—":s.taux_service_critiques+" %","Pièces critiques disponibles",ShieldCheck,s.taux_service_critiques==null||s.taux_service_critiques>=95?"green":s.taux_service_critiques>=80?"amber":"red"],
+  const health=[["Pièces actives",s.pieces,"Catalogue de vos magasins",Package,"blue"],["Taux de service critiques",s.taux_service_critiques==null?"—":s.taux_service_critiques+" %","Pièces critiques disponibles",ShieldCheck,s.taux_service_critiques==null||s.taux_service_critiques>=95?"green":s.taux_service_critiques>=80?"amber":"red"],
     ["Couverture médiane",s.couverture_mediane==null?"—":s.couverture_mediane+" j","Selon la consommation réelle",Hourglass,"blue"],
     ["Ruptures",s.sante.rupture,"Disponible nul sur pièce suivie",PackageX,s.sante.rupture?"red":"green"],
     ["À réapprovisionner",s.a_reapprovisionner,"Sous le seuil ou besoin PM",ShoppingCart,s.a_reapprovisionner?"amber":"green"],
@@ -33,7 +33,10 @@ export default function StockDashboard({api,ctx,go,openPiece}){
   const risks=x.pieces.filter(p=>["rupture","critique","attention"].includes(p.sante)).slice(0,8);
   const reappro=x.pieces.filter(p=>p.a_reapprovisionner>0).sort((p,q)=>(p.couverture_jours??-1)-(q.couverture_jours??-1)).slice(0,8);
   const total=Object.values(s.sante).reduce((t,v)=>t+v,0)||1;
-  return <div className="stk-dash">
+  // Criticité saisie sur la fiche pièce (A = Haute, B = Moyenne, C = Basse), comme dans le catalogue et l'Excel.
+  const crit=Object.entries(CRITICITE_LABELS).map(([v,l])=>[l,x.pieces.filter(p=>(p.criticite||"Moyenne")===v).length]);
+  return <div className="stk-dash stk-anim">
+    <section className="stk-health stk-kpis">{health.map(([l,v,sub,Icon,tone],i)=><article key={l} className={"stk-hCard t-"+tone} style={{"--i":i}}><span className="stk-hIcon"><Icon/></span><div><span>{l}</span><strong><CountUp value={v}/></strong><small>{sub}</small></div></article>)}</section>
     <section className="stk-actionCenter">
       <header><h2>À faire maintenant</h2><span>{actions.length?actions.reduce((t,r)=>t+r[0],0)+" action(s) en attente":"Rien en attente"}</span></header>
       {actions.length?<div className="stk-actions">{actions.map(([n,l,sub,Icon,tab,tone])=><button key={l} type="button" className={"stk-action "+tone} onClick={()=>go(tab)}>
@@ -44,7 +47,6 @@ export default function StockDashboard({api,ctx,go,openPiece}){
       ["Mois précédent",money(c.precedent),c.evolution==null?"Pas de comparaison":(c.evolution>0?"+":"")+c.evolution+" % ce mois-ci",TrendingUp,c.evolution==null?"":c.evolution>0?"up":"down"],
       ["Depuis janvier",money(c.annee),"Prix renseignés : "+c.prix_renseignes+" / "+c.pieces_actives+" pièces",CalendarRange,""]].map(([l,v,sub,Icon,trend])=>
       <div key={l} className="stk-costSeg"><span className="ic"><Icon/></span><div><span>{l}</span><strong>{v}</strong><small className={trend}>{sub}</small></div></div>)}</section>}
-    <section className="stk-health">{health.map(([l,v,sub,Icon,tone])=><article key={l} className={"stk-hCard t-"+tone}><span className="stk-hIcon"><Icon/></span><div><span>{l}</span><strong>{v}</strong><small>{sub}</small></div></article>)}</section>
     {grads()}
     <section className="stk-dashGrid wide">
       <article className="stk-card2 chart">
@@ -55,7 +57,8 @@ export default function StockDashboard({api,ctx,go,openPiece}){
         <header><div><h3>Santé du catalogue</h3><span>{s.pieces} pièce(s) actives</span></div><button type="button" onClick={()=>go("analyse")}>Analyse <ArrowUpRight/></button></header>
         <div className="stk-santeWrap"><div className="stk-santeBox"><Donut data={Object.entries(s.sante).map(([k,n])=>({name:SANTE[k][0],value:n,color:SANTE_C[k]}))} center={fmt(s.pieces)} sub="pièces" height={176}/>
           <ul className="stk-santeList">{Object.entries(s.sante).map(([k,n])=><li key={k}><i style={{background:SANTE_C[k]}}/><span>{SANTE[k][0]}</span><b>{n}</b><small>{Math.round(n/total*100)} %</small></li>)}</ul></div></div>
-        <div className="stk-abc">{["A","B","C"].map(c=><div key={c} className={"abc-"+c}><strong>{c}</strong><span>{s.abc[c]} pièce(s)</span><small>{c==="A"?"80 % des consommations":c==="B"?"15 % suivants":"5 % restants"}</small></div>)}</div>
+        <h4 className="stk-critTitle">Criticité des pièces</h4>
+        <div className="stk-abc">{crit.map(([c,n])=><div key={c} className={"abc-"+c}><strong>{c}</strong><span>{fmt(n)} pièce(s)</span><small>{c==="A"?"La plus critique":c==="B"?"Criticité moyenne":"Faible criticité"}</small></div>)}</div>
       </article>
     </section>
     {c&&<section className="stk-dashGrid wide">
@@ -94,3 +97,13 @@ export default function StockDashboard({api,ctx,go,openPiece}){
 }
 const Legend=({items})=><div className="stk-legend">{items.map(([l,c])=><span key={l}><i style={{background:c}}/>{l}</span>)}</div>;
 export const pmTone=s=>s.startsWith("Réservée")?"info":s==="Couverte"?"ok":s==="Partielle"?"warn":"bad";
+
+// Chiffre qui monte jusqu'à sa valeur à l'ouverture (désactivé si l'utilisateur réduit les animations).
+function CountUp({value}){
+  const m=String(value??"").match(/^(\d+)(.*)$/),target=m?Number(m[1]):null,[n,setN]=useState(target==null?0:0),done=useRef(false);
+  useEffect(()=>{if(target==null)return;
+    if(done.current||window.matchMedia?.("(prefers-reduced-motion: reduce)").matches||target<2){setN(target);done.current=true;return;}
+    let raf,t0;const step=t=>{t0??=t;const k=Math.min(1,(t-t0)/700);setN(Math.round(target*(1-Math.pow(1-k,3))));if(k<1)raf=requestAnimationFrame(step);else done.current=true;};
+    raf=requestAnimationFrame(step);return ()=>cancelAnimationFrame(raf);},[target]);
+  return target==null?value:<>{fmt(n)}{m[2]}</>;
+}
