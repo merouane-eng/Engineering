@@ -3,6 +3,7 @@ import React,{useEffect,useMemo,useState} from "react";
 import {Search,Plus,Package,Pencil,QrCode,Printer,Download,Trash2,Link2,FileText,Wrench,MapPin,Users,ClipboardList,LayoutGrid,List,ChevronLeft,ChevronRight,ChevronsLeft,ChevronsRight,Check} from "lucide-react";
 import {localisationName} from "../locationModel.js";
 import {UnitPicker} from "./UnitPicker.jsx";
+import {CaSection,CaList,caVide,caPayload} from "./StockAchats.jsx";
 import {fmt,money,dateTime,matches,Modal,Badge,Notice,Field,ExcelTools,critLabel,CritOptions,CritPicker} from "./stockShared.jsx";
 import {partQrDataUrl,partUrl} from "../qr/qrModel.js";
 import {printQrLabels,LABEL_SIZES,sizeHint} from "../qr/qrLabels.js";
@@ -183,7 +184,7 @@ function PartCard({p,ctx,qr,selected,onToggle,onOpen}){
 export function PartForm({api,ctx,initial,onClose,onDone}){
   const [d,setD]=useState({...initial,documents:initial.documents||[],unites_affectees:unitsOf(initial),origine:initial.origine||"",devise:initial.devise||"DZD",
     machines_compatibles:(initial.machines||[]).map(m=>typeof m==="string"?m:m.machine_tag).filter(Boolean),
-    prix_devise:initial.prix_devise??""}),[busy,setBusy]=useState(false),[err,setErr]=useState(""),[rates,setRates]=useState(null);
+    prix_devise:initial.prix_devise??""}),[ca,setCa]=useState(caVide),[busy,setBusy]=useState(false),[err,setErr]=useState(""),[rates,setRates]=useState(null);
   const canPrice=Boolean(ctx.droits.stock_couts?.edit);
   useEffect(()=>{if(canPrice)api("/api/stock/taux").then(setRates).catch(()=>setRates({taux:{},erreur:"indisponible"}));},[]);
   const set=(k,v)=>setD(x=>({...x,[k]:v}));
@@ -208,8 +209,14 @@ export function PartForm({api,ctx,initial,onClose,onDone}){
     const {stock,mouvements,qte_physique,machines,...all}=d;
     const rest=d.devise==="DZD"?{...all,prix_devise:undefined}:{...all,prix_unitaire:undefined};
     const payload=changed?{...rest,qte_physique:Number(d.qte_physique),qte_magasin_id:qMag}:rest;
+    if(ca.on&&!(Number(ca.quantite)>0))throw new Error("Commande d'achat : indiquez la quantité commandée, ou décochez la case.");
     const out=await api(d.id?"/api/stock/pieces/"+d.id:"/api/stock/pieces",{method:d.id?"PUT":"POST",body:JSON.stringify(payload)});
-    onDone(out?.avertissement?{err:out.avertissement}:{ok:d.id?"Pièce "+d.reference+" modifiée"+(changed?" : stock physique dans "+(qMagInfo?.code||"le magasin")+" passé de "+fmt(qCur)+" à "+fmt(d.qte_physique)+".":"."):"Pièce "+(d.reference||"")+" créée"+(Number(d.qte_initiale)>0?" avec "+d.qte_initiale+" en stock dans "+(mag?.code||"le magasin")+".":".")});}
+    // Commande d'achat facultative, créée après l'enregistrement de la pièce.
+    let caMsg="";
+    if(ca.on){try{const c=await api("/api/stock/commandes-achat",{method:"POST",body:JSON.stringify(caPayload(ca,{...d,id:d.id||out?.id}))});caMsg=" Commande d'achat "+c.numero+" créée.";}
+      catch(e){onDone({err:"Pièce enregistrée, mais la commande d'achat n'a pas pu être créée : "+e.message});return;}}
+    const fin=r=>onDone(r.ok?{ok:r.ok+caMsg}:r);
+    fin(out?.avertissement?{err:out.avertissement}:{ok:d.id?"Pièce "+d.reference+" modifiée"+(changed?" : stock physique dans "+(qMagInfo?.code||"le magasin")+" passé de "+fmt(qCur)+" à "+fmt(d.qte_physique)+".":"."):"Pièce "+(d.reference||"")+" créée"+(Number(d.qte_initiale)>0?" avec "+d.qte_initiale+" en stock dans "+(mag?.code||"le magasin")+".":".")});}
     catch(e){setErr(e.message);}finally{setBusy(false);}};
   return <Modal title={d.id?"Modifier "+d.reference:"Nouvelle pièce de rechange"} onClose={onClose} onSubmit={submit} busy={busy} wide>
     {err&&<Notice message={{err}}/>}
@@ -258,6 +265,8 @@ export function PartForm({api,ctx,initial,onClose,onDone}){
       <Field label="Délai d'approvisionnement (jours)" hint={d.origine==="Importée"?"Commande, transport et dédouanement compris.":"Entre la commande et la réception."}>
         <input type="number" min="0" max="3650" step="1" inputMode="numeric" value={d.delai_appro_jours??""} onChange={e=>set("delai_appro_jours",e.target.value)} placeholder={d.origine==="Importée"?"ex. 60":"ex. 7"}/></Field>
     </div>
+    {ctx.droits.stock?.edit&&<><h4 className="stk-formTitle">Commande d'achat (facultatif)</h4>
+    <CaSection api={api} ctx={ctx} value={ca} onChange={setCa} piece={d}/></>}
     <h4 className="stk-formTitle">Stock</h4>
     <div className="stk-form">
       <Field label="Stock minimum" hint="En dessous, la pièce passe en alerte."><input type="number" min="0" step="any" value={d.stock_min??""} onChange={e=>set("stock_min",e.target.value)}/></Field>
@@ -335,10 +344,11 @@ export function PartDetail({api,ctx,id,reference,onClose,reloadPieces,onNavigate
     <div className="stk-kpiRow"><div><span>Physique</span><strong>{fmt(p.physique)}</strong></div><div><span>Réservé</span><strong>{fmt(p.reservee)}</strong></div><div><span>Disponible</span><strong>{fmt(p.disponible)}</strong></div>
       <div><span>Stock minimum</span><strong>{fmt(p.stock_min)}</strong></div>{ctx.droits.stock_couts?.view&&<div><span>Prix unitaire</span><strong>{p.prix_unitaire!=null?money(p.prix_unitaire):"—"}</strong>
         {p.devise&&p.devise!=="DZD"&&p.prix_devise!=null&&<small className="stk-fxNote">{Number(p.prix_devise).toLocaleString("fr-FR",{minimumFractionDigits:2})} {p.devise==="USD"?"$":"€"} × {Number(p.taux_change).toLocaleString("fr-FR")}</small>}</div>}</div>
-    <div className="stk-subtabs" role="tablist">{[["stock","Stock par magasin"],["machines","Machines ("+p.machines.length+")"],["historique","Historique ("+p.mouvements.length+")"]].map(([k,l])=><button key={k} type="button" className={tab===k?"active":""} onClick={()=>setTab(k)}>{l}</button>)}</div>
+    <div className="stk-subtabs" role="tablist">{[["stock","Stock par magasin"],["machines","Machines ("+p.machines.length+")"],["historique","Historique ("+p.mouvements.length+")"],["achats","Commandes d'achat"]].map(([k,l])=><button key={k} type="button" className={tab===k?"active":""} onClick={()=>setTab(k)}>{l}</button>)}</div>
     {tab==="stock"&&(p.stock.length?<div className="tableWrap stk-table"><table><thead><tr><th>Magasin</th><th>Emplacements</th><th className="num">Physique</th><th className="num">Réservé</th><th className="num">Disponible</th></tr></thead>
       <tbody>{p.stock.map(s=><tr key={s.magasin_id}><td><strong>{s.code}</strong><small>{s.nom}</small></td><td>{s.emplacements.map((e,i)=><span key={i} className="stk-chip">{e.code} · {fmt(e.qte)}</span>)}</td><td className="num">{fmt(s.physique)}</td><td className="num">{fmt(s.reservee)}</td><td className="num strong">{fmt(s.disponible)}</td></tr>)}</tbody></table></div>
       :<div className="stk-empty">Aucun stock enregistré pour cette pièce.</div>)}
+    {tab==="achats"&&<CaList api={api} ctx={ctx} pieceId={p.id}/>}
     {tab==="machines"&&<>
       {p.machines.length?<div className="tableWrap stk-table"><table><thead><tr><th>Machine</th><th>Localisation</th><th className="num">Qté / machine</th><th>Critique</th><th className="num">Consommé</th><th/></tr></thead>
         <tbody>{p.machines.map(l=><tr key={l.id}><td><strong>{l.machine_tag}</strong><small>{l.designation}</small></td><td>{l.unite}</td><td className="num">{fmt(l.quantite_par_machine)}</td><td>{l.critique?<span className="stk-badge bad">Critique</span>:"—"}</td><td className="num">{fmt(l.consommation)}</td>

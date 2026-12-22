@@ -717,3 +717,22 @@
   :root:root[data-theme] .stk .stk-stackMobile tbody td.sm-head2{border-bottom:1px dashed var(--apx-border)!important}
   :root:root[data-theme] .stk .stk-stackMobile tbody td.sm-actions{justify-items:stretch}
 }
+/* Commande d'achat (CA) : bloc facultatif du formulaire pièce et liste de la fiche. */
+.stk .stk-caBox{display:grid;gap:12px;padding:12px 14px;border:1px dashed var(--apx-border);border-radius:14px;background:var(--apx-surface-2)}
+.stk .stk-caBox.on{border-style:solid;border-color:color-mix(in srgb,var(--apx-mod-stock) 45%,var(--apx-border));background:color-mix(in srgb,var(--apx-mod-stock-soft) 55%,var(--apx-surface))}
+.stk .stk-caToggle{display:flex;align-items:center;gap:10px;cursor:pointer}
+.stk .stk-caToggle input{width:18px;height:18px;flex:none}
+.stk .stk-caToggle>svg{width:20px;height:20px;color:var(--apx-mod-stock);flex:none}
+.stk .stk-caToggle span{display:grid;gap:2px}
+.stk .stk-caToggle strong{font-size:14px;color:var(--apx-text)}
+.stk .stk-caToggle small{font-size:12px;color:var(--apx-muted)}
+.stk .stk-caBox .stk-hint{font-size:11.5px;color:var(--apx-muted);font-weight:500}
+.stk .stk-linkBtn{justify-self:start;padding:0;border:0;background:none;color:var(--apx-primary);font-size:12px;font-weight:650;cursor:pointer;text-decoration:underline}
+.stk .stk-caList ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.stk .stk-caList li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--apx-border);border-radius:12px;background:var(--apx-surface)}
+.stk .stk-caList .m{display:grid;gap:2px;min-width:0}.stk .stk-caList .m strong{font-size:13.5px}
+.stk .stk-caList .m small,.stk .stk-caList .q small{font-size:11.5px;color:var(--apx-muted)}
+.stk .stk-caList .q{display:grid;justify-items:end}.stk .stk-caList .q b{font-size:16px;font-variant-numeric:tabular-nums}
+.stk .stk-caStatus{height:32px;font-size:12.5px;font-weight:650;border-radius:9px}
+@media (max-width: 620px){.stk .stk-caList li{grid-template-columns:minmax(0,1fr) auto}.stk .stk-caList .stk-caStatus{grid-column:1/-1;width:100%}}
+.stk .stk-caBox .stk-inline{flex-wrap:nowrap}.stk .stk-caBox .stk-inline input{min-width:0}.stk .stk-caBox .stk-inline select{width:92px;flex:none}

@@ -2,6 +2,7 @@
 // Toute variation de quantité passe par la fonction SQL stk_appliquer (transaction, verrou, idempotence).
 // Achats et valorisation financière sont hors périmètre ; prix unitaire (DA, ou devise convertie) et origine des pièces sont gérés.
 import {registerFournisseurRoutes} from "./stockFournisseurs.js";
+import {registerAchatRoutes} from "./stockAchats.js";
 import {createRateService,registerDeviseRoutes,convertir,DEVISES,ORIGINES} from "./stockDevise.js";
 import crypto from "node:crypto";
 import {makeXlsx} from "./excel.js";
@@ -230,6 +231,7 @@ export function registerStockRoutes(app,deps){
   const rates=createRateService({get,supabaseRequest});
   registerDeviseRoutes(app,{requireAuth,need,rates,supabaseRequest,who,audit,fail});
   registerFournisseurRoutes(app,{requireAuth,need,get,post,patch,supabaseRequest,who,audit,fail,isAdmin});
+  registerAchatRoutes(app,{requireAuth,need,can,get,post,patch,who,audit,fail});
 
   async function magasinsWithUnits(){
     const [mags,links,emps,staff]=await Promise.all([get("stk_magasins","?select=*&order=code.asc"),get("stk_magasin_unites","?select=*"),get("stk_emplacements","?select=*&order=code.asc"),
