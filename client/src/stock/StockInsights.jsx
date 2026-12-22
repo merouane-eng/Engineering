@@ -1,6 +1,6 @@
 // Alertes intelligentes, rapports (Excel / PDF via impression) et paramètres du stock (catégories, unités, journal).
 import React,{useEffect,useState} from "react";
-import {BellRing,FileSpreadsheet,Printer,Plus,Tags,Ruler,ScrollText,AlertTriangle,Gauge,Coins,RefreshCw} from "lucide-react";
+import {BellRing,FileSpreadsheet,Printer,Plus,Tags,Ruler,ScrollText,AlertTriangle,Gauge,Coins,RefreshCw,ShieldCheck,Search} from "lucide-react";
 import {fmt,dateTime,Badge,Notice,Field,download} from "./stockShared.jsx";
 import {useRowLimit,RowLimitBar} from "../table/RowLimit.jsx";
 
@@ -46,30 +46,75 @@ export function Reports({api}){
   </section>;
 }
 
-export function StockSettings({api,ctx,reloadCtx}){
-  const [cat,setCat]=useState(""),[unit,setUnit]=useState({code:"",libelle:""}),[msg,setMsg]=useState(null),[audit,setAudit]=useState(null);
+// Libellés lisibles du journal (action technique → texte, table → objet).
+const AUDIT_LABELS={ajustement:"Ajustement de stock",correction_quantite:"Correction de quantité",bon_cree:"Demande de pièces créée",bon_approuve:"Demande approuvée",
+  bon_servi:"Sortie validée",bon_refuse:"Demande refusée",bon_annule:"Demande annulée",bon_supprime:"Demande supprimée",categorie_creee:"Catégorie créée",
+  categorie_modifiee:"Catégorie modifiée",compatibilite_ajoutee:"Équipement compatible ajouté",compatibilite_retiree:"Équipement compatible retiré",
+  demande_creee:"Demande WO créée",demande_validee:"Demande WO validée",demande_rejetee:"Demande WO rejetée",demande_cloturee:"Demande WO clôturée",
+  emplacement_cree:"Emplacement créé",emplacement_modifie:"Emplacement modifié",emplacement_supprime:"Emplacement supprimé",fournisseur_cree:"Fournisseur ajouté",
+  fournisseur_modifie:"Fournisseur modifié",fournisseur_supprime:"Fournisseur supprimé",import_excel:"Import Excel",inventaire_cree:"Inventaire ouvert",
+  inventaire_valide:"Inventaire validé",kit_retire:"Kit PM retiré",magasin_cree:"Magasin créé",magasin_modifie:"Magasin modifié",parametres_analyse:"Paramètres d'analyse",
+  piece_creee:"Pièce créée",piece_modifiee:"Pièce modifiée",plan_modifie:"Plan modifié",seuils_modifies:"Seuils modifiés",taux_change:"Taux de change",
+  transfert_cree:"Transfert créé",transfert_expedie:"Transfert expédié",transfert_recu:"Transfert reçu"};
+const AUDIT_OBJETS={stk_mouvements:"Mouvement",stk_bons:"Demande",stk_categories:"Catégorie",stk_piece_machines:"Compatibilité",stk_demandes:"Demande WO",
+  stk_emplacements:"Emplacement",stk_fournisseurs:"Fournisseur",stk_inventaires:"Inventaire",stk_kits_pm:"Kit PM",stk_magasins:"Magasin",stk_parametres:"Paramètres",
+  stk_pieces:"Pièce",stk_transferts:"Transfert",stk_taux_change:"Taux"};
+const auditFamille=a=>/^bon_|^demande_/.test(a)?"Demandes":/^piece|^seuils|^compatibilite|^kit|^categorie/.test(a)?"Catalogue":/^magasin|^emplacement|^plan/.test(a)?"Magasins":
+  /^ajustement|^correction|^inventaire|^transfert/.test(a)?"Mouvements":/^fournisseur/.test(a)?"Fournisseurs":"Paramètres";
+const auditLabel=a=>AUDIT_LABELS[a]||(a.charAt(0).toUpperCase()+a.slice(1)).replace(/_/g," ");
+
+// Paramètres du Stock, rangés par thème : référentiels, prix et devises, analyse, droits et journal.
+export function StockSettings({api,ctx,reloadCtx,go}){
+  const [cat,setCat]=useState(""),[unit,setUnit]=useState({code:"",libelle:""}),[msg,setMsg]=useState(null),[audit,setAudit]=useState(null),[aq,setAq]=useState(""),[af,setAf]=useState("");
   useEffect(()=>{if(ctx.droits.stock_magasins.edit)api("/api/stock/audit").then(setAudit).catch(()=>{});},[]);
-  const auditLimit=useRowLimit(audit);
+  const auditRows=(audit||[]).filter(a=>(!af||auditFamille(a.action)===af)&&(!aq||(auditLabel(a.action)+" "+(a.utilisateur_nom||"")+" "+a.entite_id).toLowerCase().includes(aq.toLowerCase())));
+  const auditLimit=useRowLimit(auditRows);
   const post=async(path,body,ok,method="POST")=>{try{await api(path,{method,body:JSON.stringify(body)});setMsg({ok});reloadCtx();}catch(e){setMsg({err:e.message});}};
-  return <section className="stk-panel">
+  const ok=t=>setMsg({ok:t}),ko=e=>setMsg({err:e});
+  const tops=ctx.categories.filter(c=>!c.parent_id),subs=ctx.categories.filter(c=>c.parent_id);
+  const sections=[["ref","Référentiels",ctx.droits.stock.edit],["prix","Prix et devises",ctx.droits.stock_couts?.view],["analyse","Analyse",ctx.droits.stock_magasins.edit],["journal","Droits et journal",true]].filter(x=>x[2]);
+  const jump=id=>document.getElementById("stk-set-"+id)?.scrollIntoView({behavior:"smooth",block:"start"});
+  return <section className="stk-panel stk-setPage">
     <Notice message={msg} onClose={()=>setMsg(null)}/>
-    <div className="stk-settings">
-      {ctx.droits.stock.edit&&<article className="stk-box"><h3><Tags/> Catégories</h3>
-        <div className="stk-chips">{ctx.categories.map(c=><span key={c.id} className={"stk-chip"+(c.actif===false?" off":"")}>{c.nom}
-          <button type="button" title={c.actif===false?"Réactiver":"Désactiver"} onClick={()=>post("/api/stock/categories/"+c.id,{actif:c.actif===false},c.actif===false?"Catégorie réactivée.":"Catégorie désactivée.","PUT")}>{c.actif===false?"↺":"×"}</button></span>)}</div>
-        <form className="stk-inline" onSubmit={e=>{e.preventDefault();if(cat.trim())post("/api/stock/categories",{nom:cat},"Catégorie ajoutée.").then(()=>setCat(""));}}>
-          <input value={cat} onChange={e=>setCat(e.target.value)} placeholder="Nouvelle catégorie"/><button type="submit" className="primary"><Plus/> Ajouter</button></form></article>}
-      {ctx.droits.stock.edit&&<article className="stk-box"><h3><Ruler/> Unités de mesure</h3>
-        <div className="stk-chips">{ctx.unites_mesure.map(u=><span key={u.code} className="stk-chip">{u.libelle}</span>)}</div>
-        <form className="stk-inline" onSubmit={e=>{e.preventDefault();if(unit.code.trim())post("/api/stock/unites-mesure",unit,"Unité ajoutée.").then(()=>setUnit({code:"",libelle:""}));}}>
-          <input value={unit.code} onChange={e=>setUnit({...unit,code:e.target.value})} placeholder="Code (ex. Rouleau)"/><input value={unit.libelle} onChange={e=>setUnit({...unit,libelle:e.target.value})} placeholder="Libellé"/><button type="submit" className="primary"><Plus/> Ajouter</button></form></article>}
-      {ctx.droits.stock_couts?.view&&<RateSettings api={api} canEdit={Boolean(ctx.droits.stock_couts?.edit)} onSaved={t=>setMsg({ok:t})} onError={e=>setMsg({err:e})}/>}
-      {ctx.droits.stock_magasins.edit&&<AnalysisSettings api={api} onSaved={t=>setMsg({ok:t})} onError={e=>setMsg({err:e})}/>}
-      <article className="stk-box"><h3>Droits du module Stock</h3><p className="stk-meta">Les droits se règlent dans Paramètres › Autorisations, lignes « Stock — … » (par rôle, poste ou personne). Les opérations sur un magasin demandent en plus qu'il soit affecté à une de vos unités (ou que vous en soyez responsable).</p></article>
-    </div>
-    {audit&&<><h3 className="stk-formTitle"><ScrollText/> Journal des opérations sensibles</h3>
-      {!audit.length?<div className="stk-empty">Aucune opération.</div>:<><RowLimitBar state={auditLimit} unit="opération(s)"/><div className={"tableWrap stk-table compact"+(auditLimit.expanded?" rl-scroll":"")}><table><thead><tr><th>Date</th><th>Action</th><th>Objet</th><th>Utilisateur</th></tr></thead>
-        <tbody>{auditLimit.visible.map(a=><tr key={a.id}><td className="nowrap">{dateTime(a.cree_le)}</td><td>{a.action.replace(/_/g," ")}</td><td>{a.entite} #{a.entite_id}</td><td>{a.utilisateur_nom}</td></tr>)}</tbody></table></div></>}</>}
+    <nav className="stk-setJump" aria-label="Sections des paramètres">{sections.map(([id,l])=><button type="button" key={id} onClick={()=>jump(id)}>{l}</button>)}</nav>
+
+    {ctx.droits.stock.edit&&<section id="stk-set-ref" className="stk-setSection">
+      <header><h3>Référentiels</h3><p>Listes utilisées dans le catalogue des pièces.</p></header>
+      <div className="stk-setGrid two">
+        <article className="stk-setCard"><div className="stk-setHead"><Tags/><div><h4>Catégories</h4><small>{tops.length} catégorie(s) · {subs.length} sous-catégorie(s)</small></div>
+            {go&&<button type="button" className="stk-mini" onClick={()=>go("categories")}>Gérer</button>}</div>
+          <div className="stk-chips stk-setChips">{tops.map(c=><span key={c.id} className={"stk-chip"+(c.actif===false?" off":"")}>{c.nom}
+            <button type="button" title={c.actif===false?"Réactiver":"Désactiver"} aria-label={(c.actif===false?"Réactiver ":"Désactiver ")+c.nom} onClick={()=>post("/api/stock/categories/"+c.id,{actif:c.actif===false},c.actif===false?"Catégorie réactivée.":"Catégorie désactivée.","PUT")}>{c.actif===false?"↺":"×"}</button></span>)}</div>
+          <form className="stk-setForm" onSubmit={e=>{e.preventDefault();if(cat.trim())post("/api/stock/categories",{nom:cat},"Catégorie ajoutée.").then(()=>setCat(""));}}>
+            <input value={cat} onChange={e=>setCat(e.target.value)} placeholder="Nouvelle catégorie" aria-label="Nouvelle catégorie"/><button type="submit" className="stk-mini accent"><Plus/> Ajouter</button></form></article>
+        <article className="stk-setCard"><div className="stk-setHead"><Ruler/><div><h4>Unités de mesure</h4><small>{ctx.unites_mesure.length} unité(s)</small></div></div>
+          <div className="stk-chips stk-setChips">{ctx.unites_mesure.map(u=><span key={u.code} className="stk-chip" title={u.code}>{u.libelle}</span>)}</div>
+          <form className="stk-setForm" onSubmit={e=>{e.preventDefault();if(unit.code.trim())post("/api/stock/unites-mesure",unit,"Unité ajoutée.").then(()=>setUnit({code:"",libelle:""}));}}>
+            <input value={unit.code} onChange={e=>setUnit({...unit,code:e.target.value})} placeholder="Code (ex. Rouleau)" aria-label="Code"/>
+            <input value={unit.libelle} onChange={e=>setUnit({...unit,libelle:e.target.value})} placeholder="Libellé" aria-label="Libellé"/><button type="submit" className="stk-mini accent"><Plus/> Ajouter</button></form></article>
+      </div></section>}
+
+    {ctx.droits.stock_couts?.view&&<section id="stk-set-prix" className="stk-setSection">
+      <header><h3>Prix et devises</h3><p>Une pièce saisie en dollar ou en euro est convertie en DA avec ce taux au moment de l'enregistrement.</p></header>
+      <RateSettings api={api} canEdit={Boolean(ctx.droits.stock_couts?.edit)} onSaved={ok} onError={ko}/></section>}
+
+    {ctx.droits.stock_magasins.edit&&<section id="stk-set-analyse" className="stk-setSection">
+      <header><h3>Analyse intelligente</h3><p>Réglages des calculs de réapprovisionnement, des besoins PM et des pièces dormantes.</p></header>
+      <AnalysisSettings api={api} onSaved={ok} onError={ko}/></section>}
+
+    <section id="stk-set-journal" className="stk-setSection">
+      <header><h3>Droits et journal</h3><p>Qui peut faire quoi, et la trace des opérations sensibles.</p></header>
+      <div className="stk-setInfo"><ShieldCheck/><p>Les droits se règlent dans <strong>Paramètres › Autorisations</strong>, lignes « Stock — … » (par rôle, poste ou personne). Les opérations sur un magasin demandent en plus qu'il soit affecté à une de vos unités, ou que vous en soyez responsable ou magasinier.</p></div>
+      {audit&&<article className="stk-setCard stk-journal"><div className="stk-setHead"><ScrollText/><div><h4>Journal des opérations sensibles</h4><small>{audit.length} opération(s) enregistrée(s)</small></div></div>
+        <div className="stk-journalTools"><div className="stk-search"><Search/><input value={aq} onChange={e=>setAq(e.target.value)} placeholder="Action, utilisateur, n°…" aria-label="Chercher dans le journal"/></div>
+          <select value={af} onChange={e=>setAf(e.target.value)} aria-label="Type d'opération"><option value="">Toutes les opérations</option>{["Catalogue","Demandes","Mouvements","Magasins","Fournisseurs","Paramètres"].map(f=><option key={f}>{f}</option>)}</select></div>
+        {!auditRows.length?<div className="stk-empty">Aucune opération.</div>:<><RowLimitBar state={auditLimit} unit="opération(s)"/>
+          <ol className={"stk-journalList"+(auditLimit.expanded?" rl-scroll":"")}>{auditLimit.visible.map(a=><li key={a.id}>
+            <span className={"stk-journalDot fam-"+auditFamille(a.action).toLowerCase()} aria-hidden="true"/>
+            <div className="stk-journalMain"><strong>{auditLabel(a.action)}</strong><small>{(AUDIT_OBJETS[a.entite]||a.entite)+(a.entite_id?" n° "+a.entite_id:"")}</small></div>
+            <div className="stk-journalMeta"><span>{a.utilisateur_nom||"—"}</span><time>{dateTime(a.cree_le)}</time></div></li>)}</ol></>}
+      </article>}
+    </section>
   </section>;
 }
 
@@ -77,11 +122,12 @@ function AnalysisSettings({api,onSaved,onError}){
   const [d,setD]=useState(null);
   useEffect(()=>{api("/api/stock/analyse").then(x=>setD(x.parametres)).catch(()=>{});},[]);
   if(!d)return null;
-  const F=[["horizon_pm_jours","Horizon des besoins PM (jours)"],["reservation_pm_jours","Réserver les kits PM (jours avant)"],["couverture_cible_jours","Couverture cible (jours)"],["jours_dormant","Pièce dormante après (jours sans sortie)"]];
-  return <article className="stk-box"><h3><Gauge/> Analyse intelligente</h3>
-    <form className="stk-paramGrid" onSubmit={async e=>{e.preventDefault();try{setD(await api("/api/stock/parametres/analyse",{method:"PUT",body:JSON.stringify(d)}));onSaved("Paramètres d'analyse enregistrés.");}catch(x){onError(x.message);}}}>
-      {F.map(([k,l])=><label key={k}><span>{l}</span><input type="number" min="0" value={d[k]} onChange={e=>setD({...d,[k]:e.target.value})}/></label>)}
-      <button type="submit" className="primary">Enregistrer</button></form></article>;
+  const F=[["horizon_pm_jours","Horizon des besoins PM (jours)","PM planifiées prises en compte."],["reservation_pm_jours","Réserver les kits PM (jours avant)","Réservation automatique avant la date."],
+    ["couverture_cible_jours","Couverture cible (jours)","Stock visé pour le réapprovisionnement."],["jours_dormant","Pièce dormante après (jours)","Sans aucune sortie pendant cette durée."]];
+  return <article className="stk-setCard">
+    <form className="stk-paramGrid stk-setParams" onSubmit={async e=>{e.preventDefault();try{setD(await api("/api/stock/parametres/analyse",{method:"PUT",body:JSON.stringify(d)}));onSaved("Paramètres d'analyse enregistrés.");}catch(x){onError(x.message);}}}>
+      {F.map(([k,l,h])=><label key={k} className="stk-field"><span>{l}</span><input type="number" min="0" value={d[k]} onChange={e=>setD({...d,[k]:e.target.value})}/><small>{h}</small></label>)}
+      <div className="stk-setActions"><button type="submit" className="stk-mini accent">Enregistrer</button></div></form></article>;
 }
 
 // Taux de change vers le dinar : automatique (service public, relu toutes les 6 h) ou fixé à la main.
@@ -92,8 +138,9 @@ function RateSettings({api,canEdit,onSaved,onError}){
   const save=async(devise,body,ok)=>{setBusy(true);try{setD(await api("/api/stock/taux/"+devise,{method:"PUT",body:JSON.stringify(body)}));setEdit(x=>({...x,[devise]:""}));onSaved(ok);}
     catch(e){onError(e.message);}finally{setBusy(false);}};
   const when=x=>x?new Date(x).toLocaleString("fr-FR",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}):"—";
-  return <article className="stk-box"><h3><Coins/> Taux de change</h3>
-    <p className="stk-meta">Une pièce saisie en dollar ou en euro est convertie en DA avec ce taux au moment de l'enregistrement. Le taux automatique suit le marché officiel et se met à jour toutes les 6 heures. Vous pouvez aussi fixer votre propre taux.</p>
+  return <article className="stk-setCard">
+    <div className="stk-setHead"><Coins/><div><h4>Taux de change</h4><small>Automatique : taux officiel, mis à jour toutes les 6 heures. Vous pouvez fixer votre propre taux.</small></div>
+      <button type="button" className="stk-mini" onClick={()=>load(true)}><RefreshCw/> Actualiser</button></div>
     {!d?<p className="stk-meta">Chargement…</p>:<div className="stk-rates">
       {["USD","EUR"].map(c=>{const r=d.taux?.[c];return <div key={c} className="stk-rate">
         <div className="stk-rateHead"><strong>1 {c==="USD"?"$":"€"} = {r?Number(r.taux).toLocaleString("fr-FR",{maximumFractionDigits:4})+" DA":"—"}</strong>
@@ -104,8 +151,7 @@ function RateSettings({api,canEdit,onSaved,onError}){
           <button type="submit" className="stk-mini" disabled={busy||!edit[c]}>Fixer</button>
           {r?.source==="manuel"&&<button type="button" className="stk-mini" disabled={busy} onClick={()=>save(c,{auto:true},"Taux "+c+" automatique rétabli.")}><RefreshCw/> Automatique</button>}</form>}
       </div>;})}
-      {d.erreur&&<p className="stk-meta">Mise à jour automatique impossible pour le moment ({d.erreur}). Le dernier taux connu reste utilisé.</p>}
-      <button type="button" className="stk-mini" onClick={()=>load(true)}><RefreshCw/> Actualiser</button>
+      {d.erreur&&<p className="stk-meta stk-rateWarn">Mise à jour automatique impossible pour le moment ({d.erreur}). Le dernier taux connu reste utilisé.</p>}
     </div>}
   </article>;
 }
