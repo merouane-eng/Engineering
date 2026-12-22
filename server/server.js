@@ -14,6 +14,7 @@ import {registerNotificationRoutes,STATE_TABLE,SUB_TABLE} from "./notifications.
 import {registerStockRoutes,STOCK_TABLES} from "./stock.js";
 import {registerMachineDossierRoutes} from "./machineDossier.js";
 import {registerSkillRoutes} from "./skills.js";
+import {registerStockAccessRoutes} from "./stockAccess.js";
 import {registerProjectRoutes} from "./projects.js";
 import { readAllSupabase } from "./paginatedSupabase.js";
 import {isClosedPanne,canonicalPanneStatus} from "../client/src/panneStatus.js";
@@ -103,6 +104,7 @@ const remoteResources = new Map([
   // Module Stock : aucune suppression de données sauf les liens de compatibilité et d'affectation.
   ...STOCK_TABLES.map(table=>[table,["stk_piece_machines","stk_magasin_unites"].includes(table)?"GET POST PATCH DELETE":"GET POST PATCH"]),
   ["rpc/stk_appliquer", "POST"],
+  ["stk_acces", "GET POST DELETE"], // liste nominative d'accès au Stock (admins seuls, server/stockAccess.js)
   // Skill matrix : l'admin peut supprimer un élément (ses évaluations partent avec, l'historique reste).
   ["skm_elements", "GET POST PATCH DELETE"],
   ["skm_evaluations", "GET POST PATCH DELETE"],
@@ -2607,6 +2609,7 @@ const machineParts=registerMachinePartsRoutes(app,{requireAuth,supabaseRequest,s
 const notifications=registerNotificationRoutes(app,{requireAuth,supabaseRequest,remoteModuleRows,canValidatePM,permittedModule,accessManager,localTimestamp,
   extraItems:async user=>[...await stock.notificationsFor(user).catch(()=>[]),...await projects.notificationsFor(user).catch(()=>[])],
   todayLocal:()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Algiers",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())});
+registerStockAccessRoutes(app,{requireAuth,accessManager,supabaseRequest});
 const stock=registerStockRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll,permissionAllowed,isAdmin,allowedUnitsForUser,visibleMachineRows,localTimestamp,
   notify:()=>notifications.sweep({force:true}).catch(()=>{}),
   pmUnitsForUser:async user=>pmLocationsForUser(user,await allowedUnitsForUser(user))});

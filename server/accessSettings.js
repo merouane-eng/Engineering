@@ -41,8 +41,28 @@ export function createAccessManager({supabaseRequest}){
   // Les règles personnalisées sont relues au plus toutes les 20 s par compte (et tout de suite
   // après un enregistrement sur cette instance) : évite un aller-retour Supabase par requête.
   const resolveCache=new Map();
+  // Liste nominative d'accès au Stock (stk_acces), relue au plus toutes les 20 s.
+  let stockList={ids:null,expires:0,promise:null};
+  async function stockMembers(){
+    if(stockList.ids&&stockList.expires>Date.now())return stockList.ids;
+    if(!stockList.promise)stockList.promise=supabaseRequest("stk_acces",{query:"?select=effectif_id"})
+      .then(rows=>{stockList={ids:new Set((rows||[]).map(r=>String(r.effectif_id))),expires:Date.now()+20000,promise:null};return stockList.ids;})
+      .catch(e=>{stockList.promise=null;throw e;});
+    return stockList.promise;
+  }
+  async function stockGateFor(user){
+    if(user?.role==="admin")return null;
+    const id=String(user?.supabase_id||user?.id||"");
+    try{return {member:(await stockMembers()).has(id)};}
+    catch(e){
+      // Table absente ou panne passagère : dernière liste connue, sinon comportement d'origine.
+      console.error("[droits] liste Stock indisponible :",e?.message||e);
+      return stockList.ids?{member:stockList.ids.has(id)}:null;
+    }
+  }
   async function resolve(user){
-    if(!process.env.ENGINEERING_REFERENCES_SECRET)return resolvePermissions(user);
+    const stockGate=await stockGateFor(user);
+    if(!process.env.ENGINEERING_REFERENCES_SECRET)return resolvePermissions(user,[],{stockGate});
     let result=[];
     try{
       const params={
@@ -64,7 +84,7 @@ export function createAccessManager({supabaseRequest}){
       // Une panne passagère des droits personnalisés ne doit pas bloquer la connexion : droits par défaut.
       console.error("[droits] résolution impossible, droits par défaut :",error?.message||error);
     }
-    return resolvePermissions(user,Array.isArray(result)?result:[]);
+    return resolvePermissions(user,Array.isArray(result)?result:[],{stockGate});
   }
   async function admin(req,res,next){
     if(req.user?.role!=="admin")return fail(res,"Réservé aux administrateurs.",403);
@@ -118,6 +138,6 @@ export function createAccessManager({supabaseRequest}){
       }catch(e){fail(res,"Enregistrement des droits refusé : "+e.message);}
     });
   }
-  const clearCache=()=>resolveCache.clear();
+  const clearCache=()=>{resolveCache.clear();stockList={ids:null,expires:0,promise:null};};
   return {resolve,rpc,register,admin,clearCache};
 }

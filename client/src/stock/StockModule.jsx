@@ -1,7 +1,7 @@
 // Module Stock intelligent (pièces de rechange) intégré à Engineering : une seule entrée de navigation,
 // une navigation interne regroupée (Pilotage, Stock, Opérations, Configuration).
 import React,{useEffect,useMemo,useState} from "react";
-import {PanelLeftClose,PanelLeftOpen,ChevronDown,Boxes,Package,Warehouse,ArrowLeftRight,ClipboardList,ClipboardCheck,BellRing,FileBarChart,Settings2,History,Plus,Search,RotateCcw,MapPin,Pencil,LayoutDashboard,BrainCircuit,CalendarClock,PackagePlus,Map as MapIcon,FolderTree} from "lucide-react";
+import {PanelLeftClose,PanelLeftOpen,ChevronDown,Boxes,Package,Warehouse,ArrowLeftRight,ClipboardList,ClipboardCheck,BellRing,FileBarChart,Settings2,History,Plus,Search,RotateCcw,MapPin,Pencil,LayoutDashboard,BrainCircuit,CalendarClock,PackagePlus,Map as MapIcon,FolderTree,ShieldCheck} from "lucide-react";
 import "./stock.css";
 import {useRowLimit,RowLimitBar} from "../table/RowLimit.jsx";
 import {fmt,dateTime,matches,Modal,Badge,Notice,Field,PieceSelect,MagasinSelect,ExcelTools} from "./stockShared.jsx";
@@ -17,13 +17,14 @@ import {UnitPicker} from "./UnitPicker.jsx";
 import {StockBons} from "./StockBons.jsx";
 import {localisationName} from "../locationModel.js";
 import {stockDemandeSeule} from "../accessPolicy.js";
+const AccessPanel=React.lazy(()=>import("../projects/AccessPanel.jsx"));
 
 const GROUPS=[
   ["Pilotage",[["tableau","Tableau de bord",LayoutDashboard,d=>d.stock.view],["analyse","Analyse & réappro",BrainCircuit,d=>d.stock.view],["alertes","Alertes",BellRing,d=>d.stock.view]]],
   ["Stock",[["stock","Stock par magasin",Boxes,d=>d.stock.view],["pieces","Catalogue",Package,d=>d.stock.view],["emplacements","Emplacements & plan",MapIcon,d=>d.stock.view],["mouvements","Mouvements",History,d=>d.stock_mouvements.view]]],
   ["Opérations",[["bons","Demandes de pièces",ClipboardList,d=>d.stock_bons?.view],["pm","Besoins PM & kits",CalendarClock,d=>d.stock.view],
     ["transferts","Transferts",ArrowLeftRight,d=>d.stock_transferts.view],["inventaires","Inventaire",ClipboardCheck,d=>d.stock_inventaire.view]]],
-  ["Configuration",[["magasins","Magasins",Warehouse,d=>d.stock_magasins.view],["categories","Catégories",FolderTree,d=>d.stock.view],["rapports","Rapports",FileBarChart,d=>d.stock.view],["parametres","Paramètres",Settings2,d=>d.stock.edit||d.stock_magasins.edit]]]
+  ["Configuration",[["magasins","Magasins",Warehouse,d=>d.stock_magasins.view],["categories","Catégories",FolderTree,d=>d.stock.view],["rapports","Rapports",FileBarChart,d=>d.stock.view],["parametres","Paramètres",Settings2,d=>d.stock.edit||d.stock_magasins.edit],["acces","Accès au module",ShieldCheck,(d,u)=>u?.role==="admin"]]]
 ];
 
 export default function StockModule({api,user,preset,onNavigate}){
@@ -43,7 +44,7 @@ export default function StockModule({api,user,preset,onNavigate}){
   if(!ctx)return <div className="stk"><div className="stk-skel"/><div className="stk-skel tall"/></div>;
   // Techniciens (par défaut) : seulement « Demandes de pièces », sans tableau de bord ni consultation du stock.
   const seule=stockDemandeSeule(ctx.droits);
-  const groups=GROUPS.map(([g,items])=>[g,items.filter(t=>t[3](ctx.droits)&&(!seule||t[0]==="bons"))]).filter(([,items])=>items.length);
+  const groups=GROUPS.map(([g,items])=>[g,items.filter(t=>t[3](ctx.droits,user)&&(!seule||t[0]==="bons"))]).filter(([,items])=>items.length);
   const flat=groups.flatMap(([,items])=>items);
   const current=flat.some(t=>t[0]===tab)?tab:flat[0]?.[0];
   const label=flat.find(t=>t[0]===current)?.[1];
@@ -97,6 +98,8 @@ export default function StockModule({api,user,preset,onNavigate}){
         {current==="alertes"&&<Alerts {...shared}/>}
         {current==="rapports"&&<Reports {...shared}/>}
         {current==="parametres"&&<StockSettings {...shared}/>}
+        {current==="acces"&&user?.role==="admin"&&<React.Suspense fallback={null}><AccessPanel api={api} base="/api/stock/acces" moduleName="Stock" withRights={false}
+          intro="Les administrateurs et les personnes de cette liste ont le module Stock complet, selon leur rôle. Les autres gardent seulement les demandes de pièces. Seuls les administrateurs modifient cette liste."/></React.Suspense>}
       </main>
     </div>
     {detail&&<PartDetail {...shared} id={detail} onClose={()=>setDetail(null)} onLocate={locate} onRequest={p=>{setReqPreset({nouvelle:true,piece_id:p.id});setReqKey(k=>k+1);pick("bons");}}/>}

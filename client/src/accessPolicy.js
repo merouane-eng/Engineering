@@ -109,7 +109,19 @@ export function defaultPermission(user,module,action="view"){
   return false;
 }
 
-export function resolvePermissions(user,rules=[]){
+// Stock réservé : hors administrateurs et liste nominative (table stk_acces), on ne garde que les demandes de pièces.
+// "demandes" = demandes de pièces conservées pour tous ; "entier" = module Stock entièrement masqué.
+export const STOCK_GATE_MODE="demandes";
+const STOCK_RESERVED=["stock_mouvements","stock_magasins","stock_transferts","stock_inventaire","stock_couts"];
+function applyStockGate(result,gate){
+  if(!gate||gate.member)return;
+  const modules=STOCK_GATE_MODE==="entier"?[...STOCK_RESERVED,"stock","stock_bons"]:STOCK_RESERVED;
+  for(const m of modules)for(const a of Object.keys(result[m]||{}))result[m][a]=false;
+  if(result.stock)result.stock.edit=false;
+  if(result.stock_bons)result.stock_bons.edit=false;
+}
+
+export function resolvePermissions(user,rules=[],{stockGate=null}={}){
   const result={};
   for(const [module,,actions] of ACCESS_MODULES){
     result[module]={};
@@ -132,6 +144,7 @@ export function resolvePermissions(user,rules=[]){
       }
     }
   }
+  applyStockGate(result,stockGate);
   for(const [module,,actions] of ACCESS_MODULES){
     if(!result[module].view)for(const action of actions)if(action!=="view")result[module][action]=false;
   }
