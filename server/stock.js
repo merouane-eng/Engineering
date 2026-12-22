@@ -528,6 +528,24 @@ export function registerStockRoutes(app,deps){
       audit(req.user,"emplacement_modifie","stk_emplacements",req.params.id,body);res.json(rows[0]);
     }catch(e){fail(res,e,"Modification impossible");}
   });
+  // Suppression d'un emplacement : il est retiré des pièces qui y étaient rangées (clé étrangère ON DELETE SET NULL).
+  // Refusée s'il contient encore du stock (déplacer le stock d'abord) ; l'historique des mouvements est conservé.
+  app.delete("/api/stock/emplacements/:id",requireAuth,need("stock_magasins","edit"),async(req,res)=>{
+    try{
+      const id=Number(req.params.id);
+      if(!Number.isInteger(id))return res.status(404).json({error:"Emplacement introuvable."});
+      const rows=await get("stk_emplacements","?select=id,code,magasin_id&id=eq."+id+"&limit=1");
+      if(!rows[0])return res.status(404).json({error:"Emplacement introuvable."});
+      if(!await inScope(req.user,rows[0].magasin_id))return res.status(403).json({error:"Magasin hors de votre périmètre."});
+      const soldes=await get("stk_soldes","?select=qte_physique,qte_reservee&emplacement_id=eq."+id);
+      if(soldes.some(x=>num(x.qte_physique)!==0||num(x.qte_reservee)!==0))
+        return res.status(409).json({error:"L'emplacement "+rows[0].code+" contient encore du stock : déplacez-le avant de supprimer l'emplacement."});
+      const pieces=await get("stk_pieces","?select=id&emplacement_id=eq."+id);
+      await supabaseRequest("stk_emplacements",{method:"DELETE",query:"?id=eq."+id,prefer:"return=minimal"});
+      audit(req.user,"emplacement_supprime","stk_emplacements",id,{code:rows[0].code,pieces_retirees:pieces.length});
+      res.json({ok:true,code:rows[0].code,pieces:pieces.length});
+    }catch(e){fail(res,e,"Suppression impossible");}
+  });
   // ---------- Plan 2D des magasins ----------
   app.put("/api/stock/magasins/:id/plan",requireAuth,need("stock_magasins","edit"),async(req,res)=>{
     try{

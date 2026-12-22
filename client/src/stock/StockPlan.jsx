@@ -1,7 +1,7 @@
 // Emplacements et plan 2D des magasins : création, placement sur la grille, contenu de chaque emplacement,
 // recherche d'une pièce avec mise en évidence de son emplacement.
 import React,{useEffect,useMemo,useRef,useState} from "react";
-import {Search,Plus,MapPin,Pencil,Move,X,Grid3x3,PackageSearch,Package,LocateFixed,EyeOff} from "lucide-react";
+import {Search,Plus,MapPin,Pencil,Move,X,Grid3x3,PackageSearch,Package,LocateFixed,EyeOff,Trash2} from "lucide-react";
 import {fmt,Modal,Notice,Field,ExcelTools} from "./stockShared.jsx";
 import {useRowLimit,RowLimitBar} from "../table/RowLimit.jsx";
 
@@ -93,7 +93,11 @@ export function StockPlan({api,ctx,reloadCtx,openPiece,focus}){
       </div>
       <aside className="stk-planSide">
         {cur?<PlaceCard e={cur} edit={edit&&canEdit} openPiece={openPiece} onClose={()=>setSel(null)} onEdit={()=>setForm(cur)} onMove={()=>{setPlacing(cur);}} onRemove={async()=>{
-            try{await api("/api/stock/emplacements/"+cur.id,{method:"PUT",body:JSON.stringify({pos_x:null,pos_y:null})});setMsg({ok:cur.code+" retiré du plan (l'emplacement et son stock sont conservés)."});load();}catch(er){setMsg({err:er.message});}}}/>
+            try{await api("/api/stock/emplacements/"+cur.id,{method:"PUT",body:JSON.stringify({pos_x:null,pos_y:null})});setMsg({ok:cur.code+" retiré du plan (l'emplacement et son stock sont conservés)."});load();}catch(er){setMsg({err:er.message});}}}
+            onDelete={async()=>{
+              if(!window.confirm("Supprimer l'emplacement "+cur.code+" ? Il sera aussi retiré des pièces qui y sont rangées."))return;
+              try{const r=await api("/api/stock/emplacements/"+cur.id,{method:"DELETE"});setSel(null);
+                setMsg({ok:"Emplacement "+r.code+" supprimé"+(r.pieces?" et retiré de "+r.pieces+" pièce(s).":".")});load();reloadCtx();}catch(er){setMsg({err:er.message});}}}/>
           :<div className="stk-planInfo"><Grid3x3/><p>Cliquez sur un emplacement pour voir les pièces qu'il contient.</p></div>}
         {plan.non_places.length>0&&<div className="stk-planList"><h4>Emplacements hors plan ({plan.non_places.length})</h4>
           {plan.non_places.map(e=><div key={e.id} className={"stk-planItem"+(sel===e.id?" sel":"")}><button type="button" className="stk-link" onClick={()=>setSel(e.id)}><strong>{e.code}</strong> {e.nom}<small>{e.pieces.length} pièce(s)</small></button>
@@ -106,7 +110,7 @@ export function StockPlan({api,ctx,reloadCtx,openPiece,focus}){
   </section>;
 }
 
-function PlaceCard({e,edit,openPiece,onClose,onEdit,onMove,onRemove}){
+function PlaceCard({e,edit,openPiece,onClose,onEdit,onMove,onRemove,onDelete}){
   return <div className="stk-placeCard">
     <header><span className="stk-code">{e.code}</span><span className="stk-badge muted">{e.type||"Rayonnage"}</span>{e.actif===false&&<span className="stk-badge muted">Inactif</span>}
       <button type="button" className="stk-icon" aria-label="Fermer" onClick={onClose}><X/></button></header>
@@ -118,7 +122,8 @@ function PlaceCard({e,edit,openPiece,onClose,onEdit,onMove,onRemove}){
       :<div className="stk-empty small"><Package/>Emplacement vide.</div>}
     {edit&&<footer><button type="button" className="stk-mini" onClick={onEdit}><Pencil/> Modifier</button>
       {e.pos_x!=null?<><button type="button" className="stk-mini" onClick={onMove}><Move/> Déplacer</button><button type="button" className="stk-mini" onClick={onRemove}><EyeOff/> Retirer du plan</button></>
-        :<button type="button" className="stk-mini" onClick={onMove}><Move/> Placer</button>}</footer>}
+        :<button type="button" className="stk-mini" onClick={onMove}><Move/> Placer</button>}
+      <button type="button" className="stk-mini danger" onClick={onDelete}><Trash2/> Supprimer</button></footer>}
   </div>;
 }
 
