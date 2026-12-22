@@ -1338,7 +1338,7 @@ export function registerStockRoutes(app,deps){
       if(q>d)return "Stock insuffisant pour une pièce consommée (disponible : "+d+").";}
     return null;
   }
-  const bonsApi=registerBonRoutes(app,{requireAuth,need,can,get,post,patch,apply,scope,pieceVisibility,who,audit,isAdmin,allowedUnitsForUser,fail,sendError,numero,recordHistory,notify:()=>{try{deps.notify?.();}catch{}}});
+  const bonsApi=registerBonRoutes(app,{requireAuth,supabaseRequest,need,can,get,post,patch,apply,scope,pieceVisibility,who,audit,isAdmin,allowedUnitsForUser,fail,sendError,numero,recordHistory,notify:()=>{try{deps.notify?.();}catch{}}});
   registerStockExcel(app,{requireAuth,need,consult,can,get,all,post,patch,apply,scope,pieceVisibility,who,audit,isAdmin,allowedUnitsForUser,fail,supabaseRequest});
   // Notifications de la cloche : demandes de pièces + ruptures de pièces critiques (pour les responsables).
   async function notificationsFor(user){

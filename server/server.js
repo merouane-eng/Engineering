@@ -102,7 +102,7 @@ const remoteResources = new Map([
   ["rpc/engineering_permissions_rpc_v2", "POST"],
   ["rpc/engineering_references_rpc", "POST"],
   // Module Stock : aucune suppression de données sauf les liens de compatibilité et d'affectation, et les emplacements vides.
-  ...STOCK_TABLES.map(table=>[table,["stk_piece_machines","stk_magasin_unites","stk_emplacements"].includes(table)?"GET POST PATCH DELETE":"GET POST PATCH"]),
+  ...STOCK_TABLES.map(table=>[table,["stk_piece_machines","stk_magasin_unites","stk_emplacements","stk_bons"].includes(table)?"GET POST PATCH DELETE":"GET POST PATCH"]),
   ["rpc/stk_appliquer", "POST"],
   ["stk_acces", "GET POST DELETE"], // liste nominative d'accès au Stock (admins seuls, server/stockAccess.js)
   // Skill matrix : l'admin peut supprimer un élément (ses évaluations partent avec, l'historique reste).

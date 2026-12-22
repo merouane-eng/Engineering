@@ -74,11 +74,17 @@ function BonDetail({api,bon,onClose,onDone}){
   const val=l=>qty[l.id]??(mode==="approuver"?l.qte_demandee:Math.min(Number(l.qte_approuvee||0),Number(l.qte_reservee||0)+Math.max(0,Number(l.disponible||0))));
   const act=async(path,body,text)=>{setBusy(true);setErr("");try{const out=await api("/api/stock/bons/"+b.id+"/"+path,{method:"POST",body:JSON.stringify(body||{})});setB(out);onDone(out,text);}catch(e){setErr(e.message);}finally{setBusy(false);}};
   const approve=()=>act("approuver",{commentaire:comment,lignes:b.lignes.map(l=>({id:l.id,qte_approuvee:Number(val(l))}))},"Demande "+b.numero+" approuvée : le stock disponible est réservé.");
+  const remove=async()=>{
+    if(!window.confirm("Supprimer définitivement la demande "+b.numero+" ?"+(b.statut==="Approuvée"?" Les pièces réservées seront libérées.":"")+(b.statut==="Servie"?" Les sorties déjà faites restent dans les mouvements de stock.":"")))return;
+    setBusy(true);setErr("");
+    try{await api("/api/stock/bons/"+b.id,{method:"DELETE"});onClose();onDone(null,"Demande "+b.numero+" supprimée.");}catch(e){setErr(e.message);setBusy(false);}
+  };
   const serve=()=>act("servir",{lignes:b.lignes.map(l=>({id:l.id,quantite:Number(val(l))}))},"Sortie du bon "+b.numero+" validée.");
   return <Modal title={"Demande "+b.numero} onClose={onClose} wide footer={<>
       <button type="button" className="stk-ghost" onClick={()=>printBon(b)}><Printer/> Imprimer le bon</button>
       {b.droits.annuler&&<button type="button" className="stk-ghost" disabled={busy} onClick={()=>window.confirm("Annuler cette demande ?")&&act("annuler",{},"Demande annulée.")}><Ban/> Annuler</button>}
       {b.droits.refuser&&<button type="button" className="stk-ghost danger" disabled={busy} onClick={()=>setRefus("")}><X/> Refuser</button>}
+      {b.droits.supprimer&&<button type="button" className="stk-ghost danger" disabled={busy} onClick={remove}><Trash2/> Supprimer</button>}
       {mode==="approuver"&&<button type="button" className="primary" disabled={busy} onClick={approve}><Check/> Approuver</button>}
       {mode==="servir"&&<button type="button" className="primary" disabled={busy} onClick={serve}><PackageMinus/> Valider la sortie</button>}</>}>
     {err&&<Notice message={{err}}/>}

@@ -20,12 +20,13 @@ export function bonRights(bon,{me,admin,lead,units,magasinier,magasinIds,respons
     approuver:bon.statut==="En attente"&&approver,
     servir:bon.statut==="Approuvée"&&storekeeper,
     refuser:(bon.statut==="En attente"&&approver)||(bon.statut==="Approuvée"&&storekeeper),
-    annuler:bon.statut==="En attente"&&(mine||admin)
+    annuler:bon.statut==="En attente"&&(mine||admin),
+    supprimer:Boolean(admin) // administrateurs seulement
   };
 }
 
 export function registerBonRoutes(app,h){
-  const {requireAuth,need,can,get,post,patch,apply,scope,pieceVisibility,who,audit,isAdmin,allowedUnitsForUser,fail,sendError,numero,recordHistory,notify}=h;
+  const {requireAuth,supabaseRequest,need,can,get,post,patch,apply,scope,pieceVisibility,who,audit,isAdmin,allowedUnitsForUser,fail,sendError,numero,recordHistory,notify}=h;
   const bad=(status,message)=>Object.assign(new Error(message),{status});
   const reply=(res,e,fallback)=>e.status?res.status(e.status).json({error:e.message}):sendError(res,e,fallback);
 
@@ -212,6 +213,18 @@ export function registerBonRoutes(app,h){
       audit(req.user,"bon_annule","stk_bons",b.id,{numero:b.numero});
       res.json(await load(b.id,req.user));
     }catch(e){reply(res,e,"Annulation impossible");}
+  });
+  // Suppression par un administrateur : les réservations encore actives sont libérées, les lignes partent avec le bon.
+  // Les sorties déjà faites restent dans les mouvements de stock (le stock n'est pas remis).
+  app.delete("/api/stock/bons/:id",requireAuth,need("stock_bons","view"),async(req,res)=>{
+    try{
+      const b=await load(req.params.id,req.user);
+      if(!b.droits.supprimer)throw bad(403,"Seuls les administrateurs peuvent supprimer une demande.");
+      await release(req.user,b);
+      await supabaseRequest("stk_bons",{method:"DELETE",query:"?id=eq."+Number(b.id),prefer:"return=minimal"});
+      audit(req.user,"bon_supprime","stk_bons",b.id,{numero:b.numero,statut:b.statut,lignes:b.lignes.length});notify?.();
+      res.json({ok:true,numero:b.numero});
+    }catch(e){reply(res,e,"Suppression impossible");}
   });
   return {
     createBon,createBonsForPanne,
