@@ -17,8 +17,8 @@ export function StockAnalysis({api,ctx,openPiece,reloadPieces}){
   const apply=async r=>{try{await api("/api/stock/pieces/"+r.piece_id+"/seuils",{method:"POST",body:JSON.stringify({stock_min:r.min_suggere})});
     setMsg({ok:"Stock minimum de "+r.reference+" mis à jour : "+r.min_suggere+"."});load();reloadPieces?.();}catch(e){setMsg({err:e.message});}};
   const exportCsv=()=>{
-    const head=["Référence","Désignation","Catégorie","Classe","Santé","Disponible","Besoins PM","Conso 90 j","Conso/jour","Couverture (j)","Rupture estimée","Stock minimum","Min suggéré","À réapprovisionner"];
-    const rows=list.map(r=>[r.reference,r.designation,r.categorie,r.classe,SANTE[r.sante][0],r.disponible,r.besoins_pm,r.conso_90j,r.conso_jour,r.couverture_jours??"",r.date_rupture||"",r.stock_min,r.min_suggere??"",r.a_reapprovisionner]);
+    const head=["Référence","Désignation","Catégorie","Classe","Santé","Disponible","Conso 90 j","Conso/jour","Couverture (j)","Rupture estimée","Stock minimum","Min suggéré","À réapprovisionner"];
+    const rows=list.map(r=>[r.reference,r.designation,r.categorie,r.classe,SANTE[r.sante][0],r.disponible,r.conso_90j,r.conso_jour,r.couverture_jours??"",r.date_rupture||"",r.stock_min,r.min_suggere??"",r.a_reapprovisionner]);
     const csv="﻿"+[head,...rows].map(l=>l.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(";")).join("\n");
     const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download="Analyse_stock_"+new Date().toISOString().slice(0,10)+".csv";a.click();};
   return <section className="stk-panel">
@@ -32,11 +32,11 @@ export function StockAnalysis({api,ctx,openPiece,reloadPieces}){
     </div>
     <Notice message={msg} onClose={()=>setMsg(null)}/>
     {!list.length?<div className="stk-empty">Aucune pièce pour ces filtres.</div>:
-    <><RowLimitBar state={lim} unit="pièce(s)"/><div className={"tableWrap stk-table"+(lim.expanded?" rl-scroll":"")}><table><thead><tr><th>Pièce</th><th>Santé</th><th title="Classe ABC de consommation sur 12 mois (A = 80 % des sorties). À ne pas confondre avec la criticité.">Classe conso.</th><th className="num">Disponible</th><th className="num">Besoins PM</th><th className="num">Conso 90 j</th><th className="num">Couverture</th><th>Rupture estimée</th><th className="num">Minimum</th><th className="num">Min suggéré</th><th className="num">À réappro.</th><th/></tr></thead>
+    <><RowLimitBar state={lim} unit="pièce(s)"/><div className={"tableWrap stk-table"+(lim.expanded?" rl-scroll":"")}><table><thead><tr><th>Pièce</th><th>Santé</th><th title="Classe ABC de consommation sur 12 mois (A = 80 % des sorties). À ne pas confondre avec la criticité.">Classe conso.</th><th className="num">Disponible</th><th className="num">Conso 90 j</th><th className="num">Couverture</th><th>Rupture estimée</th><th className="num">Minimum</th><th className="num">Min suggéré</th><th className="num">À réappro.</th><th/></tr></thead>
       <tbody>{lim.visible.map(r=><tr key={r.piece_id} className={r.sante==="rupture"||r.sante==="critique"?"stk-rowOut":r.sante==="attention"?"stk-rowLow":""}>
         <td><button type="button" className="stk-link" onClick={()=>openPiece(r.piece_id)}>{r.reference}</button><small>{r.designation}</small></td>
         <td><span className={"stk-badge "+SANTE[r.sante][1]}>{SANTE[r.sante][0]}</span></td><td><span className={"stk-abcTag c"+r.classe}>{r.classe}</span></td>
-        <td className="num strong">{fmt(r.disponible)}<small>{r.unite}</small></td><td className="num">{r.besoins_pm?fmt(r.besoins_pm):"—"}</td><td className="num">{fmt(r.conso_90j)}</td>
+        <td className="num strong">{fmt(r.disponible)}<small>{r.unite}</small></td><td className="num">{fmt(r.conso_90j)}</td>
         <td className="num">{r.couverture_jours==null?"—":<span className={"stk-cov "+(r.couverture_jours<15?"bad":r.couverture_jours<45?"warn":"ok")}>{r.couverture_jours} j</span>}</td>
         <td>{r.date_rupture?dateOnly(r.date_rupture):"—"}</td><td className="num">{fmt(r.stock_min)}</td>
         <td className="num">{r.min_suggere==null?<small>historique insuffisant</small>:fmt(r.min_suggere)}</td>
