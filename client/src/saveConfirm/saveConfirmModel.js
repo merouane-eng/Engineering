@@ -34,7 +34,7 @@ export const MODULES = {
   parametres: { fr: "Paramètres",            en: "Settings",            c1: "#b3c0d3", c2: "#7d8ca3", icon: "sliders",  sound: "parametres" },
   ia:         { fr: "Intelligence maintenance", en: "Maintenance intelligence", c1: "#63c3f2", c2: "#2a8fc7", icon: "sparkles", sound: "ia" },
   excel:      { fr: "Import Excel",          en: "Excel import",        c1: "#4cc38a", c2: "#1d7a46", icon: "sheet",    sound: "excel" },
-  general:    { fr: "SOPHAL APEX",           en: "SOPHAL APEX",         c1: "#7db4f7", c2: "#245b9e", icon: "check",    sound: "general" }
+  general:    { fr: "SOPHAL GMAO",           en: "SOPHAL GMAO",         c1: "#7db4f7", c2: "#245b9e", icon: "check",    sound: "general" }
 };
 
 // Titres d'action [français, anglais].

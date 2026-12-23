@@ -90,7 +90,7 @@ export default function SkillMatrix({api,user}){
 
   return <div className="skm">
     <section className="skm-hero">
-      <div className="skm-heroText"><span className="skm-eyebrow"><GraduationCap/> SOPHAL APEX · SKILL MATRIX</span>
+      <div className="skm-heroText"><span className="skm-eyebrow"><GraduationCap/> SOPHAL GMAO · SKILL MATRIX</span>
         <h1>Matrice des compétences</h1>
         <p>Qui sait intervenir sur quelle machine, avec quel niveau. Chaque groupe a ses propres machines et compétences, définies par l'administrateur.</p></div>
       <div className="skm-heroRing"><Ring value={stats.pct} size={96} stroke={9} tone="light"/><span>Couverture<br/>{group?.label}{unite?" · "+unitName(unite):""}</span></div>

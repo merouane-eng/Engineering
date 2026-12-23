@@ -1,5 +1,5 @@
 /* ================================================================
-   SOPHAL APEX — COQUE DE L'APPLICATION (sidebar, marque, connexion)
+   SOPHAL GMAO — COQUE DE L'APPLICATION (sidebar, marque, connexion)
    Importé après styles.css. La sidebar est bleu nuit dans les deux
    thèmes : ses jetons sont redéfinis localement, toutes les règles
    internes (y compris les anciennes surcharges claires) en héritent.
@@ -146,7 +146,7 @@ body { background: var(--apx-bg); color: var(--apx-text); -webkit-font-smoothing
 @media (min-width: 1700px) { .mainContent { max-width: 1640px; margin-inline: auto; } }
 
 /* ===== En-tête mobile réorganisé (17 déc) : bandeau bleu nuit, une ligne
-   [menu] [logo + SOPHAL APEX / module] ........ [cloche] [scanner] [FR|EN] ===== */
+   [menu] [logo + SOPHAL GMAO / module] ........ [cloche] [scanner] [FR|EN] ===== */
 @media (max-width: 800px) {
   :root:root .mobileTopbar {
     display: flex !important; align-items: center; gap: 8px;

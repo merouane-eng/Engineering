@@ -27,9 +27,9 @@ export default defineConfig({
         "/icons/**/*"
       ],
       manifest: {
-        name: "SOPHAL APEX — Engineering Management System",
-        short_name: "SOPHAL APEX",
-        description: "SOPHAL APEX — Engineering Management System. Engineering Excellence. Industrial Performance.",
+        name: "SOPHAL GMAO — Engineering Management System",
+        short_name: "SOPHAL GMAO",
+        description: "SOPHAL GMAO — Engineering Management System. Engineering Excellence. Industrial Performance.",
         start_url: "/",
         display: "standalone",
         orientation: "portrait",

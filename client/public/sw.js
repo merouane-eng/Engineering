@@ -1,7 +1,7 @@
-/* Service Worker — SOPHAL APEX PWA
+/* Service Worker — SOPHAL GMAO PWA
  * Versionné pour forcer le renouvellement des anciennes ressources.
  */
-const CACHE_NAME = "sophal-apex-v2";
+const CACHE_NAME = "sophal-gmao-v1";
 const STATIC_ASSETS = [
   "/",
   "/index.html",
@@ -32,7 +32,7 @@ self.addEventListener("activate", event => {
   event.waitUntil(
     caches.keys().then(keys =>
       Promise.all(
-        keys.filter(key => key.startsWith("engineering-") && key !== CACHE_NAME)
+        keys.filter(key => (key.startsWith("engineering-") || key.startsWith("sophal-")) && key !== CACHE_NAME)
           .map(key => caches.delete(key))
       )
     )

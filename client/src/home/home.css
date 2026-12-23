@@ -134,7 +134,7 @@ button.hm-card:hover .hm-cardCta svg{transform:translateX(3px)}
 :root[data-theme="light"] button.hm-card:focus-visible{outline-color:var(--c1)}
 :root[data-theme="light"] .presetBanner{color:#2b2f5e;background:linear-gradient(90deg,var(--apx-surface-3),var(--apx-violet-soft))}
 
-/* ===== SOPHAL APEX — Accueil sobre et professionnel (identique clair / sombre) ===== */
+/* ===== SOPHAL GMAO — Accueil sobre et professionnel (identique clair / sombre) ===== */
 :root[data-theme] .hm-hero{color:var(--apx-hero-text);background:radial-gradient(520px 260px at 92% 0%,color-mix(in srgb,var(--apx-primary) 22%,transparent),transparent 70%),linear-gradient(118deg,var(--apx-hero-1) 0%,var(--apx-hero-1) 38%,var(--apx-hero-2) 100%);border:1px solid color-mix(in srgb,var(--apx-hero-2) 60%,var(--apx-border));box-shadow:var(--apx-shadow);min-height:200px;border-radius:var(--apx-radius-lg)}
 :root[data-theme] .hm-hero::before{background:linear-gradient(transparent 0 calc(100% - 1px),rgba(255,255,255,.05) 0) 0 0/100% 32px,linear-gradient(90deg,transparent 0 calc(100% - 1px),rgba(255,255,255,.05) 0) 0 0/32px 100%;mask-image:linear-gradient(90deg,transparent 30%,#000 100%);-webkit-mask-image:linear-gradient(90deg,transparent 30%,#000 100%)}
 :root[data-theme] .hm-hero p{color:var(--apx-hero-muted)}

@@ -82,7 +82,7 @@ export default function QrScanner({ onResult, onClose }) {
       {!error ? <div className="qrScanView"><video ref={video} playsInline muted/><i className="qrScanFrame"/><small>Placez le QR code dans le cadre</small></div>
         : <div className="qrScanError"><Camera/><p>Caméra indisponible. Autorisez l'accès à la caméra dans le navigateur, ou prenez une photo du QR code.</p></div>}
       <canvas ref={canvas} hidden/>
-      {invalid && <div className="qrScanInvalid">{invalid === "photo" ? "Aucun QR code lisible sur cette photo." : "Ce QR code n'est pas un QR machine SOPHAL APEX."}</div>}
+      {invalid && <div className="qrScanInvalid">{invalid === "photo" ? "Aucun QR code lisible sur cette photo." : "Ce QR code n'est pas un QR machine SOPHAL GMAO."}</div>}
       <div className="qrScanTools">
         <label className="qrScanPhoto"><ImageUp/> <span>Photo du QR code</span><input type="file" accept="image/*" capture="environment" onChange={e => fromPhoto(e.target.files?.[0])}/></label>
         <form onSubmit={e => { e.preventDefault(); handleText(manual); }}><input value={manual} onChange={e => setManual(e.target.value)} placeholder="Ou saisir le TAG machine"/><button type="submit">Ouvrir</button></form>

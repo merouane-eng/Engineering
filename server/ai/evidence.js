@@ -240,10 +240,10 @@ export function computeFacts(data,{machine,relevant,query,today,lang="fr"}){
   if(!machine)return facts;
   const m=data.machines.get(machine);const all=data.pannes.filter(p=>p.machine===machine);
   const what=query.specific.length?query.specific.map(c=>lbl(c,lang)).join(", "):query.symptoms.length?query.symptoms.map(c=>lbl(c,lang)).join(", "):null;
-  add(pick(lang,{fr:`${machine} (${m?.designation||"—"}, ${m?.unite||"—"}) : ${all.length} WO enregistrés dans SOPHAL APEX`+(all.length?` du ${all[0].date} au ${all.at(-1).date}.`:"."),
-    en:`${machine} (${m?.designation||"—"}, ${m?.unite||"—"}): ${all.length} work orders recorded in SOPHAL APEX`+(all.length?` from ${all[0].date} to ${all.at(-1).date}.`:"."),
-    ar:`${machine} (${m?.designation||"—"}، ${m?.unite||"—"}) : ${all.length} أمر عمل مسجل في SOPHAL APEX`+(all.length?` من ${all[0].date} إلى ${all.at(-1).date}.`:"."),
-    dl:`${machine} (${m?.designation||"—"}, ${m?.unite||"—"}) : ${all.length} WO msajlin f SOPHAL APEX`+(all.length?` men ${all[0].date} l ${all.at(-1).date}.`:".")}),[],all.length);
+  add(pick(lang,{fr:`${machine} (${m?.designation||"—"}, ${m?.unite||"—"}) : ${all.length} WO enregistrés dans SOPHAL GMAO`+(all.length?` du ${all[0].date} au ${all.at(-1).date}.`:"."),
+    en:`${machine} (${m?.designation||"—"}, ${m?.unite||"—"}): ${all.length} work orders recorded in SOPHAL GMAO`+(all.length?` from ${all[0].date} to ${all.at(-1).date}.`:"."),
+    ar:`${machine} (${m?.designation||"—"}، ${m?.unite||"—"}) : ${all.length} أمر عمل مسجل في SOPHAL GMAO`+(all.length?` من ${all[0].date} إلى ${all.at(-1).date}.`:"."),
+    dl:`${machine} (${m?.designation||"—"}, ${m?.unite||"—"}) : ${all.length} WO msajlin f SOPHAL GMAO`+(all.length?` men ${all[0].date} l ${all.at(-1).date}.`:".")}),[],all.length);
   const rel=[...relevant].sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.id-b.id);
   if(!rel.length){
     if(what)add(pick(lang,{fr:`Aucune panne similaire (${what}) trouvée sur ${machine}.`,en:`No similar failure (${what}) found on ${machine}.`,ar:`لا يوجد عطل مماثل (${what}) على ${machine}.`,dl:`Ma kayench panne similaire (${what}) 3la ${machine}.`}),[],0);
@@ -333,7 +333,7 @@ export function buildEvidence(data,index,{text,memory={},today,lang="fr",limit=8
   else if(!eq.machine&&!["plusieurs","ambigu"].includes(eq.statut))missing.push(pick(lang,{fr:"Équipement exact (TAG) non identifié.",en:"Exact equipment (TAG) not identified.",ar:"لم يتم تحديد المعدة بدقة (TAG).",dl:"L'équipement exact (TAG) ma t3arefch."}));
   if(!ev.query.components.length&&!ev.query.symptoms.length)missing.push(pick(lang,{fr:"Composant ou symptôme précis non décrit.",en:"No precise component or symptom described.",ar:"لم يتم وصف المكوّن أو العَرَض بدقة.",dl:"Ma 9oltch le composant wla le symptôme exact."}));
   if(!/\b(alarm|alarme|defaut|code|erreur|error|e\d{1,4})\b/.test(norm(text))&&!(memory.alarmes||[]).length)missing.push(pick(lang,{fr:"Code ou message d'alarme non indiqué.",en:"Alarm code or message not given.",ar:"لم يُذكر رمز أو رسالة الإنذار.",dl:"Ma 9oltch le code d'alarme."}));
-  missing.push(pick(lang,{fr:"Aucun manuel constructeur ni procédure (SOP) n'est disponible dans SOPHAL APEX : aucune référence de manuel n'est citée.",en:"No OEM manual or SOP is available in SOPHAL APEX: no manual reference is cited.",ar:"لا يوجد دليل الصانع ولا إجراءات (SOP) في Engineering: لا يُذكر أي مرجع.",dl:"Ma kayench manuel constructeur wla SOP f Engineering : ma nzidou hatta référence."}));
+  missing.push(pick(lang,{fr:"Aucun manuel constructeur ni procédure (SOP) n'est disponible dans SOPHAL GMAO : aucune référence de manuel n'est citée.",en:"No OEM manual or SOP is available in SOPHAL GMAO: no manual reference is cited.",ar:"لا يوجد دليل الصانع ولا إجراءات (SOP) في Engineering: لا يُذكر أي مرجع.",dl:"Ma kayench manuel constructeur wla SOP f Engineering : ma nzidou hatta référence."}));
   return {contournement:isBypass(text),equipement:eq,query:ev.query,meme_equipement:ev.meme_equipement,autres_equipements:ev.autres_equipements,recents:ev.recents,
     pertinents:ev.pertinents,pertinentsAutres:ev.pertinentsAutres,total_equipement:ev.total_equipement,
     niveau_preuve:level,plafond_confiance:cap,faits:facts,contradictions,hypotheses,manquantes:missing};

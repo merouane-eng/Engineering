@@ -22,7 +22,7 @@ const EN = {
   "Réessayer":"Try again",
   "Bonjour":"Hello",
   "Voici la situation de votre maintenance aujourd'hui.":"Here is your maintenance overview for today.",
-  "CENTRE DE PILOTAGE · SOPHAL APEX":"SOPHAL APEX · CONTROL CENTER",
+  "CENTRE DE PILOTAGE · SOPHAL GMAO":"SOPHAL GMAO · CONTROL CENTER",
   "VUE GÉNÉRALE":"OVERVIEW",
   "Machines en service":"Machines in service",
   "Techniciens actifs":"Active technicians",
@@ -229,16 +229,16 @@ const DISPLAY_FR = {
   "YEARLY":"Annuelle",
   "admin":"Administrateur", "superviseur":"Superviseur", "technicien":"Technicien", "magasinier":"Magasinier",
   "Active":"Actif", "Inactive":"Inactif",
-  "SOPHAL APEX ANALYTICS":"ANALYSES SOPHAL APEX",
+  "SOPHAL GMAO ANALYTICS":"ANALYSES SOPHAL GMAO",
   "COMMAND CENTER":"CENTRE DE PILOTAGE",
   "EXECUTIVE SUMMARY":"SYNTHÈSE DE PERFORMANCE",
   "RELIABILITY ENGINEERING":"INGÉNIERIE DE FIABILITÉ",
   "PREVENTIVE MAINTENANCE":"MAINTENANCE PRÉVENTIVE",
   "PERFORMANCE INDIVIDUELLE":"PERFORMANCE INDIVIDUELLE",
-  "SOPHAL APEX · INDUSTRIAL INTELLIGENCE":"SOPHAL APEX · ANALYSE INDUSTRIELLE",
-  "SOPHAL APEX · ASSET MANAGEMENT":"SOPHAL APEX · GESTION DES ÉQUIPEMENTS",
-  "SOPHAL APEX · WORK ORDER MANAGEMENT":"SOPHAL APEX · GESTION DES INTERVENTIONS",
-  "SOPHAL APEX · PEOPLE & OPERATIONS":"SOPHAL APEX · ÉQUIPES ET OPÉRATIONS",
+  "SOPHAL GMAO · INDUSTRIAL INTELLIGENCE":"SOPHAL GMAO · ANALYSE INDUSTRIELLE",
+  "SOPHAL GMAO · ASSET MANAGEMENT":"SOPHAL GMAO · GESTION DES ÉQUIPEMENTS",
+  "SOPHAL GMAO · WORK ORDER MANAGEMENT":"SOPHAL GMAO · GESTION DES INTERVENTIONS",
+  "SOPHAL GMAO · PEOPLE & OPERATIONS":"SOPHAL GMAO · ÉQUIPES ET OPÉRATIONS",
   "ANALYSE • PERFORMANCE":"ANALYSE • PERFORMANCE",
   "WORK ORDER STATUS":"STATUT DES INTERVENTIONS",
   "TOTAL PM":"TOTAL PM"
@@ -388,7 +388,7 @@ export function useLanguage(){
   useEffect(()=>{
     try{localStorage.setItem("engineering_language",language);}catch{}
     document.documentElement.lang=language;
-    document.title="SOPHAL APEX — Engineering Management System";
+    document.title="SOPHAL GMAO — Engineering Management System";
     wrapDialogs();
     const root=document.getElementById("root");
     if(!root)return;

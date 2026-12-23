@@ -69,7 +69,7 @@ export function SourceModal({source,onClose}){
       {state.error?<ErrorBox error={state.error}/>:!state.data?<Loading label={t("Lecture de l'intervention…","Loading intervention…")}/>:
         <dl className="aimi-dl">{rows.map(([k,v])=><React.Fragment key={k}><dt>{k}</dt><dd>{v===null||v===undefined||v===""?"—":String(v)}</dd></React.Fragment>)}
           {state.data.pieces?.length>0&&<><dt>{t("Pièces (historique)","Parts (history)")}</dt><dd>{state.data.pieces.map(p=>`${p.reference||""} ${p.nom||""} ×${p.quantite}`).join(" ; ")}</dd></>}</dl>}
-      <p className="aimi-note">{t("Donnée lue directement dans la base SOPHAL APEX (lecture seule).","Read directly from the SOPHAL APEX database (read-only).")}</p>
+      <p className="aimi-note">{t("Donnée lue directement dans la base SOPHAL GMAO (lecture seule).","Read directly from the SOPHAL GMAO database (read-only).")}</p>
     </div></div>;
 }
 

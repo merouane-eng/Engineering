@@ -289,7 +289,7 @@ input:focus, select:focus { border-color:var(--apx-primary); box-shadow:0 0 0 3p
 
 
 /* ================================================================
-   SOPHAL APEX — THÈMES CLAIR / SOMBRE
+   SOPHAL GMAO — THÈMES CLAIR / SOMBRE
    Les variables --skin-* sont des alias des jetons --apx-* (theme/apex.css).
    ================================================================ */
 :root, :root[data-theme="dark"], :root[data-theme="light"] {

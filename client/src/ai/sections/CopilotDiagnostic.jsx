@@ -59,7 +59,7 @@ function AnalyseStep({d,readOnly,run,onSource}){
   const shown=showPrev&&prev?prev:a;
   const submit=()=>run("/continuer",{observations:Object.entries(answers).map(([question,reponse])=>({question,reponse})),texte:free},()=>{setAnswers({});setFree("");});
   return <div className="cop-step">
-    {shown.mode&&shown.mode!=="ia"&&<div className="aimi-banner muted"><AlertTriangle/><span>{shown.erreur_ia?t("IA indisponible : ","AI unavailable: ")+shown.erreur_ia:t("Moteur IA non configuré : hypothèses issues de l'historique et de la base de connaissances SOPHAL APEX.","AI engine not configured: hypotheses from SOPHAL APEX history and knowledge base.")}</span></div>}
+    {shown.mode&&shown.mode!=="ia"&&<div className="aimi-banner muted"><AlertTriangle/><span>{shown.erreur_ia?t("IA indisponible : ","AI unavailable: ")+shown.erreur_ia:t("Moteur IA non configuré : hypothèses issues de l'historique et de la base de connaissances SOPHAL GMAO.","AI engine not configured: hypotheses from SOPHAL GMAO history and knowledge base.")}</span></div>}
     {prev&&<div className="cop-versions"><History/><span>{t("Version","Version")} {(d.etat?.versions||[]).length} · {fmtDate(a.genere_le)}</span><button type="button" className="aimi-btn xs" onClick={()=>setShowPrev(v=>!v)}>{showPrev?t("Voir l'analyse actuelle","Show current analysis"):t("Voir l'analyse précédente","Show previous analysis")}</button></div>}
     {shown.resume&&<p className="aimi-lead" dir="auto">{shown.resume}</p>}
     {shown.donnees_insuffisantes&&<div className="aimi-banner muted"><AlertTriangle/>{t("Données insuffisantes : complétez avec vos observations.","Insufficient data: add your observations.")}</div>}

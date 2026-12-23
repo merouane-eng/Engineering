@@ -52,8 +52,8 @@ export function companyHeader(company,{kind,number,meta=[],badge}){
   const contact=[c.adresse,[c.ville,c.pays].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
   const contact2=[c.telephone&&(L("Tél. ","Tel. ")+c.telephone),c.email,c.site_web].filter(Boolean).join(" · ");
   return `<header class="hd">
-    <div class="hd-brand">${c.logo?`<img class="hd-logo" src="${esc(c.logo)}" alt=""/>`:`<div class="hd-mono">${esc((c.nom||"SOPHAL APEX").slice(0,1).toUpperCase())}</div>`}
-      <div class="hd-co"><strong>${esc(c.nom||"SOPHAL APEX")}</strong>${c.activite?`<span>${esc(c.activite)}</span>`:`<span>${L("Gestion de maintenance","Maintenance management")}</span>`}
+    <div class="hd-brand">${c.logo?`<img class="hd-logo" src="${esc(c.logo)}" alt=""/>`:`<div class="hd-mono">${esc((c.nom||"SOPHAL GMAO").slice(0,1).toUpperCase())}</div>`}
+      <div class="hd-co"><strong>${esc(c.nom||"SOPHAL GMAO")}</strong>${c.activite?`<span>${esc(c.activite)}</span>`:`<span>${L("Gestion de maintenance","Maintenance management")}</span>`}
       ${contact?`<small>${esc(contact)}</small>`:""}${contact2?`<small>${esc(contact2)}</small>`:""}</div></div>
     <div class="hd-doc"><span class="hd-kind">${esc(kind)}</span>${number?`<b class="hd-num ${String(number).length>16?"long":""}">${esc(number)}</b>`:""}
       ${badge?`<span class="pill ${badge.tone||""}">${esc(badge.text)}</span>`:""}</div>
@@ -63,7 +63,7 @@ export function companyFooter(company,extra=""){
   const c=company||{};
   const legal=[c.registre_commerce&&("RC : "+c.registre_commerce),c.nif&&("NIF : "+c.nif),c.nis&&("NIS : "+c.nis),c.article_imposition&&("AI : "+c.article_imposition)].filter(Boolean).join("   ·   ");
   return `<footer class="ft">${c.pied_de_page?`<div class="ft-note">${esc(c.pied_de_page)}</div>`:""}
-    <div class="ft-row"><span>${esc(legal||c.nom||"SOPHAL APEX")}</span><span>${esc(extra)}</span></div></footer>`;
+    <div class="ft-row"><span>${esc(legal||c.nom||"SOPHAL GMAO")}</span><span>${esc(extra)}</span></div></footer>`;
 }
 
 export const DOC_CSS=accent=>`
@@ -187,7 +187,7 @@ export function openPrintWindow(title){
 export function writeDocument(w,{title,company,body,landscape=false,autoPrint=true,paged=false}){
   const accent=accentOf(company);
   const html=`<!doctype html><html lang="${isEn()?"en":"fr"}"><head><meta charset="utf-8"><meta name="viewport" content="width=${landscape?1180:850}">
-    <title>${esc(title)}</title><style>${DOC_CSS(accent)}${landscape?"@page{size:A4 landscape}":""}${paged?pagedCss((company?.nom||"SOPHAL APEX")+"  ·  "+title):""}</style></head><body${paged?' class="paged"':""}>
+    <title>${esc(title)}</title><style>${DOC_CSS(accent)}${landscape?"@page{size:A4 landscape}":""}${paged?pagedCss((company?.nom||"SOPHAL GMAO")+"  ·  "+title):""}</style></head><body${paged?' class="paged"':""}>
     <div class="toolbar"><span>${esc(title)}</span><button type="button" onclick="window.print()">${L("Imprimer / PDF","Print / PDF")}</button><button type="button" class="alt" onclick="window.close()">${L("Fermer","Close")}</button></div>
     ${body}
     <script>${autoPrint?`window.addEventListener("load",function(){var imgs=[].slice.call(document.images);Promise.all(imgs.map(function(i){return i.complete?0:new Promise(function(r){i.onload=i.onerror=r;});})).then(function(){setTimeout(function(){window.print();},250);});});`:""}</`+`script></body></html>`;

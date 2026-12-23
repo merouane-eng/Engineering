@@ -16,7 +16,7 @@ export default function Dashboard({options,go}){
   const quad=p=>medMtbf==null?CHART.blue:p.mtbf<medMtbf&&p.mttr>medMttr?CHART.red:p.mtbf<medMtbf||p.mttr>medMttr?CHART.amber:CHART.green;
   const TT=CHART.tooltip,AX=CHART.axis;
   return <div className="aimi-section">
-    <div className="aimi-head"><h2>AI Dashboard</h2><p>{t("Centre de pilotage calculé sur les interventions réelles de SOPHAL APEX.","Control centre computed from SOPHAL APEX real interventions.")}</p></div>
+    <div className="aimi-head"><h2>AI Dashboard</h2><p>{t("Centre de pilotage calculé sur les interventions réelles de SOPHAL GMAO.","Control centre computed from SOPHAL GMAO real interventions.")}</p></div>
     <Filters filters={filters} setFilters={setFilters} options={options}/>
     <ErrorBox error={error} onRetry={reload}/>
     {loading&&!d?<Loading/>:d&&<>

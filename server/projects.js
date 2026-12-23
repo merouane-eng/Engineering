@@ -562,7 +562,7 @@ export function registerProjectRoutes(app,{requireAuth,accessManager,supabaseReq
     try{
       const projet=await loadProject(req.params.id);
       const existing=await db("prj_checklist","?select=libelle&projet_id=eq."+projet.id+"&phase=eq.reception");
-      const have=new Set(existing.map(r=>r.libelle));
+      const have=new Set(existing.map(r=>String(r.libelle).replace("SOPHAL APEX","SOPHAL GMAO")));
       const rows=RECEPTION_TEMPLATE.filter(l=>!have.has(l)).map((libelle,i)=>({projet_id:projet.id,phase:"reception",libelle,ordre:existing.length+i,maj_par:author(req.user)}));
       if(rows.length)await db("prj_checklist","",{method:"POST",prefer:"return=minimal",body:rows});
       res.json({added:rows.length});
@@ -679,7 +679,7 @@ export function registerProjectRoutes(app,{requireAuth,accessManager,supabaseReq
       const day=today(),{L,label,translate}=translator(req);
       const [rows,names,stages]=await Promise.all([db("prj_v_synthese","?select=*&order=reference.asc"),personMap(),stageNames()]);
       const tasks=rows.length?await supabaseReadAll("prj_taches","?select="+LIGHT_TASK+"&projet_id=in.("+ids(rows.map(r=>r.id))+")"):[];
-      sendXlsx(res,(req.query?.lang==="en"?"SOPHAL_APEX_Projects_":"SOPHAL_APEX_Projets_")+day,translate([{name:"Portefeuille",headers:["Référence","Titre","Catégorie","Statut","Étape","Priorité","Chef de projet","Service","Unité","Début prévu","Fin prévue","Début réel","Fin réelle",
+      sendXlsx(res,(req.query?.lang==="en"?"SOPHAL_GMAO_Projects_":"SOPHAL_GMAO_Projets_")+day,translate([{name:"Portefeuille",headers:["Référence","Titre","Catégorie","Statut","Étape","Priorité","Chef de projet","Service","Unité","Début prévu","Fin prévue","Début réel","Fin réelle",
         "Avancement réel %","Avancement planifié %","SPI","CPI","Budget approuvé DA","Coût réel DA","Utilisation budget %","Tâches","Tâches en retard","En retard","Archivé"],
         rows:rows.map(p=>{const k=projectKpis({project:p,tasks:tasks.filter(t=>t.projet_id===p.id),today:day});return [p.reference,p.titre,label(PROJECT_CATEGORIES,p.categorie),label(PROJECT_STATUSES,p.statut),L(stages.get(p.etape)||p.etape||""),label(PRIORITIES,p.priorite),
           names.get(p.chef_projet_id)||"",p.service||"",p.unite||"",p.debut_prevu||"",p.fin_prevue||"",p.debut_reel||"",p.fin_reelle||"",k.actual??"",k.planned??"",k.spi??"",k.cpi??"",

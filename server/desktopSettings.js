@@ -222,7 +222,7 @@ export function createSettingsHandlers({supabaseRequest,remoteEffectifWithUnits}
         const refs=(await list()).filter(r=>r.type_liste!=="groupe"),refFields=["type_liste","valeur","site","ordre","actif"];
         datasets.push({name:"Parametres",headers:refFields,rows:refs.map(r=>[r.type_liste,r.valeur,r.type_liste==="unite"?localisationSite(r.valeur):"",r.ordre,r.actif])});
         datasets.unshift({name:"Informations",headers:["Champ","Valeur"],rows:[
-          ["Application","SOPHAL APEX — sauvegarde globale"],
+          ["Application","SOPHAL GMAO — sauvegarde globale"],
           ["Date export",new Date().toISOString()],
           ["Modules",String(schema.length)+" modules métier + références"],
           ["Type","Archive en lecture seule : aucune donnée supprimée ou modifiée."],
@@ -231,7 +231,7 @@ export function createSettingsHandlers({supabaseRequest,remoteEffectifWithUnits}
         ]});
         const bytes=makeMultiSheetXlsx(datasets);
         res.set("Content-Type","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-        res.set("Content-Disposition",'attachment; filename="SOPHAL_APEX_Sauvegarde_Globale.xlsx"');
+        res.set("Content-Disposition",'attachment; filename="SOPHAL_GMAO_Sauvegarde_Globale.xlsx"');
         res.set("Cache-Control","private,no-store");
         res.send(bytes);
       }));
@@ -240,13 +240,13 @@ export function createSettingsHandlers({supabaseRequest,remoteEffectifWithUnits}
         const cols=["type_liste","valeur","site","ordre","actif"];
         const bytes=makeXlsx(cols,refs.map(r=>[r.type_liste,r.valeur,r.type_liste==="unite"?localisationSite(r.valeur):"",r.ordre,r.actif?"Oui":"Non"]),{
           name:"Parametres",instructions:[
-            ["Sauvegarde","SOPHAL APEX — sauvegarde des listes de référence."],
+            ["Sauvegarde","SOPHAL GMAO — sauvegarde des listes de référence."],
             ["Fusion","Import : seules les références absentes sont ajoutées."],
             ["Sécurité","Aucun effacement, aucun renommage en masse lors de l'import."],
             ["Remplacement total","Non disponible sur la base centralisée : utiliser les exports de chaque module pour archiver toutes les données."]]
         });
         res.set("Content-Type","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-        res.set("Content-Disposition",'attachment; filename="SOPHAL_APEX_Parametres_Sauvegarde.xlsx"');
+        res.set("Content-Disposition",'attachment; filename="SOPHAL_GMAO_Parametres_Sauvegarde.xlsx"');
         res.set("Cache-Control","private,no-store");
         res.send(bytes);
       }));

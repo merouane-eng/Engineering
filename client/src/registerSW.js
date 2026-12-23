@@ -1,5 +1,5 @@
 /* ============================================================
-   Enregistrement du Service Worker — SOPHAL APEX PWA
+   Enregistrement du Service Worker — SOPHAL GMAO PWA
    ============================================================ */
 
 // Le service worker généré s'active tout seul, mais la page ouverte garde l'ancien code

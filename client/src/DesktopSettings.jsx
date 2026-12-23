@@ -73,7 +73,7 @@ export default function DesktopSettings(){
   try{
    const res=await fetch(global?"/api/settings/backup/global":"/api/settings/backup",{headers:header()});
    if(!res.ok){const d=await res.json().catch(()=>({}));throw new Error(d.error||"Sauvegarde impossible.");}
-   saveFile(await res.blob(),global?"SOPHAL_APEX_Sauvegarde_Globale.xlsx":"SOPHAL_APEX_Parametres_Sauvegarde.xlsx");
+   saveFile(await res.blob(),global?"SOPHAL_GMAO_Sauvegarde_Globale.xlsx":"SOPHAL_GMAO_Parametres_Sauvegarde.xlsx");
    setNotice(global?"Sauvegarde Excel globale de tous les modules téléchargée.":"Sauvegarde Excel des références téléchargée.");
   }catch(e){setError(e.message);}finally{setBusy(false);}
  };
@@ -105,7 +105,7 @@ export default function DesktopSettings(){
    <div className="ds-icon"><SlidersHorizontal size={23}/></div>
    <div><span className="ds-eyebrow">CONFIGURATION CENTRALISÉE · ADMINISTRATEURS</span>
     <h2>Paramètres de l'application</h2>
-    <p>Référentiels repris du desktop et centralisés dans Supabase pour SOPHAL APEX.</p></div>
+    <p>Référentiels repris du desktop et centralisés dans Supabase pour SOPHAL GMAO.</p></div>
    <span className="ds-guard"><ShieldCheck size={15}/> Accès admin</span>
   </header>
   <div className="ds-kpis">

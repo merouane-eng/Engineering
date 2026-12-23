@@ -1,9 +1,9 @@
-/* Notifications push SOPHAL APEX : affichage et ouverture de l'application. */
+/* Notifications push SOPHAL GMAO : affichage et ouverture de l'application. */
 self.addEventListener("push", event => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch { data = { body: event.data && event.data.text() }; }
   const urgent = data.niveau === "alert" || data.niveau === "action";
-  event.waitUntil(self.registration.showNotification(data.title || "SOPHAL APEX", {
+  event.waitUntil(self.registration.showNotification(data.title || "SOPHAL GMAO", {
     body: data.body || "",
     tag: data.tag || undefined,
     renotify: Boolean(data.tag),

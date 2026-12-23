@@ -78,9 +78,9 @@ export default function CompanySettings(){
         <div className="co-preview" style={{"--co-ac":/^#[0-9a-fA-F]{6}$/.test(form.couleur)?form.couleur:"#0f4c81"}}>
           <span className="co-pvLabel">Aperçu de l'en-tête</span>
           <div className="co-pv"><div className="co-pvBrand">{form.logo?<img src={form.logo} alt=""/>:<span className="co-pvMono">{(form.nom||"E").slice(0,1).toUpperCase()}</span>}
-            <div><strong>{form.nom||"SOPHAL APEX"}</strong><span>{form.activite||"Gestion de maintenance"}</span>{contact&&<small>{contact}</small>}</div></div>
+            <div><strong>{form.nom||"SOPHAL GMAO"}</strong><span>{form.activite||"Gestion de maintenance"}</span>{contact&&<small>{contact}</small>}</div></div>
             <div className="co-pvDoc"><i>Ordre de travail</i><b>WO 1024</b></div></div>
-          <div className="co-pvFoot"><span>{legal||form.nom||"SOPHAL APEX"}</span><span>{form.pied_de_page}</span></div>
+          <div className="co-pvFoot"><span>{legal||form.nom||"SOPHAL GMAO"}</span><span>{form.pied_de_page}</span></div>
         </div>
       </div>
     </div>

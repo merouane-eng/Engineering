@@ -1,6 +1,6 @@
-# SOPHAL APEX — Design system
+# SOPHAL GMAO — Design system
 
-Nom officiel : **SOPHAL APEX** · sous-titre **ENGINEERING MANAGEMENT SYSTEM** · slogan
+Nom officiel : **SOPHAL GMAO** · sous-titre **ENGINEERING MANAGEMENT SYSTEM** · slogan
 *Engineering Excellence. Industrial Performance.*
 
 Le mot « Engineering » reste utilisé lorsqu'il désigne l'activité ou le département

@@ -1,4 +1,4 @@
-/* Gestion de projets — uniquement des jetons SOPHAL APEX (--apx-*), clair et sombre. Préfixe .prj- */
+/* Gestion de projets — uniquement des jetons SOPHAL GMAO (--apx-*), clair et sombre. Préfixe .prj- */
 .prj{--p-line:var(--apx-border);--p-card:var(--apx-surface);--p-soft:var(--apx-surface-2);--p-text:var(--apx-text);--p-muted:var(--apx-muted);--p-accent:var(--apx-primary);
   --p-mod:#e2694a;display:grid;gap:14px;color:var(--p-text);padding-bottom:36px;min-width:0;font-variant-numeric:tabular-nums}
 .prj svg{flex:none}

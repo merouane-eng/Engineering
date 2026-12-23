@@ -47,7 +47,7 @@ export default function AdminExcelBar({module,onSuccess}){
       if(!response.ok)await responseError(response);
       const blob=await response.blob();
       const suffix=action==="template"?"template":"export";
-      triggerSave(blob,"SOPHAL_APEX_"+dataset+"_"+suffix+"_"+new Date().toISOString().slice(0,10)+".xlsx");
+      triggerSave(blob,"SOPHAL_GMAO_"+dataset+"_"+suffix+"_"+new Date().toISOString().slice(0,10)+".xlsx");
       setReport({message:action==="template"?"Template Excel téléchargé.":"Export Excel téléchargé.",ok:true});
     }catch(e){setError(e.message);}finally{setBusy("");}
   };

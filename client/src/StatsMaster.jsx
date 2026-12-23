@@ -135,7 +135,7 @@ export default function StatsMaster({theme="dark",onThemeChange=()=>{},language=
  const exportReport=()=>{
   const rows=[...machinesT].sort((a,b)=>b.pannes-a.pannes).map(x=>[x.tag,x.designation,localisationName(x.unite,{withSite:true}),x.critique?"Oui":"Non",x.pannes,fmt(x.minutes/60),
    x.critique&&x.availability!==null?fmt(x.availability):"",x.critique&&x.mtbf!==null?fmt(x.mtbf):"",x.critique&&x.mttr!==null?fmt(x.mttr):""]);
-  downloadCSV("SOPHAL_APEX_Statistiques_"+ranges.current.start+"_"+ranges.current.end+".csv",
+  downloadCSV("SOPHAL_GMAO_Statistiques_"+ranges.current.start+"_"+ranges.current.end+".csv",
    ["Machine","Désignation","Localisation","Critique","Pannes","Temps d'intervention (h)","Disponibilité (%)","MTBF (h)","MTTR (min)"],rows);
  };
 
@@ -186,7 +186,7 @@ const scopeText=[selectedUnits.length?selectedUnits.map(u=>localisationName(u,{w
 
  return <div className={"statsMaster "+(compact?"sm-compact":"")} data-stats-palette={palette}>
   <section className="sm-hero sm-heroSlim">
-   <div className="sm-heroMain"><div className="sm-kicker"><span className="sm-liveDot"/> SOPHAL APEX ANALYTICS <span className="sm-separator"/> COMMAND CENTER</div>
+   <div className="sm-heroMain"><div className="sm-kicker"><span className="sm-liveDot"/> SOPHAL GMAO ANALYTICS <span className="sm-separator"/> COMMAND CENTER</div>
     <h1>Intelligence <em>maintenance</em></h1>
     <p>Fiabilité des machines critiques, pannes, préventif et équipes : comparez chaque période à la précédente.</p>
     <div className="sm-heroPills"><span><Activity size={14}/> Données réelles</span><span><CalendarDays size={14}/> {dateLabel(today,language)}</span>
@@ -260,7 +260,7 @@ const scopeText=[selectedUnits.length?selectedUnits.map(u=>localisationName(u,{w
   </>}
 
   {tab==="reliability"&&<>
-   <Section eyebrow="RELIABILITY SOPHAL APEX · MACHINES CRITIQUES" title="Fiabilité & disponibilité" aside={critHint}/>
+   <Section eyebrow="RELIABILITY SOPHAL GMAO · MACHINES CRITIQUES" title="Fiabilité & disponibilité" aside={critHint}/>
    <div className="sm-kpiGrid">{kAvail}{kMtbf}{kMttr}
     <KpiCard label="Heures de marche" value={cur.rel.run} unit="h" delta={variation(cur.rel.run,prev.rel.run)} icon={Activity} tone="cyan" badge={CritBadge} hint={"Sur "+fmt(cur.rel.planned)+" h planifiées"} loading={L}/></div>
    <div className="sm-dashGrid">
@@ -274,7 +274,7 @@ const scopeText=[selectedUnits.length?selectedUnits.map(u=>localisationName(u,{w
     <Panel eyebrow="À SURVEILLER" title="MTTR le plus long" icon={Timer}>
      <RankBars loading={L} items={top(critRows,"mttr",-1)} unit="min" color={COLORS.blue} valueName="MTTR" empty="Aucune panne sur les machines critiques."/></Panel>
     <Panel eyebrow="DÉTAIL" title="Machines critiques" subtitle="Indicateurs sur la période sélectionnée" icon={Star} className="sm-span3">
-     <DataTable loading={L} caption="Machines critiques" fileName={"SOPHAL_APEX_Machines_critiques_"+ranges.current.start+"_"+ranges.current.end+".csv"}
+     <DataTable loading={L} caption="Machines critiques" fileName={"SOPHAL_GMAO_Machines_critiques_"+ranges.current.start+"_"+ranges.current.end+".csv"}
       columns={machineColumns} rows={critRows.map(r=>({...r,loc:localisationName(r.unite,{withSite:true})}))} initialSort={{key:"availability",dir:"asc"}}/></Panel>
    </div>
   </>}
@@ -289,7 +289,7 @@ const scopeText=[selectedUnits.length?selectedUnits.map(u=>localisationName(u,{w
     <Panel eyebrow="RÉPARTITION" title="Pannes par localisation (comparaison du groupe)" icon={BarChart3} className="sm-span3">
      <RankBars loading={L} items={byLoc} unit="WO" valueName="Pannes" empty="Aucune panne sur la période."/></Panel>
     <Panel eyebrow="DÉTAIL" title="Toutes les pannes de la période" subtitle="Triez, recherchez et exportez" icon={ClipboardList} className="sm-span3">
-     <DataTable loading={L} caption="Pannes" fileName={"SOPHAL_APEX_Pannes_"+ranges.current.start+"_"+ranges.current.end+".csv"}
+     <DataTable loading={L} caption="Pannes" fileName={"SOPHAL_GMAO_Pannes_"+ranges.current.start+"_"+ranges.current.end+".csv"}
       columns={pannesColumns} rows={pannesRows} initialSort={{key:"dateHeure",dir:"desc"}}/></Panel>
    </div>
   </>}
@@ -315,7 +315,7 @@ const scopeText=[selectedUnits.length?selectedUnits.map(u=>localisationName(u,{w
       <span className="sm-overdueTag">RETARD</span><strong>{p.machine_tag||"Machine non renseignée"}</strong><span>{localisationName(p.unite,{withSite:true})}</span><time>{dateLabel(p.date_prevue,language)}</time></div>):
       <div className="sm-noData"><CheckCircle2 size={20}/>Aucune PM en retard dans ce périmètre.</div>}</div></Panel>
     <Panel eyebrow="DÉTAIL" title="PM de la période" subtitle="Triez, recherchez et exportez" icon={ClipboardList} className="sm-span3">
-     <DataTable loading={L} caption="Maintenance préventive" fileName={"SOPHAL_APEX_PM_"+ranges.current.start+"_"+ranges.current.end+".csv"}
+     <DataTable loading={L} caption="Maintenance préventive" fileName={"SOPHAL_GMAO_PM_"+ranges.current.start+"_"+ranges.current.end+".csv"}
       columns={pmColumns} rows={pmRows} initialSort={{key:"date_prevue",dir:"desc"}}/></Panel>
    </div>
   </>}
@@ -330,12 +330,12 @@ const scopeText=[selectedUnits.length?selectedUnits.map(u=>localisationName(u,{w
     <Panel eyebrow="PRÉVENTIF" title="PM réalisées" icon={CheckCircle2}>
      <RankBars loading={L} items={top(techs,"pm",-1,10).filter(x=>x.value>0)} unit="PM" color={COLORS.green} valueName="PM" empty="Aucune réalisation PM sur la période."/></Panel>
     <Panel eyebrow="DÉTAIL" title="Synthèse par technicien" icon={ClipboardList} className="sm-span3">
-     <DataTable loading={L} caption="Techniciens" fileName={"SOPHAL_APEX_Techniciens_"+ranges.current.start+"_"+ranges.current.end+".csv"}
+     <DataTable loading={L} caption="Techniciens" fileName={"SOPHAL_GMAO_Techniciens_"+ranges.current.start+"_"+ranges.current.end+".csv"}
       columns={techColumns} rows={techs.map(t=>({...t,hours:t.minutes/60}))} initialSort={{key:"wo",dir:"desc"}}/></Panel>
    </div>
    <div className="sm-infoLine"><Info size={17}/> Ces indicateurs reflètent les interventions où le technicien est renseigné ; ce n'est pas une évaluation RH.</div>
   </>}
   </div>
-  <div className="sm-footnote"><span><Waves size={14}/> SOPHAL APEX · INDUSTRIAL INTELLIGENCE</span><span>Disponibilité, MTBF et MTTR : machines critiques d'Operating Time. Durée d'une panne = temps d'intervention. Aucun chiffre inventé.</span></div>
+  <div className="sm-footnote"><span><Waves size={14}/> SOPHAL GMAO · INDUSTRIAL INTELLIGENCE</span><span>Disponibilité, MTBF et MTTR : machines critiques d'Operating Time. Durée d'une panne = temps d'intervention. Aucun chiffre inventé.</span></div>
  </div>;
 }

@@ -185,7 +185,7 @@ async function supabaseRequest(table, options = {}) {
   if (!hasRemoteDatabase) throw new Error("Configuration Supabase serveur manquante");
   const method = options.method ?? "GET";
   if (!remoteResources.get(table)?.split(" ").includes(method)) {
-    throw new Error("Opération Supabase non configurée pour SOPHAL APEX.");
+    throw new Error("Opération Supabase non configurée pour SOPHAL GMAO.");
   }
   if (options.query && !options.query.startsWith("?")) throw new Error("Requête Supabase invalide.");
   if (method !== "GET") {
@@ -267,7 +267,7 @@ app.use("/api", (req, res, next) => {
   if (process.env.VERCEL && invalidVercelSettings.length && req.path !== "/health") {
     res.set("Cache-Control", "no-store");
     return res.status(503).json({
-      error:"Configuration serveur SOPHAL APEX incomplète.",
+      error:"Configuration serveur SOPHAL GMAO incomplète.",
       ...(req.path === "/supabase/status" ? {settings:invalidVercelSettings} : {})
     });
   }

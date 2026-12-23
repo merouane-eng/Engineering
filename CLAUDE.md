@@ -32,5 +32,5 @@ et seulement avec accord.
 - Ne pas réactiver le module SOP sans demande explicite.
 - Conserver la colonne historique `unite`. Ne pas réintroduire le champ Groupe.
 - Détails complets : voir `docs/ENVIRONNEMENT-TEST.md`.
-- Identité **SOPHAL APEX** et design system centralisé : couleurs uniquement via les jetons `--apx-*`
+- Identité **SOPHAL GMAO** et design system centralisé : couleurs uniquement via les jetons `--apx-*`
   (`client/src/theme/apex.css`, `apexShell.css`). Voir `docs/DESIGN-SYSTEM-SOPHAL-APEX.md`.

@@ -28,7 +28,7 @@ export const DOC_CATEGORIES=[["specifications","Spécifications techniques"],["d
 export const DEFAULT_STAGES=[["creation","Création"],["etude","Étude initiale"],["evaluation","Évaluation technique"],["approbation","Approbation"],["planification","Planification"],
   ["execution","Exécution"],["suivi","Suivi"],["essais","Essais et mise en service"],["reception","Réception"],["cloture","Clôture finale"]];
 export const RECEPTION_TEMPLATE=["Essais fonctionnels réalisés et concluants","Documentation technique remise (plans, notices, schémas)","Formation des utilisateurs et techniciens",
-  "Qualification / validation (QI, QO) si applicable","Plan de maintenance préventive créé dans SOPHAL APEX","Pièces de rechange stratégiques identifiées","Sécurité et conformité vérifiées","PV de réception signé"];
+  "Qualification / validation (QI, QO) si applicable","Plan de maintenance préventive créé dans SOPHAL GMAO","Pièces de rechange stratégiques identifiées","Sécurité et conformité vérifiées","PV de réception signé"];
 
 export const labelOf=(list,value)=>list.find(x=>x[0]===value)?.[1]||value||"—";
 export const toneOf=(list,value)=>list.find(x=>x[0]===value)?.[2]||"muted";
