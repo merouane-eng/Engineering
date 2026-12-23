@@ -26,6 +26,7 @@ import { installSaveConfirmation } from "./saveConfirm/saveConfirm.js";
 const MachineScan = React.lazy(() => import("./qr/MachineScan.jsx"));
 const QrScanner = React.lazy(() => import("./qr/QrScanner.jsx"));
 import MachineCombo from "./failure/MachineCombo.jsx";
+import CriticalMachines, { CriticalMachinesButton } from "./operating/CriticalMachines.jsx";
 import MachinePartsPanel from "./parts/MachinePartsPanel.jsx";
 import PmStockConsumption from "./stock/PmStockConsumption.jsx";
 import StockRequestPicker from "./stock/StockRequestPicker.jsx";
@@ -1110,60 +1111,6 @@ function PreventiveMaintenance({ user, preset }) {
   </div>;
 }
 
-function CriticalMachinesAdmin({ onClose, onSaved }) {
-  const [data, setData] = useState(null);
-  const [unit, setUnit] = useState("");
-  const [selected, setSelected] = useState(new Set());
-  const [query, setQuery] = useState("");
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
-  const [saving, setSaving] = useState(false);
-  useEffect(() => {
-    api("/api/operating/critiques").then(result => {
-      setData(result);
-      const withMachines = [...new Set(result.machines.map(m => m.unite).filter(Boolean))];
-      const first = result.units.find(u => withMachines.includes(u)) || withMachines[0] || "";
-      setUnit(first);
-    }).catch(err => setError(err.message));
-  }, []);
-  useEffect(() => {
-    if (!data) return;
-    setSelected(new Set(data.machines.filter(m => m.unite === unit && m.critique).map(m => m.tag)));
-    setNotice(""); setQuery("");
-  }, [unit, data]);
-  const units = data ? [...new Set(data.machines.map(m => m.unite).filter(Boolean))].sort((a,b)=>localisationName(a,{withSite:true}).localeCompare(localisationName(b,{withSite:true}),"fr")) : [];
-  const countFor = u => data ? data.machines.filter(m => m.unite === u && m.critique).length : 0;
-  const unitMachines = data ? data.machines.filter(m => m.unite === unit) : [];
-  const shown = unitMachines.filter(m => (m.tag + " " + m.designation + " " + m.departement).toLowerCase().includes(query.toLowerCase()));
-  const toggle = tag => setSelected(current => { const next = new Set(current); next.has(tag) ? next.delete(tag) : next.add(tag); return next; });
-  const save = async () => {
-    setSaving(true); setError(""); setNotice("");
-    try {
-      await api("/api/operating/critiques", { method: "PUT", body: JSON.stringify({ unite: unit, tags: [...selected] }) });
-      setData(current => ({ ...current, machines: current.machines.map(m => m.unite === unit ? { ...m, critique: selected.has(m.tag) } : m) }));
-      setNotice(selected.size ? selected.size + " machine(s) critique(s) enregistrée(s) pour " + localisationName(unit,{withSite:true}) + "." : "Aucune machine critique : toutes les machines de " + localisationName(unit,{withSite:true}) + " restent proposées à la saisie.");
-      onSaved?.();
-    } catch (err) { setError(err.message); }
-    setSaving(false);
-  };
-  return <div className="modalBack"><div className="modal criticalMachinesModal">
-    <div className="modalHead"><h3><ShieldAlert /> Machines critiques — Operating Time</h3><button type="button" className="iconButton" onClick={onClose}><X /></button></div>
-    <p className="criticalHint">Cochez les machines critiques de chaque localisation. Lors d'un ajout Operating Time, seules ces machines seront proposées. Si aucune machine n'est cochée dans une localisation, toutes ses machines restent proposées.</p>
-    {error && <div className="formError">{error}</div>}
-    {notice && <div className="criticalNotice">{notice}</div>}
-    {!data && !error && <div className="empty">Chargement...</div>}
-    {data && <>
-      <div className="formGrid">
-        <label>Localisation<select value={unit} onChange={e => setUnit(e.target.value)}>{units.map(u => <option key={u} value={u}>{localisationName(u,{withSite:true})} ({countFor(u)} critique(s))</option>)}</select></label>
-        <label>Rechercher<input value={query} placeholder="Tag, désignation..." onChange={e => setQuery(e.target.value)} /></label>
-      </div>
-      <div className="criticalToolbar"><span><strong>{selected.size}</strong> / {unitMachines.length} machine(s) cochée(s)</span><span><button type="button" onClick={() => setSelected(new Set(unitMachines.map(m => m.tag)))}>Tout cocher</button><button type="button" onClick={() => setSelected(new Set())}>Tout décocher</button></span></div>
-      <div className="criticalList">{shown.map(m => <label key={m.tag} className={"criticalItem" + (selected.has(m.tag) ? " isCritical" : "")}><input type="checkbox" checked={selected.has(m.tag)} onChange={() => toggle(m.tag)} /><strong>{m.tag}</strong><span>{m.designation || "—"}</span><small>{m.departement}</small></label>)}{!shown.length && <div className="empty">Aucune machine</div>}</div>
-    </>}
-    <div className="modalActions"><button type="button" onClick={onClose}>Fermer</button><button className="primary" type="button" disabled={!data || !unit || saving} onClick={save}><Save /> {saving ? "Enregistrement..." : "Enregistrer"}</button></div>
-  </div></div>;
-}
-
 function OperatingTime({ user }) {
   const [rows, setRows] = useState(() => cachedApi("/api/modules/operating") || []);
   const [context, setContext] = useState({ units: [], machines: [], operator: "" });
@@ -1190,6 +1137,7 @@ function OperatingTime({ user }) {
   const units = [...new Set([...context.units, ...context.machines.map(m=>m.unite)].filter(Boolean))].sort((a,b)=>a.localeCompare(b,"fr"));
   // Filtre Machine : machines critiques seulement (entryMachines les contient seules pour les localisations configurées).
   const criticalUnits = new Set(context.criticalUnits || []);
+  const criticalCount = (context.entryMachines || []).filter(m => criticalUnits.has(m.unite)).length;
   const machines = (context.entryMachines || []).filter(m => criticalUnits.has(m.unite) && (!filterUnit || m.unite===filterUnit)).map(m => m.tag).sort((a,b)=>a.localeCompare(b,"fr"));
   const filtered = rows.filter(r => JSON.stringify(r).toLowerCase().includes(query.toLowerCase()) && (!filterUnit || machineUnits.get(r.machine)===filterUnit) && (!filterMachine || r.machine===filterMachine) && (!filterMonth || String(r.date_jour || "").slice(0,7)===filterMonth));
   const machineNames = new Map(context.machines.map(m => [m.tag, m.designation]));
@@ -1263,7 +1211,7 @@ function OperatingTime({ user }) {
       <button className="bl-reset" onClick={resetFilters}><RotateCcw /> Réinitialiser</button>
     </section>
     <div className="bl-count"><span><strong>{filtered.length}</strong> saisie(s) sur {rows.length}</span><span>Indicateurs calculés sur la sélection</span></div>
-    <div className="operationsActions">{isAdmin(user)&&<button type="button" onClick={()=>setCriticalOpen(true)}><ShieldAlert /> Machines critiques</button>}{permissionAllowed(user,"operating","create")&&<button className="primary" onClick={openEditor}><Plus /> Ajouter Operating Time</button>}</div>
+    <div className="operationsActions">{isAdmin(user)&&<CriticalMachinesButton count={criticalCount} onClick={()=>setCriticalOpen(true)} />}{permissionAllowed(user,"operating","create")&&<button className="primary" onClick={openEditor}><Plus /> Ajouter Operating Time</button>}</div>
     <RowLimitBar state={opLimit} unit="saisie(s)"/>
     <div className={"tableWrap"+(opLimit.expanded?" rl-scroll":"")}>
       <table><thead><tr><th>Date</th><th>Machine</th><th>Marche</th><th>Arrêt</th><th>Commentaire</th><th>Saisi par</th><th /></tr></thead>
@@ -1271,7 +1219,7 @@ function OperatingTime({ user }) {
       </table>
       {!filtered.length && <div className="empty">Aucune saisie Operating Time</div>}
     </div>
-    {criticalOpen && <CriticalMachinesAdmin onClose={()=>setCriticalOpen(false)} onSaved={()=>loadContext()} />}
+    {criticalOpen && <CriticalMachines api={api} onClose={()=>setCriticalOpen(false)} onSaved={()=>loadContext()} />}
     {editing && <div className="modalBack"><form className="modal" onSubmit={save}>
       <div className="modalHead"><h3>{editing?.id?"Modifier Operating Time":"Ajouter Operating Time"}</h3><button type="button" className="iconButton" onClick={() => setEditing(null)}><X /></button></div>
       <div className="formGrid">

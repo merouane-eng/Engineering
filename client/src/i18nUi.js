@@ -107,6 +107,10 @@ const SCREENS_EN = {
   "PM sélectionnées":"Selected PM", "réalisée":"completed",
 
   // Operating Time
+  "Seules ces machines sont proposées à la saisie Operating Time.":"Only these machines are offered for Operating Time entry.",
+  "Aucune machine cochée ici : toutes les machines de cette localisation restent proposées à la saisie.":"No machine ticked here: all machines of this location remain available for entry.",
+  "Toutes":"All", "Non critiques":"Not critical", "Continuer":"Keep editing", "Quitter":"Leave", "Afficher":"Show", "Rechercher une machine":"Search for a machine",
+  "Modification non enregistrée":"Unsaved change", "Modifications enregistrées":"Changes saved", "Quitter sans enregistrer ?":"Leave without saving?",
   "Machines critiques — Operating Time":"Critical machines — Operating Time",
   "Cochez les machines critiques de chaque localisation. Lors d'un ajout Operating Time, seules ces machines seront proposées. Si aucune machine n'est cochée dans une localisation, toutes ses machines restent proposées.":"Tick the critical machines of each location. When adding Operating Time, only these machines will be offered. If no machine is ticked in a location, all its machines remain available.",
   "Chargement...":"Loading...", "Chargement":"Loading", "critique(s)":"critical", "critique(s))":"critical)", "Rechercher":"Search", "Tag, désignation...":"Tag, description...", "machine(s) cochée(s)":"machine(s) ticked", "Tout décocher":"Untick all", "Tout cocher":"Tick all",
@@ -272,6 +276,8 @@ const SCREEN_PATTERNS = [
   [/^Pièces sorties du stock : (.+)\.$/, v => "Parts issued from stock: " + v + "."], [/^Pièces réservées : (.+) sur (.+)\.$/, (a, b) => "Parts reserved: " + a + " out of " + b + "."],
   [/^Demande de pièces (\S+) envoyée : elle apparaît dans Stock › Demandes de pièces pour approbation puis sortie par le magasinier\.$/, n => "Parts request " + n + " sent: it appears in Stock › Parts requests for approval, then issue by the storekeeper."],
   [/^(\d+) PM accessibles · planning et liste synchronisés$/, n => n + " PM accessible · schedule and list synchronized"],
+  [/^sur (\d+) machine\(s\) critique\(s\)$/, n => "of " + n + " machine(s) critical"],
+  [/^(\d+) modification\(s\) non enregistrée\(s\)$/, n => n + " unsaved change(s)"],
   [/^(\d+) machine\(s\) critique\(s\) enregistrée\(s\) pour (.+)\.$/, (n, v, say) => n + " critical machine(s) saved for " + say(v) + "."],
   [/^Aucune machine critique : toutes les machines de (.+) restent proposées à la saisie\.$/, (v, say) => "No critical machine: all machines of " + say(v) + " remain available for entry."],
   [/^(\d+) demande\(s\) de pièces à traiter$/, n => n + " parts request(s) to process"],
