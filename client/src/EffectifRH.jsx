@@ -3,6 +3,7 @@ import { Users, Plus, Save, X, Search, RotateCcw, Layers, MapPin, CheckCircle2, 
 import "./styles.css";
 import { useRowLimit, RowLimitBar } from "./table/RowLimit.jsx";
 import {permissionAllowed} from "./accessPolicy.js";
+import {effectifAnnee} from "./effectifAnnee.js";
 import {SITES,localisationSite,localisationName,localisationLabel} from "./locationModel.js";
 
 const MONTHS = ["Jan", "Fév", "Mar", "Avr", "Mai", "Juin", "Juil", "Août", "Sep", "Oct", "Nov", "Déc"];
@@ -71,7 +72,6 @@ function EffectifRH({ user, api }) {
     (!query||[r.matricule,r.nom,r.prenom,r.initiale,r.service,r.fonction,r.type_contrat,...employeeUnits(r)].join(" ").toLocaleLowerCase("fr").includes(query.toLocaleLowerCase("fr").trim())));
   const reportRows=serviceRows;
   const peopleLimit=useRowLimit(filtered,12);
-  const activeCount=reportRows.filter(r=>trueValue(r.actif)).length;
   const cddCount=reportRows.filter(r=>r.type_contrat==="CDD").length;
   const dueDate=new Date();dueDate.setDate(dueDate.getDate()+30);
   const today=new Date().toISOString().slice(0,10);
@@ -85,6 +85,7 @@ function EffectifRH({ user, api }) {
     .filter(([key])=>iso(r[key]).startsWith(year))
     .map(([key,label])=>({id:String(r.id)+"-"+key,nom:[r.prenom,r.nom].filter(Boolean).join(" "),date:iso(r[key]),label,service:r.service})))
     .sort((a,b)=>b.date.localeCompare(a.date));
+  const kpi=effectifAnnee(reportRows,year,today);
   const contracts=[["CDI",reportRows.filter(r=>r.type_contrat==="CDI").length],["CDD",cddCount],["Apprentissage",reportRows.filter(r=>r.type_contrat==="APPRENTISSAGE").length],["Autre",reportRows.filter(r=>r.type_contrat==="AUTRE").length],["Non renseigné",reportRows.filter(r=>!r.type_contrat).length]];
   const reset=()=>{setQuery("");setSite("");setService("");setFonction("");setUnite("");setStatus("all");};
   const showEmployee=row=>{
@@ -171,11 +172,13 @@ function EffectifRH({ user, api }) {
         <p>Équipes, affectations, contrats et mouvements du personnel en temps réel.</p></div>
       <div className="ef-heroIcon"><Users/></div>
     </section>
+    <div className="ef-kpiYear"><strong>Indicateurs de l'année</strong>
+      <select value={year} onChange={e=>setYear(e.target.value)} aria-label="Année des indicateurs">{years.map(y=><option value={y} key={y}>{y}</option>)}</select></div>
     <section className="ef-kpis">
-      <article className="ef-kpi"><div className="ef-kpiTop"><span className="ef-kpiIcon blue"><Users/></span><span className="ef-kpiTag">COLLABORATEURS</span></div><strong>{reportRows.length}</strong><small>Dans le périmètre sélectionné</small></article>
-      <article className="ef-kpi"><div className="ef-kpiTop"><span className="ef-kpiIcon green"><CheckCircle2/></span><span className="ef-kpiTag">ACTIFS</span></div><strong>{activeCount}</strong><small>{reportRows.length-activeCount} inactif(s)</small></article>
-      <article className="ef-kpi"><div className="ef-kpiTop"><span className="ef-kpiIcon violet"><Layers/></span><span className="ef-kpiTag">CONTRATS CDD</span></div><strong>{cddCount}</strong><small>{reportRows.filter(r=>r.type_contrat==="CDI").length} CDI renseigné(s)</small></article>
-      <article className="ef-kpi"><div className="ef-kpiTop"><span className="ef-kpiIcon orange"><CalendarDays/></span><span className="ef-kpiTag">ÉCHÉANCES</span></div><strong>{soon.length}</strong><small>CDD terminant sous 30 jours</small></article>
+      <article className="ef-kpi"><div className="ef-kpiTop"><span className="ef-kpiIcon blue"><Users/></span><span className="ef-kpiTag">COLLABORATEURS</span></div><strong>{kpi.collaborateurs}</strong><small>Présents dans l'année</small></article>
+      <article className="ef-kpi"><div className="ef-kpiTop"><span className="ef-kpiIcon green"><CheckCircle2/></span><span className="ef-kpiTag">ACTIFS</span></div><strong>{kpi.actifs}</strong><small>{kpi.sortis} sorti(s) dans l'année</small></article>
+      <article className="ef-kpi"><div className="ef-kpiTop"><span className="ef-kpiIcon violet"><Layers/></span><span className="ef-kpiTag">CONTRATS CDD</span></div><strong>{kpi.cdd}</strong><small>{kpi.cdi} CDI renseigné(s)</small></article>
+      <article className="ef-kpi"><div className="ef-kpiTop"><span className="ef-kpiIcon orange"><CalendarDays/></span><span className="ef-kpiTag">ÉCHÉANCES</span></div><strong>{kpi.echeances}</strong><small><span>CDD terminant dans l'année</span>{year===today.slice(0,4)&&<><br/><span>Dans les 30 prochains jours :</span> {soon.length}</>}</small></article>
     </section>
     <section className="ef-rhToggle"><div><span className="ef-rhToggleIcon"><BarChart3/></span><div><strong>Tableau de bord RH</strong><small>Entrées, sorties, évolution et répartition des contrats</small></div></div>
       <button type="button" onClick={()=>setShowRh(v=>!v)} aria-expanded={showRh} className={showRh?"ef-rhToggleBtn selected":"ef-rhToggleBtn"}><TrendingUp/>{showRh?"Masquer les graphes":"Voir les graphes"}<ArrowUpRight/></button>
