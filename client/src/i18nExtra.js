@@ -133,6 +133,7 @@ export const EXTRA_EN = {
   "HEURES D'ARRÊT": "DOWNTIME HOURS",
   "Arrêts enregistrés": "Recorded downtime",
   "Marche / heures planifiées": "Running / planned hours",
+  "Marche / (marche + arrêt)": "Running / (running + downtime)",
   "Toutes les machines": "All machines",
   "Indicateurs calculés sur la sélection": "Indicators calculated for the selection",
   "GMAO · Maintenance": "CMMS · Maintenance",

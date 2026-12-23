@@ -1201,8 +1201,8 @@ function OperatingTime({ user }) {
   const opLimit = useRowLimit(filtered);
   const running = filtered.reduce((sum,r)=>sum+(Number(r.heures_marche)||0),0);
   const stopped = filtered.reduce((sum,r)=>sum+(Number(r.heures_arret)||0),0);
-  const planned = filtered.reduce((sum,r)=>sum+(Number(r.heures_planifiees)||0),0);
-  const availability = planned ? Math.round(running / planned * 1000) / 10 : 0;
+  // Choix de Merouane (23 déc. 2026) : marche ÷ (marche + arrêt) ; le temps non planifié ne compte pas comme un arrêt.
+  const availability = running + stopped > 0 ? (Math.round(running / (running + stopped) * 1000) / 10).toLocaleString(languageForUI()) + " %" : "—";
   const hours = n => n.toLocaleString(languageForUI(),{maximumFractionDigits:1})+" h";
   const resetFilters = () => {setQuery("");setFilterUnit("");setFilterMachine("");setFilterMonth("");};
   const entryMachines = editing?.id ? context.machines : (context.entryMachines || context.machines);
@@ -1251,7 +1251,7 @@ function OperatingTime({ user }) {
       <article className="bl-kpi"><div className="bl-kpiTop"><span>SAISIES</span><span className="bl-kpiIcon bl-blue"><ClipboardList /></span></div><strong>{filtered.length}</strong><small>Enregistrements sélectionnés</small></article>
       <article className="bl-kpi"><div className="bl-kpiTop"><span>HEURES DE MARCHE</span><span className="bl-kpiIcon bl-green"><Gauge /></span></div><strong>{hours(running)}</strong><small>Temps de fonctionnement</small></article>
       <article className="bl-kpi"><div className="bl-kpiTop"><span>HEURES D'ARRÊT</span><span className="bl-kpiIcon bl-orange"><Clock3 /></span></div><strong>{hours(stopped)}</strong><small>Arrêts enregistrés</small></article>
-      <article className="bl-kpi"><div className="bl-kpiTop"><span>DISPONIBILITÉ</span><span className="bl-kpiIcon bl-violet"><TrendingUp /></span></div><strong>{availability} %</strong><small>Marche / heures planifiées</small></article>
+      <article className="bl-kpi"><div className="bl-kpiTop"><span>DISPONIBILITÉ</span><span className="bl-kpiIcon bl-violet"><TrendingUp /></span></div><strong>{availability}</strong><small>Marche / (marche + arrêt)</small></article>
     </section>
     <section className="bl-filters">
       <div className="bl-search"><Search /><input aria-label="Rechercher une saisie" placeholder="Rechercher machine, commentaire..." value={query} onChange={e => setQuery(e.target.value)} /></div>
