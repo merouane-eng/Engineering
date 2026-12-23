@@ -35,7 +35,7 @@ export const PROJECT_EN={
   "La référence PRJ-AAAA-NNN est attribuée automatiquement.":"The PRJ-YYYY-NNN reference is assigned automatically.","Annuler":"Cancel","Enregistrement…":"Saving…","Enregistrer":"Save","Créer le projet":"Create project",
   "Identification":"Identification","Titre du projet":"Project title","Ex. Installation d'une nouvelle remplisseuse U4":"E.g. Installation of a new U4 filling machine","Type de projet":"Project type","Libre : CAPEX, OPEX, réglementaire…":"Free text: CAPEX, OPEX, regulatory…",
   "Description":"Description","Organisation":"Organisation","Département":"Department","Unité / localisation":"Unit / location","— Aucune —":"— None —","— Non affecté —":"— Unassigned —","Étape du workflow":"Workflow stage",
-  "Équipe du projet":"Project team","Ctrl / Cmd + clic pour en choisir plusieurs. L'équipe reste modifiable dans l'onglet Équipe.":"Ctrl / Cmd + click to select several. The team can still be edited in the Team tab.",
+  "Équipe du projet":"Project team","Cherchez puis choisissez les personnes une par une. L'équipe reste modifiable dans l'onglet Équipe.":"Search, then select people one by one. The team can still be edited in the Team tab.","Nom, fonction ou service…":"Name, position or department…","Aucune personne trouvée.":"No one found.","Précisez la recherche pour voir les autres personnes.":"Refine your search to see more people.",
   "Planning":"Schedule","Début prévu":"Planned start","Début réel":"Actual start","Fin réelle":"Actual end","Budget (DA)":"Budget (DA)","Budget estimé":"Estimated budget","Budget approuvé":"Approved budget",
   "Sert de référence (BAC) pour le CPI et l'utilisation du budget.":"Used as the baseline (BAC) for the CPI and budget usage.","Contenu technique":"Technical content","Objectifs":"Objectives","Livrables attendus":"Expected deliverables","Spécifications techniques":"Technical specifications",
   // Référentiels
@@ -136,6 +136,7 @@ export const PROJECT_EN={
 const en=text=>lookupProject(text)??text;
 const cap=text=>text.charAt(0).toUpperCase()+text.slice(1);
 export const PROJECT_PATTERNS=[
+  [/^(\d+) sélectionnée\(s\)$/,n=>n+" selected"],
   [/^Planifié (.+ %|—)$/,v=>"Planned "+v],
   [/^Réel (\S+ %) · planifié (\S+ %)$/,(a,b)=>"Actual "+a+" · planned "+b],
   [/^Réel (\S+ %)$/,a=>"Actual "+a],
@@ -169,6 +170,7 @@ export const PROJECT_PATTERNS=[
   [/^Créer pour (.+)$/,v=>"Create for "+v],
   [/^Modifier pour (.+)$/,v=>"Edit for "+v],
   [/^Retirer l'accès de (.+)$/,v=>"Remove access for "+v],
+  [/^Retirer (.+)$/,v=>"Remove "+v],
   // Historique et messages du serveur
   [/^Statut : (.+) → (.+)$/,(a,b)=>"Status: "+en(a)+" → "+en(b)],
   [/^Étape : (.+) → (.+)$/,(a,b)=>"Stage: "+en(a)+" → "+en(b)],

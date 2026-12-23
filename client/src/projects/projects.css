@@ -675,3 +675,26 @@ button.prj-kpi{cursor:pointer}
 .prj-accessChips{display:flex;flex-wrap:wrap;gap:8px}
 .prj-accessChips span{display:inline-flex;align-items:center;gap:7px;padding:4px 10px 4px 4px;border:1px solid var(--p-line);border-radius:999px;font-size:12.5px;font-weight:700;background:var(--p-soft)}
 @media (max-width:640px){.prj-accessResults li{flex-wrap:wrap}.prj-accessResults li .prj-btn{width:100%;justify-content:center}}
+
+/* Choix de plusieurs personnes (recherche + ajout une par une) */
+.prj-picker>span b{margin-left:8px;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:750;color:var(--p-text);background:color-mix(in srgb,var(--apx-primary) 16%,transparent)}
+.prj-picker ul{list-style:none;margin:0;padding:0}
+.prj-pickChips{display:flex;flex-wrap:wrap;gap:6px}
+.prj-pickChips li{display:inline-flex;align-items:center;gap:7px;max-width:100%;padding:3px 4px 3px 3px;border:1px solid var(--p-line);border-radius:999px;background:var(--p-soft);color:var(--p-text);font-size:12.5px;font-weight:700}
+.prj-pickChips li>span:not(.prj-avatar){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prj-pickChips button{display:grid;place-items:center;flex:none;width:26px;height:26px;border:0;border-radius:50%;background:transparent;color:var(--p-muted);cursor:pointer}
+.prj-pickChips button:hover{background:color-mix(in srgb,var(--apx-danger) 16%,transparent);color:var(--apx-danger-text)}
+.prj-pickChips svg{width:14px;height:14px}
+.prj-pickBox{position:relative}
+.prj-pickBox>.ico{position:absolute;left:11px;top:11px;width:16px;height:16px;color:var(--p-muted);pointer-events:none}
+.prj-field.prj-picker .prj-pickBox>input[type=text][role=combobox]{padding-left:36px}
+.prj-picker .prj-pickList{position:absolute;z-index:5;left:0;right:0;top:calc(100% + 4px);max-height:250px;overflow:auto;overscroll-behavior:contain;padding:5px;border:1px solid var(--p-line);border-radius:12px;background:var(--p-card);box-shadow:var(--apx-shadow-lg)}
+.prj-pickList li{display:flex;align-items:center;gap:10px;min-height:44px;padding:5px 9px;border-radius:9px;color:var(--p-text);cursor:pointer}
+.prj-pickList li.active{background:var(--p-soft)}
+.prj-pickList li.on{background:color-mix(in srgb,var(--apx-primary) 12%,transparent)}
+.prj-pickList li.on.active{background:color-mix(in srgb,var(--apx-primary) 20%,transparent)}
+.prj-pickList li>span:not(.prj-avatar){display:grid;flex:1;min-width:0}
+.prj-pickList strong{font-size:13px}
+.prj-pickList li>svg{flex:none;width:17px;height:17px;color:var(--apx-primary)}
+.prj-pickList li.none{min-height:36px;cursor:default;color:var(--p-muted);font-weight:500}
+@media (max-width:640px){.prj-field.prj-picker .prj-pickBox>input[type=text][role=combobox]{font-size:16px}}

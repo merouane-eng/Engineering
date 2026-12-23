@@ -1,6 +1,6 @@
 // Composants communs du module Gestion de projets (badges, fenêtres, champs, confirmation).
-import React, { useEffect, useMemo, useRef, useState } from "react";
-import { X } from "lucide-react";
+import React, { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Check, Search, X } from "lucide-react";
 import { labelOf, toneOf } from "./projectModel.js";
 
 export const J = body => JSON.stringify(body);
@@ -62,6 +62,51 @@ export function PersonSelect({ people, value, onChange, placeholder = "— Non a
     <option value="">{placeholder}</option>
     {people.map(p => <option key={p.id} value={p.id}>{p.nom}{p.fonction ? " — " : ""}{p.fonction}</option>)}
   </select>;
+}
+
+// Choix de plusieurs personnes : recherche (nom, fonction, service), puis ajout une par une.
+// La liste reste ouverte après un choix ; un second clic retire la personne.
+const plain = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const PICKER_MAX = 50;
+export function PeoplePicker({ label, hint, people, value, onChange }) {
+  const [q, setQ] = useState(""), [open, setOpen] = useState(false), [active, setActive] = useState(0);
+  const id = useId(), input = useRef(null), listRef = useRef(null);
+  const byId = useMemo(() => new Map(people.map(p => [p.id, p])), [people]);
+  const found = useMemo(() => {
+    const words = plain(q).split(/\s+/).filter(Boolean);
+    return people.filter(p => { const text = plain([p.nom, p.fonction, p.service].join(" ")); return words.every(w => text.includes(w)); });
+  }, [people, q]);
+  const shown = found.slice(0, PICKER_MAX);
+  useEffect(() => { if (open) listRef.current?.querySelector(".active")?.scrollIntoView({ block: "nearest" }); }, [active, open]);
+  const toggle = p => { onChange(value.includes(p.id) ? value.filter(x => x !== p.id) : [...value, p.id]); input.current?.focus(); };
+  const pick = p => { toggle(p); if (q) { setQ(""); setActive(0); } };
+  const onKey = e => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!open) return setOpen(true);
+      setActive(i => Math.max(0, Math.min(shown.length - 1, i + (e.key === "ArrowDown" ? 1 : -1))));
+    } else if (e.key === "Enter") { e.preventDefault(); if (open && shown[active]) pick(shown[active]); }
+    else if (e.key === "Escape" && open) { e.stopPropagation(); setOpen(false); }
+    else if (e.key === "Backspace" && !q && value.length) onChange(value.slice(0, -1));
+  };
+  return <div className="prj-field wide prj-picker" role="group" aria-labelledby={id + "l"} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}>
+    <span id={id + "l"}>{label}{value.length > 0 && <b>{value.length + " sélectionnée(s)"}</b>}</span>
+    {value.length > 0 && <ul className="prj-pickChips">{value.map(x => { const p = byId.get(x); return <li key={x}>
+      <Avatar name={p?.nom || "?"} size={24} /><span data-i18n-skip="">{p?.nom || "?"}</span>
+      <button type="button" aria-label={"Retirer " + (p?.nom || "")} onClick={() => { onChange(value.filter(y => y !== x)); input.current?.focus({ preventScroll: true }); setOpen(false); }}><X /></button></li>; })}</ul>}
+    <div className="prj-pickBox">
+      <Search className="ico" /><input ref={input} type="text" value={q} autoComplete="off" placeholder="Nom, fonction ou service…" role="combobox" aria-labelledby={id + "l"} aria-expanded={open} aria-controls={id}
+        aria-autocomplete="list" aria-activedescendant={open && shown[active] ? id + "-" + active : undefined}
+        onChange={e => { setQ(e.target.value); setActive(0); setOpen(true); }} onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onKeyDown={onKey} />
+      {open && <ul id={id} ref={listRef} className="prj-pickList" role="listbox" aria-multiselectable="true" onMouseDown={e => e.preventDefault()}>
+        {shown.map((p, i) => { const on = value.includes(p.id); return <li key={p.id} id={id + "-" + i} role="option" aria-selected={on} className={(on ? "on" : "") + (i === active ? " active" : "")}
+          onMouseMove={() => setActive(i)} onClick={() => pick(p)}><Avatar name={p.nom} size={30} /><span><strong data-i18n-skip="">{p.nom}</strong><small>{[p.fonction, p.service].filter(Boolean).join(" · ")}</small></span>{on && <Check />}</li>; })}
+        {!shown.length && <li className="none" role="presentation">Aucune personne trouvée.</li>}
+        {found.length > shown.length && <li className="none" role="presentation">Précisez la recherche pour voir les autres personnes.</li>}
+      </ul>}
+    </div>
+    {hint && <small>{hint}</small>}
+  </div>;
 }
 
 export function Select({ list, value, onChange, empty, disabled }) {

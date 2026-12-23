@@ -31,7 +31,7 @@ function labels(file){
   return out;
 }
 // Mots identiques dans les deux langues, unités, noms propres et abréviations gérées dans le code.
-const SAME=new Set(["Lun","Mar","Mer","Jeu","Ven","Sam","Dim","Mon","Tue","Wed","Thu","Fri","Sat","Sun","Months","Escape","Enter","Bearer","Authorization","Content-Type","DELETE","Stock","WO"]);
+const SAME=new Set(["Lun","Mar","Mer","Jeu","Ven","Sam","Dim","Mon","Tue","Wed","Thu","Fri","Sat","Sun","Months","Escape","Enter","Backspace","Bearer","Authorization","Content-Type","DELETE","Stock","WO"]);
 
 test("tous les libellés du module Gestion de projets sont traduits",()=>{
   const missing=[];

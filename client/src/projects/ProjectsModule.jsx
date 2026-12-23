@@ -5,7 +5,7 @@ import { FolderKanban, LayoutDashboard, Briefcase, CalendarDays, Users, Plus, Se
   PauseCircle, XCircle, Activity, Flag, Clock, Target, Wallet, LayoutGrid, List, ChevronLeft, ChevronRight, Timer, ShieldCheck } from "lucide-react";
 import { ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ComposedChart, Line } from "recharts";
 import { PROJECT_CATEGORIES, PROJECT_STATUSES, PRIORITIES, labelOf, money, pct, fmtDay, CLOSED_PROJECT } from "./projectModel.js";
-import { Badge, Progress, Modal, Field, PersonSelect, Select, usePeople, personLabel, Avatar, useDebounced, Empty, download, J, useForm } from "./ui.jsx";
+import { Badge, Progress, Modal, Field, PersonSelect, PeoplePicker, Select, usePeople, personLabel, Avatar, useDebounced, Empty, download, J, useForm } from "./ui.jsx";
 import { uiLang, uiLocale } from "./projectI18n.js";
 import ProjectCalendar from "./ProjectCalendar.jsx";
 import "./projects.css";
@@ -231,8 +231,7 @@ export function ProjectForm({ ctx, api, project, onClose, onSaved }) {
         <Field label="Département"><input {...bind("service")} list="prj-services" maxLength={200} /><datalist id="prj-services">{services.map(s => <option key={s} value={s} />)}</datalist></Field>
         <Field label="Unité / localisation"><Select list={ctx.localisations} value={v.unite} onChange={x => set("unite", x)} empty="— Aucune —" /></Field>
         <Field label="Étape du workflow"><Select list={ctx.stages} value={v.etape} onChange={x => set("etape", x)} /></Field>
-        {!isEdit && <Field label="Équipe du projet" wide hint="Ctrl / Cmd + clic pour en choisir plusieurs. L'équipe reste modifiable dans l'onglet Équipe.">
-          <select multiple value={members} onChange={e => setMembers([...e.target.selectedOptions].map(o => o.value))} size={5}>{people.map(p => <option key={p.id} value={p.id}>{p.nom}{p.fonction ? " — " : ""}{p.fonction}</option>)}</select></Field>}
+        {!isEdit && <PeoplePicker label="Équipe du projet" people={people} value={members} onChange={setMembers} hint="Cherchez puis choisissez les personnes une par une. L'équipe reste modifiable dans l'onglet Équipe." />}
       </fieldset>
       <fieldset><legend>Planning</legend>
         <Field label="Début prévu"><input type="date" {...bind("debut_prevu")} /></Field>
