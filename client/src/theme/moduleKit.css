@@ -747,7 +747,7 @@
 :root[data-theme] .stk-lookupTag.out{background:var(--apx-danger-soft);color:var(--apx-danger-text)}
 
 /* Tableau de bord Stock : réapprovisionnement en 4 états */
-:root[data-theme] .stk-reappro4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0}
+:root[data-theme] .stk-reappro4{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}
 :root[data-theme] .stk-r4{--tc:var(--apx-primary);--ts:var(--apx-primary-soft);--tt:var(--apx-primary);display:flex;align-items:center;gap:12px;text-align:left;min-height:76px;padding:12px 14px;
   border:1px solid var(--apx-border);border-left:4px solid var(--tc);border-radius:12px;background:var(--apx-surface);color:var(--apx-text);cursor:pointer;transition:border-color .15s,transform .15s}
 :root[data-theme] .stk-r4:hover{border-color:var(--tc);transform:translateY(-1px)}
@@ -761,7 +761,7 @@
 :root[data-theme] .stk-r4 .tx>span{font-size:13px;font-weight:650;color:var(--apx-muted)}
 :root[data-theme] .stk-r4 .tx strong{font-size:24px;line-height:1.1;color:var(--tt)}
 :root[data-theme] .stk-r4 .tx small{font-size:12px;color:var(--apx-subtle);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-@media (max-width:900px){:root[data-theme] .stk-reappro4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:640px){:root[data-theme] .stk-reappro4{grid-template-columns:minmax(0,1fr)}}
 @media (prefers-reduced-motion:reduce){:root[data-theme] .stk-r4{transition:none}:root[data-theme] .stk-r4:hover{transform:none}}
 @media (min-width:901px){:root:root[data-theme] .stk-dash .stk-health.stk-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media (max-width:640px){:root:root[data-theme] .stk-topActions{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%}

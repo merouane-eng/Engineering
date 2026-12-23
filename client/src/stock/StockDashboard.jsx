@@ -66,9 +66,9 @@ export default function StockDashboard({api,ctx,go,openPiece}){
     ...(ctx?.droits?.stock_couts?.view?[["Prix total du stock",c&&o.origines?money(o.origines.reduce((t,r)=>t+Number(r.valeur||0),0)):"—",
       c&&c.pieces_actives>c.prix_renseignes?(c.pieces_actives-c.prix_renseignes)+" pièce(s) sans prix":"Quantité × prix unitaire",Coins,"blue"]]:[]),
     ["Ruptures",s.sante.rupture,"Disponible nul sur pièce suivie",PackageX,s.sante.rupture?"red":"green"]];
-  // Réapprovisionnement en 4 états (case « En commande » sur la fiche pièce).
+  // Réapprovisionnement : 3 cartes (« En commande » retirée à la demande de Merouane, 23 déc 2026).
   const R4=[["maintenant","Commander maintenant","Sous le seuil ou en rupture",ShoppingCart,"red"],["bientot","Commander bientôt","Proche du seuil",Hourglass,"amber"],
-    ["en_commande","En commande","Case cochée, en attente de réception",Truck,"blue"],["ok","OK","Stock suffisant",CheckCircle2,"green"]];
+    ["ok","OK","Stock suffisant",CheckCircle2,"green"]];
   const risks=x.pieces.filter(p=>["rupture","critique","attention"].includes(p.sante)).slice(0,8);
   const reappro=x.pieces.filter(p=>p.etat_reappro==="maintenant").sort((p,q)=>(p.couverture_jours??-1)-(q.couverture_jours??-1)).slice(0,8);
   const total=Object.values(s.sante).reduce((t,v)=>t+v,0)||1;
@@ -106,9 +106,9 @@ export default function StockDashboard({api,ctx,go,openPiece}){
       </article>
       <article className="stk-card2 stk-dCard">
         <header><div><h3>Locales / Importées</h3><span>{s.pieces} pièce(s) actives{c?", valeur du stock en DA":""}</span></div><button type="button" onClick={()=>go("pieces")}>Catalogue <ArrowUpRight/></button></header>
-        {o?.origines?(()=>{const OC={"Locale":"var(--apx-chart-1)","Importée":"var(--apx-chart-3)","Non précisée":"var(--apx-secondary)"},tt=o.origines.reduce((t,r)=>t+r.pieces,0)||1;
-          return <div className="stk-dHealth"><Ring data={o.origines.map(r=>({name:r.origine,value:r.pieces,color:OC[r.origine]}))} center={fmt(o.origines.reduce((t,r)=>t+r.pieces,0))} sub="pièces" size={176}/>
-          <ul className="stk-dHealthList">{o.origines.map(r=><li key={r.origine}><i style={{background:OC[r.origine]}}/><span>{r.origine}</span><b>{fmt(r.pieces)}</b>
+        {o?.origines?(()=>{const OC={"Locale":"var(--apx-chart-1)","Importée":"var(--apx-chart-3)"},origines=o.origines.filter(r=>OC[r.origine]),tt=origines.reduce((t,r)=>t+r.pieces,0)||1;
+          return <div className="stk-dHealth"><Ring data={origines.map(r=>({name:r.origine,value:r.pieces,color:OC[r.origine]}))} center={fmt(origines.reduce((t,r)=>t+r.pieces,0))} sub="pièces" size={176}/>
+          <ul className="stk-dHealthList">{origines.map(r=><li key={r.origine}><i style={{background:OC[r.origine]}}/><span>{r.origine}</span><b>{fmt(r.pieces)}</b>
             <em><u style={{width:Math.round(r.pieces/tt*100)+"%",background:OC[r.origine]}}/></em><small>{r.valeur!=null?money(r.valeur,true):Math.round(r.pieces/tt*100)+" %"}</small></li>)}</ul></div>;})():<div className="stk-skel"/>}
       </article>
     </section>
