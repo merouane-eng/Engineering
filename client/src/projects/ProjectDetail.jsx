@@ -81,7 +81,7 @@ export default function ProjectDetail({ api, ctx, user, id, initialTab, onBack }
     {tab === "taches" && <TasksView api={api} ctx={ctx} p={p} tasks={tasks} deps={data.dependances} people={people} today={today} R={R}
       onNew={defaults => setTaskForm({ defaults })} onOpen={t => setTaskOpen(t)} onMove={moveTask} />}
     {tab === "gantt" && <section className="prj-card flush"><Gantt tasks={tasks} milestones={ms} deps={data.dependances} people={people} today={today} canEdit={R.edit} onMove={moveTask} onOpenTask={t => setTaskOpen(t)} project={p} /></section>}
-    {tab === "calendrier" && <ProjectCalendar api={api} ctx={ctx} projectId={p.id} onChanged={load} />}
+    {tab === "calendrier" && <ProjectCalendar api={api} ctx={ctx} projectId={p.id} onChanged={load} onOpenTask={t => setTaskOpen(t)} />}
     {tab === "jalons" && <Milestones api={api} ctx={ctx} project={p} people={people} today={today} onChanged={load} />}
     {tab === "equipe" && <Team api={api} ctx={ctx} p={p} membres={data.membres} tasks={data.taches} people={people} today={today} R={R} onChanged={load} />}
     {tab === "budget" && <Budget api={api} ctx={ctx} project={p} people={people} onChanged={load} />}

@@ -1,26 +1,29 @@
-// Calendrier des projets (global ou d'un projet) : jour, semaine, mois, année.
+// Calendrier des projets (global ou d'un projet) : feuille de route, jour, semaine, mois, année.
 // Une requête par période affichée, gardée en mémoire tant que le calendrier est ouvert (pas de doublon).
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, CalendarDays, Plus, Flag, Users, AlertTriangle, ListChecks, ExternalLink } from "lucide-react";
+import { ChevronLeft, ChevronRight, CalendarDays, Plus, Flag, Users, AlertTriangle, ListChecks, ExternalLink, SlidersHorizontal } from "lucide-react";
 import { TASK_STATUSES, PRIORITIES, MILESTONE_STATUSES, labelOf, fmtDay, addDays, isoDay, parseDay, daysBetween, DONE_TASK } from "./projectModel.js";
 import { Badge, Modal, Select, usePeople, personLabel, J } from "./ui.jsx";
 import { uiLang, uiLocale } from "./projectI18n.js";
 import TaskForm from "./TaskForm.jsx";
+import Roadmap, { SCALES, roadRange, roadShift, projectColor } from "./Roadmap.jsx";
 
-const VIEWS = [["day", "Jour"], ["week", "Semaine"], ["month", "Mois"], ["year", "Année"]];
+const VIEWS = [["roadmap", "Feuille de route"], ["day", "Jour"], ["week", "Semaine"], ["month", "Mois"], ["year", "Année"]];
 const WEEKDAYS = { fr: ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"], en: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] };
 const todayIso = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Algiers" }).format(new Date());
 const mondayOf = iso => { const d = parseDay(iso); const wd = (d.getUTCDay() + 6) % 7; return addDays(iso, -wd); };
 const monthStart = iso => iso.slice(0, 7) + "-01";
 const monthLabel = iso => parseDay(iso).toLocaleDateString(uiLocale(), { month: "long", year: "numeric", timeZone: "UTC" });
 
-function rangeOf(view, cursor) {
+function rangeOf(view, cursor, scale) {
+  if (view === "roadmap") return roadRange(scale, cursor);
   if (view === "day") return [cursor, cursor];
   if (view === "week") { const s = mondayOf(cursor); return [s, addDays(s, 6)]; }
   if (view === "month") { const s = mondayOf(monthStart(cursor)); return [s, addDays(s, 41)]; }
   return [cursor.slice(0, 4) + "-01-01", cursor.slice(0, 4) + "-12-31"];
 }
-function shift(view, cursor, dir) {
+function shift(view, cursor, dir, scale) {
+  if (view === "roadmap") return roadShift(scale, cursor, dir);
   if (view === "day") return addDays(cursor, dir);
   if (view === "week") return addDays(cursor, 7 * dir);
   const d = parseDay(cursor);
@@ -28,15 +31,17 @@ function shift(view, cursor, dir) {
   return (d.getUTCFullYear() + dir) + "-01-01";
 }
 
-export default function ProjectCalendar({ api, ctx, projectId, onOpenProject, onChanged, canEdit = ctx.rights.edit, canCreate = ctx.rights.create }) {
-  const [view, setView] = useState(() => localStorage.getItem("prj_cal_view") || "month");
+export default function ProjectCalendar({ api, ctx, projectId, onOpenProject, onOpenTask, onChanged, canEdit = ctx.rights.edit, canCreate = ctx.rights.create }) {
+  const [view, setView] = useState(() => { const v = localStorage.getItem("prj_cal_view2"); return VIEWS.some(x => x[0] === v) ? v : "roadmap"; });
+  const [scale, setScale] = useState(() => { const v = localStorage.getItem("prj_road_scale"); return SCALES.some(x => x[0] === v) ? v : "months"; });
+  const [showFilters, setShowFilters] = useState(false);
   const [cursor, setCursor] = useState(todayIso());
   const [data, setData] = useState(null), [error, setError] = useState("");
   const [filters, setFilters] = useState({ projet: "", personne: "", service: "", unite: "", priorite: "", statut: "" });
   const [detail, setDetail] = useState(null), [creating, setCreating] = useState(null), [projects, setProjects] = useState(null);
   const cache = useRef(new Map());
   const people = usePeople(ctx), lang = uiLang(), WD = WEEKDAYS[lang];
-  const [from, to] = rangeOf(view, cursor);
+  const [from, to] = rangeOf(view, cursor, scale);
   const key = from + ":" + to;
   const load = (force) => {
     if (!force && cache.current.has(key)) { setData(cache.current.get(key)); return; }
@@ -44,8 +49,9 @@ export default function ProjectCalendar({ api, ctx, projectId, onOpenProject, on
   };
   useEffect(() => load(false), [key]);
   const reload = () => { cache.current.clear(); load(true); onChanged?.(); };
-  const setV = v => { setView(v); localStorage.setItem("prj_cal_view", v); };
-  const today = todayIso();
+  const setV = v => { setView(v); localStorage.setItem("prj_cal_view2", v); };
+  const setS = v => { setScale(v); localStorage.setItem("prj_road_scale", v); };
+  const today = todayIso(), activeFilters = Object.values(filters).filter(Boolean).length;
 
   const events = useMemo(() => {
     if (!data) return [];
@@ -84,13 +90,14 @@ export default function ProjectCalendar({ api, ctx, projectId, onOpenProject, on
     const body = {}; if (ev.raw.debut) body.debut = addDays(ev.raw.debut, delta); if (ev.raw.echeance) body.echeance = addDays(ev.raw.echeance, delta);
     try { await api("/api/projets/taches/" + ev.raw.id, { method: "PATCH", body: J(body) }); reload(); } catch (err) { setError(err.message); }
   };
+  const moveTask = async (t, body) => { try { await api("/api/projets/taches/" + t.id, { method: "PATCH", body: J(body) }); reload(); } catch (err) { setError(err.message); } };
   const startCreate = iso => {
     if (!canCreate) return;
     if (!projectId && !projects) api("/api/projets?limit=100&tri=reference").then(d => setProjects(d.items.filter(p => !["termine", "annule"].includes(p.statut)))).catch(() => setProjects([]));
     setCreating({ debut: iso, echeance: iso });
   };
   const chip = ev => <button type="button" key={ev.id} draggable={canEdit && ev.kind === "task"} onDragStart={e => onDragStart(e, ev)} onClick={e => { e.stopPropagation(); setDetail(ev); }}
-    className={"prj-ev " + ev.kind + " " + (ev.tone || "") + (ev.late ? " late" : "") + (ev.important ? " important" : "") + (ev.raw.priorite === "critique" ? " critical" : "")} title={ev.title}>
+    className={"prj-ev " + ev.kind + " " + (ev.tone || "") + (ev.late ? " late" : "") + (ev.important ? " important" : "") + (ev.raw.priorite === "critique" ? " critical" : "")} title={ev.title} style={!projectId && ev.kind === "task" ? { "--ev": projectColor(ev.raw.projet_id) } : undefined}>
     {ev.kind === "meeting" ? <Users /> : ev.kind === "milestone" ? <Flag /> : null}<span data-i18n-skip="">{ev.title}</span></button>;
   const dayCell = (iso, { muted, max = 3 } = {}) => {
     const list = onDay(iso);
@@ -101,28 +108,39 @@ export default function ProjectCalendar({ api, ctx, projectId, onOpenProject, on
       {list.slice(0, max).map(chip)}{list.length > max && <button type="button" className="prj-more" onClick={() => { setCursor(iso); setV("day"); }}>+{list.length - max} autres</button>}
     </div>;
   };
-  const title = view === "day" ? parseDay(cursor).toLocaleDateString(uiLocale(), { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })
+  const short = iso => parseDay(iso).toLocaleDateString(uiLocale(), { month: "short", year: "numeric", timeZone: "UTC" });
+  const title = view === "roadmap" ? (scale === "weeks" ? fmtDay(from) + " – " + fmtDay(to) : short(from) + " – " + short(to)) : view === "day" ? parseDay(cursor).toLocaleDateString(uiLocale(), { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })
     : view === "week" ? "Semaine du " + fmtDay(from) : view === "month" ? monthLabel(cursor) : cursor.slice(0, 4);
 
   return <section className="prj-card prj-cal">
     <div className="prj-calHead">
-      <div className="nav"><button type="button" className="prj-btn icon" onClick={() => setCursor(shift(view, cursor, -1))} aria-label="Période précédente"><ChevronLeft /></button>
+      <div className="nav"><button type="button" className="prj-btn icon" onClick={() => setCursor(shift(view, cursor, -1, scale))} aria-label="Période précédente"><ChevronLeft /></button>
         <button type="button" className="prj-btn" onClick={() => setCursor(today)}>Aujourd'hui</button>
-        <button type="button" className="prj-btn icon" onClick={() => setCursor(shift(view, cursor, 1))} aria-label="Période suivante"><ChevronRight /></button>
+        <button type="button" className="prj-btn icon" onClick={() => setCursor(shift(view, cursor, 1, scale))} aria-label="Période suivante"><ChevronRight /></button>
         <h3><CalendarDays /> <span className="cap">{title}</span></h3></div>
       <div className="prj-seg">{VIEWS.map(([k, l]) => <button key={k} type="button" className={view === k ? "active" : ""} onClick={() => setV(k)}>{l}</button>)}</div>
     </div>
-    <div className="prj-toolbar compact">
+    <div className="prj-calTools">
+      {view === "roadmap" && <div className="prj-seg" role="group" aria-label="Échelle">{SCALES.map(([k, l]) => <button key={k} type="button" className={scale === k ? "active" : ""} onClick={() => setS(k)}>{k === "months" && lang === "en" ? "Months" : l}</button>)}</div>}
+      <button type="button" className={"prj-btn" + (showFilters || activeFilters ? " on" : "")} aria-expanded={showFilters} onClick={() => setShowFilters(s => !s)}><SlidersHorizontal /> Filtres{activeFilters > 0 && <em className="prj-count">{activeFilters}</em>}</button>
+      {activeFilters > 0 && <button type="button" className="prj-link" onClick={() => setFilters({ projet: "", personne: "", service: "", unite: "", priorite: "", statut: "" })}>Effacer les filtres</button>}
+      <span className="prj-spacer" />
+      {canCreate && <button type="button" className="prj-btn go" onClick={() => startCreate(view === "day" ? cursor : today)}><Plus /> Nouvelle tâche</button>}
+    </div>
+    {showFilters && <div className="prj-toolbar compact">
       {!projectId && <Select list={projectList} value={filters.projet} onChange={x => setFilters({ ...filters, projet: x || "" })} empty="Tous les projets" />}
       <Select list={ctx.people.map(p => [p.id, p.nom])} value={filters.personne} onChange={x => setFilters({ ...filters, personne: x || "" })} empty="Toutes les personnes" />
       <Select list={services} value={filters.service} onChange={x => setFilters({ ...filters, service: x || "" })} empty="Tous départements" />
       {!projectId && <Select list={ctx.localisations} value={filters.unite} onChange={x => setFilters({ ...filters, unite: x || "" })} empty="Toutes unités" />}
       <Select list={PRIORITIES} value={filters.priorite} onChange={x => setFilters({ ...filters, priorite: x || "" })} empty="Toutes priorités" />
       <Select list={TASK_STATUSES} value={filters.statut} onChange={x => setFilters({ ...filters, statut: x || "" })} empty="Tous statuts" />
+    </div>}
+    {view !== "roadmap" && <div>
       <span className="prj-legend"><i className="task" />Tâche <i className="milestone" />Jalon <i className="meeting" />Réunion <i className="late" />En retard</span>
-    </div>
+    </div>}
     {error && <div className="prj-alert"><AlertTriangle />{error}</div>}
-    {!data ? <div className="prj-skel tall" /> : view === "month" ? <div className="prj-month" role="grid">
+    {!data ? <div className="prj-skel tall" /> : view === "roadmap" ? <Roadmap events={events} from={from} to={to} scale={scale} today={today} people={people} projectId={projectId} canEdit={canEdit}
+      onMove={moveTask} onOpenProject={onOpenProject} onOpenTask={onOpenTask} onCreate={canCreate ? () => startCreate(today) : null} /> : view === "month" ? <div className="prj-month" role="grid">
       {WD.map(d => <div key={d} className="wd">{d}</div>)}
       {Array.from({ length: 42 }, (_, i) => addDays(from, i)).map(iso => dayCell(iso, { muted: iso.slice(0, 7) !== cursor.slice(0, 7) }))}
     </div> : view === "week" ? <div className="prj-week">
@@ -139,7 +157,8 @@ export default function ProjectCalendar({ api, ctx, projectId, onOpenProject, on
           <div className="g">{WD.map(d => <span key={d} className="wd">{d[0]}</span>)}{Array.from({ length: 42 }, (_, i) => addDays(s, i)).map(iso => { const n = iso.slice(0, 7) === ms.slice(0, 7) ? onDay(iso).length : 0;
             return <button type="button" key={iso} className={"c" + (iso.slice(0, 7) !== ms.slice(0, 7) ? " out" : "") + (iso === today ? " today" : "") + (n ? " h" + Math.min(4, n) : "")} onClick={() => { setCursor(iso); setV("day"); }} title={n ? n + " élément(s)" : ""} tabIndex={iso.slice(0, 7) !== ms.slice(0, 7) ? -1 : 0}>{Number(iso.slice(8))}</button>; })}</div></div>; })}
     </div>}
-    {canEdit && view !== "year" && <p className="prj-hint">Glissez une tâche sur un autre jour pour la replanifier (sa durée est conservée). Double-cliquez sur un jour pour créer une tâche.</p>}
+    {canEdit && view === "roadmap" && <p className="prj-hint">Sur ordinateur, glissez une barre pour la déplacer ou tirez son bord droit pour changer l'échéance. Cliquez dessus pour voir le détail.</p>}
+    {canEdit && !["year", "roadmap"].includes(view) && <p className="prj-hint">Glissez une tâche sur un autre jour pour la replanifier (sa durée est conservée). Double-cliquez sur un jour pour créer une tâche.</p>}
     {detail && <EventDetail ev={detail} people={people} onClose={() => setDetail(null)} onOpenProject={onOpenProject} />}
     {creating && <TaskForm api={api} ctx={ctx} projectId={projectId} projects={projects || []} defaults={creating} onClose={() => setCreating(null)} onSaved={() => { setCreating(null); reload(); }} />}
   </section>;
