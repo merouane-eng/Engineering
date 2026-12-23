@@ -11,7 +11,7 @@ import {availableUsername} from "./accountCredentials.js";
 import {referenceConsumedPiece} from "./partsReference.js";
 import {registerMachinePartsRoutes,HISTORY_TABLE} from "./machineParts.js";
 import {registerNotificationRoutes,STATE_TABLE,SUB_TABLE} from "./notifications.js";
-import {registerStockRoutes,STOCK_TABLES} from "./stock.js";
+import {registerStockRoutes,STOCK_TABLES,stockMethods} from "./stock.js";
 import {registerMachineDossierRoutes} from "./machineDossier.js";
 import {registerSkillRoutes} from "./skills.js";
 import {PIECES_BUCKET} from "./stockDocuments.js";
@@ -102,8 +102,8 @@ const remoteResources = new Map([
   ["rpc/engineering_permissions_rpc", "POST"],
   ["rpc/engineering_permissions_rpc_v2", "POST"],
   ["rpc/engineering_references_rpc", "POST"],
-  // Module Stock : aucune suppression de données sauf les liens de compatibilité et d'affectation, et les emplacements vides.
-  ...STOCK_TABLES.map(table=>[table,["stk_piece_machines","stk_magasin_unites","stk_emplacements","stk_bons"].includes(table)?"GET POST PATCH DELETE":"GET POST PATCH"]),
+  // Module Stock : tables et suppressions autorisées dans server/stock.js.
+  ...STOCK_TABLES.map(table=>[table,stockMethods(table)]),
   ["rpc/stk_appliquer", "POST"],
   ["stk_acces", "GET POST DELETE"],
   ["stk_magasin_personnes", "GET POST DELETE"],

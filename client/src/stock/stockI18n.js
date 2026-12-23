@@ -955,8 +955,8 @@ export const STOCK_EN = {
 
 // Textes construits avec des nombres.
 export const STOCK_PATTERNS = [
-  [/^Supprimer la sélection(.*)$/, "Delete selection$1"],
-  [/^(\d+) pièce\(s\) supprimée\(s\)\.$/, "$1 part(s) deleted."],
+  [/^Supprimer la sélection(.*)$/, v => "Delete selection" + v],
+  [/^(\d+) pièce\(s\) supprimée\(s\)\.$/, n => n + " part(s) deleted."],
   [/^(\d+) derniers mois, (en DA|quantités sorties)$/,(n,t)=>"Last "+n+" months, "+(t==="en DA"?"in DA":"quantities issued")],
   [/^Classe ([ABC])$/,l=>"Class "+l],
   [/^Aucun(e)? (coût rattaché|sortie rattachée) à une machine sur la période\.$/,(x,t)=>t.startsWith("coût")?"No cost linked to a machine in this period.":"No issue linked to a machine in this period."],

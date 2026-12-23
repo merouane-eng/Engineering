@@ -2,7 +2,7 @@
 // (la fonction SQL stk_appliquer est testée directement dans Supabase).
 import test from "node:test";
 import assert from "node:assert/strict";
-import {registerStockRoutes,computeCosts} from "../server/stock.js";
+import {registerStockRoutes,computeCosts,STOCK_TABLES,stockMethods} from "../server/stock.js";
 import {permissionAllowed,isAdmin,resolvePermissions,stockDemandeSeule} from "../client/src/accessPolicy.js";
 import {makeXlsx,readXlsx} from "../server/excel.js";
 import {bonRights} from "../server/stockBons.js";
@@ -19,6 +19,8 @@ function fakeDb(seed){
   async function request(table,{method="GET",query="",body}={}){
     if(table==="rpc/stk_appliquer"){rpcCalls.push(body);return applyOps(body);}
     if(!query.startsWith("?")&&query)throw new Error("query");
+    // Même refus que supabaseRequest dans server.js.
+    if(STOCK_TABLES.includes(table)&&!stockMethods(table).split(" ").includes(method))throw new Error("Opération Supabase non configurée : "+method+" "+table);
     const params=new URLSearchParams(query.slice(1)),filters=[];
     for(const [k,v] of params){if(["select","order","limit","offset","on_conflict"].includes(k))continue;filters.push([k,parse(v)]);}
     const rows=db[table]||(db[table]=[]);
@@ -490,6 +492,9 @@ test("documents d'une pièce : import, ouverture, retrait effacé du stockage",a
   assert.equal(removed.length,0,"un fichier rattaché n'est jamais effacé");
   await call("put","/api/stock/pieces/:id",admin,{params:{id},body:{designation:"Doc",documents:[{nom:"Plan",url:b.url},lien]}});
   assert.equal(removed.length,1);assert.ok(removed[0].endsWith("Fiche_ete.pdf"));
-  await call("post","/api/stock/pieces/supprimer",admin,{body:{ids:[Number(id)]}});
+  f.db.stk_mouvements.push({id:9001,piece_id:Number(id),magasin_id:1,type:"INITIAL",quantite:2});
+  const suppression=await call("post","/api/stock/pieces/supprimer",admin,{body:{ids:[Number(id)]}});
+  assert.equal(suppression.status??200,200,JSON.stringify(suppression.body));assert.equal(suppression.body.supprimees,1);
+  assert.equal(piece(),undefined);assert.equal(f.db.stk_mouvements.some(m=>m.piece_id===Number(id)),false);
   assert.equal(removed.length,2);assert.ok(removed[1].endsWith("plan.pdf"));
 });

@@ -15,6 +15,11 @@ import {settingsFrom,pmNeeds,analyzePieces,summarize,sortBySante,kitFor} from ".
 export const STOCK_TABLES=["stk_categories","stk_unites_mesure","stk_pieces","stk_piece_machines","stk_magasins","stk_magasin_unites",
   "stk_emplacements","stk_soldes","stk_demandes","stk_demande_lignes","stk_transferts","stk_transfert_lignes","stk_inventaires",
   "stk_inventaire_lignes","stk_mouvements","stk_parametres","stk_audit","stk_kits_pm","stk_bons","stk_bon_lignes"];
+// Lignes liées à une pièce, effacées avec elle.
+const PIECE_CHILD_TABLES=["stk_bon_lignes","stk_demande_lignes","stk_transfert_lignes","stk_inventaire_lignes","stk_soldes","stk_mouvements","stk_kits_pm","stk_piece_machines"];
+// Tables où le serveur a le droit de supprimer (les autres sont refusées par supabaseRequest, dans server.js).
+const STOCK_DELETABLE=new Set([...PIECE_CHILD_TABLES,"stk_pieces","stk_demandes","stk_bons","stk_magasin_unites","stk_emplacements"]);
+export const stockMethods=table=>STOCK_DELETABLE.has(table)?"GET POST PATCH DELETE":"GET POST PATCH";
 
 export const MOVE_LABELS={INITIAL:"Stock initial",ENTREE:"Entrée autorisée",SORTIE:"Sortie",RETOUR:"Retour",AJUSTEMENT:"Ajustement",
   TRANSFERT_SORTIE:"Transfert sortant",TRANSFERT_ENTREE:"Transfert entrant",CONSO_WO:"Consommation WO",CONSO_PM:"Consommation PM",
@@ -545,7 +550,7 @@ export function registerStockRoutes(app,deps){
         const chunk=inList(list.slice(i,i+150));
         const [bl,dl]=await Promise.all([get("stk_bon_lignes","?select=bon_id&piece_id="+chunk),get("stk_demande_lignes","?select=demande_id&piece_id="+chunk)]);
         bl.forEach(x=>bons.add(x.bon_id));dl.forEach(x=>dems.add(x.demande_id));
-        for(const t of ["stk_bon_lignes","stk_demande_lignes","stk_transfert_lignes","stk_inventaire_lignes","stk_soldes","stk_mouvements","stk_kits_pm","stk_piece_machines"])
+        for(const t of PIECE_CHILD_TABLES)
           await del(t,"?piece_id="+chunk);
         fichiers.push(...(await get("stk_pieces","?select=documents&id="+chunk)).flatMap(p=>documents.pathsOf(p.documents)));
         await del("stk_pieces","?id="+chunk);
