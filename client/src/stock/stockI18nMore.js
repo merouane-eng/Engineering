@@ -478,6 +478,12 @@ export const STOCK_EN_MORE = {
   "Zoom avant": "Zoom in",
   "Zoom arrière": "Zoom out",
   "Ajuster à l'écran": "Fit to screen",
+  "Mode d'achat (facultatif)": "Purchase method (optional)",
+  "Mode d'achat": "Purchase method",
+  "Bagage personnel": "Personal baggage",
+  "Cash": "Cash",
+  "Par acheteur": "By buyer",
+  "Choisissez d'abord Locale ou Importée.": "First choose Local or Imported.",
   // Mois abrégés (graphiques)
   "janv.": "Jan", "févr.": "Feb", "mars": "Mar", "avr.": "Apr", "mai": "May", "juin": "Jun",
   "juil.": "Jul", "août": "Aug", "sept.": "Sep", "oct.": "Oct", "nov.": "Nov", "déc.": "Dec",

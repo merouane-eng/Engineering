@@ -195,13 +195,24 @@ function PartCard({p,ctx,qr,selected,onToggle,onOpen}){
   </article>;
 }
 
+// Mode d'achat : bagage personnel ou acheteur pour l'international, cash ou acheteur pour le local.
+const MODES_ACHAT={"Importée":["Bagage personnel","Acheteur"],"Locale":["Cash","Acheteur"]};
+const MODE_LABELS={"Bagage personnel":"Bagage personnel","Cash":"Cash","Acheteur":"Par acheteur"};
+const modesFor=origine=>MODES_ACHAT[origine]||Object.keys(MODE_LABELS);
+function ModeAchat({origine,value,onChange}){
+  return <div className="stk-field"><span>Mode d'achat (facultatif)</span><div className="stk-seg" role="radiogroup" aria-label="Mode d'achat">
+    {modesFor(origine).map(m=><button type="button" key={m} role="radio" aria-checked={value===m} className={value===m?"on":""} onClick={()=>onChange(value===m?"":m)}>{MODE_LABELS[m]}</button>)}</div></div>;
+}
+
 export function PartForm({api,ctx,initial,onClose,onDone}){
-  const [d,setD]=useState({...initial,documents:initial.documents||[],unites_affectees:unitsOf(initial),origine:initial.origine||"",devise:initial.devise||"DZD",
+  const [d,setD]=useState({...initial,documents:initial.documents||[],unites_affectees:unitsOf(initial),origine:initial.origine||"",mode_achat:initial.mode_achat||"",devise:initial.devise||"DZD",
     machines_compatibles:(initial.machines||[]).map(m=>typeof m==="string"?m:m.machine_tag).filter(Boolean),
     prix_devise:initial.prix_devise??""}),[busy,setBusy]=useState(false),[err,setErr]=useState(""),[rates,setRates]=useState(null);
   const canPrice=Boolean(ctx.droits.stock_couts?.edit);
   useEffect(()=>{if(canPrice)api("/api/stock/taux").then(setRates).catch(()=>setRates({taux:{},erreur:"indisponible"}));},[]);
   const set=(k,v)=>setD(x=>({...x,[k]:v}));
+  // L'origine change (choix direct ou fournisseur) : un mode d'achat qui n'existe pas pour elle est retiré.
+  useEffect(()=>{if(d.mode_achat&&!modesFor(d.origine).includes(d.mode_achat))set("mode_achat","");},[d.origine]);
   // Catégorie principale + sous-catégorie choisie dans les sous-catégories créées dans l'écran Catégories.
   const tops=ctx.categories.filter(c=>!c.parent_id&&(c.actif!==false||c.id===Number(d.categorie_id)));
   const subs=ctx.categories.filter(c=>c.parent_id&&Number(c.parent_id)===Number(d.categorie_id)&&c.actif!==false);
@@ -268,6 +279,8 @@ export function PartForm({api,ctx,initial,onClose,onDone}){
         {[["","Non précisée"],["Locale","Locale"],["Importée","Importée"]].map(([k,l])=><button type="button" key={l} role="radio" aria-checked={d.origine===k} className={d.origine===k?"on":""}
           onClick={()=>setD(x=>({...x,origine:k,pays_origine:k==="Locale"&&!x.pays_origine?"Algérie":k==="Importée"&&x.pays_origine==="Algérie"?"":x.pays_origine,
             devise:k==="Importée"&&x.devise==="DZD"&&!x.prix_unitaire?"USD":x.devise}))}>{l}</button>)}</div></div>
+      {d.origine?<ModeAchat origine={d.origine} value={d.mode_achat} onChange={v=>set("mode_achat",v)}/>
+        :<div className="stk-field"><span>Mode d'achat (facultatif)</span><small className="stk-meta">Choisissez d'abord Locale ou Importée.</small></div>}
       <Field label="Pays d'origine"><input value={d.pays_origine||""} onChange={e=>set("pays_origine",e.target.value)} list="stk-pays" maxLength={80} placeholder={d.origine==="Importée"?"ex. Allemagne":"Algérie"}/>
         <datalist id="stk-pays">{PAYS.map(p=><option key={p} value={p}/>)}</datalist></Field>
       <Field label="Fournisseur (facultatif)" hint={!d.fournisseur_id&&d.fournisseur?"Nom saisi avant : "+d.fournisseur+". Choisissez la fiche correspondante pour la lier.":!(ctx.fournisseurs||[]).length?"Ajoutez vos fournisseurs dans Stock › Fournisseurs.":undefined}>
@@ -323,7 +336,7 @@ function ReceptionForm({api,ctx,piece:p,onClose,onDone}){
   const mags=ctx.magasins.filter(m=>ctx.mes_magasins.includes(m.id)&&m.statut!=="Inactif");
   const allowed=id=>mags.some(m=>m.id===Number(id));
   const start=allowed(p.magasin_id)?p.magasin_id:p.stock.length===1&&allowed(p.stock[0].magasin_id)?p.stock[0].magasin_id:mags.length===1?mags[0].id:"";
-  const [d,setD]=useState({magasin_id:start,emplacement_id:Number(start)===Number(p.magasin_id)&&p.emplacement_id?p.emplacement_id:"",quantite:"",motif:""}),[busy,setBusy]=useState(false),[err,setErr]=useState("");
+  const [d,setD]=useState({magasin_id:start,emplacement_id:Number(start)===Number(p.magasin_id)&&p.emplacement_id?p.emplacement_id:"",quantite:"",motif:"",mode_achat:modesFor(p.origine).includes(p.mode_achat)?p.mode_achat:""}),[busy,setBusy]=useState(false),[err,setErr]=useState("");
   const [cle]=useState(()=>crypto.randomUUID?crypto.randomUUID():String(Date.now()));
   const mag=mags.find(m=>m.id===Number(d.magasin_id)),emps=mag?.emplacements.filter(e=>e.actif!==false)||[];
   const before=Number(p.stock.find(s=>s.magasin_id===Number(d.magasin_id))?.disponible||0),q=Number(d.quantite);
@@ -337,6 +350,7 @@ function ReceptionForm({api,ctx,piece:p,onClose,onDone}){
       <Field label="Quantité reçue"><input type="number" min="0.01" step="any" autoFocus value={d.quantite} onChange={e=>setD({...d,quantite:e.target.value})} required/></Field>
       <Field label="Magasin"><select value={d.magasin_id} onChange={e=>setD({...d,magasin_id:e.target.value,emplacement_id:""})} required><option value="">Magasin…</option>{mags.map(m=><option key={m.id} value={m.id}>{m.code} — {m.nom}</option>)}</select></Field>
       <Field label="Emplacement"><select value={d.emplacement_id} onChange={e=>setD({...d,emplacement_id:e.target.value})}><option value="">Sans emplacement</option>{emps.map(e=><option key={e.id} value={e.id}>{e.code}{e.nom?" — "+e.nom:""}</option>)}</select></Field>
+      <ModeAchat origine={p.origine} value={d.mode_achat} onChange={v=>setD({...d,mode_achat:v})}/>
       <Field label="Note (facultatif)"><input value={d.motif} onChange={e=>setD({...d,motif:e.target.value})} maxLength={300} placeholder="Ex. n° de bon de livraison"/></Field>
     </div>
     {mag&&<div className="stk-kpiRow small"><div><span>Disponible avant</span><strong>{fmt(before)}</strong></div><div><span>Disponible après</span><strong>{fmt(before+(q>0?q:0))}</strong></div></div>}
@@ -371,7 +385,7 @@ export function PartDetail({api,ctx,id,reference,onClose,reloadPieces,onNavigate
         <dl><dt>Catégorie</dt><dd>{[p.categorie,p.sous_categorie].filter(Boolean).join(" / ")||"—"}</dd><dt>Fabricant</dt><dd>{p.fabricant||"—"}</dd>
           <dt>Réf. fabricant</dt><dd>{p.ref_fabricant||"—"}</dd><dt>N° CA</dt><dd>{p.numero_ca||"—"}</dd>{p.code_article&&<><dt>Code ERP</dt><dd>{p.code_article}</dd></>}<dt>En commande</dt><dd>{p.en_commande?"Oui":"Non"}</dd><dt>Modèle</dt><dd>{p.modele||"—"}</dd><dt>Unité de mesure</dt><dd>{p.unite}</dd>
           <dt>Unités dédiées</dt><dd>{unitsOf(p).length?unitsOf(p).map(u=>localisationName(u)||u).join(", "):"Commune à toutes"}</dd><dt>Magasin dédié</dt><dd>{placeLabel(p,ctx)||"—"}</dd>{p.numero_serie&&<><dt>N° série</dt><dd>{p.numero_serie}</dd></>}
-          <dt>Origine</dt><dd>{p.origine?<span className={"stk-badge "+(p.origine==="Importée"?"info":"ok")}>{p.origine}</span>:"—"}{p.pays_origine?" "+p.pays_origine:""}</dd>
+          <dt>Origine</dt><dd>{p.origine?<span className={"stk-badge "+(p.origine==="Importée"?"info":"ok")}>{p.origine}</span>:"—"}{p.pays_origine?" "+p.pays_origine:""}</dd>{p.mode_achat&&<><dt>Mode d'achat</dt><dd>{MODE_LABELS[p.mode_achat]||p.mode_achat}</dd></>}
           {p.fournisseur&&<><dt>Fournisseur</dt><dd>{p.fournisseur}</dd></>}{p.delai_appro_jours!=null&&<><dt>Délai d'appro.</dt><dd>{p.delai_appro_jours} j</dd></>}</dl>
         {p.description&&<p className="stk-desc">{p.description}</p>}
         <DocumentChips api={api} piece={p} onError={m=>setMsg({err:m})}/>
@@ -398,7 +412,7 @@ export function PartDetail({api,ctx,id,reference,onClose,reloadPieces,onNavigate
         <button type="button" className="primary" disabled={!link.machine_tag} onClick={addLink}><Link2/> Associer</button></div>}
     </>}
     {tab==="historique"&&(p.mouvements.length?<div className="tableWrap stk-table"><table><thead><tr><th>Date</th><th>Type</th><th>Magasin</th><th className="num">Qté</th><th>Machine / WO / PM</th><th>Utilisateur</th></tr></thead>
-      <tbody>{p.mouvements.map(m=>{const res=m.type==="RESERVATION"||m.type==="LIBERATION";const q=res?m.variation_reservee:m.quantite;return <tr key={m.id}><td className="nowrap">{dateTime(m.cree_le)}</td><td><span className={"stk-type t-"+m.type}>{ctx.types[m.type]}</span></td><td>{ctx.magasins.find(x=>x.id===m.magasin_id)?.code}</td>
+      <tbody>{p.mouvements.map(m=>{const res=m.type==="RESERVATION"||m.type==="LIBERATION";const q=res?m.variation_reservee:m.quantite;return <tr key={m.id}><td className="nowrap">{dateTime(m.cree_le)}</td><td><span className={"stk-type t-"+m.type}>{ctx.types[m.type]}</span>{m.mode_achat&&<small>{MODE_LABELS[m.mode_achat]||m.mode_achat}</small>}</td><td>{ctx.magasins.find(x=>x.id===m.magasin_id)?.code}</td>
         <td className={"num strong "+(q>0?"pos":q<0?"neg":"")}>{q>0?"+":""}{fmt(q)}</td><td>{[m.machine_tag,m.wo&&"WO "+m.wo,m.pm_programmee_id&&"PM "+m.pm_programmee_id].filter(Boolean).join(" · ")}</td><td>{m.utilisateur_nom}</td></tr>;})}</tbody></table></div>
       :<div className="stk-empty">Aucun mouvement.</div>)}
   </Modal>;

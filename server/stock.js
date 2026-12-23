@@ -2,7 +2,7 @@
 // Toute variation de quantité passe par la fonction SQL stk_appliquer (transaction, verrou, idempotence).
 // Achats et valorisation financière sont hors périmètre ; prix unitaire (DA, ou devise convertie) et origine des pièces sont gérés.
 import {registerFournisseurRoutes} from "./stockFournisseurs.js";
-import {createRateService,registerDeviseRoutes,convertir,DEVISES,ORIGINES} from "./stockDevise.js";
+import {createRateService,registerDeviseRoutes,convertir,DEVISES,ORIGINES,modeAchat} from "./stockDevise.js";
 import crypto from "node:crypto";
 import {makeXlsx} from "./excel.js";
 import {isClosedPanne} from "../client/src/panneStatus.js";
@@ -374,6 +374,7 @@ export function registerStockRoutes(app,deps){
     if(b.stock_max!==undefined)body.stock_max=b.stock_max===""||b.stock_max==null?null:Math.max(0,num(b.stock_max));
     for(const k of ["stock_securite","point_commande"])if(b[k]!==undefined)body[k]=Math.max(0,num(b[k]));
     // Origine : pièce locale ou importée, pays, fournisseur et délai d'approvisionnement.
+    if(b.mode_achat!==undefined)body.mode_achat=modeAchat(b.mode_achat,b.origine??current?.origine);
     if(b.origine!==undefined){body.origine=ORIGINES.includes(b.origine)?b.origine:null;
       body.pays_origine=txt(b.pays_origine,80)||null;body.fournisseur=txt(b.fournisseur,160)||null;}
     // Fournisseur choisi dans la liste (facultatif) : le nom est recopié en texte.
@@ -437,7 +438,7 @@ export function registerStockRoutes(app,deps){
       let avertissement=null;
       if(initiale>0){
         try{await apply(req.user,[{type:"INITIAL",piece_id:row.id,magasin_id:body.magasin_id,emplacement_id:body.emplacement_id||0,quantite:initiale,sens:"+",
-          motif:"Stock initial saisi à la création",cle:"creation:"+row.id}]);}
+          motif:"Stock initial saisi à la création",cle:"creation:"+row.id}]);await noteMode("creation:"+row.id,body.mode_achat);}
         catch(e){avertissement="Pièce créée, mais la quantité en stock n'a pas pu être enregistrée : "+String(e.message).slice(0,200);}
       }
       audit(req.user,"piece_creee","stk_pieces",row.id,{reference,qte_initiale:initiale||undefined});
@@ -446,7 +447,7 @@ export function registerStockRoutes(app,deps){
   });
   app.put("/api/stock/pieces/:id",requireAuth,need("stock","edit"),async(req,res)=>{
     try{
-      const current=(await get("stk_pieces","?select=id,unite_affectee,unites_affectees,devise,prix_devise,taux_change,taux_date,en_commande,documents&id=eq."+Number(req.params.id)))[0];
+      const current=(await get("stk_pieces","?select=id,unite_affectee,unites_affectees,devise,prix_devise,taux_change,taux_date,en_commande,documents,origine&id=eq."+Number(req.params.id)))[0];
       if(!current)return res.status(404).json({error:"Pièce introuvable."});
       const body={...(await pieceBody(req.body,req.user,current)),modifie_le:new Date().toISOString()};
       // Stock physique corrigé directement dans le formulaire : on enregistre l'écart comme ajustement tracé.
@@ -780,6 +781,8 @@ export function registerStockRoutes(app,deps){
   });
   // Réception : la case « En commande » se décoche toute seule.
   const receptionFaite=pid=>patch("stk_pieces","?id=eq."+Number(pid)+"&en_commande=is.true",{en_commande:false,en_commande_le:null}).catch(()=>{});
+  // Mode d'achat noté sur le mouvement de réception (la fonction stk_appliquer, partagée avec la production, n'est pas modifiée).
+  const noteMode=(cle,mode)=>mode&&cle?patch("stk_mouvements","?cle=eq."+enc(cle),{mode_achat:mode}).catch(()=>{}):null;
   app.post("/api/stock/mouvements",requireAuth,need("stock_mouvements","create"),async(req,res)=>{
     try{
       const b=req.body||{},type=String(b.type||"");
@@ -790,12 +793,14 @@ export function registerStockRoutes(app,deps){
       if(type==="AJUSTEMENT"&&!can(req.user,"stock_inventaire","edit"))return res.status(403).json({error:"Les ajustements demandent le droit de valider les ajustements d'inventaire."});
       const motif=txt(b.motif,300);
       if(["AJUSTEMENT","SORTIE","RETOUR"].includes(type)&&!motif)return res.status(400).json({error:"Motif obligatoire pour ce mouvement."});
-      const piece=(await get("stk_pieces","?select=id,actif&id=eq."+piece_id))[0];
+      const piece=(await get("stk_pieces","?select=id,actif,origine&id=eq."+piece_id))[0];
       if(!piece||piece.actif===false)return res.status(400).json({error:"Pièce inconnue ou inactive."});
       const op={type,piece_id,magasin_id,emplacement_id:Number(b.emplacement_id)||0,quantite,sens:b.sens==="-"?"-":"+",motif,
         machine_tag:txt(b.machine_tag,80)||null,cle:b.cle?("manuel:"+txt(b.cle,80)):null};
       const out=await apply(req.user,[op]);
       if(type==="AJUSTEMENT")audit(req.user,"ajustement","stk_mouvements",piece_id,{magasin_id,quantite,sens:op.sens,motif});
+      const mode=type==="ENTREE"?modeAchat(b.mode_achat,piece.origine):null;
+      if(mode){await noteMode(op.cle,mode);await patch("stk_pieces","?id=eq."+piece_id,{mode_achat:mode}).catch(()=>{});}
       if(["ENTREE","INITIAL"].includes(type)||(type==="AJUSTEMENT"&&op.sens==="+"))await receptionFaite(piece_id);
       res.status(201).json(out);
     }catch(e){sendError(res,e,"Mouvement impossible");}

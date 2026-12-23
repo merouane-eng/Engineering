@@ -3,6 +3,9 @@
 // stk_taux_change. Un utilisateur autorisé peut aussi fixer le taux à la main (taux officiel de la banque, par exemple).
 export const DEVISES=["DZD","USD","EUR"];
 export const ORIGINES=["Locale","Importée"];
+// Mode d'achat selon l'origine (sans origine connue : les trois sont acceptés).
+export const MODES_ACHAT={"Importée":["Bagage personnel","Acheteur"],"Locale":["Cash","Acheteur"]};
+export const modeAchat=(value,origine)=>(MODES_ACHAT[origine]||["Bagage personnel","Cash","Acheteur"]).includes(value)?value:null;
 const RATE_URL="https://open.er-api.com/v6/latest/USD";
 const MAX_AGE=6*3600*1000;
 const round=(v,d=2)=>Math.round(v*10**d)/10**d;
