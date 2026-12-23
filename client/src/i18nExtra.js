@@ -262,6 +262,7 @@ export const EXTRA_EN = {
   "Les sorties sont calculées à partir des dates de départ, jamais de la fin d’un CDD.": "Departures are calculated from departure dates, never from fixed-term contract end dates.",
   "Année": "Year",
   "Recrutements": "Hires",
+  "Comparaison sur 12 mois ·": "12-month comparison ·",
   "Départs": "Departures",
   "Solde net": "Net change",
   "Entrées & sorties mensuelles": "Monthly hires & departures",

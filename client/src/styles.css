@@ -442,7 +442,7 @@ input:focus, select:focus { border-color:var(--apx-primary); box-shadow:0 0 0 3p
 .ef-rh .ef-rhMetricRow small{color:var(--apx-muted);font-size:10px}
 .ef-rh .ef-rhMetricRow strong{grid-column:2;font-size:24px;color:var(--apx-text)}
 .ef-rh .ef-rhDot{display:inline-block;flex-shrink:0;width:8px;height:8px;border-radius:50%;background:var(--apx-primary-solid)}
-.ef-rh .ef-rhDot.green{background:var(--apx-primary-solid)}
+.ef-rh .ef-rhDot.green{background:var(--apx-success-solid)}
 .ef-rh .ef-rhDot.coral{background:var(--apx-danger-solid)}
 .ef-rh .ef-rhDot.blue{background:var(--apx-primary-solid)}
 .ef-rh .ef-rhVizGrid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(260px,.85fr);gap:12px}
@@ -451,20 +451,20 @@ input:focus, select:focus { border-color:var(--apx-primary); box-shadow:0 0 0 3p
 .ef-rh .ef-rhPanelHead h3{margin:0;color:var(--apx-text);font-size:13px}
 .ef-rh .ef-rhPanelHead small{display:block;margin-top:4px;color:var(--apx-muted);font-size:10px}
 .ef-rh .ef-rhPanelHead>svg{width:18px;height:18px;color:var(--apx-primary)}
-.ef-rh .ef-rhLegend{display:flex;align-items:center;gap:16px;margin-top:16px;color:var(--apx-text-2);font-size:10px}
+.ef-rh .ef-rhLegend{display:flex;align-items:center;gap:16px;margin-top:16px;color:var(--apx-text-2);font-size:12px}
 .ef-rh .ef-rhLegend span{display:inline-flex;align-items:center;gap:6px}
 .ef-rh .ef-rhChartEmpty{padding:20px}
-.ef-rh .ef-chart{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:5px;height:190px;padding-top:8px;margin-top:8px;border-bottom:1px solid var(--apx-border)}
+.ef-rh .ef-chart{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:5px;height:200px;margin-bottom:20px;padding-top:8px;margin-top:8px;border-bottom:1px solid var(--apx-border)}
 .ef-rh .ef-chartCol{min-width:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:8px}
-.ef-rh .ef-chartBars{height:150px;width:100%;max-width:42px;display:flex;align-items:flex-end;justify-content:center;gap:3px;padding-top:18px;box-sizing:border-box}
-.ef-rh .ef-chartBarSlot{position:relative;display:block;flex:1;max-width:14px;min-width:0;min-height:0;transition:height .2s}
+.ef-rh .ef-chartBars{height:164px;width:100%;max-width:46px;display:flex;align-items:flex-end;justify-content:center;gap:4px;padding-top:22px;box-sizing:border-box}
+.ef-rh .ef-chartBarSlot{position:relative;display:block;flex:1;max-width:18px;min-width:0;min-height:0;transition:height .2s}
 .ef-rh .ef-chartBar{display:block;width:100%;height:100%;border-radius:5px 5px 0 0}
-.ef-rh .ef-chartValue{position:absolute;bottom:calc(100% + 4px);left:50%;transform:translateX(-50%);font-size:10px;line-height:1;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;text-shadow:0 1px 3px #071622}
-.ef-rh .ef-chartValue.arrivals{color:var(--apx-primary)}
-.ef-rh .ef-chartValue.departures{color:var(--apx-warning-text)}
-.ef-rh .ef-chartBar.arrivals{background:linear-gradient(var(--apx-success-soft),var(--apx-primary-solid))}
-.ef-rh .ef-chartBar.departures{background:linear-gradient(var(--apx-warning-soft),var(--apx-danger-solid))}
-.ef-rh .ef-chartCol small{color:var(--apx-muted);font-size:9px;white-space:nowrap;margin-bottom:-19px}
+.ef-rh .ef-chartValue{position:absolute;bottom:calc(100% + 4px);left:50%;transform:translateX(-50%);font-size:14px;line-height:1;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ef-rh .ef-chartValue.arrivals{color:var(--apx-success-text)}
+.ef-rh .ef-chartValue.departures{color:var(--apx-danger-text)}
+.ef-rh .ef-chartBar.arrivals{background:linear-gradient(var(--apx-success),var(--apx-success-solid))}
+.ef-rh .ef-chartBar.departures{background:linear-gradient(var(--apx-danger),var(--apx-danger-solid))}
+.ef-rh .ef-chartCol small{color:var(--apx-text-2);font-size:11px;white-space:nowrap;margin-bottom:-22px}
 .ef-rh .ef-rhContracts{display:grid;gap:14px;margin-top:21px}
 .ef-rh .ef-rhContractItem{display:grid;grid-template-columns:minmax(0,1fr) 40px;gap:6px;color:var(--apx-text)}
 .ef-rh .ef-rhContractItem>div:first-child{display:flex;justify-content:space-between;gap:12px;grid-column:1/3;font-size:11px}
@@ -506,9 +506,10 @@ input:focus, select:focus { border-color:var(--apx-primary); box-shadow:0 0 0 3p
  .ef-rh .ef-rhEvent{grid-template-columns:70px minmax(0,1fr) 92px}
  .ef-rh .ef-rhEvent small{display:none}
  .ef-rh .ef-rhDashboardHead h2{font-size:16px}
- .ef-rh .ef-chart{gap:3px;height:164px}
- .ef-rh .ef-chartBars{height:130px;gap:2px}
- .ef-rh .ef-chartCol small{font-size:8px}
+ .ef-rh .ef-chart{gap:3px;height:176px}
+ .ef-rh .ef-chartBars{height:142px;gap:2px}
+ .ef-rh .ef-chartValue{font-size:13px}
+ .ef-rh .ef-chartCol small{font-size:10px}
  .ef-rh .ef-rhPanelHead h3{font-size:12px}
 }
 :root[data-theme="light"] .ef-rh .ef-rhToggle,

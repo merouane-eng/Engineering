@@ -251,6 +251,8 @@ const REVERSE=Object.entries(TRANSLATIONS).reduce((map,[source,destination])=>{
 const ATTRS=["placeholder","title","aria-label","aria-description","alt"];
 const normalize=value=>String(value||"").replace(/\s+/g," ").trim();
 const patterns=[
+  [/^(\S+) : (\d+) recrutement\(s\)$/i,(m,n)=>translateText(m)+": "+n+" active"],
+  [/^(\S+) : (\d+) départ\(s\)$/i,(m,n)=>translateText(m)+": "+n+" inactive"],
   [/^(\d+)\s*\/\s*(\d+)\s+PM affichée\(s\)$/i,(a,b)=>a+" / "+b+" PM displayed"],
   [/^(\d+)\s*\/\s*(\d+)\s+collaborateur\(s\) affiché\(s\)$/i,(a,b)=>a+" / "+b+" employees displayed"],
   [/^(\d+)\s*\/\s*(\d+)\s+panne\(s\) affichée\(s\)$/i,(a,b)=>a+" / "+b+" breakdowns displayed"],
@@ -303,7 +305,11 @@ function translateValue(value,language){
 const textOrigins=new WeakMap();
 const attrOrigins=new WeakMap();
 // Gestion de projets (blocs .prj) : son propre dictionnaire passe avant le dictionnaire général.
+// Mouvements du personnel (Effectif) : « Entrée » et « Sortie » ont ici un autre sens que dans le Stock.
+const STAFF_MOVES_EN={"Entrée":"Active","Recrutements":"Active","Sortie":"Inactive","Départs":"Inactive"};
 function translateIn(element,source){
+  const staff=element?.closest(".ef-moves")?STAFF_MOVES_EN[normalize(source)]:null;
+  if(staff)return String(source).replace(normalize(source),staff);
   const project=element?.closest(".prj")?lookupProject(source):null;
   if(project===null)return translateValue(source,"en");
   const text=String(source);

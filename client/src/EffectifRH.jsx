@@ -203,7 +203,7 @@ function EffectifRH({ user, api }) {
       </div>
       <div className="ef-rhVizGrid">
         <article className="ef-rhPanel"><div className="ef-rhPanelHead"><div><h3>Entrées & sorties mensuelles</h3><small>Comparaison sur 12 mois · {year}</small></div><Activity/></div>
-          <div className="ef-rhLegend"><span><i className="ef-rhDot green"/> Recrutements</span><span><i className="ef-rhDot coral"/> Départs</span></div>
+          <div className="ef-rhLegend ef-moves"><span><i className="ef-rhDot green"/> Recrutements</span><span><i className="ef-rhDot coral"/> Départs</span></div>
           <MovementChart arrivals={arrivals} departures={departures}/></article>
         <article className="ef-rhPanel"><div className="ef-rhPanelHead"><div><h3>Répartition des contrats</h3><small>Personnel du périmètre sélectionné</small></div><Layers/></div>
           <div className="ef-rhContracts">{contracts.map(([label,n],i)=><div key={label} className="ef-rhContractItem">
@@ -220,7 +220,7 @@ function EffectifRH({ user, api }) {
       </div>
       <div className="ef-rhMovements"><div className="ef-rhPanelHead"><div><h3>Journal des mouvements</h3><small>Événements enregistrés pour {year}</small></div>
         <div className="ef-rhTabs"><button className={rhTab==="mouvements"?"active":""} onClick={()=>setRhTab("mouvements")}>Mouvements</button><button className={rhTab==="contrats"?"active":""} onClick={()=>setRhTab("contrats")}>Contrats CDD</button></div></div>
-        {rhTab==="mouvements"?<div className="ef-rhEventList">{movements.length?movements.slice(0,50).map(m=><div key={m.id} className="ef-rhEvent">
+        {rhTab==="mouvements"?<div className="ef-rhEventList ef-moves">{movements.length?movements.slice(0,50).map(m=><div key={m.id} className="ef-rhEvent">
           <span className={m.label==="Entrée"?"ef-rhEventTag in":"ef-rhEventTag out"}>{m.label}</span><strong>{m.nom}</strong><small>{m.service||"—"}</small><time>{formatDate(m.date)}</time></div>):<div className="ef-rhNoData">Aucune entrée ni sortie renseignée pour cette année.</div>}</div>
         :<div className="ef-rhEventList">{reportRows.filter(r=>r.type_contrat==="CDD").sort((a,b)=>iso(a.date_fin_contrat).localeCompare(iso(b.date_fin_contrat))).map(r=><div key={r.id} className="ef-rhEvent">
           <span className="ef-rhEventTag contract">CDD</span><strong>{[r.prenom,r.nom].filter(Boolean).join(" ")}</strong><small>{r.service||"—"}</small><time>{formatDate(r.date_fin_contrat)}</time></div>)}
