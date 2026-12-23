@@ -63,3 +63,13 @@ test("signal propre à chaque module (titre, module, son)", () => {
   assert.equal(d("POST", "/api/pm", undefined, "en").title, "PM scheduled");
   assert.equal(d("POST", "/api/auth/login"), null);
 });
+
+test("demandes de sortie : un libellé par étape", () => {
+  const title = (method, path, lang) => describeConfirmation(method, path, "{}", lang).title;
+  const b = "/api/stock/bons";
+  assert.equal(title("POST", b, "en"), "Requested");
+  assert.equal(title("POST", b + "/12/approuver", "en"), "Request approved");
+  assert.equal(title("POST", b + "/12/servir", "en"), "Request issued");
+  assert.equal(title("DELETE", b + "/12", "en"), "Request deleted");
+  assert.equal(title("POST", b + "/12/servir", "fr"), "Sortie validée");
+});
