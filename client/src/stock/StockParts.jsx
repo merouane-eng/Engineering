@@ -255,7 +255,7 @@ export function PartForm({api,ctx,initial,onClose,onDone}){
       <Field label="Fabricant"><input value={d.fabricant||""} onChange={e=>set("fabricant",e.target.value)}/></Field>
       <Field label="Référence fabricant"><input value={d.ref_fabricant||""} onChange={e=>set("ref_fabricant",e.target.value)}/></Field>
       <Field label="N° de commande d'achat (CA)" hint="Facultatif."><input value={d.numero_ca||""} onChange={e=>set("numero_ca",e.target.value.toUpperCase())} maxLength={60}/></Field>
-      <Field label="Réapprovisionnement"><label className="stk-check stk-orderChk"><input type="checkbox" checked={Boolean(d.en_commande)} onChange={e=>set("en_commande",e.target.checked)}/> En commande <small>Se décoche toute seule à la réception.</small></label></Field>
+      {d.id&&<Field label="Réapprovisionnement"><label className="stk-check stk-orderChk"><input type="checkbox" checked={Boolean(d.en_commande)} onChange={e=>set("en_commande",e.target.checked)}/> En commande <small>Se décoche toute seule à la réception.</small></label></Field>}
       <Field label="Modèle"><input value={d.modele||""} onChange={e=>set("modele",e.target.value)}/></Field>
       <Field label="Unité de mesure"><select value={d.unite||"Pièce"} onChange={e=>set("unite",e.target.value)}>{ctx.unites_mesure.filter(u=>u.actif!==false||u.code===d.unite).map(u=><option key={u.code} value={u.code}>{u.libelle}</option>)}</select></Field>
       <Field label="N° de série (facultatif)"><input value={d.numero_serie||""} onChange={e=>set("numero_serie",e.target.value)}/></Field>
