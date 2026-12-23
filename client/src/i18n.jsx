@@ -357,6 +357,8 @@ function translateMessage(message){
     return line.split(/(?<=[?.!])\s+/).map(part=>translateValue(part,"en")).join(" ");
   }).join("\n");
 }
+// Textes imprimés dans une nouvelle fenêtre (rapports du Stock…) : même dictionnaire que les écrans.
+export const translateText=translateMessage;
 let dialogsWrapped=false;
 function wrapDialogs(){
   if(dialogsWrapped||typeof window==="undefined")return;

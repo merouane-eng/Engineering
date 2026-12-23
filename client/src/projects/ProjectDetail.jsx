@@ -7,6 +7,7 @@ import { PROJECT_CATEGORIES, PROJECT_STATUSES, TASK_STATUSES, PRIORITIES, labelO
 import { Badge, Progress, Modal, Field, PersonSelect, Select, usePeople, personLabel, Avatar, useConfirm, Empty, download, J, useDebounced } from "./ui.jsx";
 import { ProjectForm } from "./ProjectsModule.jsx";
 import { tr, fromUi, uiLang, uiLocale } from "./projectI18n.js";
+import { openPrintWindow, writeDocument, loadCompany, companyHeader, companyFooter, esc, docTable, kpiRow, pill, charts, stackChart, barChart, card } from "../print/printDocs.js";
 import TaskForm from "./TaskForm.jsx";
 import Gantt from "./Gantt.jsx";
 import ProjectCalendar from "./ProjectCalendar.jsx";
@@ -258,15 +259,13 @@ function ReportDialog({ api, p, kpi, tasks, jalons, people, today, ctx, onClose 
   const [month, setMonth] = useState(today.slice(0, 7));
   const go = async () => {
     setBusy(true); setError("");
-    const w = window.open("", "_blank");
+    const w = openPrintWindow(p.reference);
     if (!w) { setBusy(false); return setError("Fenêtre bloquée par le navigateur : autorisez les fenêtres pour imprimer le rapport."); }
-    w.document.write("<p style='font-family:sans-serif;padding:24px'>" + tr("Préparation du rapport…") + "</p>");
     try {
       const need = s => ["budget", "mensuel", "cloture"].includes(type) && s === "depenses" || ["risques", "cloture", "mensuel"].includes(type) && (s === "risques" || s === "problemes") || type === "cloture" && s === "checklist";
       const get = s => need(s) ? api("/api/projets/" + p.id + "/" + s) : Promise.resolve([]);
-      const [depenses, risques, problemes, checklist, societe] = await Promise.all(["depenses", "risques", "problemes", "checklist"].map(get).concat([api("/api/societe").catch(() => null)]));
-      w.document.open(); w.document.write(buildReport({ type, p, kpi, tasks, jalons, people, today, month, depenses, risques, problemes, checklist, societe, ctx })); w.document.close();
-      setTimeout(() => { try { w.focus(); w.print(); } catch {} }, 400);
+      const [depenses, risques, problemes, checklist, societe] = await Promise.all(["depenses", "risques", "problemes", "checklist"].map(get).concat([loadCompany()]));
+      writeDocument(w, buildReport({ type, p, kpi, tasks, jalons, people, today, month, depenses, risques, problemes, checklist, societe, ctx }));
       onClose();
     } catch (e) { w.close(); setError(e.message); } finally { setBusy(false); }
   };
@@ -277,42 +276,41 @@ function ReportDialog({ api, p, kpi, tasks, jalons, people, today, ctx, onClose 
       {type === "mensuel" && <Field label="Mois" wide><input type="month" value={month} onChange={e => setMonth(e.target.value)} /></Field>}</fieldset></div>
   </Modal>;
 }
-const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const NOWRAP = new Set(["Réf.", "Début", "Échéance", "Date", "Prévu", "Réel", "Avanc.", "Date cible"]);
 function buildReport({ type, p, kpi, tasks, jalons, people, today, month, depenses, risques, problemes, checklist, societe, ctx }) {
   const L = text => esc(tr(text)), en = uiLang() === "en"; // libellés du rapport dans la langue affichée
   const name = id => L(personLabel(people, id));
-  const table = (head, rows) => rows.length ? `<table><thead><tr>${head.map(h => `<th>${L(h)}</th>`).join("")}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table>` : `<p class="muted">${L("Aucun élément.")}</p>`;
-  const kpis = `<div class="kpis">${[["Avancement réel", pct(kpi.actual)], ["Avancement planifié", pct(kpi.planned)], ["SPI", kpi.spi == null ? "—" : decimal(kpi.spi)], ["CPI", kpi.cpi == null ? "—" : decimal(kpi.cpi)], ["Budget (BAC)", money(kpi.bac || null)], ["Coût réel (AC)", money(kpi.ac)], ["Utilisation budget", pct(kpi.budgetUse)], ["Tâches en retard", kpi.overdue + " / " + kpi.openTasks]].map(([l, v]) => `<div><small>${L(l)}</small><b>${esc(v)}</b></div>`).join("")}</div>`;
-  const taskRows = list => list.map(t => [esc(t.reference), esc(t.titre), name(t.responsable_id), esc(fmtDay(t.debut)), `<span class="${taskOverdue(t, today) ? "late" : ""}">${esc(fmtDay(t.echeance))}</span>`, L(labelOf(TASK_STATUSES, t.statut)), Math.round(t.avancement) + " %"]);
+  const table = (head, rows) => docTable(head.map(h => [tr(h), h === "Montant" ? "n" : NOWRAP.has(h) ? "nw" : ""]), rows, tr("Aucun élément."));
+  const st = (list, value) => pill(tr(labelOf(list, value)), list.find(x => x[0] === value)?.[2]);
+  const kpis = kpiRow([["Avancement réel", pct(kpi.actual)], ["Avancement planifié", pct(kpi.planned)], ["SPI", kpi.spi == null ? "—" : decimal(kpi.spi), kpi.spi == null ? "" : kpi.spi < 0.9 ? "bad" : kpi.spi < 1 ? "warn" : "ok"], ["CPI", kpi.cpi == null ? "—" : decimal(kpi.cpi), kpi.cpi == null ? "" : kpi.cpi < 0.9 ? "bad" : kpi.cpi < 1 ? "warn" : "ok"],
+    ["Budget (BAC)", money(kpi.bac || null)], ["Coût réel (AC)", money(kpi.ac)], ["Utilisation budget", pct(kpi.budgetUse)], ["Tâches en retard", kpi.overdue + " / " + kpi.openTasks, kpi.overdue ? "bad" : ""]].map(([l, v, tone]) => [tr(l), v, tone]))
+    + charts(barChart(tr("Avancement"), [[tr("Réel"), kpi.actual], [tr("Planifié"), kpi.planned]], { max: 100, format: pct }), stackChart(tr("Tâches par statut"), TASK_STATUSES.map(([k, l, tone]) => [tr(l), tasks.filter(t => t.statut === k).length, tone])));
+  const taskRows = list => list.map(t => [esc(t.reference), `<b>${esc(t.titre)}</b>`, name(t.responsable_id), esc(fmtDay(t.debut)), `<span class="${taskOverdue(t, today) ? "late" : ""}">${esc(fmtDay(t.echeance))}</span>`, st(TASK_STATUSES, t.statut), Math.round(t.avancement) + " %"]);
   const colon = en ? ": " : " : ";
   const TH = ["Réf.", "Tâche", "Responsable", "Début", "Échéance", "Statut", "Avanc."];
-  const ms = table(["Jalon", "Prévu", "Réel", "Statut"], jalons.map(j => [esc(j.nom), esc(fmtDay(j.date_prevue)), esc(fmtDay(j.date_reelle)), L(labelOf(MILESTONE_STATUSES, j.statut))]));
+  const ms = table(["Jalon", "Prévu", "Réel", "Statut"], jalons.map(j => [esc(j.nom), esc(fmtDay(j.date_prevue)), esc(fmtDay(j.date_reelle)), st(MILESTONE_STATUSES, j.statut)]));
   const real = depenses.filter(d => !["annule", "prevu"].includes(d.statut));
   const budget = `<h2>${L("Budget")}</h2>${table(["Catégorie", "Montant"], EXPENSE_CATEGORIES.map(([k, l]) => [L(l), esc(money(real.filter(d => d.categorie === k).reduce((s, d) => s + Number(d.montant || 0), 0)))]))}
-    ${table(["Date", "Catégorie", "Libellé", "DA / BC", "Statut", "Montant"], depenses.filter(d => type !== "mensuel" || String(d.date_depense).slice(0, 7) === month).map(d => [esc(fmtDay(d.date_depense)), L(labelOf(EXPENSE_CATEGORIES, d.categorie)), esc(d.libelle), esc([d.num_da && tr("DA") + " " + d.num_da, d.num_bc && tr("BC") + " " + d.num_bc].filter(Boolean).join(" · ")), L(labelOf(EXPENSE_STATUSES, d.statut)), esc(money(d.montant))]))}`;
-  const risk = `<h2>${L("Risques")}</h2>${table(["Réf.", "Risque", "P×I", "Niveau", "Plan d'atténuation", "Responsable", "Statut"], risques.map(r => { const [l, s] = riskLevel(r.probabilite, r.impact); return [esc(r.reference), esc(r.description), r.probabilite + "×" + r.impact + " = " + s, L(RISK_LEVELS[l][0]), esc(r.plan_mitigation), name(r.responsable_id), L(labelOf(RISK_STATUSES, r.statut))]; }))}
-    <h2>${L("Problèmes")}</h2>${table(["Problème", "Gravité", "Responsable", "Date cible", "Statut"], problemes.map(i => [esc(i.titre), L(labelOf(PRIORITIES, i.gravite)), name(i.responsable_id), esc(fmtDay(i.date_cible)), L(labelOf(ISSUE_STATUSES, i.statut))]))}`;
+    ${table(["Date", "Catégorie", "Libellé", "DA / BC", "Statut", "Montant"], depenses.filter(d => type !== "mensuel" || String(d.date_depense).slice(0, 7) === month).map(d => [esc(fmtDay(d.date_depense)), L(labelOf(EXPENSE_CATEGORIES, d.categorie)), esc(d.libelle), esc([d.num_da && tr("DA") + " " + d.num_da, d.num_bc && tr("BC") + " " + d.num_bc].filter(Boolean).join(" · ")), st(EXPENSE_STATUSES, d.statut), esc(money(d.montant))]))}`;
+  const risk = `<h2>${L("Risques")}</h2>${table(["Réf.", "Risque", "P×I", "Niveau", "Plan d'atténuation", "Responsable", "Statut"], risques.map(r => { const [l, s] = riskLevel(r.probabilite, r.impact); return [esc(r.reference), esc(r.description), r.probabilite + "×" + r.impact + " = " + s, pill(tr(RISK_LEVELS[l][0]), RISK_LEVELS[l][1]), esc(r.plan_mitigation), name(r.responsable_id), st(RISK_STATUSES, r.statut)]; }))}
+    <h2>${L("Problèmes")}</h2>${table(["Problème", "Gravité", "Responsable", "Date cible", "Statut"], problemes.map(i => [esc(i.titre), st(PRIORITIES, i.gravite), name(i.responsable_id), esc(fmtDay(i.date_cible)), st(ISSUE_STATUSES, i.statut)]))}`;
   let body = "";
   if (type === "avancement") body = kpis + `<h2>${L("Jalons")}</h2>${ms}<h2>${L("Tâches")}</h2>${table(TH, taskRows(tasks))}`;
   else if (type === "mensuel") { const inM = d => String(d || "").slice(0, 7) === month;
     body = kpis + `<h2>${L("Tâches terminées en")} ${esc(month)}</h2>${table(TH, taskRows(tasks.filter(t => t.statut === "terminee" && inM(t.terminee_le))))}<h2>${L("Tâches à échéance en")} ${esc(month)}</h2>${table(TH, taskRows(tasks.filter(t => inM(t.echeance))))}<h2>${L("Jalons")}</h2>${ms}${budget}${risk}`; }
   else if (type === "budget") body = kpis + `<p>${L("Valeur acquise (EV)")}${colon}<b>${esc(money(kpi.ev))}</b> · ${L("Écart de coût (CV)")}${colon}<b>${esc(kpi.cv == null ? "—" : money(kpi.cv))}</b> · ${L("Écart de délai (SV)")}${colon}<b>${esc(kpi.sv == null ? "—" : money(kpi.sv))}</b></p>` + budget;
-  else if (type === "retards") { const late = tasks.filter(t => taskOverdue(t, today)); body = kpis + `<h2>${L("Tâches en retard")} (${late.length})</h2>${table([...TH, "Jours de retard"], late.map(t => [...taskRows([t])[0], String(Math.round((new Date(today) - new Date(t.echeance)) / 864e5))]))}<h2>${L("Jalons dépassés")}</h2>${table(["Jalon", "Prévu", "Statut"], jalons.filter(j => !["atteint", "annule"].includes(j.statut) && j.date_prevue < today).map(j => [esc(j.nom), esc(fmtDay(j.date_prevue)), L(labelOf(MILESTONE_STATUSES, j.statut))]))}`; }
+  else if (type === "retards") { const late = tasks.filter(t => taskOverdue(t, today)); body = kpis + `<h2>${L("Tâches en retard")} (${late.length})</h2>${table([...TH, "Jours de retard"], late.map(t => [...taskRows([t])[0], String(Math.round((new Date(today) - new Date(t.echeance)) / 864e5))]))}<h2>${L("Jalons dépassés")}</h2>${table(["Jalon", "Prévu", "Statut"], jalons.filter(j => !["atteint", "annule"].includes(j.statut) && j.date_prevue < today).map(j => [esc(j.nom), esc(fmtDay(j.date_prevue)), st(MILESTONE_STATUSES, j.statut)]))}`; }
   else if (type === "taches") { body = kpis + TASK_STATUSES.map(([k, l]) => { const list = tasks.filter(t => t.statut === k); return list.length ? `<h2>${L(l)} (${list.length})</h2>${table(TH, taskRows(list))}` : ""; }).join(""); }
   else if (type === "risques") body = risk;
-  else body = kpis + `<h2>${L("Évaluation finale")}</h2><p>${L("Note")}${colon}<b>${esc(p.note_finale ?? "—")}/5</b></p><p>${(p.evaluation_finale ? esc(p.evaluation_finale) : L("Non renseignée.")).replace(/\n/g, "<br>")}</p><h2>${L("Réception")}</h2>${table(["Point de contrôle", "Fait", "Réserve"], checklist.map(c => [L(c.libelle), L(c.fait ? "Oui" : "Non"), c.reserve ? L(c.reserve_levee ? "Levée" : "Ouverte") : "—"]))}<h2>${L("Jalons")}</h2>${ms}${budget}${risk}`;
+  else body = kpis + `<h2>${L("Évaluation finale")}</h2><p>${L("Note")}${colon}<b>${esc(p.note_finale ?? "—")}/5</b></p><div class="box">${(p.evaluation_finale ? esc(p.evaluation_finale) : L("Non renseignée."))}</div><h2>${L("Réception")}</h2>${table(["Point de contrôle", "Fait", "Réserve"], checklist.map(c => [L(c.libelle), L(c.fait ? "Oui" : "Non"), c.reserve ? L(c.reserve_levee ? "Levée" : "Ouverte") : "—"]))}<h2>${L("Jalons")}</h2>${ms}${budget}${risk}`;
   const title = tr(REPORTS.find(r => r[0] === type)[1]) + (type === "mensuel" ? " · " + month : "");
-  const logo = societe?.logo ? `<img src="${esc(societe.logo)}" alt="">` : "";
-  return `<!doctype html><html lang="${en ? "en" : "fr"}"><head><meta charset="utf-8"><title>${esc(p.reference)} · ${esc(title)}</title><style>
-    @page{size:A4;margin:14mm} *{box-sizing:border-box} body{font:11px/1.45 "Segoe UI",Roboto,Arial,sans-serif;color:#172033;margin:0}
-    header{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #245b9e;padding-bottom:10px;margin-bottom:14px} header img{max-height:44px}
-    h1{font-size:18px;margin:0;color:#17263c} h2{font-size:13px;margin:18px 0 6px;color:#245b9e;border-bottom:1px solid #dfe5ee;padding-bottom:3px} .muted{color:#6b778c}
-    .meta{display:grid;grid-template-columns:repeat(3,1fr);gap:4px 16px;margin:8px 0 12px} .meta div small{display:block;color:#6b778c;font-size:9.5px;text-transform:uppercase;letter-spacing:.4px}
-    .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0} .kpis div{border:1px solid #dfe5ee;border-radius:6px;padding:6px 8px} .kpis small{display:block;color:#6b778c;font-size:9.5px} .kpis b{font-size:14px}
-    table{width:100%;border-collapse:collapse;margin:4px 0 8px} th,td{border:1px solid #dfe5ee;padding:4px 6px;text-align:left;vertical-align:top} th{background:#f1f4f9;font-size:10px} tr{page-break-inside:avoid} .late{color:#c62828;font-weight:700}
-    footer{margin-top:18px;font-size:9.5px;color:#6b778c;border-top:1px solid #dfe5ee;padding-top:6px;display:flex;justify-content:space-between}</style></head><body>
-    <header><div><div class="muted">${esc(societe?.nom || "SOPHAL APEX")} · ${L("Gestion de projets")}</div><h1>${esc(title)}</h1></div>${logo}</header>
-    <div class="meta"><div><small>${L("Projet")}</small><b>${esc(p.reference)}</b> · ${esc(p.titre)}</div><div><small>${L("Chef de projet")}</small>${name(p.chef_projet_id)}</div><div><small>${L("Statut / étape")}</small>${L(labelOf(PROJECT_STATUSES, p.statut))} · ${L(ctx.stages.find(s => s[0] === p.etape)?.[1] || p.etape)}</div>
-      <div><small>${L("Catégorie")}</small>${L(labelOf(PROJECT_CATEGORIES, p.categorie))}</div><div><small>${L("Planning")}</small>${esc(fmtDay(p.debut_prevu))} → ${esc(fmtDay(p.fin_prevue))}</div><div><small>${L("Édité le")}</small>${esc(fmtDay(today))}</div></div>
-    ${body}<footer><span>SOPHAL APEX · Engineering Management System</span><span>${esc(p.reference)} · ${esc(title)}</span></footer></body></html>`;
+  const stage = L(ctx.stages.find(x => x[0] === p.etape)?.[1] || p.etape);
+  const status = PROJECT_STATUSES.find(x => x[0] === p.statut);
+  // Chaque titre et ce qui le suit forment une section espacée.
+  const sections = body.split(/(?=<h2>)/).map(x => x.startsWith("<h2>") ? `<div class="sec">${x}</div>` : x).join("");
+  return { title: p.reference + " · " + title, company: societe, paged: true, body: `<section class="sheet">
+    ${companyHeader(societe, { kind: tr("Gestion de projets"), number: title, badge: status && { text: tr(status[1]), tone: status[2] }, meta: [[tr("Projet"), p.reference], [tr("Édité le"), fmtDay(today)]] })}
+    <div class="cards">${card(tr("Projet"), p.titre, p.reference, "wide")}${card(tr("Chef de projet"), tr(personLabel(people, p.chef_projet_id)))}${card(tr("Catégorie"), tr(labelOf(PROJECT_CATEGORIES, p.categorie)))}
+      ${card(tr("Planning"), fmtDay(p.debut_prevu) + " → " + fmtDay(p.fin_prevue), "", "wide")}${`<div class="card wide"><i>${L("Étape")}</i><b>${stage}</b></div>`}</div>
+    ${sections}${companyFooter(societe, p.reference + " · " + title)}</section>` };
 }

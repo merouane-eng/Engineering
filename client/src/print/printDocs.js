@@ -26,7 +26,7 @@ export const fetchPrintDetails=(type,ids)=>request("/api/impression/details",{me
 // ---------- Outils ----------
 export const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const isEn=()=>localStorage.getItem("engineering_language")==="en";
-const L=(fr,en)=>isEn()?en:fr;
+export const L=(fr,en)=>isEn()?en:fr;
 const pad=n=>String(n).padStart(2,"0");
 export function fmtDate(value,withTime=true){
   const s=String(value??"").trim();if(!s)return "";
@@ -50,15 +50,14 @@ const docNumber=(prefix,id)=>prefix+"-"+String(id??"").padStart(5,"0");
 export function companyHeader(company,{kind,number,meta=[],badge}){
   const c=company||{};
   const contact=[c.adresse,[c.ville,c.pays].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
-  const contact2=[c.telephone&&("Tél. "+c.telephone),c.email,c.site_web].filter(Boolean).join(" · ");
+  const contact2=[c.telephone&&(L("Tél. ","Tel. ")+c.telephone),c.email,c.site_web].filter(Boolean).join(" · ");
   return `<header class="hd">
-    <div class="hd-brand">${c.logo?`<img class="hd-logo" src="${esc(c.logo)}" alt=""/>`:`<div class="hd-mono">${esc((c.nom||"E").slice(0,1).toUpperCase())}</div>`}
+    <div class="hd-brand">${c.logo?`<img class="hd-logo" src="${esc(c.logo)}" alt=""/>`:`<div class="hd-mono">${esc((c.nom||"SOPHAL APEX").slice(0,1).toUpperCase())}</div>`}
       <div class="hd-co"><strong>${esc(c.nom||"SOPHAL APEX")}</strong>${c.activite?`<span>${esc(c.activite)}</span>`:`<span>${L("Gestion de maintenance","Maintenance management")}</span>`}
       ${contact?`<small>${esc(contact)}</small>`:""}${contact2?`<small>${esc(contact2)}</small>`:""}</div></div>
-    <div class="hd-doc"><span class="hd-kind">${esc(kind)}</span>${number?`<b class="hd-num">${esc(number)}</b>`:""}
-      ${badge?`<span class="pill ${badge.tone||""}">${esc(badge.text)}</span>`:""}
-      ${meta.map(([k,v])=>`<small><i>${esc(k)}</i> ${esc(v)}</small>`).join("")}</div>
-  </header>`;
+    <div class="hd-doc"><span class="hd-kind">${esc(kind)}</span>${number?`<b class="hd-num ${String(number).length>16?"long":""}">${esc(number)}</b>`:""}
+      ${badge?`<span class="pill ${badge.tone||""}">${esc(badge.text)}</span>`:""}</div>
+  </header><div class="hd-meta">${meta.filter(m=>m[1]).map(([k,v])=>`<span>${esc(k)} <b>${esc(v)}</b></span>`).join("")}</div>`;
 }
 export function companyFooter(company,extra=""){
   const c=company||{};
@@ -68,71 +67,114 @@ export function companyFooter(company,extra=""){
 }
 
 export const DOC_CSS=accent=>`
-  @page{size:A4;margin:11mm 11mm 10mm}
+  @page{size:A4;margin:11mm 12mm 10mm}
   *{box-sizing:border-box}
-  :root{--ac:${accent};--ink:#0f1b2d;--mut:#5b6b80;--line:#d9e0e8;--soft:#f4f7fa}
-  html,body{margin:0;background:#e9edf2;color:var(--ink);font:10pt/1.42 "Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  .toolbar{position:sticky;top:0;z-index:5;display:flex;gap:10px;align-items:center;justify-content:center;padding:10px;background:#0f1b2d;color:#fff;font-size:13px}
-  .toolbar button{border:0;border-radius:8px;padding:8px 16px;font-weight:600;cursor:pointer;background:var(--ac);color:#fff}
-  .toolbar button.alt{background:#fff;color:#0f1b2d}
-  .sheet{width:210mm;min-height:297mm;margin:12px auto;padding:11mm;background:#fff;box-shadow:0 4px 24px rgba(15,27,45,.12);display:flex;flex-direction:column}
+  :root{--ac:${accent};--ink:#101828;--mut:#5d6b7e;--line:#dfe4ec;--soft:#f6f8fb;--tint:color-mix(in srgb,${accent} 8%,#fff)}
+  html,body{margin:0;background:#e8ecf2;color:var(--ink);font:9.6pt/1.45 Inter,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-variant-numeric:tabular-nums;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .toolbar{position:sticky;top:0;z-index:5;display:flex;gap:10px;align-items:center;justify-content:center;padding:12px;background:#101828;color:#fff;font-size:15px}
+  .toolbar span{margin-right:10px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .toolbar button{border:0;border-radius:10px;padding:10px 20px;font:inherit;font-weight:700;cursor:pointer;background:var(--ac);color:#fff;white-space:nowrap}
+  .toolbar button.alt{background:#fff;color:#101828}
+  .sheet{position:relative;width:210mm;min-height:297mm;margin:16px auto;padding:12mm;background:#fff;border-radius:2mm;box-shadow:0 10px 40px rgba(16,24,40,.14);display:flex;flex-direction:column}
   .sheet.land{width:297mm;min-height:210mm}
-  .hd{display:flex;justify-content:space-between;align-items:stretch;gap:16px;padding-bottom:10px;border-bottom:2.4px solid var(--ac);margin-bottom:12px}
-  .hd-brand{display:flex;gap:12px;align-items:center;min-width:0}
-  .hd-logo{max-height:20mm;max-width:46mm;object-fit:contain}
-  .hd-mono{width:15mm;height:15mm;border-radius:4mm;background:var(--ac);color:#fff;display:grid;place-items:center;font-size:20pt;font-weight:800}
-  .hd-co{display:flex;flex-direction:column;min-width:0}.hd-co strong{font-size:14pt;letter-spacing:.2px}.hd-co span{color:var(--ac);font-weight:600;font-size:9pt}
-  .hd-co small{color:var(--mut);font-size:8pt}
-  .hd-doc{display:flex;flex-direction:column;align-items:flex-end;justify-content:center;text-align:right;gap:2px;flex-shrink:0}
-  .hd-kind{font-size:8pt;font-weight:800;letter-spacing:1.6px;text-transform:uppercase;color:var(--mut)}
-  .hd-num{font-size:17pt;line-height:1.1;color:var(--ac)}
-  .hd-doc small{font-size:8pt;color:var(--mut)}.hd-doc small i{font-style:normal;color:#8795a6}
-  .pill{display:inline-block;margin:2px 0;padding:2px 10px;border-radius:20px;font-size:8pt;font-weight:700;border:1px solid currentColor}
-  .pill.ok{color:#14803c;background:#eaf7ef}.pill.warn{color:#b45309;background:#fff5e6}.pill.info{color:#1d5fa8;background:#eaf2fc}.pill.bad{color:#b42318;background:#fdecea}.pill.mut{color:#5b6b80;background:#f1f4f7}
-  .title{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:2px 0 10px}
-  .title h1{margin:0;font-size:13pt}.title span{color:var(--mut);font-size:9pt}
-  .cards{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:10px}
-  .card{background:var(--soft);border:1px solid var(--line);border-left:3px solid var(--ac);border-radius:6px;padding:6px 8px;min-width:0}
-  .card i{display:block;font-style:normal;font-size:7pt;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:var(--mut)}
-  .card b{display:block;font-size:10pt;overflow-wrap:anywhere}.card small{display:block;color:var(--mut);font-size:8pt}
+  .hd{position:relative;display:flex;justify-content:space-between;align-items:center;gap:20px;padding-bottom:4.5mm;border-bottom:1px solid var(--line)}
+  .hd::after{content:"";position:absolute;left:0;bottom:-1.5px;width:34mm;height:3px;border-radius:3px;background:var(--ac)}
+  .hd-brand{display:flex;gap:4mm;align-items:center;min-width:0}
+  .hd-logo{max-height:17mm;max-width:46mm;object-fit:contain}
+  .hd-mono{width:14mm;height:14mm;border-radius:4mm;background:var(--ac);color:#fff;display:grid;place-items:center;font-size:19pt;font-weight:800;flex:none}
+  .hd-co{display:flex;flex-direction:column;min-width:0}.hd-co strong{font-size:12.5pt;line-height:1.25}.hd-co span{color:var(--mut);font-weight:600;font-size:8.6pt}
+  .hd-co small{color:var(--mut);font-size:7.4pt;line-height:1.4}
+  .hd-doc{display:flex;flex-direction:column;align-items:flex-end;text-align:right;gap:1mm;max-width:52%}
+  .hd-kind{font-size:8.4pt;font-weight:700;color:var(--ac)}
+  .hd-num{font-size:18pt;line-height:1.1;font-weight:800;letter-spacing:-.3px;overflow-wrap:anywhere}
+  .hd-num.long{font-size:13.5pt}
+  .hd-meta{display:flex;flex-wrap:wrap;gap:1mm 7mm;margin:3mm 0 4mm;font-size:8.2pt;color:var(--mut)}
+  .hd-meta b{color:var(--ink);font-weight:650}
+  .pill{display:inline-block;padding:.6mm 2.6mm;border-radius:20px;font-size:7.6pt;font-weight:700;line-height:1.45;white-space:nowrap}
+  .pill.ok{color:#0f6b3a;background:#e3f5ea}.pill.warn{color:#96480a;background:#fff0d9}.pill.info,.pill.accent{color:#1b4f91;background:#e5effb}.pill.bad{color:#b02318;background:#fde7e4}.pill.mut,.pill.muted{color:#526072;background:#eef1f5}.pill.violet{color:#5b3aa6;background:#efe9fb}
+  .title{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:0 0 3.5mm}
+  .title h1{margin:0;font-size:14pt;line-height:1.25;letter-spacing:-.2px}.title span{color:var(--mut);font-size:8.6pt;text-align:right}
+  .cards{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);border-radius:3mm;overflow:hidden;margin-bottom:4mm;break-inside:avoid}
+  .card{padding:2.4mm 3mm;min-width:0;box-shadow:.5px .5px 0 .5px var(--line)}
+  .card i,.tl i,.sig i{display:block;font-style:normal;font-size:7.4pt;font-weight:600;color:var(--mut);margin-bottom:.4mm}
+  .card b{display:block;font-size:9.8pt;font-weight:700;line-height:1.35;overflow-wrap:anywhere}.card small{display:block;color:var(--mut);font-size:8pt;line-height:1.35}
   .card.wide{grid-column:span 2}
-  .sec{margin-top:10px;break-inside:avoid}
-  .sec h2{display:flex;align-items:center;gap:6px;margin:0 0 5px;font-size:8.5pt;letter-spacing:1.2px;text-transform:uppercase;color:var(--ac)}
-  .sec h2::before{content:"";width:9px;height:9px;border-radius:2px;background:var(--ac)}
-  .box{border:1px solid var(--line);border-radius:6px;padding:8px 10px;min-height:14mm;white-space:pre-wrap;overflow-wrap:anywhere}
-  .box.empty{color:#9aa6b4;font-style:italic}
-  .lines{border:1px solid var(--line);border-radius:6px;padding:0 10px}
-  .lines div{height:8.5mm;border-bottom:1px dotted #b9c3cf}.lines div:last-child{border-bottom:0}
-  .tl{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);border-radius:6px;overflow:hidden}
-  .tl div{padding:6px 8px;border-right:1px solid var(--line)}.tl div:last-child{border-right:0}
-  .tl i{display:block;font-style:normal;font-size:7pt;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:var(--mut)}.tl b{font-size:10pt}
-  .tl .hl{background:var(--soft)}.tl .hl b{color:var(--ac)}
-  table{width:100%;border-collapse:collapse;font-size:8.8pt}
-  th{background:var(--ac);color:#fff;text-align:left;font-size:7.6pt;letter-spacing:.6px;text-transform:uppercase;padding:5px 6px}
-  td{padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
-  tbody tr:nth-child(even) td{background:#f8fafc}
+  .cards>.card.wide:first-child{background:var(--tint)}.cards>.card.wide:first-child b{font-size:11.5pt}
+  .sec{margin-top:4.5mm}
+  .sec+.cards,table+table{margin-top:4mm}
+  .sec h2,h2{display:flex;align-items:center;gap:2mm;margin:0 0 2mm;font-size:10.4pt;font-weight:750;line-height:1.3;color:var(--ink);break-after:avoid}
+  .sec h2::before,h2::before{content:"";width:1mm;height:4mm;border-radius:1mm;background:var(--ac);flex:none}
+  .sec h2 em{font-style:normal;font-weight:600;font-size:8.4pt;color:var(--mut)}
+  .box{border-radius:2.5mm;padding:3mm 3.5mm;background:var(--soft);min-height:12mm;white-space:pre-wrap;overflow-wrap:anywhere;break-inside:avoid}
+  .box.empty{min-height:0;color:#7c8899}
+  .box.alert{background:#fff5e4;color:#6d3907;white-space:normal}
+  .lines div{height:8.5mm;border-bottom:1px solid #cdd5df}
+  .tl{display:grid;grid-template-columns:repeat(4,1fr);gap:0;padding-top:1mm;break-inside:avoid}
+  .tl div{position:relative;padding:4.5mm 3mm 0 0}
+  .tl div::before{content:"";position:absolute;left:0;top:0;width:2.6mm;height:2.6mm;border-radius:50%;background:#fff;border:.7mm solid var(--ac);z-index:1}
+  .tl div::after{content:"";position:absolute;left:2.6mm;right:0;top:1.1mm;height:.4mm;background:var(--line)}
+  .tl div:last-child::after{display:none}
+  .tl b{font-size:9.8pt;font-weight:700}
+  .tl .hl::before{background:var(--ac)}.tl .hl b{color:var(--ac);font-size:11.5pt}
+  table{width:100%;border-collapse:collapse;font-size:8.5pt}
+  th{background:var(--tint);color:var(--ink);text-align:left;font-size:7.8pt;font-weight:700;padding:2mm;border-bottom:.4mm solid var(--ac)}
+  th:first-child{border-top-left-radius:2mm}th:last-child{border-top-right-radius:2mm}
+  td{padding:1.8mm 2mm;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+  tr.total td{font-weight:750;background:var(--soft);border-bottom:0}
   .n{text-align:right;white-space:nowrap}.nw{white-space:nowrap}
-  .muted{color:var(--mut)}
-  .sigs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px;break-inside:avoid}
-  .sig{border:1px solid var(--line);border-radius:6px;padding:6px 8px;min-height:27mm;display:flex;flex-direction:column}
-  .sig i{font-style:normal;font-size:7pt;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:var(--mut)}
-  .sig b{font-size:9pt}.sig small{color:var(--mut);font-size:8pt}
-  .sig em{margin-top:auto;border-top:1px dashed #b9c3cf;padding-top:3px;font-size:7pt;color:#9aa6b4;font-style:normal}
-  .kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:10px}
-  .kpi{border:1px solid var(--line);border-radius:6px;padding:6px 8px;background:var(--soft)}
-  .kpi i{display:block;font-style:normal;font-size:7pt;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:var(--mut)}.kpi b{font-size:14pt;color:var(--ac)}
-  .ft{margin-top:auto;padding-top:8px}
-  .ft-note{font-size:7.6pt;color:var(--mut);text-align:center;margin-bottom:3px}
-  .ft-row{display:flex;justify-content:space-between;gap:10px;border-top:1px solid var(--line);padding-top:4px;font-size:7.4pt;color:var(--mut)}
+  .muted{color:var(--mut)}.late{color:#b02318;font-weight:700}
+  .sigs{display:grid;grid-template-columns:repeat(3,1fr);gap:3mm;margin-top:6mm;break-inside:avoid}
+  .sig{border:1px solid var(--line);border-radius:3mm;padding:2.6mm 3mm;min-height:31mm;display:flex;flex-direction:column}
+  .sig b{font-size:9pt}.sig small{color:var(--mut);font-size:7.8pt}
+  .sig em{margin-top:auto;border-top:1px solid #b8c2cf;padding-top:1mm;font-size:7.2pt;color:#7c8899;font-style:normal}
+  .kpis{display:grid;grid-template-columns:repeat(var(--n,5),1fr);gap:2.5mm;margin-bottom:4mm;break-inside:avoid}
+  .kpi{border-radius:3mm;padding:2.8mm 3.2mm;background:var(--soft);min-width:0}
+  .kpi i{display:block;font-style:normal;font-size:7.6pt;font-weight:600;color:var(--mut)}.kpi b{display:block;font-size:14.5pt;font-weight:800;line-height:1.3;letter-spacing:-.3px;overflow-wrap:anywhere}
+  .kpi b.sm{font-size:11pt}
+  .kpi.ok b{color:#0f6b3a}.kpi.warn b{color:#96480a}.kpi.bad b{color:#b02318}
+  .charts{display:grid;grid-template-columns:1fr 1fr;gap:4mm;margin-bottom:4.5mm;break-inside:avoid}.charts.one{grid-template-columns:1fr}
+  .chart{border:1px solid var(--line);border-radius:3mm;padding:3mm 3.5mm;min-width:0;break-inside:avoid}
+  .chart h3{margin:0 0 2.4mm;font-size:8.8pt;font-weight:700}
+  .stack{display:flex;gap:.5mm;height:5mm;border-radius:1.5mm;overflow:hidden}.stack i{display:block;min-width:1mm}
+  .legend{display:flex;flex-wrap:wrap;gap:1mm 5mm;margin-top:2.4mm;font-size:8pt;color:var(--mut)}.legend i{display:inline-block;width:2.4mm;height:2.4mm;border-radius:.7mm;margin-right:1.4mm}.legend b{color:var(--ink)}
+  .bar{display:grid;grid-template-columns:36% 1fr auto;align-items:center;gap:2.5mm;font-size:8pt;margin:1.1mm 0}
+  .bar span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bar u{display:block;height:2.8mm;border-radius:1.4mm;background:#e9edf3;overflow:hidden}.bar u i{display:block;height:100%;border-radius:1.4mm;background:var(--ac)}.bar b{min-width:11mm;text-align:right}
+  .note{margin-top:4mm;border-radius:2.5mm;padding:2.6mm 3.5mm;background:#fff5e4;color:#6d3907;font-size:8pt;break-inside:avoid}
+  .list{margin:0;padding-left:5mm}.list li{margin:1mm 0}
+  .ft{margin-top:auto;padding-top:6mm}
+  .ft-note{font-size:7.6pt;color:var(--mut);text-align:center;margin-bottom:1.5mm}
+  .ft-row{display:flex;justify-content:space-between;gap:10px;border-top:1px solid var(--line);padding-top:1.6mm;font-size:7.2pt;color:var(--mut)}
   .grow{flex:1}
   @media print{
     html,body{background:#fff}
     .toolbar{display:none}
-    .sheet{width:auto;min-height:275mm;margin:0;padding:0;box-shadow:none;break-after:page;page-break-after:always}
+    .sheet{width:auto;min-height:274mm;margin:0;padding:0;border-radius:0;box-shadow:none;break-after:page;page-break-after:always}
     .sheet:last-of-type{break-after:auto;page-break-after:auto}
-    .sheet.land{min-height:188mm}
+    .sheet.land{min-height:187mm}
+    .paged .sheet{display:block;min-height:0}
     thead{display:table-header-group}tr{break-inside:avoid}
   }`;
+// Numéros de page automatiques des rapports de plusieurs pages (marges de page CSS).
+const cssText=v=>String(v||"").replace(/["\\\n\r<]/g," ");
+const pagedCss=text=>`@page{margin:11mm 12mm 15mm;@bottom-left{content:"${cssText(text)}";font:7pt Arial,sans-serif;color:#5d6b7e}@bottom-right{content:"${L("Page","Page")} " counter(page) " / " counter(pages);font:7pt Arial,sans-serif;color:#5d6b7e}}`;
+
+// ---------- Blocs partagés par tous les rapports ----------
+// kpis : [[libellé, valeur, ton?]] ; cols : [[libellé, classe?]] ; cellules déjà échappées.
+export const kpiRow=list=>`<div class="kpis" style="--n:${list.length>6?4:list.length}">${list.map(([l,v,tone])=>`<div class="kpi ${tone||""}"><i>${esc(l)}</i><b class="${String(v).length>9?"sm":""}">${esc(v)}</b></div>`).join("")}</div>`;
+export const docTable=(cols,rows,empty=L("Aucun élément.","No items."))=>rows.length?`<table><thead><tr>${cols.map(c=>`<th class="${c[1]||""}">${esc(c[0])}</th>`).join("")}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map((v,i)=>`<td class="${cols[i]?.[1]||""}">${v}</td>`).join("")}</tr>`).join("")}</tbody></table>`:`<div class="box empty">${esc(empty)}</div>`;
+export const pill=(text,tone="")=>text?`<span class="pill ${tone}">${esc(text)}</span>`:"";
+const TONE_COLORS={ok:"#2f9e63",warn:"#e79a2b",info:"#3f7fd0",accent:"#3f7fd0",bad:"#d64536",mut:"#a9b4c2",muted:"#a9b4c2",violet:"#7d5bd0"};
+export function stackChart(title,items){
+  const list=items.filter(i=>i[1]>0),total=list.reduce((s,i)=>s+i[1],0);if(!total)return "";
+  return `<div class="chart"><h3>${esc(title)}</h3><div class="stack">${list.map(([,n,t])=>`<i style="flex:${n};background:${TONE_COLORS[t]||"var(--ac)"}"></i>`).join("")}</div>
+    <div class="legend">${list.map(([l,n,t])=>`<span><i style="background:${TONE_COLORS[t]||"var(--ac)"}"></i>${esc(l)} <b>${n}</b> (${Math.round(n/total*100)} %)</span>`).join("")}</div></div>`;
+}
+export function barChart(title,items,{format=v=>v,max=0,limit=6}={}){
+  const list=items.filter(i=>Number(i[1])>0).slice(0,limit),top=max||Math.max(...list.map(i=>Number(i[1])),1);if(!list.length)return "";
+  return `<div class="chart"><h3>${esc(title)}</h3>${list.map(([l,v])=>`<div class="bar"><span>${esc(l)}</span><u><i style="width:${Math.min(100,Math.max(1,Number(v)/top*100))}%"></i></u><b>${esc(format(v))}</b></div>`).join("")}</div>`;
+}
+export const charts=(...list)=>{const c=list.filter(Boolean);return c.length?`<div class="charts ${c.length===1?"one":""}">${c.join("")}</div>`:"";};
+export const countBy=(rows,key,value=()=>1)=>{const m=new Map();for(const r of rows){const k=key(r);if(k)m.set(k,(m.get(k)||0)+value(r));}return [...m].sort((a,b)=>b[1]-a[1]);};
 
 // Ouvre la fenêtre tout de suite (avant tout appel réseau) pour éviter le blocage des pop-ups.
 export function openPrintWindow(title){
@@ -142,10 +184,10 @@ export function openPrintWindow(title){
   w.document.close();
   return w;
 }
-export function writeDocument(w,{title,company,body,landscape=false,autoPrint=true}){
+export function writeDocument(w,{title,company,body,landscape=false,autoPrint=true,paged=false}){
   const accent=accentOf(company);
-  const html=`<!doctype html><html lang="${isEn()?"en":"fr"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>${esc(title)}</title><style>${DOC_CSS(accent)}${landscape?"@page{size:A4 landscape}":""}</style></head><body>
+  const html=`<!doctype html><html lang="${isEn()?"en":"fr"}"><head><meta charset="utf-8"><meta name="viewport" content="width=${landscape?1180:850}">
+    <title>${esc(title)}</title><style>${DOC_CSS(accent)}${landscape?"@page{size:A4 landscape}":""}${paged?pagedCss((company?.nom||"SOPHAL APEX")+"  ·  "+title):""}</style></head><body${paged?' class="paged"':""}>
     <div class="toolbar"><span>${esc(title)}</span><button type="button" onclick="window.print()">${L("Imprimer / PDF","Print / PDF")}</button><button type="button" class="alt" onclick="window.close()">${L("Fermer","Close")}</button></div>
     ${body}
     <script>${autoPrint?`window.addEventListener("load",function(){var imgs=[].slice.call(document.images);Promise.all(imgs.map(function(i){return i.complete?0:new Promise(function(r){i.onload=i.onerror=r;});})).then(function(){setTimeout(function(){window.print();},250);});});`:""}</`+`script></body></html>`;
@@ -154,16 +196,16 @@ export function writeDocument(w,{title,company,body,landscape=false,autoPrint=tr
 const fail=(w,err)=>{if(w&&!w.closed){w.document.open();w.document.write(`<body style="font-family:Arial;padding:40px;color:#b42318">${esc(err?.message||err)}</body>`);w.document.close();}};
 
 // ---------- Blocs communs ----------
-const card=(label,value,sub="",cls="")=>`<div class="card ${cls}"><i>${esc(label)}</i><b>${esc(value||"—")}</b>${sub?`<small>${esc(sub)}</small>`:""}</div>`;
-const box=(text,empty)=>text&&String(text).trim()?`<div class="box">${esc(text)}</div>`:`<div class="box empty">${esc(empty)}</div>`;
+export const card=(label,value,sub="",cls="")=>`<div class="card ${cls}"><i>${esc(label)}</i><b>${esc(value||"—")}</b>${sub?`<small>${esc(sub)}</small>`:""}</div>`;
+export const box=(text,empty)=>text&&String(text).trim()?`<div class="box">${esc(text)}</div>`:`<div class="box empty">${esc(empty)}</div>`;
 const writeLines=n=>`<div class="lines">${"<div></div>".repeat(n)}</div>`;
-const sig=(label,name="",sub="")=>`<div class="sig"><i>${esc(label)}</i><b>${esc(name)}</b><small>${esc(sub)}</small><em>${L("Date et signature","Date and signature")}</em></div>`;
+export const sig=(label,name="",sub="")=>`<div class="sig"><i>${esc(label)}</i><b>${esc(name)}</b><small>${esc(sub)}</small><em>${L("Date et signature","Date and signature")}</em></div>`;
 function partsTable(parts){
   if(!parts?.length)return `<div class="box empty">${L("Aucune pièce de rechange enregistrée.","No spare parts recorded.")}</div>`;
   return `<table><thead><tr><th style="width:8mm">#</th><th>${L("Référence","Reference")}</th><th>${L("Désignation","Description")}</th><th>${L("Origine","Origin")}</th><th class="n">${L("Qté","Qty")}</th></tr></thead><tbody>
     ${parts.map((p,i)=>`<tr><td class="muted">${i+1}</td><td><b>${esc(p.reference||"—")}</b></td><td>${esc(p.nom)}</td><td class="muted">${esc(p.source)}</td><td class="n">${esc(p.quantite)}</td></tr>`).join("")}</tbody></table>`;
 }
-const pages=(company,sheets,label)=>sheets.map((html,i)=>`<section class="sheet">${html}<div class="grow"></div>${companyFooter(company,`${label} · ${L("Imprimé le","Printed on")} ${now()} · ${i+1} / ${sheets.length}`)}</section>`).join("");
+const pages=(company,sheets,label)=>sheets.map((html,i)=>`<section class="sheet">${html}${companyFooter(company,`${label} · ${L("Imprimé le","Printed on")} ${now()} · ${i+1} / ${sheets.length}`)}</section>`).join("");
 
 // ---------- Work orders ----------
 const woStatus=s=>isClosedPanne(s)?{text:L("Clôturé","Closed"),tone:"ok"}:canonicalPanneStatus(s)==="Open"?{text:L("Ouvert","Open"),tone:"warn"}:{text:String(s||L("Ouvert","Open")),tone:"info"};
@@ -191,19 +233,21 @@ function woSheet(row,company,details){
     <div class="sec"><h2>${L("Problème constaté","Reported problem")}</h2>${box(row.probleme,L("Non renseigné","Not provided"))}</div>
     <div class="sec"><h2>${L("Travaux réalisés · commentaire","Work performed · comments")}</h2>${row.commentaire&&String(row.commentaire).trim()?box(row.commentaire):writeLines(4)}</div>
     <div class="sec"><h2>${L("Pièces de rechange","Spare parts")}</h2>${parts.length||!row.pieces_consommees?partsTable(parts):box(row.pieces_consommees)}</div>
-    <div class="sigs">${sig(L("Technicien intervenant","Technician"),row.technicien||"")}${sig(L("Superviseur / shift leader","Supervisor / shift leader"))}${sig(L("Réception production","Production acceptance"))}</div>`;
+    <div class="grow"></div><div class="sigs">${sig(L("Technicien intervenant","Technician"),row.technicien||"")}${sig(L("Superviseur / shift leader","Supervisor / shift leader"))}${sig(L("Réception production","Production acceptance"))}</div>`;
 }
 function woSummary(rows,company){
   const open=rows.filter(r=>!isClosedPanne(r.statut)).length;
-  const total=rows.reduce((a,r)=>a+(Number(r.downtime)||minutesBetween(r.date_debut,r.date_fin)),0);
+  const down=r=>Number(r.downtime)||minutesBetween(r.date_debut,r.date_fin);
+  const total=rows.reduce((a,r)=>a+down(r),0);
   const machines=new Set(rows.map(r=>r.machine).filter(Boolean)).size;
   const dates=rows.map(r=>String(r.date_panne||"").slice(0,10)).filter(Boolean).sort();
   const period=dates.length?`${fmtDate(dates[0],false)} → ${fmtDate(dates[dates.length-1],false)}`:"—";
   return companyHeader(company,{kind:L("Rapport · Work orders","Report · Work orders"),number:L(`${rows.length} WO`,`${rows.length} WO`),meta:[[L("Période","Period"),period]]})+
-    `<div class="kpis"><div class="kpi"><i>${L("Work orders","Work orders")}</i><b>${rows.length}</b></div><div class="kpi"><i>${L("Ouverts","Open")}</i><b>${open}</b></div>
-      <div class="kpi"><i>${L("Clôturés","Closed")}</i><b>${rows.length-open}</b></div><div class="kpi"><i>${L("Arrêt cumulé","Total downtime")}</i><b>${esc(fmtMinutes(total)||"0 min")}</b></div><div class="kpi"><i>${L("Machines","Machines")}</i><b>${machines}</b></div></div>
-    <table><thead><tr><th>WO</th><th>${L("Date","Date")}</th><th>${L("Localisation","Location")}</th><th>${L("Machine","Machine")}</th><th>${L("Problème","Problem")}</th><th>${L("Technicien","Technician")}</th><th class="n">${L("Arrêt","Downtime")}</th><th>${L("Statut","Status")}</th></tr></thead><tbody>
-    ${rows.map(r=>{const st=woStatus(r.statut);return `<tr><td class="nw"><b>${esc(r.wo??r.id)}</b></td><td class="nw">${esc(fmtDate(r.date_panne,false))}</td><td>${esc(loc(r.unite))}</td><td class="nw">${esc(r.machine)}</td><td>${esc(r.probleme)}</td><td>${esc(r.technicien)}</td><td class="n">${esc(fmtMinutes(Number(r.downtime)||minutesBetween(r.date_debut,r.date_fin)))}</td><td><span class="pill ${st.tone}">${esc(st.text)}</span></td></tr>`;}).join("")}
+    kpiRow([["Work orders",rows.length],[L("Ouverts","Open"),open,open?"warn":""],[L("Clôturés","Closed"),rows.length-open,"ok"],[L("Arrêt cumulé","Total downtime"),fmtMinutes(total)||"0 min"],["Machines",machines]])+
+    charts(stackChart(L("Répartition par statut","Breakdown by status"),countBy(rows,r=>woStatus(r.statut).text).map(([t,n])=>[t,n,woStatus(rows.find(r=>woStatus(r.statut).text===t).statut).tone])),
+      barChart(L("Machines les plus arrêtées","Machines with the most downtime"),countBy(rows,r=>r.machine,down),{format:fmtMinutes,limit:5}))+
+    `    <table><thead><tr><th>WO</th><th>${L("Date","Date")}</th><th>${L("Localisation","Location")}</th><th>${L("Machine","Machine")}</th><th>${L("Problème","Problem")}</th><th>${L("Technicien","Technician")}</th><th class="n">${L("Arrêt","Downtime")}</th><th>${L("Statut","Status")}</th></tr></thead><tbody>
+    ${rows.map(r=>{const st=woStatus(r.statut);return `<tr><td class="nw"><b>${esc(r.wo??r.id)}</b></td><td class="nw">${esc(fmtDate(r.date_panne,false))}</td><td>${esc(loc(r.unite))}</td><td class="nw">${esc(r.machine)}</td><td>${esc(r.probleme)}</td><td>${esc(r.technicien)}</td><td class="n">${esc(fmtMinutes(down(r)))}</td><td><span class="pill ${st.tone}">${esc(st.text)}</span></td></tr>`;}).join("")}
     </tbody></table>`;
 }
 
@@ -246,7 +290,7 @@ function pmSheet(row,company,details){
     <div class="sec"><h2>${L("Opérations réalisées · observations","Work performed · observations")}</h2>${done&&row.realisation_commentaire?box(row.realisation_commentaire):writeLines(done?3:7)}</div>
     <div class="sec"><h2>${L("Pièces de rechange","Spare parts")}</h2>${parts.length||done?partsTable(parts):writeLines(3)}</div>
     ${row.date_validation?`<div class="sec"><h2>${L("Validation","Validation")}</h2><div class="box">${esc(L("Validée par ","Validated by ")+(row.valide_par||row.responsable||"—")+L(" le "," on ")+fmtDate(row.date_validation))}</div></div>`:""}
-    <div class="sigs">${sig(L("Technicien intervenant","Technician"),row.realisation_technicien||"")}${sig(L("Responsable · validation","Owner · validation"),row.valide_par||row.responsable||"",row.date_validation?fmtDate(row.date_validation):"")}${sig(L("Réception production","Production acceptance"))}</div>`;
+    <div class="grow"></div><div class="sigs">${sig(L("Technicien intervenant","Technician"),row.realisation_technicien||"")}${sig(L("Responsable · validation","Owner · validation"),row.valide_par||row.responsable||"",row.date_validation?fmtDate(row.date_validation):"")}${sig(L("Réception production","Production acceptance"))}</div>`;
 }
 function pmSummary(rows,company){
   const done=rows.filter(isPMDone).length,validated=rows.filter(r=>r.date_validation||pmValidatedBeforeRule(r)).length,toValidate=rows.filter(pmNeedsValidation).length;
@@ -254,11 +298,12 @@ function pmSummary(rows,company){
   const dates=rows.map(r=>String(r.date_prevue||"").slice(0,10)).filter(Boolean).sort();
   const period=dates.length?`${fmtDate(dates[0],false)} → ${fmtDate(dates[dates.length-1],false)}`:"—";
   return companyHeader(company,{kind:L("Rapport · Maintenance préventive","Report · Preventive maintenance"),number:`${rows.length} PM`,meta:[[L("Période","Period"),period]]})+
-    `<div class="kpis"><div class="kpi"><i>PM</i><b>${rows.length}</b></div><div class="kpi"><i>${L("Réalisées","Completed")}</i><b>${done}</b></div>
-      <div class="kpi"><i>${L("Taux de réalisation","Completion rate")}</i><b>${rows.length?Math.round(done/rows.length*100):0} %</b></div><div class="kpi"><i>${L("À valider","To validate")}</i><b>${toValidate}</b></div><div class="kpi"><i>${L("En retard","Overdue")}</i><b>${late}</b></div></div>
-    <table><thead><tr><th>N°</th><th>${L("Date prévue","Due date")}</th><th>${L("Localisation","Location")}</th><th>${L("Machine","Machine")}</th><th>${L("Fréquence","Frequency")}</th><th>${L("Service","Department")}</th><th>${L("Responsable","Owner")}</th><th>${L("Réalisée par","Done by")}</th><th>${L("Statut","Status")}</th></tr></thead><tbody>
+    kpiRow([["PM",rows.length],[L("Réalisées","Completed"),done,"ok"],[L("Taux de réalisation","Completion rate"),(rows.length?Math.round(done/rows.length*100):0)+" %"],[L("Validées","Validated"),validated],[L("À valider","To validate"),toValidate,toValidate?"warn":""],[L("En retard","Overdue"),late,late?"bad":""]])+
+    charts(stackChart(L("Répartition par statut","Breakdown by status"),countBy(rows,r=>pmStatus(r).text).map(([t,n])=>[t,n,pmStatus(rows.find(r=>pmStatus(r).text===t)).tone])),
+      barChart(L("PM par localisation","PM by location"),countBy(rows,r=>loc(r.unite)),{limit:5}))+
+    `<table><thead><tr><th>N°</th><th>${L("Date prévue","Due date")}</th><th>${L("Localisation","Location")}</th><th>${L("Machine","Machine")}</th><th>${L("Fréquence","Frequency")}</th><th>${L("Service","Department")}</th><th>${L("Responsable","Owner")}</th><th>${L("Réalisée par","Done by")}</th><th>${L("Statut","Status")}</th></tr></thead><tbody>
     ${rows.map(r=>{const st=pmStatus(r);return `<tr><td class="nw muted">${esc(docNumber("PM",r.id))}</td><td class="nw">${esc(fmtDate(r.date_prevue,false))}</td><td>${esc(loc(r.unite))}</td><td><b>${esc(r.machine_tag)}</b><br><span class="muted">${esc(r.machine_designation||"")}</span></td><td>${esc(r.frequence)}</td><td>${esc(r.service_intervenant)}</td><td>${esc(r.responsable)}</td><td>${esc(r.realisation_technicien)}${r.realisation_date?`<br><span class="muted">${esc(fmtDate(r.realisation_date,false))}</span>`:""}</td><td><span class="pill ${st.tone}">${esc(st.text)}</span></td></tr>`;}).join("")}
-    </tbody></table><div class="muted" style="margin-top:6px;font-size:8pt">${L("Validées","Validated")} : ${validated}</div>`;
+    </tbody></table>`;
 }
 
 // ---------- Points d'entrée ----------
@@ -275,7 +320,7 @@ export async function printRecords(type,rows,mode="fiches"){
     const company=await loadCompany();
     if(mode==="rapport"){
       const html=isPm?pmSummary(list,company):woSummary(list,company);
-      writeDocument(w,{title,company,landscape:true,body:`<section class="sheet land">${html}<div class="grow"></div>${companyFooter(company,`${L("Imprimé le","Printed on")} ${now()}`)}</section>`});
+      writeDocument(w,{title,company,landscape:true,paged:true,body:`<section class="sheet land">${html}<div class="grow"></div>${companyFooter(company,`${L("Imprimé le","Printed on")} ${now()}`)}</section>`});
       return;
     }
     const details=await fetchPrintDetails(isPm?"pm":"wo",list.map(r=>r.id)).catch(()=>({pieces:{},machines:{}}));

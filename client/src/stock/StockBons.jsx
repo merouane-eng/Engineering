@@ -3,25 +3,30 @@ import React,{useEffect,useMemo,useState} from "react";
 import {Plus,Search,Printer,Check,X,PackageMinus,FileText,Trash2,Ban,ClipboardList,UserCheck,Warehouse,Send} from "lucide-react";
 import {fmt,dateTime,dateOnly,matches,Modal,Notice,Field,ExcelTools} from "./stockShared.jsx";
 import {localisationName} from "../locationModel.js";
-import {openPrintWindow,writeDocument,loadCompany,companyHeader,companyFooter,esc} from "../print/printDocs.js";
+import {openPrintWindow,writeDocument,loadCompany,companyHeader,companyFooter,esc,L,card,sig} from "../print/printDocs.js";
+import {translateText as T} from "../i18n.jsx";
 
 const TONE={"En attente":"warn","Approuvée":"info","Servie":"ok","Refusée":"bad","Annulée":"muted"};
 
 export async function printBon(b){
-  const w=openPrintWindow("Bon de sortie "+b.numero);if(!w)return;
+  const title=L("Bon de sortie ","Issue slip ")+b.numero;
+  const w=openPrintWindow(title);if(!w)return;
   const company=await loadCompany();
-  const rows=b.lignes.map((l,i)=>`<tr><td class="muted">${i+1}</td><td><b>${esc(l.reference)}</b></td><td>${esc(l.designation)}</td><td>${esc(l.emplacements.join(", "))}</td><td class="n">${fmt(l.qte_demandee)}</td><td class="n">${l.qte_approuvee==null?"":fmt(l.qte_approuvee)}</td><td class="n">${b.statut==="Servie"?fmt(l.qte_servie):""}</td><td>${esc(l.unite_mesure)}</td></tr>`).join("");
-  const sig=(t,n,f,d)=>`<div class="sig"><i>${esc(t)}</i><b>${esc(n||"")}</b><small>${esc(f||"")}${d?" · "+esc(dateTime(d)):""}</small><em>Signature</em></div>`;
-  const card=(k,v,cls="")=>`<div class="card ${cls}"><i>${esc(k)}</i><b>${esc(v||"—")}</b></div>`;
+  const served=b.statut==="Servie";
+  const rows=b.lignes.map((l,i)=>`<tr><td class="muted">${i+1}</td><td class="nw"><b>${esc(l.reference)}</b></td><td>${esc(l.designation)}</td><td>${esc(l.emplacements.join(", "))}</td><td class="n">${fmt(l.qte_demandee)}</td><td class="n">${l.qte_approuvee==null?"":fmt(l.qte_approuvee)}</td><td class="n"><b>${served?fmt(l.qte_servie):""}</b></td><td>${esc(l.unite_mesure)}</td></tr>`).join("");
+  const when=(f,d)=>[f,d&&dateTime(d)].filter(Boolean).join(" · ");
   const tone={"Servie":"ok","Refusée":"bad","Annulée":"mut","Approuvée":"info"}[b.statut]||"warn";
-  const body=`<section class="sheet">${companyHeader(company,{kind:"Bon de sortie de pièces",number:b.numero,badge:{text:b.statut,tone},meta:[["Émis le",dateTime(b.cree_le)]]})}
-    <div class="cards">${card("Demandeur",b.demandeur_nom)}${card("Unité",localisationName(b.unite,{withSite:true}))}${card("Magasin",b.magasin_code+" — "+b.magasin_nom,"wide")}
-      ${card("Machine",b.machine_tag||"—")}${card("Priorité / besoin",b.priorite+(b.date_besoin?" — "+dateOnly(b.date_besoin):""))}${card("Objet",b.objet,"wide")}</div>
-    <div class="sec"><h2>Pièces</h2><table><thead><tr><th>#</th><th>Référence</th><th>Désignation</th><th>Emplacement</th><th class="n">Demandée</th><th class="n">Approuvée</th><th class="n">Servie</th><th>Unité</th></tr></thead><tbody>${rows}</tbody></table></div>
-    ${b.commentaire?`<div class="sec"><h2>Commentaire</h2><div class="box">${esc(b.commentaire)}</div></div>`:""}${b.motif_refus?`<div class="sec"><h2>Refus</h2><div class="box">Refusé par ${esc(b.refuse_par)} : ${esc(b.motif_refus)}</div></div>`:""}
-    <div class="sigs">${sig("Demandeur",b.demandeur_nom,b.demandeur_fonction,b.cree_le)}${sig("Approbation (responsable)",b.approbateur_nom,b.approbateur_fonction,b.date_approbation)}${sig("Magasinier",b.magasinier_nom,"",b.date_sortie)}</div>
-    <div class="grow"></div>${companyFooter(company,"Bon "+b.numero)}</section>`;
-  writeDocument(w,{title:"Bon de sortie "+b.numero,company,body});
+  const step=(k,d,on)=>`<div class="${on?"hl":""}"><i>${esc(k)}</i><b>${d?esc(dateTime(d)):"—"}</b></div>`;
+  const body=`<section class="sheet">${companyHeader(company,{kind:L("Bon de sortie de pièces","Spare parts issue slip"),number:b.numero,badge:{text:T(b.statut),tone},meta:[[L("Émis le","Issued on"),dateTime(b.cree_le)],[L("Imprimé le","Printed on"),dateTime(new Date())]]})}
+    <div class="cards">${card(L("Objet","Purpose"),b.objet,"","wide")}${card(L("Machine","Machine"),b.machine_tag)}${card(L("Unité","Unit"),localisationName(b.unite,{withSite:true}))}
+      ${card(L("Magasin","Warehouse"),b.magasin_code+" — "+b.magasin_nom,"","wide")}${card(L("Demandeur","Requested by"),b.demandeur_nom,b.demandeur_fonction||"")}${card(L("Priorité","Priority"),T(b.priorite),b.date_besoin?L("Besoin le ","Needed by ")+dateOnly(b.date_besoin):"")}</div>
+    <div class="sec"><h2>${L("Suivi de la demande","Request progress")}</h2><div class="tl" style="grid-template-columns:repeat(3,1fr)">${step(L("Demande","Request"),b.cree_le)}${step(L("Approbation","Approval"),b.date_approbation)}${step(L("Sortie du magasin","Issued from warehouse"),b.date_sortie,served)}</div></div>
+    <div class="sec"><h2>${L("Pièces","Parts")} <em>${b.lignes.length}</em></h2><table><thead><tr><th>#</th><th>${L("Référence","Reference")}</th><th>${L("Désignation","Description")}</th><th>${L("Emplacement","Location")}</th><th class="n">${L("Demandée","Requested")}</th><th class="n">${L("Approuvée","Approved")}</th><th class="n">${L("Servie","Issued")}</th><th>${L("Unité","Unit")}</th></tr></thead><tbody>${rows}</tbody></table></div>
+    ${b.commentaire?`<div class="sec"><h2>${L("Commentaire","Comment")}</h2><div class="box">${esc(b.commentaire)}</div></div>`:""}${b.motif_refus?`<div class="sec"><h2>${L("Refus","Rejection")}</h2><div class="box">${L("Refusé par","Rejected by")} ${esc(b.refuse_par)} : ${esc(b.motif_refus)}</div></div>`:""}
+    <div class="grow"></div>
+    <div class="sigs">${sig(L("Demandeur","Requested by"),b.demandeur_nom,when(b.demandeur_fonction,b.cree_le))}${sig(L("Approbation du responsable","Manager approval"),b.approbateur_nom,when(b.approbateur_fonction,b.date_approbation))}${sig(L("Magasinier","Storekeeper"),b.magasinier_nom,when("",b.date_sortie))}</div>
+    ${companyFooter(company,title)}</section>`;
+  writeDocument(w,{title,company,body});
 }
 
 export function StockBons({api,ctx,pieces,preset,onChange,reloadPieces}){

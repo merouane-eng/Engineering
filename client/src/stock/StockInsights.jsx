@@ -2,6 +2,7 @@
 import React,{useEffect,useState} from "react";
 import {BellRing,FileSpreadsheet,Printer,Plus,Tags,Ruler,ScrollText,AlertTriangle,Gauge,Coins,RefreshCw,ShieldCheck,Search,X,ChevronDown,ChevronUp} from "lucide-react";
 import {fmt,dateTime,Badge,Notice,Field,download,critLabel} from "./stockShared.jsx";
+import {printStockReport} from "./stockReportPrint.js";
 import {useRowLimit,RowLimitBar} from "../table/RowLimit.jsx";
 
 // Alertes : familles (urgent / à surveiller / optimisation), groupes par type repliables, 5 lignes puis « Afficher tout ».
@@ -71,7 +72,7 @@ export function Reports({api}){
       <select value={type} onChange={e=>setType(e.target.value)}>{REPORTS.map(([k,l])=><option key={k} value={k}>{l}</option>)}</select>
       {periodic&&<><input type="date" value={du} onChange={e=>setDu(e.target.value)} aria-label="Du"/><input type="date" value={au} onChange={e=>setAu(e.target.value)} aria-label="Au"/></>}
       <button type="button" className="stk-ghost" onClick={()=>download("/api/stock/rapports/"+type+"?format=xlsx&"+qs(),"Stock_"+type+".xlsx").catch(e=>setErr(e.message))}><FileSpreadsheet/> Excel</button>
-      <button type="button" className="stk-ghost" onClick={()=>window.print()}><Printer/> PDF / Imprimer</button>
+      <button type="button" className="stk-ghost" disabled={loading||!data} onClick={()=>printStockReport(type,data).catch(e=>setErr(e.message))}><Printer/> PDF / Imprimer</button>
     </div>
     {err&&<Notice message={{err}}/>}
     {loading||!data?<div className="stk-skel tall"/>:<>

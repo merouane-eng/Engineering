@@ -1,6 +1,7 @@
 // Compléments de traduction du module Stock (revue complète FR/EN du 22 déc 2026).
 // Les données saisies (noms de pièces, magasins, catégories, fournisseurs) ne sont pas traduites.
 export const STOCK_EN_MORE = {
+  "Référence mvt":"Mvt reference","Coût (DA)":"Cost (DA)","Prix unitaire (DA)":"Unit price (DA)",
   // Navigation et en-tête
   "Maintenance préventive": "Preventive maintenance",
   "Gestion de projets": "Project management",

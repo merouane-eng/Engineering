@@ -82,7 +82,7 @@ export const PROJECT_EN={
   "Créer une tâche ce jour":"Create a task on this day","autres":"more","Rien de prévu ce jour.":"Nothing planned on this day.","Créer une tâche":"Create a task","Importante":"Important",
   "Glissez une tâche sur un autre jour pour la replanifier (sa durée est conservée). Double-cliquez sur un jour pour créer une tâche.":"Drag a task to another day to reschedule it (its duration is kept). Double-click a day to create a task.",
   "Ouvrir le projet":"Open project","Intitulé":"Title","Période":"Period","Date prévue":"Planned date","Date":"Date","Lieu":"Location","Participants":"Participants",
-  "Feuille de route":"Roadmap","Trimestres":"Quarters","Échelle":"Scale","Filtres":"Filters","Effacer les filtres":"Clear filters","Grouper par":"Group by","Tout afficher":"Show all","Non affecté":"Unassigned","Sans département":"No department",
+  "Feuille de route":"Roadmap","Tâches par statut":"Tasks by status","Trimestres":"Quarters","Échelle":"Scale","Filtres":"Filters","Effacer les filtres":"Clear filters","Grouper par":"Group by","Tout afficher":"Show all","Non affecté":"Unassigned","Sans département":"No department",
   "Jalons et réunions":"Milestones and meetings","Rien de prévu sur cette période":"Nothing planned in this period","Changez de période avec les flèches ou ajoutez une tâche datée.":"Change the period with the arrows or add a task with dates.","Jalon aujourd'hui":"Milestone today","Ouvrir la tâche":"Open task",
   "Sur ordinateur, glissez une barre pour la déplacer ou tirez son bord droit pour changer l'échéance. Cliquez dessus pour voir le détail.":"On a computer, drag a bar to move it or pull its right edge to change the due date. Click it to see the details.",
   // Équipe
