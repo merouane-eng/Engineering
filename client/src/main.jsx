@@ -1190,6 +1190,14 @@ function OperatingTime({ user }) {
   const units = [...new Set([...context.units, ...context.machines.map(m=>m.unite)].filter(Boolean))].sort((a,b)=>a.localeCompare(b,"fr"));
   const machines = [...new Set([...rows.map(r=>r.machine), ...context.machines.map(m=>m.tag)].filter(tag=>tag && (!filterUnit || machineUnits.get(tag)===filterUnit)))].sort((a,b)=>a.localeCompare(b,"fr"));
   const filtered = rows.filter(r => JSON.stringify(r).toLowerCase().includes(query.toLowerCase()) && (!filterUnit || machineUnits.get(r.machine)===filterUnit) && (!filterMachine || r.machine===filterMachine) && (!filterMonth || String(r.date_jour || "").slice(0,7)===filterMonth));
+  const machineNames = new Map(context.machines.map(m => [m.tag, m.designation]));
+  const machineLabel = tag => machineNames.get(tag) ? `${tag} — ${machineNames.get(tag)}` : tag;
+  // Mois proposés : uniquement ceux qui contiennent des saisies, du plus récent au plus ancien.
+  const months = [...new Set([filterMonth, ...rows.map(r => String(r.date_jour || "").slice(0,7))].filter(m => /^\d{4}-(0[1-9]|1[0-2])$/.test(m)))].sort().reverse();
+  const monthLabel = month => {
+    const text = new Date(Number(month.slice(0,4)), Number(month.slice(5,7)) - 1, 1).toLocaleDateString(languageForUI(), { month: "long", year: "numeric" });
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  };
   const opLimit = useRowLimit(filtered);
   const running = filtered.reduce((sum,r)=>sum+(Number(r.heures_marche)||0),0);
   const stopped = filtered.reduce((sum,r)=>sum+(Number(r.heures_arret)||0),0);
@@ -1248,8 +1256,8 @@ function OperatingTime({ user }) {
     <section className="bl-filters">
       <div className="bl-search"><Search /><input aria-label="Rechercher une saisie" placeholder="Rechercher machine, commentaire..." value={query} onChange={e => setQuery(e.target.value)} /></div>
       <div className="bl-filter"><label>Localisation</label><select value={filterUnit} onChange={e => {setFilterUnit(e.target.value);setFilterMachine("");}}><option value="">Toutes les localisations</option><LocalisationOptions codes={units}/></select></div>
-      <div className="bl-filter"><label>Machine</label><select value={filterMachine} onChange={e => setFilterMachine(e.target.value)}><option value="">Toutes les machines</option>{machines.map(m=><option key={m} value={m}>{m}</option>)}</select></div>
-      <div className="bl-filter"><label>Mois</label><input aria-label="Filtrer par mois" type="month" value={filterMonth} onChange={e => setFilterMonth(e.target.value)} /></div>
+      <div className="bl-filter bl-filterWide"><label>Machine</label><select aria-label="Filtrer par machine" title={filterMachine ? machineLabel(filterMachine) : undefined} value={filterMachine} onChange={e => setFilterMachine(e.target.value)}><option value="">Toutes les machines</option>{machines.map(m=><option key={m} value={m}>{machineLabel(m)}</option>)}</select></div>
+      <div className="bl-filter"><label>Mois</label><select aria-label="Filtrer par mois" value={filterMonth} onChange={e => setFilterMonth(e.target.value)}><option value="">Tous les mois</option>{months.map(m=><option key={m} value={m}>{monthLabel(m)}</option>)}</select></div>
       <button className="bl-reset" onClick={resetFilters}><RotateCcw /> Réinitialiser</button>
     </section>
     <div className="bl-count"><span><strong>{filtered.length}</strong> saisie(s) sur {rows.length}</span><span>Indicateurs calculés sur la sélection</span></div>

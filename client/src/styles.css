@@ -258,6 +258,7 @@ input:focus, select:focus { border-color:var(--apx-primary); box-shadow:0 0 0 3p
 .breakdownListMaster .bl-search{display:flex;align-items:center;gap:8px;flex:1 1 190px;min-width:180px;height:39px;padding:0 11px;border:1px solid var(--apx-border);border-radius:8px;color:var(--apx-muted);background:var(--apx-surface-2)}
 .breakdownListMaster .bl-search svg{width:15px;height:15px}.breakdownListMaster .bl-search input{width:100%;min-width:0;border:0;outline:0;background:transparent;color:var(--apx-text);font-size:11px}
 .breakdownListMaster .bl-filter{display:flex;flex:1 1 135px;min-width:125px;flex-direction:column;gap:5px}
+@media(min-width:1001px){.breakdownListMaster .bl-filterWide{flex:2 1 260px}}
 .breakdownListMaster .bl-machineFilter{flex:1.4 1 190px}
 .breakdownListMaster .bl-filter label{color:var(--apx-muted);font-size:9px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
 .breakdownListMaster .bl-filter select,.breakdownListMaster .bl-filter input{box-sizing:border-box;width:100%;height:39px;padding:0 9px;border:1px solid var(--apx-border);border-radius:8px;background:var(--apx-surface-2);color:var(--apx-text-2);font-size:10px}
