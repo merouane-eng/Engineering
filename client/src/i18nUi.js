@@ -219,6 +219,7 @@ const SCREENS_EN = {
 const SIZE = { Ko:"KB", Mo:"MB", Go:"GB", To:"TB", o:"B" };
 const JOB_AREAS = "Maintenance|Clean Utilities|Black Utilities|Electrical|Civil Work|Instrumentation";
 const SCREEN_PATTERNS = [
+  [/^(\S+) : (Non formé|non évalué|En formation|Sous supervision|Autonome|Expert|Formateur)$/, (code, level, say) => code + ": " + say(level)],
   [/^(.+), (\S+) : (Non formé|non évalué|[^:]+), requis (\S+)$/, (who, code, level, need, say) => who + ", " + code + ": " + say(level) + ", required " + need],
   [/^Activer le compte de (.+) \? Le matricule sera son mot de passe initial, à modifier dès la première connexion\.$/, v => "Activate the account of " + v + "? The employee ID will be the initial password, to be changed at first login."],
   [/^Modifier le magasin (.+)$/, v => "Edit warehouse " + v],
