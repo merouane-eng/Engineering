@@ -471,6 +471,13 @@ export const STOCK_EN_MORE = {
   "Disponible avant": "Available before",
   "Disponible après": "Available after",
   "La case « En commande » sera décochée automatiquement.": "The “On order” box will be unticked automatically.",
+  "Agrandir": "Expand",
+  "Quitter": "Exit",
+  "Quitter le plein écran": "Exit full screen",
+  "Plan en plein écran": "Full-screen layout",
+  "Zoom avant": "Zoom in",
+  "Zoom arrière": "Zoom out",
+  "Ajuster à l'écran": "Fit to screen",
   // Mois abrégés (graphiques)
   "janv.": "Jan", "févr.": "Feb", "mars": "Mar", "avr.": "Apr", "mai": "May", "juin": "Jun",
   "juil.": "Jul", "août": "Aug", "sept.": "Sep", "oct.": "Oct", "nov.": "Nov", "déc.": "Dec",

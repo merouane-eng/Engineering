@@ -807,3 +807,25 @@
 .stk-docAdd label:focus-within{outline:2px solid var(--apx-mod-stock);outline-offset:2px}
 .stk-docErr{margin:0;font-size:13px;color:var(--apx-danger)}
 @media(max-width:640px){.stk-doc input{font-size:16px}.stk-doc{grid-template-columns:minmax(0,1fr) auto}.stk-docIcon{display:none}.stk-docName{grid-column:1/-1}}
+
+/* Plan du magasin en plein écran */
+.stk-planExpand{margin-left:auto}
+.stk-planExpand + .stk-planSize{margin-left:0}
+:root[data-theme] .stk.stk-planFull{position:fixed;inset:0;z-index:2100;display:flex;flex-direction:column;gap:0;width:auto;max-width:none;margin:0;background:var(--apx-bg);color:var(--apx-text);
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.stk-planFull > header{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--apx-border);background:var(--apx-surface)}
+.stk-planFull > header strong{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+.stk-planZoom{display:flex;align-items:center;gap:4px}
+:root[data-theme] .stk-planZoom .stk-icon{width:40px;height:40px;color:var(--apx-text)}
+.stk-planZoom .stk-mini{min-width:58px;height:40px;justify-content:center}
+.stk-planFullScroll{flex:1;min-height:0;overflow:auto;display:flex;touch-action:pan-x pan-y;overscroll-behavior:contain}
+:root[data-theme] .stk-planFullScroll .stk-grid{flex:none;margin:auto;min-width:0}
+:root[data-theme] .stk-planFullScroll .stk-cell{border-radius:2px}
+:root[data-theme] .stk-planFullScroll .stk-place{padding:0;border-radius:4px}
+:root[data-theme] .stk-planFullScroll .stk-place .stk-placeCode{font-size:var(--plan-fs)}
+:root[data-theme] .stk-planFullScroll.tiny .stk-place small{display:none}
+.stk-planFull > footer{padding:8px 12px;border-top:1px solid var(--apx-border);background:var(--apx-surface)}
+.stk-planFullCard{position:absolute;right:12px;bottom:12px;width:min(360px,calc(100% - 24px));max-height:55%;overflow:auto;border-radius:var(--s-radius);box-shadow:var(--apx-shadow)}
+body.stk-planFullOpen{overflow:hidden}
+body.stk-planFullOpen .modalBack{z-index:2200}
+@media (max-width:620px){.stk-planFull > header .stk-ghost span{display:none}.stk-planFull > header{gap:6px;padding:6px 8px}}
