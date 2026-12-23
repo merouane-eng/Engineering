@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {buildNotifications,pushWorthy} from "../server/notifications.js";
+import {buildNotifications,pushWorthy,panneAlertFilter,pmAlertFilter} from "../server/notifications.js";
+import {BELL_INTERVAL_MS,shouldRefreshOnReturn} from "../client/src/notifications/refreshPolicy.js";
 
 const user={nom:"R",prenom:"M",role:"admin"};
 const now=new Date("2026-12-13T12:00:00");
@@ -35,4 +36,14 @@ test("Push : alertes et nouveaux WO récents seulement", () => {
   assert.equal(pushWorthy({cle:"pm-tol:1",niveau:"warning"},now),false);
   assert.equal(pushWorthy({cle:"panne-new:1",niveau:"info",date:"2026-12-13 11:30:00"},now),true);
   assert.equal(pushWorthy({cle:"panne-new:1",niveau:"info",date:"2026-12-13 06:00:00"},now),false);
+});
+test("Cloche : 5 minutes entre deux vérifications, mise à jour au retour après 1 minute", () => {
+  assert.equal(BELL_INTERVAL_MS,300000);
+  assert.equal(shouldRefreshOnReturn(1000,1000+59000),false);
+  assert.equal(shouldRefreshOnReturn(1000,1000+60000),true);
+});
+test("Cloche : filtres de lecture avec marge sur les règles d'alerte", () => {
+  const pannes=decodeURIComponent(panneAlertFilter(now));
+  assert.equal(pannes,"or=(date_creation.gte.2026-11-12,date_panne.gte.2026-11-12,date_fin.gte.2026-12-10,date_modification.gte.2026-12-10)");
+  assert.equal(decodeURIComponent(pmAlertFilter()),"or=(statut.like.*Planifiée*,and(date_validation.is.null,or(validation_requise.is.true,date_prevue.gte.2026-12-01)))");
 });

@@ -1,5 +1,5 @@
 import webpush from "web-push";
-import {pmStatus,pmNeedsValidation,pmToleranceEnd,validDay} from "../client/src/pmCalendarModel.js";
+import {PM_VALIDATION_START,pmStatus,pmNeedsValidation,pmToleranceEnd,validDay} from "../client/src/pmCalendarModel.js";
 import {isClosedPanne} from "../client/src/panneStatus.js";
 
 /* Notifications PM et work orders.
@@ -65,6 +65,17 @@ export function buildNotifications({user,pannes=[],pms=[],today,now=new Date(),c
   return items.sort((a,b)=>LEVEL_RANK[a.niveau]-LEVEL_RANK[b.niveau]||String(b.date||"").localeCompare(String(a.date||""))).slice(0,150);
 }
 
+// Filtres de lecture de la cloche. Ils gardent au moins toutes les lignes que buildNotifications
+// peut transformer en alerte (31 j / 3 j au lieu de 30 j / 48 h : marge pour le fuseau horaire).
+// Si une règle de buildNotifications est élargie, élargir aussi ces filtres.
+const dayBefore=(now,days)=>new Date(now.getTime()-days*864e5).toISOString().slice(0,10);
+export const panneAlertFilter=(now=new Date())=>{
+  const ouvertes=dayBefore(now,31),cloturees=dayBefore(now,3);
+  return "or="+encodeURIComponent(`(date_creation.gte.${ouvertes},date_panne.gte.${ouvertes},date_fin.gte.${cloturees},date_modification.gte.${cloturees})`);
+};
+export const pmAlertFilter=()=>"or="+encodeURIComponent(
+  `(statut.like.*Planifiée*,and(date_validation.is.null,or(validation_requise.is.true,date_prevue.gte.${PM_VALIDATION_START})))`);
+
 // Notifications envoyées en push : alertes, validations, nouveaux WO récents (pas les rappels anciens).
 export const pushWorthy=(item,now=new Date())=>{
   if(item.niveau==="alert"||item.niveau==="action"||item.type==="stock")return true;
@@ -84,8 +95,8 @@ export function registerNotificationRoutes(app,deps){
   const userId=user=>String(user.supabase_id||user.id||"");
   async function itemsFor(user){
     const [pannes,pms]=await Promise.all([
-      permittedModule(user,"liste")?remoteModuleRows("liste",user).catch(()=>[]):[],
-      permittedModule(user,"pm")?remoteModuleRows("pm",user).catch(()=>[]):[]
+      permittedModule(user,"liste")?remoteModuleRows("liste",user,{alertesSeules:true}).catch(()=>[]):[],
+      permittedModule(user,"pm")?remoteModuleRows("pm",user,{alertesSeules:true}).catch(()=>[]):[]
     ]);
     const base=buildNotifications({user,pannes,pms,today:todayLocal(),canValidate:pm=>canValidatePM(user,pm)});
     const extra=extraItems?await Promise.resolve().then(()=>extraItems(user)).catch(()=>[]):[];

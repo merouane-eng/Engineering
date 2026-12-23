@@ -41,7 +41,7 @@ const context=createContext({
  supabaseReadAll,supabaseRequest,pmVisibility,pmInDepartment,machineInDepartment,isAdmin,isLead,
  console
 });
-runInContext(extract("async function remoteModuleRows(module,user){","function currentUser(req)"),context);
+runInContext(extract("async function remoteModuleRows(","function currentUser(req)"),context);
 test("API /modules/pm U5 : 209 PM visibles pour un technicien, sans aucune écriture",async()=>{
  const rows=await context.remoteModuleRows("pm",tech);
  assert.equal(rows.length,209);

@@ -11,7 +11,7 @@ import { samePmFrequency } from "./pmFrequency.js";
 import {availableUsername} from "./accountCredentials.js";
 import {referenceConsumedPiece} from "./partsReference.js";
 import {registerMachinePartsRoutes,HISTORY_TABLE} from "./machineParts.js";
-import {registerNotificationRoutes,STATE_TABLE,SUB_TABLE} from "./notifications.js";
+import {registerNotificationRoutes,panneAlertFilter,pmAlertFilter,STATE_TABLE,SUB_TABLE} from "./notifications.js";
 import {registerStockRoutes,STOCK_TABLES,stockMethods} from "./stock.js";
 import {registerMachineDossierRoutes} from "./machineDossier.js";
 import {registerSkillRoutes} from "./skills.js";
@@ -242,7 +242,7 @@ async function recordControlEvent(severity, source, message, details = {}) {
   } catch {}
 }
 
-const supabaseReadAll=(table,query)=>readAllSupabase(supabaseRequest,table,query);
+const supabaseReadAll=(table,query,options)=>readAllSupabase(supabaseRequest,table,query,options);
 const accessManager=createAccessManager({supabaseRequest});
 
 const SUPABASE_TABLES = {
@@ -932,23 +932,35 @@ async function panneCanBeEdited(user,panne,legacyNames=null){
   return allowed.has(nameAccess(panne.technicien));
 }
 
-async function remoteModuleRows(module,user){
+// Lecture allégée pour la cloche : seules les lignes utiles aux alertes, une page à la fois.
+// Si le filtre est refusé par la base, on relit tout comme avant (aucune alerte perdue).
+async function readAlertRows(table,order,filter){
+  try{return await supabaseReadAll(table,"?select=*&"+filter+"&order="+order,{parallel:1});}
+  catch(error){
+    console.error("[notifications] lecture filtrée impossible, lecture complète :",table,error?.message);
+    return supabaseReadAll(table,"?select=*&order="+order);
+  }
+}
+
+// alertesSeules : utilisé par les notifications (mêmes droits, lignes anciennes exclues, sans peut_modifier).
+async function remoteModuleRows(module,user,{alertesSeules=false}={}){
   // Les lectures indépendantes partent en même temps (au lieu de s'enchaîner).
   if(module==="liste"||module==="saisie"){
     const [unitList,rows,legacy]=await Promise.all([
       allowedUnitsForUser(user),
-      supabaseReadAll("pannes","?select=*&order=id.desc"),
-      !isLead(user)?legacyPanneOwnerNames(user):null
+      alertesSeules?readAlertRows("pannes","id.desc",panneAlertFilter()):supabaseReadAll("pannes","?select=*&order=id.desc"),
+      !alertesSeules&&!isLead(user)?legacyPanneOwnerNames(user):null
     ]);
     const units=new Set(unitList);
     const visible=rows.filter(row=>units.has(row.unite)&&panneInDepartment(user,row));
+    if(alertesSeules)return visible;
     return visible.map(row=>({...row,peut_modifier:isLead(user)||isAdmin(user)?true:
       Boolean(panneEditable(user,row)&&(row.cree_par_effectif_id||legacy.has(nameAccess(row.technicien))))}));
   }
   if(module==="pm"){
     const [unitList,rows,machines]=await Promise.all([
       allowedUnitsForUser(user),
-      supabaseReadAll("pm_programmees","?select=*&order=date_prevue.desc,id.desc"),
+      alertesSeules?readAlertRows("pm_programmees","date_prevue.desc,id.desc",pmAlertFilter()):supabaseReadAll("pm_programmees","?select=*&order=date_prevue.desc,id.desc"),
       isInstrumentation(user)
         ? supabaseReadAll("machines","?select=tag,unite,departement,designation,actif&order=tag.asc")
         : visibleMachineRows(user)
