@@ -1,6 +1,6 @@
 // Catalogue des pièces de rechange, fiche pièce (stock, compatibilité machines, historique, QR).
 import React,{useEffect,useMemo,useRef,useState} from "react";
-import {Search,Plus,Package,Pencil,QrCode,Printer,Download,Trash2,Link2,Wrench,MapPin,Users,ClipboardList,LayoutGrid,List,ChevronLeft,ChevronRight,ChevronsLeft,ChevronsRight,Check} from "lucide-react";
+import {Search,Plus,Package,Pencil,QrCode,Printer,Download,Trash2,Link2,Wrench,MapPin,Users,ClipboardList,LayoutGrid,List,ChevronLeft,ChevronRight,ChevronsLeft,ChevronsRight,Check,PackagePlus} from "lucide-react";
 import {localisationName} from "../locationModel.js";
 import {UnitPicker} from "./UnitPicker.jsx";
 import {fmt,money,dateTime,matches,Modal,Badge,Notice,Field,ExcelTools,critLabel,CritOptions,CritPicker} from "./stockShared.jsx";
@@ -318,8 +318,34 @@ function MachinesPicker({machines,units=[],value,onChange}){
   </div>;
 }
 
+// Nouvelle réception d'une pièce déjà au catalogue : la quantité reçue s'ajoute au disponible du magasin choisi.
+function ReceptionForm({api,ctx,piece:p,onClose,onDone}){
+  const mags=ctx.magasins.filter(m=>ctx.mes_magasins.includes(m.id)&&m.statut!=="Inactif");
+  const allowed=id=>mags.some(m=>m.id===Number(id));
+  const start=allowed(p.magasin_id)?p.magasin_id:p.stock.length===1&&allowed(p.stock[0].magasin_id)?p.stock[0].magasin_id:mags.length===1?mags[0].id:"";
+  const [d,setD]=useState({magasin_id:start,emplacement_id:Number(start)===Number(p.magasin_id)&&p.emplacement_id?p.emplacement_id:"",quantite:"",motif:""}),[busy,setBusy]=useState(false),[err,setErr]=useState("");
+  const [cle]=useState(()=>crypto.randomUUID?crypto.randomUUID():String(Date.now()));
+  const mag=mags.find(m=>m.id===Number(d.magasin_id)),emps=mag?.emplacements.filter(e=>e.actif!==false)||[];
+  const before=Number(p.stock.find(s=>s.magasin_id===Number(d.magasin_id))?.disponible||0),q=Number(d.quantite);
+  const submit=async()=>{setBusy(true);setErr("");
+    try{await api("/api/stock/mouvements",{method:"POST",body:JSON.stringify({type:"ENTREE",piece_id:p.id,...d,cle})});onDone("Réception enregistrée.");}
+    catch(e){setErr(e.message);}finally{setBusy(false);}};
+  return <Modal title={"Nouvelle réception — "+p.reference} onClose={onClose} onSubmit={submit} busy={busy} submitLabel="Enregistrer la réception">
+    {err&&<Notice message={{err}}/>}
+    <p className="stk-meta">{p.designation}</p>
+    <div className="stk-form">
+      <Field label="Quantité reçue"><input type="number" min="0.01" step="any" autoFocus value={d.quantite} onChange={e=>setD({...d,quantite:e.target.value})} required/></Field>
+      <Field label="Magasin"><select value={d.magasin_id} onChange={e=>setD({...d,magasin_id:e.target.value,emplacement_id:""})} required><option value="">Magasin…</option>{mags.map(m=><option key={m.id} value={m.id}>{m.code} — {m.nom}</option>)}</select></Field>
+      <Field label="Emplacement"><select value={d.emplacement_id} onChange={e=>setD({...d,emplacement_id:e.target.value})}><option value="">Sans emplacement</option>{emps.map(e=><option key={e.id} value={e.id}>{e.code}{e.nom?" — "+e.nom:""}</option>)}</select></Field>
+      <Field label="Note (facultatif)"><input value={d.motif} onChange={e=>setD({...d,motif:e.target.value})} maxLength={300} placeholder="Ex. n° de bon de livraison"/></Field>
+    </div>
+    {mag&&<div className="stk-kpiRow small"><div><span>Disponible avant</span><strong>{fmt(before)}</strong></div><div><span>Disponible après</span><strong>{fmt(before+(q>0?q:0))}</strong></div></div>}
+    {p.en_commande&&<p className="stk-meta">La case « En commande » sera décochée automatiquement.</p>}
+  </Modal>;
+}
+
 export function PartDetail({api,ctx,id,reference,onClose,reloadPieces,onNavigate,onLocate,onRequest}){
-  const [p,setP]=useState(null),[err,setErr]=useState(""),[tab,setTab]=useState("stock"),[edit,setEdit]=useState(false),[qr,setQr]=useState(""),[link,setLink]=useState({machine_tag:"",quantite_par_machine:1,critique:false}),[msg,setMsg]=useState(null);
+  const [p,setP]=useState(null),[err,setErr]=useState(""),[tab,setTab]=useState("stock"),[edit,setEdit]=useState(false),[recv,setRecv]=useState(false),[qr,setQr]=useState(""),[link,setLink]=useState({machine_tag:"",quantite_par_machine:1,critique:false}),[msg,setMsg]=useState(null);
   const load=()=>api(reference?"/api/stock/scan/"+encodeURIComponent(reference):"/api/stock/pieces/"+(p?.id||id)).then(setP).catch(e=>setErr(e.message));
   useEffect(()=>{load();},[id,reference]);
   useEffect(()=>{if(p?.reference)partQrDataUrl(p.reference).then(setQr).catch(()=>{});},[p?.reference]);
@@ -329,10 +355,13 @@ export function PartDetail({api,ctx,id,reference,onClose,reloadPieces,onNavigate
   if(err)return <Modal title="Pièce" onClose={onClose}><Notice message={{err}}/></Modal>;
   if(!p)return <Modal title="Chargement…" onClose={onClose}><div className="stk-skel"/></Modal>;
   if(edit)return <PartForm api={api} ctx={ctx} initial={p} onClose={()=>setEdit(false)} onDone={m=>{setEdit(false);setMsg(m);load();reloadPieces?.();}}/>;
+  if(recv)return <ReceptionForm api={api} ctx={ctx} piece={p} onClose={()=>setRecv(false)} onDone={m=>{setRecv(false);setMsg({ok:m});load();reloadPieces?.();}}/>;
   const [s,tone]=status(p);
+  const canReceive=ctx.droits.stock_mouvements?.create&&p.actif!==false&&ctx.mes_magasins.length>0;
   return <Modal title={p.reference+" — "+p.designation} onClose={onClose} wide footer={<>
       {onLocate&&<button type="button" onClick={()=>{onClose();onLocate(p);}}><MapPin/> Voir sur le plan</button>}
       {ctx.droits.stock_bons?.create&&(onRequest||onNavigate)&&<button type="button" onClick={()=>{onClose();onRequest?onRequest(p):onNavigate("stock",{tab:"bons",nouvelle:true,piece_id:p.id});}}><ClipboardList/> Demander cette pièce</button>}
+      {canReceive&&<button type="button" onClick={()=>setRecv(true)}><PackagePlus/> Nouvelle réception</button>}
       {ctx.droits.stock.edit&&<button type="button" className="primary" onClick={()=>setEdit(true)}><Pencil/> Modifier</button>}</>}>
     <Notice message={msg} onClose={()=>setMsg(null)}/>
     <div className="stk-detailHead">
