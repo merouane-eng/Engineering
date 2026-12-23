@@ -3,7 +3,8 @@ import { Users, Plus, Save, X, Search, RotateCcw, Layers, MapPin, CheckCircle2, 
 import "./styles.css";
 import { useRowLimit, RowLimitBar } from "./table/RowLimit.jsx";
 import {permissionAllowed} from "./accessPolicy.js";
-import {effectifAnnee} from "./effectifAnnee.js";
+import {effectifAnnee,presentsAnnee} from "./effectifAnnee.js";
+import {filtrer,options,optionsLocalisation,rechercheOk} from "./effectifFiltres.js";
 import {SITES,localisationSite,localisationName,localisationLabel} from "./locationModel.js";
 
 const MONTHS = ["Jan", "Fév", "Mar", "Avr", "Mai", "Juin", "Juil", "Août", "Sep", "Oct", "Nov", "Déc"];
@@ -61,18 +62,16 @@ function EffectifRH({ user, api }) {
     setRows(employees);setContext(refs);
   }catch(e){setError(e.message);}finally{setLoading(false);}};
   useEffect(()=>{load();},[]);
-  const siteMatches=r=>!site||getSites(r).includes(site);
-  const serviceRows=rows.filter(siteMatches).filter(r=>!service||r.service===service);
-  const serviceOptions=unique([...(context.services||[]),...rows.filter(siteMatches).map(r=>r.service)]);
-  const functionOptions=unique(serviceRows.map(r=>r.fonction));
-  const unitOptions=unique(serviceRows.flatMap(employeeUnits).concat(serviceRows.some(r=>trueValue(r.toutes_unites))?(context.units||[]):[]));
+  // Site, service, fonction, localisation, statut et recherche agissent ensemble sur la liste, les cartes et les graphes.
+  const siteRows=filtrer(rows,{site}), serviceRows=filtrer(siteRows,{service}), functionRows=filtrer(serviceRows,{fonction});
+  const serviceOptions=options(siteRows.map(r=>r.service));
+  const functionOptions=options(serviceRows.map(r=>r.fonction));
+  const unitOptions=optionsLocalisation(functionRows,site,context.units||[]);
   const allUnitOptions=unique([...(context.units||[]),...rows.flatMap(employeeUnits),"SG01","SG02"]);
-  const filtered=serviceRows.filter(r=>(!fonction||r.fonction===fonction)&&(!unite||trueValue(r.toutes_unites)||employeeUnits(r).includes(unite))&&
-    (status==="all"||(status==="active"?trueValue(r.actif):!trueValue(r.actif)))&&
-    (!query||[r.matricule,r.nom,r.prenom,r.initiale,r.service,r.fonction,r.type_contrat,...employeeUnits(r)].join(" ").toLocaleLowerCase("fr").includes(query.toLocaleLowerCase("fr").trim())));
-  const reportRows=serviceRows;
+  const filtered=filtrer(functionRows,{localisation:unite,statut:status,recherche:query});
+  const reportRows=filtered, yearRows=presentsAnnee(reportRows,year);
   const peopleLimit=useRowLimit(filtered,12);
-  const cddCount=reportRows.filter(r=>r.type_contrat==="CDD").length;
+  const cddCount=yearRows.filter(r=>r.type_contrat==="CDD").length;
   const dueDate=new Date();dueDate.setDate(dueDate.getDate()+30);
   const today=new Date().toISOString().slice(0,10);
   const soon=reportRows.filter(r=>r.type_contrat==="CDD"&&isDate(iso(r.date_fin_contrat))&&iso(r.date_fin_contrat)>=today&&iso(r.date_fin_contrat)<=dueDate.toISOString().slice(0,10));
@@ -86,7 +85,7 @@ function EffectifRH({ user, api }) {
     .map(([key,label])=>({id:String(r.id)+"-"+key,nom:[r.prenom,r.nom].filter(Boolean).join(" "),date:iso(r[key]),label,service:r.service})))
     .sort((a,b)=>b.date.localeCompare(a.date));
   const kpi=effectifAnnee(reportRows,year,today);
-  const contracts=[["CDI",reportRows.filter(r=>r.type_contrat==="CDI").length],["CDD",cddCount],["Apprentissage",reportRows.filter(r=>r.type_contrat==="APPRENTISSAGE").length],["Autre",reportRows.filter(r=>r.type_contrat==="AUTRE").length],["Non renseigné",reportRows.filter(r=>!r.type_contrat).length]];
+  const contracts=[["CDI",yearRows.filter(r=>r.type_contrat==="CDI").length],["CDD",cddCount],["Apprentissage",yearRows.filter(r=>r.type_contrat==="APPRENTISSAGE").length],["Autre",yearRows.filter(r=>r.type_contrat==="AUTRE").length],["Non renseigné",yearRows.filter(r=>!r.type_contrat).length]];
   const reset=()=>{setQuery("");setSite("");setService("");setFonction("");setUnite("");setStatus("all");};
   const showEmployee=row=>{
     // Effacer les filtres secondaires qui pourraient cacher la personne recherchée.
@@ -147,12 +146,10 @@ function EffectifRH({ user, api }) {
       <input placeholder="Rechercher nom, prénom, fonction ou localisation..." value={query}
         onChange={e=>setQuery(e.target.value)} aria-label="Rechercher un collaborateur"/></div></section>
     {error&&<div role="alert" className="formError">{error}</div>}
-    <div className="ef-results"><span>{rows.filter(r=>[r.nom,r.prenom,r.fonction,...employeeUnits(r)]
-      .join(" ").toLocaleLowerCase("fr").includes(query.toLocaleLowerCase("fr").trim())).length} collaborateur(s)</span>
+    <div className="ef-results"><span>{rows.filter(r=>rechercheOk(r,query)).length} collaborateur(s)</span>
       <button type="button" onClick={load} disabled={loading}>{loading?"Chargement…":"Actualiser"}</button></div>
     {!loading&&<section className="ef-grid">
-      {rows.filter(r=>[r.nom,r.prenom,r.fonction,...employeeUnits(r)]
-        .join(" ").toLocaleLowerCase("fr").includes(query.toLocaleLowerCase("fr").trim())).map((r,i)=>
+      {rows.filter(r=>rechercheOk(r,query)).map((r,i)=>
         <article key={i} className="ef-person">
           <div className="ef-personHead"><span className="ef-avatar">{[r.prenom,r.nom]
             .map(v=>clean(v).slice(0,1)).join("").toUpperCase()}</span>
@@ -187,8 +184,8 @@ function EffectifRH({ user, api }) {
       <div className="ef-search"><Search/><input placeholder="Nom, matricule, initiale, fonction..." value={query} onChange={e=>setQuery(e.target.value)}/></div>
       <div className="ef-filter"><label><MapPin/> Site</label><select value={site} onChange={e=>changeSite(e.target.value)}><option value="">Tous les sites</option>{SITES.map(s=><option key={s} value={s}>{s}</option>)}</select></div>
       <div className="ef-filter"><label><Layers/> Service</label><select value={service} onChange={e=>changeService(e.target.value)}><option value="">Tous les services</option>{serviceOptions.map(v=><option key={v} value={v}>{v}</option>)}</select></div>
-      <div className="ef-filter"><label><Users/> Fonction</label><select value={fonction} onChange={e=>setFonction(e.target.value)}><option value="">Toutes les fonctions</option>{functionOptions.map(v=><option key={v} value={v}>{v}</option>)}</select></div>
-      <div className="ef-filter"><label><MapPin/> Localisation</label><select value={unite} onChange={e=>setUnite(e.target.value)}><option value="">Toutes les localisations</option>{unitOptions.map(v=><option key={v} value={v}>{localisationName(v,{withSite:true})}</option>)}</select></div>
+      <div className="ef-filter"><label><Users/> Fonction</label><select value={fonction} onChange={e=>{setFonction(e.target.value);setUnite("");}}><option value="">Toutes les fonctions</option>{functionOptions.map(v=><option key={v} value={v}>{v}</option>)}</select></div>
+      <div className="ef-filter"><label><MapPin/> Localisation</label><select value={unite} onChange={e=>setUnite(e.target.value)}><option value="">Toutes les localisations</option>{unitOptions.map(v=><option key={v} value={v}>{v}</option>)}</select></div>
       <div className="ef-filter"><label><Filter/> Statut</label><select value={status} onChange={e=>setStatus(e.target.value)}><option value="all">Tous les statuts</option><option value="active">Actifs</option><option value="inactive">Inactifs</option></select></div>
       <button className="ef-reset" onClick={reset}><RotateCcw/> Effacer</button>
       {canCreate&&<button className="primary ef-add" onClick={newForm}><Plus/> Ajouter</button>}
@@ -207,9 +204,9 @@ function EffectifRH({ user, api }) {
           <MovementChart arrivals={arrivals} departures={departures}/></article>
         <article className="ef-rhPanel"><div className="ef-rhPanelHead"><div><h3>Répartition des contrats</h3><small>Personnel du périmètre sélectionné</small></div><Layers/></div>
           <div className="ef-rhContracts">{contracts.map(([label,n],i)=><div key={label} className="ef-rhContractItem">
-            <div><span>{label}</span><strong>{n}</strong></div><div className="ef-rhTrack"><span className={"ef-rhTrackFill n"+i} style={{width:reportRows.length?n/reportRows.length*100+"%":"0%"}}/></div>
-            <small>{reportRows.length?Math.round(n/reportRows.length*100):0}%</small></div>)}</div>
-          {soon.length>0&&<div className="ef-rhNotice" style={{display:"block"}}>
+            <div><span>{label}</span><strong>{n}</strong></div><div className="ef-rhTrack"><span className={"ef-rhTrackFill n"+i} style={{width:yearRows.length?n/yearRows.length*100+"%":"0%"}}/></div>
+            <small>{yearRows.length?Math.round(n/yearRows.length*100):0}%</small></div>)}</div>
+          {year===today.slice(0,4)&&soon.length>0&&<div className="ef-rhNotice" style={{display:"block"}}>
              <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:8}}><CircleAlert/> <strong>{soon.length} échéance(s) de CDD sous 30 jours</strong></div>
              <div style={{display:"grid",gap:8}}>{soon.slice().sort((a,b)=>iso(a.date_fin_contrat).localeCompare(iso(b.date_fin_contrat))).map(r=>
                <div key={r.id||r.matricule} style={{display:"flex",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",gap:8}}>
@@ -222,7 +219,7 @@ function EffectifRH({ user, api }) {
         <div className="ef-rhTabs"><button className={rhTab==="mouvements"?"active":""} onClick={()=>setRhTab("mouvements")}>Mouvements</button><button className={rhTab==="contrats"?"active":""} onClick={()=>setRhTab("contrats")}>Contrats CDD</button></div></div>
         {rhTab==="mouvements"?<div className="ef-rhEventList ef-moves">{movements.length?movements.slice(0,50).map(m=><div key={m.id} className="ef-rhEvent">
           <span className={m.label==="Entrée"?"ef-rhEventTag in":"ef-rhEventTag out"}>{m.label}</span><strong>{m.nom}</strong><small>{m.service||"—"}</small><time>{formatDate(m.date)}</time></div>):<div className="ef-rhNoData">Aucune entrée ni sortie renseignée pour cette année.</div>}</div>
-        :<div className="ef-rhEventList">{reportRows.filter(r=>r.type_contrat==="CDD").sort((a,b)=>iso(a.date_fin_contrat).localeCompare(iso(b.date_fin_contrat))).map(r=><div key={r.id} className="ef-rhEvent">
+        :<div className="ef-rhEventList">{yearRows.filter(r=>r.type_contrat==="CDD").sort((a,b)=>iso(a.date_fin_contrat).localeCompare(iso(b.date_fin_contrat))).map(r=><div key={r.id} className="ef-rhEvent">
           <span className="ef-rhEventTag contract">CDD</span><strong>{[r.prenom,r.nom].filter(Boolean).join(" ")}</strong><small>{r.service||"—"}</small><time>{formatDate(r.date_fin_contrat)}</time></div>)}
           {!cddCount&&<div className="ef-rhNoData">Aucun contrat CDD renseigné.</div>}</div>}
       </div>

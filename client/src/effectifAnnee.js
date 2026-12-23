@@ -4,9 +4,12 @@ const actif=r=>r.actif===true||r.actif===1||r.actif==="1"||r.actif==="true";
 // Sortie : date de départ, sinon fin de contrat d'une personne inactive. null = inactif sans aucune date de sortie.
 const sortie=r=>jour(r.date_depart)||(actif(r)?"9999-12-31":jour(r.date_fin_contrat)||null);
 
+const presentsEntre=(rows,debut,fin)=>rows.filter(r=>{const s=sortie(r);return s!==null&&jour(r.date_recrutement)<=fin&&s>=debut;});
+export const presentsAnnee=(rows,annee)=>presentsEntre(rows,annee+"-01-01",annee+"-12-31");
+
 export function effectifAnnee(rows,annee,aujourdhui=new Date().toISOString().slice(0,10)){
-  const debut=annee+"-01-01",fin=annee+"-12-31",enCours=String(annee)===aujourdhui.slice(0,4);
-  const presents=rows.filter(r=>{const s=sortie(r);return s!==null&&jour(r.date_recrutement)<=fin&&s>=debut;});
+  const fin=annee+"-12-31",enCours=String(annee)===aujourdhui.slice(0,4);
+  const presents=presentsAnnee(rows,annee);
   // Année en cours : statut actuel. Année passée : encore présents au 31 décembre.
   const actifs=presents.filter(r=>enCours?actif(r):sortie(r)>fin);
   return {
