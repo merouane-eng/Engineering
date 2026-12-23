@@ -483,6 +483,8 @@ export const STOCK_EN_MORE = {
   "Bagage personnel": "Personal baggage",
   "Cash": "Cash",
   "Par acheteur": "By buyer",
+  "Par expédition": "By shipment",
+  "Par la supply chain": "By supply chain",
   "Choisissez d'abord Locale ou Importée.": "First choose Local or Imported.",
   // Mois abrégés (graphiques)
   "janv.": "Jan", "févr.": "Feb", "mars": "Mar", "avr.": "Apr", "mai": "May", "juin": "Jun",

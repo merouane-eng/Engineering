@@ -38,7 +38,7 @@ export const SHEETS={
     ["prix_unitaire","Prix unitaire (DA)",false,"Facultatif. Sert au calcul du coût de maintenance. Laissez vide si inconnu.","2500"],
     ["origine","Origine",false,"Locale ou Importée.","Importée"],
     ["pays_origine","Pays d'origine",false,"","Allemagne"],
-    ["mode_achat","Mode d'achat",false,"Importée : Bagage personnel ou Acheteur. Locale : Cash ou Acheteur.","Acheteur"],
+    ["mode_achat","Mode d'achat",false,"Importée : Bagage personnel ou Expédition. Locale : Cash ou Supply chain.","Expédition"],
     ["fournisseur","Fournisseur",false,"Nom d'un fournisseur de l'écran Fournisseurs (lié automatiquement) ou texte libre.","SKF Algérie"],
     ["delai_appro_jours","Délai d'appro. (jours)",false,"Nombre de jours entre la commande et la réception.","45"],
     ["devise","Devise du prix",false,"DZD, USD ou EUR. En USD ou EUR, remplissez « Prix en devise » : le prix en DA est calculé au taux du jour.","USD"],
@@ -113,7 +113,7 @@ export function registerStockExcel(app,h){
         const m=mag.get(Number(p.magasin_id)),e=m?.emplacements.find(x=>x.id===Number(p.emplacement_id));
         const ss=soldes.filter(x=>x.piece_id===p.id&&(isAdmin(user)||s.ids.has(x.magasin_id))),phys=ss.reduce((a,x)=>a+Number(x.qte_physique||0),0),res=ss.reduce((a,x)=>a+Number(x.qte_reservee||0),0);
         return {reference:p.reference,designation:p.designation,categorie:top?.nom||"",sous_categorie:p.sous_categorie||(c?.parent_id?c.nom:""),fabricant:p.fabricant,ref_fabricant:p.ref_fabricant,numero_ca:p.numero_ca||"",code_erp:p.code_article||"",modele:p.modele,
-          unite_mesure:p.unite,criticite:({Haute:"A",Moyenne:"B",Basse:"C"})[p.criticite]||p.criticite,stock_min:p.stock_min,prix_unitaire:p.prix_unitaire??"",origine:p.origine||"",pays_origine:p.pays_origine||"",mode_achat:p.mode_achat||"",fournisseur:p.fournisseur||"",
+          unite_mesure:p.unite,criticite:({Haute:"A",Moyenne:"B",Basse:"C"})[p.criticite]||p.criticite,stock_min:p.stock_min,prix_unitaire:p.prix_unitaire??"",origine:p.origine||"",pays_origine:p.pays_origine||"",mode_achat:modeAchat(p.mode_achat,p.origine)||"",fournisseur:p.fournisseur||"",
           delai_appro_jours:p.delai_appro_jours??"",devise:p.devise||"",prix_devise:p.prix_devise??"",unites:pieceUnits(p).join(", "),magasin:m?.code||"",emplacement:e?.code||"",
           machines:links.filter(l=>l.piece_id===p.id).map(l=>l.machine_tag).join(", "),qte_initiale:"",description:p.description,actif:p.actif===false?"Non":"Oui",disponible:phys-res,reservee:res};});
     }
@@ -134,7 +134,7 @@ export function registerStockExcel(app,h){
       return kits.filter(k=>pById.has(k.piece_id)).map(k=>({machine:k.machine_tag,frequence:k.frequence||"",reference:ref(k.piece_id),quantite:k.quantite}));}
     if(key==="mouvements"){const mv=(await get("stk_mouvements","?select=*&order=cree_le.desc&limit=5000")).filter(m=>m.type!=="RESERVATION"&&m.type!=="LIBERATION");
       return mv.filter(x=>pById.has(x.piece_id)&&(isAdmin(user)||s.ids.has(x.magasin_id))).map(x=>({date:String(x.cree_le).replace("T"," ").slice(0,16),type:x.type,reference:ref(x.piece_id),designation:des(x.piece_id),
-        magasin:mag.get(x.magasin_id)?.code,quantite:x.quantite,mode:x.mode_achat||"",solde:x.solde_apres,machine:x.machine_tag,wo:x.wo,pm:x.pm_programmee_id,utilisateur:x.utilisateur_nom,motif:x.motif}));}
+        magasin:mag.get(x.magasin_id)?.code,quantite:x.quantite,mode:modeAchat(x.mode_achat,pById.get(x.piece_id)?.origine)||"",solde:x.solde_apres,machine:x.machine_tag,wo:x.wo,pm:x.pm_programmee_id,utilisateur:x.utilisateur_nom,motif:x.motif}));}
     if(key==="bons"){const bons=await get("stk_bons","?select=*&order=cree_le.desc&limit=2000");const me=who(user).id,lead=isLead(user);
       const units=new Set(await allowedUnitsForUser(user));
       const mine=bons.filter(b=>isAdmin(user)||b.demandeur_id===me||units.has(b.unite)&&lead||s.ids.has(Number(b.magasin_id))&&can(user,"stock_bons","edit"));
@@ -325,7 +325,7 @@ export function registerStockExcel(app,h){
           const r=await rates.tauxPour(dev);money={devise:dev,prix_devise:pd,taux_change:r.taux,taux_date:r.maj_le,prix_unitaire:convertir(pd,r.taux)};
         }else if(txt(v.prix_unitaire)&&can(user,"stock_couts","edit"))money={prix_unitaire:pu,devise:"DZD",prix_devise:null,taux_change:null,taux_date:null};
         const crit=({a:"Haute",b:"Moyenne",c:"Basse"})[txt(v.criticite).toLowerCase()]||["Haute","Moyenne","Basse"].find(c=>c.toLowerCase()===txt(v.criticite).toLowerCase())||"Moyenne";
-        const mode=modeAchat(/^(par )?bag/i.test(txt(v.mode_achat))?"Bagage personnel":/^(by |en )?(cash|esp)/i.test(txt(v.mode_achat))?"Cash":/^(par )?ach/i.test(txt(v.mode_achat))?"Acheteur":"",orig||cur?.origine);
+        const mode=modeAchat(/^(par )?bag/i.test(txt(v.mode_achat))?"Bagage personnel":/^(by |en )?(cash|esp)/i.test(txt(v.mode_achat))?"Cash":/^(par |by )?(l'|une )?(exp[eé]d|ship)/i.test(txt(v.mode_achat))?"Expédition":/^(par |by )?(la )?supply/i.test(txt(v.mode_achat))?"Supply chain":/^(par )?ach/i.test(txt(v.mode_achat))?"Acheteur":"",orig||cur?.origine);
         const body={designation,categorie_id:top?.id||null,sous_categorie:txt(v.sous_categorie,120)||null,fabricant:txt(v.fabricant,120)||null,ref_fabricant:txt(v.ref_fabricant,120)||null,...(txt(v.numero_ca)?{numero_ca:txt(v.numero_ca,60).toUpperCase()}:{}),...(txt(v.code_erp)?{code_article:txt(v.code_erp,60).toUpperCase()}:{}),
           modele:txt(v.modele,120)||null,unite:txt(v.unite_mesure,40)||"Pièce",criticite:crit,stock_min:min,...money,...(txt(v.origine)?{origine:orig}:{}),...(txt(v.pays_origine)?{pays_origine:txt(v.pays_origine,80)}:{}),...(mode?{mode_achat:mode}:{}),...(txt(v.fournisseur)?{fournisseur:fr?.nom||txt(v.fournisseur,160),fournisseur_id:fr?.id||null}:{}),...(dl!=null?{delai_appro_jours:dl}:{}),description:txt(v.description,2000)||null,actif:yes(v.actif),
           unites_affectees:units,unite_affectee:units[0]||null,magasin_id:m?.id||null,emplacement_id:e?.id||null};

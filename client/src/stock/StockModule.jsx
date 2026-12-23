@@ -1,5 +1,6 @@
 // Module Stock intelligent (pièces de rechange) intégré à Engineering : une seule entrée de navigation,
 // une navigation interne regroupée (Pilotage, Stock, Opérations, Configuration).
+import {modeLabel} from "./modeAchat.js";
 import React,{useEffect,useMemo,useState} from "react";
 import {Truck,Boxes,Package,Warehouse,ArrowLeftRight,ClipboardList,ClipboardCheck,BellRing,FileBarChart,Settings2,History,Plus,Search,RotateCcw,MapPin,Pencil,LayoutDashboard,BrainCircuit,CalendarClock,PackagePlus,Map as MapIcon,FolderTree,ShieldCheck} from "lucide-react";
 import "./stock.css";
@@ -199,7 +200,7 @@ function Movements({api,ctx,pieces,openPiece}){
     {loading?<div className="stk-empty">Chargement…</div>:!list.length?<div className="stk-empty"><History/>Aucun mouvement.</div>:
     <><RowLimitBar state={lim} unit="mouvement(s)"/><div className={"tableWrap stk-table"+(lim.expanded?" rl-scroll":"")}><table><thead><tr><th>Date</th><th>Type</th><th>Pièce</th><th>Magasin</th><th className="num">Quantité</th><th className="num">Solde après</th><th>Lien</th><th>Utilisateur</th><th>Motif</th></tr></thead>
       <tbody>{lim.visible.map(r=>{const p=pm.get(r.piece_id);const res=r.type==="RESERVATION"||r.type==="LIBERATION";const q=res?r.variation_reservee:r.quantite;
-        return <tr key={r.id}><td className="nowrap">{dateTime(r.cree_le)}<small>{r.reference}</small></td><td><span className={"stk-type t-"+r.type}>{ctx.types[r.type]}</span>{r.mode_achat&&<small>{r.mode_achat==="Acheteur"?"Par acheteur":r.mode_achat}</small>}</td>
+        return <tr key={r.id}><td className="nowrap">{dateTime(r.cree_le)}<small>{r.reference}</small></td><td><span className={"stk-type t-"+r.type}>{ctx.types[r.type]}</span>{r.mode_achat&&<small>{modeLabel(r.mode_achat,p?.origine)}</small>}</td>
         <td><button type="button" className="stk-link" onClick={()=>openPiece(r.piece_id)}>{p?.reference||r.piece_id}</button><small>{p?.designation}</small></td>
         <td>{ctx.magasins.find(m=>m.id===r.magasin_id)?.code}</td><td className={"num strong "+(q>0?"pos":q<0?"neg":"")}>{q>0?"+":""}{fmt(q)}{res&&<small>réservé</small>}</td><td className="num">{fmt(r.solde_apres)}</td>
         <td>{[r.machine_tag,r.wo&&"WO "+r.wo,r.pm_programmee_id&&"PM "+r.pm_programmee_id].filter(Boolean).join(" · ")}</td><td>{r.utilisateur_nom}</td><td>{r.motif}</td></tr>;})}</tbody></table></div></>}
