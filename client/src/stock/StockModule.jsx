@@ -247,7 +247,7 @@ function WarehouseForm({api,ctx,initial,onClose,onDone}){
       <Field label="Code magasin"><input value={d.code||""} disabled={Boolean(d.id)} onChange={e=>setD({...d,code:e.target.value.toUpperCase()})} required maxLength={30} placeholder="ex. MAG-STERILE-01"/></Field>
       <Field label="Nom"><input value={d.nom||""} onChange={e=>setD({...d,nom:e.target.value})} required maxLength={120}/></Field>
       <Field label="Localisation physique"><input value={d.localisation||""} onChange={e=>setD({...d,localisation:e.target.value})} maxLength={200}/></Field>
-      <Field label="Statut"><select value={d.statut} onChange={e=>setD({...d,statut:e.target.value})}><option>Actif</option><option>Inactif</option></select></Field>
+      <Field label="Statut"><select value={d.statut} onChange={e=>setD({...d,statut:e.target.value})}><option value="Actif">Actif</option><option value="Inactif">Inactif</option></select></Field>
       <div className="stk-field full"><span>Responsables du magasin</span><small>Ils approuvent les demandes de pièces de ce magasin. Le premier de la liste est le responsable principal.</small>
         <PeoplePicker people={people} value={d.responsables} onChange={v=>setD(x=>({...x,responsables:v}))} label="Responsables du magasin" emptyLabel="Aucun responsable"/></div>
       <div className="stk-field full"><span>Magasiniers</span><small>Ils ont accès au module Stock et valident la sortie des pièces une fois la demande approuvée.</small>

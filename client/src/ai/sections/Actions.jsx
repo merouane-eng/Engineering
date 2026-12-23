@@ -13,7 +13,7 @@ function Row({r,onChange,editable=true}){
   const st=STATUS[r.statut||"proposee"];
   if(edit)return <tr className="editing"><td colSpan={5}><div className="aimi-edit">
     <textarea value={draft.action} onChange={e=>setDraft({...draft,action:e.target.value})} rows={2}/>
-    <select value={draft.priorite} onChange={e=>setDraft({...draft,priorite:e.target.value})}>{PRIOS.map(p=><option key={p}>{p}</option>)}</select>
+    <select value={draft.priorite} onChange={e=>setDraft({...draft,priorite:e.target.value})}>{PRIOS.map(p=><option key={p} value={p}>{p}</option>)}</select>
     <textarea value={draft.justification} onChange={e=>setDraft({...draft,justification:e.target.value})} rows={2}/>
     <input value={draft.resultat??draft.resultat_attendu??""} onChange={e=>setDraft({...draft,resultat:e.target.value})}/>
     <div><button type="button" className="aimi-btn primary xs" onClick={()=>{onChange({...draft,statut:"modifiee"});setEdit(false);}}><Check/>{t("Valider la modification","Confirm edit")}</button><button type="button" className="aimi-btn xs" onClick={()=>setEdit(false)}>{t("Annuler","Cancel")}</button></div></div></td></tr>;

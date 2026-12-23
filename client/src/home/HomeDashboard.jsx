@@ -108,7 +108,7 @@ export default function HomeDashboard({user,onNavigate,api}){
     {data?.recentPannes?.length?<div className="hm-rows">{data.recentPannes.map((row,i)=>{const closed=isClosedPanne(row.statut);
      return <button type="button" className="hm-row" key={row.id||row.wo||i} onClick={()=>can("liste")&&onNavigate("liste",{query:row.wo||row.machine||"",label:row.wo?"WO "+row.wo:(row.machine||"Panne")})}>
       <span className={"hm-rowIcon "+(closed?"ok":"warn")}>{closed?<CheckCircle2/>:<CircleAlert/>}</span>
-      <span className="hm-rowMain"><strong>{row.machine||"Machine non précisée"}</strong><span>{row.wo?"WO "+row.wo+" · ":""}{row.probleme||"Intervention de maintenance"}</span></span>
+      <span className="hm-rowMain"><strong>{row.machine||"Machine non précisée"}</strong><span>{row.wo?"WO "+row.wo+" · ":""}{row.probleme?<span data-i18n-skip="">{row.probleme}</span>:"Intervention de maintenance"}</span></span>
       <span className="hm-rowMeta"><span>{shortDate(row.date_panne)}</span><small>{localisationName(row.unite,{withSite:true})}</small></span></button>;})}</div>
      :<div className="dashboardEmpty"><ClipboardList/><strong>Aucune panne récente à afficher</strong><span>Les nouvelles déclarations apparaîtront ici.</span></div>}
    </article>

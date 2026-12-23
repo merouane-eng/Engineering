@@ -47,8 +47,8 @@ export default function QrPrintPanel({ machines }) {
     <div className="qr-toolbar">
       <label>Groupe<select value={f.group} onChange={e => set({ group: e.target.value, unit: "", zone: "" })}><option value="">Tous les groupes</option>{groups.map(gr => <option key={gr.id} value={gr.id}>{gr.label}</option>)}</select></label>
       <label>Localisation<select value={f.unit} onChange={e => set({ unit: e.target.value, zone: "" })}><option value="">Toutes</option><LocalisationOptions codes={f.group ? units.filter(u => localisationGroup(u).id === f.group) : units} /></select></label>
-      <label>Zone<select value={f.zone} onChange={e => set({ zone: e.target.value })}><option value="">Toutes les zones</option>{zones.map(z => <option key={z}>{z}</option>)}</select></label>
-      {depts.length > 1 && <label>Département<select value={f.dept} onChange={e => set({ dept: e.target.value })}><option value="">Tous</option>{depts.map(d => <option key={d}>{d}</option>)}</select></label>}
+      <label>Zone<select value={f.zone} onChange={e => set({ zone: e.target.value })}><option value="">Toutes les zones</option>{zones.map(z => <option key={z} value={z}>{z}</option>)}</select></label>
+      {depts.length > 1 && <label>Département<select value={f.dept} onChange={e => set({ dept: e.target.value })}><option value="">Tous</option>{depts.map(d => <option key={d} value={d}>{d}</option>)}</select></label>}
       <label>État<select value={f.etat} onChange={e => set({ etat: e.target.value })}><option value="actives">En service</option><option value="inactives">Inactives</option><option value="toutes">Toutes</option></select></label>
       <label className="qr-search">Recherche<span><Search /><input value={f.q} onChange={e => set({ q: e.target.value })} placeholder="TAG, désignation, marque…" /></span></label>
     </div>

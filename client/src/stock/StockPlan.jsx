@@ -213,7 +213,7 @@ function PlaceForm({api,magasin,list,initial,onClose,onDone}){
     {err&&<Notice message={{err}}/>}
     <div className="stk-form">
       <Field label="Code"><input value={d.code||""} disabled={Boolean(d.id)} onChange={e=>set("code",e.target.value.toUpperCase())} required maxLength={40} placeholder="ex. A-01"/></Field>
-      <Field label="Type"><select value={d.type||"Rayonnage"} onChange={e=>set("type",e.target.value)}>{PLACE_TYPES.map(t=><option key={t}>{t}</option>)}</select></Field>
+      <Field label="Type"><select value={d.type||"Rayonnage"} onChange={e=>set("type",e.target.value)}>{PLACE_TYPES.map(t=><option key={t} value={t}>{t}</option>)}</select></Field>
       <Field label="Description" full><input value={d.nom||""} onChange={e=>set("nom",e.target.value)} maxLength={120} placeholder="Allée A, étagère 1, niveau 3"/></Field>
       <Field label="Largeur (cases)"><input type="number" min="1" max="40" value={d.largeur||1} onChange={e=>set("largeur",e.target.value)}/></Field>
       <Field label="Hauteur (cases)"><input type="number" min="1" max="40" value={d.hauteur||1} onChange={e=>set("hauteur",e.target.value)}/></Field>

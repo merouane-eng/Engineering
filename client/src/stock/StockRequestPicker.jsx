@@ -42,7 +42,7 @@ export default function StockRequestPicker({api,machine,value,onChange}){
         <button type="button" className="stk-icon" aria-label={"Retirer "+p.reference} onClick={()=>set({lignes:v.lignes.filter((_,j)=>j!==i)})}><Trash2/></button></div>;})}</div>}
     {v.lignes.length>0&&<div className="stk-reqOptions">
       {modes.length>1&&<div className="stk-seg" role="radiogroup" aria-label="Traitement de la demande">{modes.map(([m,l,Icon])=><button key={m} type="button" role="radio" aria-checked={v.mode===m} className={v.mode===m?"active":""} onClick={()=>set({mode:m})}><Icon/>{l}</button>)}</div>}
-      <label className="stk-inlineField">Priorité<select value={v.priorite} onChange={e=>set({priorite:e.target.value})}><option>Urgente</option><option>Normale</option><option>Basse</option></select></label>
+      <label className="stk-inlineField">Priorité<select value={v.priorite} onChange={e=>set({priorite:e.target.value})}><option value="Urgente">Urgente</option><option value="Normale">Normale</option><option value="Basse">Basse</option></select></label>
       <p className="stk-meta">{mode[3]} Si le stock est insuffisant, seule la partie disponible est sortie. Les pièces sorties s'ajoutent à l'historique de la machine.</p>
     </div>}
     </>}

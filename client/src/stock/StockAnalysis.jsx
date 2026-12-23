@@ -3,6 +3,7 @@ import React,{useEffect,useState} from "react";
 import {Search,Wand2,RotateCcw,FileSpreadsheet} from "lucide-react";
 import {fmt,dateOnly,matches,Notice} from "./stockShared.jsx";
 import {SANTE} from "./StockDashboard.jsx";
+import {translateText} from "../i18nLookup.js";
 import {useRowLimit,RowLimitBar} from "../table/RowLimit.jsx";
 
 export function StockAnalysis({api,ctx,openPiece,reloadPieces}){
@@ -18,8 +19,8 @@ export function StockAnalysis({api,ctx,openPiece,reloadPieces}){
     setMsg({ok:"Stock minimum de "+r.reference+" mis à jour : "+r.min_suggere+"."});load();reloadPieces?.();}catch(e){setMsg({err:e.message});}};
   const exportCsv=()=>{
     const head=["Référence","Désignation","Catégorie","Classe","Santé","Disponible","Conso 90 j","Conso/jour","Couverture (j)","Rupture estimée","Stock minimum","Min suggéré","À réapprovisionner"];
-    const rows=list.map(r=>[r.reference,r.designation,r.categorie,r.classe,SANTE[r.sante][0],r.disponible,r.conso_90j,r.conso_jour,r.couverture_jours??"",r.date_rupture||"",r.stock_min,r.min_suggere??"",r.a_reapprovisionner]);
-    const csv="﻿"+[head,...rows].map(l=>l.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(";")).join("\n");
+    const rows=list.map(r=>[r.reference,r.designation,r.categorie,r.classe,translateText(SANTE[r.sante][0]),r.disponible,r.conso_90j,r.conso_jour,r.couverture_jours??"",r.date_rupture||"",r.stock_min,r.min_suggere??"",r.a_reapprovisionner]);
+    const csv="﻿"+[head.map(translateText),...rows].map(l=>l.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(";")).join("\n");
     const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download="Analyse_stock_"+new Date().toISOString().slice(0,10)+".csv";a.click();};
   return <section className="stk-panel">
     <div className="stk-toolbar wrap">

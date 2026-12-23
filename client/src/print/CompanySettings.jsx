@@ -3,6 +3,7 @@
 import React,{useEffect,useRef,useState} from "react";
 import {Building2,Upload,Trash2,Save,ImageIcon,RotateCcw} from "lucide-react";
 import {loadCompany,saveCompany} from "./printDocs.js";
+import {uiLocale} from "../projects/projectI18n.js";
 import "./print.css";
 
 const EMPTY={nom:"",activite:"",adresse:"",ville:"",pays:"",telephone:"",email:"",site_web:"",registre_commerce:"",nif:"",nis:"",article_imposition:"",pied_de_page:"",couleur:"#0f4c81",logo:""};
@@ -86,7 +87,7 @@ export default function CompanySettings(){
     </div>
     {msg&&<div className={"co-msg"+(msg.err?" err":"")} role="status">{msg.err||msg.ok}</div>}
     <div className="co-actions">
-      {meta?.le&&<span className="co-meta">Dernière modification : {new Date(meta.le).toLocaleString("fr-FR")}{meta.par?" · "+meta.par:""}</span>}
+      {meta?.le&&<span className="co-meta">Dernière modification : {new Date(meta.le).toLocaleString(uiLocale())}{meta.par?" · "+meta.par:""}</span>}
       <button type="button" disabled={!dirty||busy} onClick={()=>{setForm(saved);setMsg(null);}}><RotateCcw/> Annuler les changements</button>
       <button type="submit" className="primary" disabled={!dirty||busy}><Save size={16}/> {busy?"Enregistrement…":"Enregistrer"}</button>
     </div>
@@ -101,6 +102,6 @@ export function CompanyPrintBand(){
   const contact=[c.adresse,c.ville,c.telephone,c.email].filter(Boolean).join(" · ");
   return <div className="co-printBand" aria-hidden="true" style={{"--co-ac":/^#[0-9a-fA-F]{6}$/.test(c.couleur||"")?c.couleur:"#0f4c81"}}>
     <div className="co-pbBrand">{c.logo&&<img src={c.logo} alt=""/>}<div><strong>{c.nom}</strong>{c.activite&&<span>{c.activite}</span>}{contact&&<small>{contact}</small>}</div></div>
-    <small>{new Date().toLocaleString("fr-FR")}</small>
+    <small>{new Date().toLocaleString(uiLocale())}</small>
   </div>;
 }

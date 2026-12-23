@@ -135,7 +135,7 @@ export function BonForm({api,ctx,pieces,initial,onClose,onDone}){
       <Field label="Objet (utilisation prévue)" full><input value={d.objet} onChange={e=>setD({...d,objet:e.target.value})} required maxLength={300} placeholder="ex. Remplacement préventif des roulements du convoyeur"/></Field>
       <Field label="Machine (facultatif)"><input list="stk-bon-machines" value={d.machine_tag} onChange={e=>setD({...d,machine_tag:e.target.value})} placeholder="TAG"/>
         <datalist id="stk-bon-machines">{ctx.machines.map(m=><option key={m.tag} value={m.tag}>{m.designation}</option>)}</datalist></Field>
-      <Field label="Priorité"><select value={d.priorite} onChange={e=>setD({...d,priorite:e.target.value})}><option>Urgente</option><option>Normale</option><option>Basse</option></select></Field>
+      <Field label="Priorité"><select value={d.priorite} onChange={e=>setD({...d,priorite:e.target.value})}><option value="Urgente">Urgente</option><option value="Normale">Normale</option><option value="Basse">Basse</option></select></Field>
       <Field label="Besoin le (facultatif)"><input type="date" value={d.date_besoin} onChange={e=>setD({...d,date_besoin:e.target.value})}/></Field>
       <Field label="Commentaire (facultatif)"><input value={d.commentaire} onChange={e=>setD({...d,commentaire:e.target.value})} maxLength={500}/></Field>
     </div>

@@ -83,7 +83,7 @@ export default function Reports({options}){
     </Card>
     {state.report&&<ReportPreview report={state.report}/>}
     <Card title={t("Historique des analyses IA & audit","AI analysis history & audit trail")} actions={<>
-      <select value={hist.type} onChange={e=>setHist({...hist,type:e.target.value})}><option value="">{t("Tous types","All types")}</option>{["assistant","causes","repetitives","risque","rapport"].map(x=><option key={x}>{x}</option>)}</select>
+      <select value={hist.type} onChange={e=>setHist({...hist,type:e.target.value})}><option value="">{t("Tous types","All types")}</option>{["assistant","causes","repetitives","risque","rapport"].map(x=><option key={x} value={x}>{x}</option>)}</select>
       <select value={hist.statut} onChange={e=>setHist({...hist,statut:e.target.value})}><option value="">{t("Toutes validations","All validations")}</option>{Object.entries(VALID).map(([k,v])=><option key={k} value={k}>{t(v[0],v[1])}</option>)}</select>
       <label className="check"><input type="checkbox" checked={hist.archives==="1"} onChange={e=>setHist({...hist,archives:e.target.checked?"1":""})}/>{t("Archives","Archives")}</label>
       {cmp.length===2&&<button type="button" className="aimi-btn xs" onClick={()=>setShowCmp(true)}><GitCompare/>{t("Comparer","Compare")}</button>}

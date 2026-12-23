@@ -1000,11 +1000,11 @@ export const STOCK_PATTERNS = [
   [/^dispo (\d+)$/i, n => "avail. " + n],
   [/^(\d+) emplacement\(s\) sur le plan$/i, n => n + " location(s) on the layout"],
   [/^(\d+) sous-catégorie\(s\)$/i, n => n + " subcategory(ies)"],
-  [/^Sélectionner (.+)$/i, v => "Select " + v],
-  [/^Désélectionner (.+)$/i, v => "Deselect " + v],
+  [/^Sélectionner (.+)$/i, (v, say) => "Select " + say(v)],
+  [/^Désélectionner (.+)$/i, (v, say) => "Deselect " + say(v)],
   [/^Ajouter une sous-catégorie à (.+)$/i, v => "Add a subcategory to " + v],
-  [/^Désactiver (.+)$/i, v => "Deactivate " + v],
-  [/^Réactiver (.+)$/i, v => "Reactivate " + v],
-  [/^Renommer (.+)$/i, v => "Rename " + v],
+  [/^Désactiver (.+)$/i, (v, say) => "Deactivate " + say(v)],
+  [/^Réactiver (.+)$/i, (v, say) => "Reactivate " + say(v)],
+  [/^Renommer (.+)$/i, (v, say) => "Rename " + say(v)],
   [/^(Mini|Petite|Moyenne|Grande|Très grande) · (\d+) par page(.*)$/i, (t, n, rest) => ({ "Mini": "Mini", "Petite": "Small", "Moyenne": "Medium", "Grande": "Large", "Très grande": "Extra large" }[t] || t) + " · " + n + " per page" + rest]
 ];

@@ -175,7 +175,7 @@ export default function MachineScan({ tag, user, api, onClose, onNavigate }) {
         {openWo.length > 0 && <p className="ms-note crit">{openWo.length} WO ouvert(s) en haut de la liste.</p>}
         {pannes.length ? <div className="ms-rows">{[...openWo, ...pannes.filter(p => isClosedPanne(p.statut))].slice(0, 60).map(p => <div key={p.id} className={isClosedPanne(p.statut) ? "" : "open"}>
           <span className="ms-date red"><b>{dfr(p.date_debut).slice(0, 5)}</b><small>{String(p.date_debut || "").slice(0, 4)}</small></span>
-          <div><b>{p.probleme || "Panne"}</b><small>{[p.wo, p.technicien, p.downtime ? "arrêt " + minutes(p.downtime) : "", p.pieces_consommees && "pièces : " + p.pieces_consommees].filter(Boolean).join(" · ")}</small></div>
+          <div>{p.probleme ? <b data-i18n-skip="">{p.probleme}</b> : <b>Panne</b>}<small>{[p.wo, p.technicien, p.downtime ? "arrêt " + minutes(p.downtime) : "", p.pieces_consommees && "pièces : " + p.pieces_consommees].filter(Boolean).join(" · ")}</small></div>
           {isClosedPanne(p.statut) ? <em className="ms-tag ok">Clôturé</em> : <em className="ms-tag crit">Ouvert</em>}
           {p.wo && <button type="button" className="ms-icon" aria-label={"Ouvrir " + p.wo + " dans la liste des pannes"} onClick={() => onNavigate("liste", { query: p.wo, label: "WO " + p.wo })}><ChevronRight /></button>}
         </div>)}</div> : <p className="ms-empty"><Activity />Aucune panne enregistrée pour cette machine.</p>}

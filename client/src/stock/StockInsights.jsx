@@ -2,6 +2,7 @@
 import React,{useEffect,useState} from "react";
 import {BellRing,FileSpreadsheet,Printer,Plus,Tags,Ruler,ScrollText,AlertTriangle,Gauge,Coins,RefreshCw,ShieldCheck,Search,X,ChevronDown,ChevronUp} from "lucide-react";
 import {fmt,dateTime,Badge,Notice,Field,download,critLabel} from "./stockShared.jsx";
+import {uiLocale} from "../projects/projectI18n.js";
 import {printStockReport} from "./stockReportPrint.js";
 import {useRowLimit,RowLimitBar} from "../table/RowLimit.jsx";
 
@@ -76,7 +77,7 @@ export function Reports({api}){
     </div>
     {err&&<Notice message={{err}}/>}
     {loading||!data?<div className="stk-skel tall"/>:<>
-      <h3 className="stk-reportTitle">{data.titre}<small>SOPHAL GMAO · {new Date().toLocaleString("fr-FR")} · {data.lignes.length} ligne(s)</small></h3>
+      <h3 className="stk-reportTitle">{data.titre}<small>SOPHAL GMAO · {new Date().toLocaleString(uiLocale())} · {data.lignes.length} ligne(s)</small></h3>
       {!data.lignes.length?<div className="stk-empty">Aucune donnée pour ce rapport.</div>:
       <div className="tableWrap stk-table"><table><thead><tr>{data.colonnes.map(c=><th key={c}>{c}</th>)}</tr></thead>
         <tbody>{data.lignes.slice(0,1500).map((r,i)=><tr key={i}>{r.map((c,j)=><td key={j} className={typeof c==="number"?"num":""}>{typeof c==="number"?fmt(c):c}</td>)}</tr>)}</tbody></table></div>}
@@ -145,7 +146,7 @@ export function StockSettings({api,ctx,reloadCtx,go}){
       <div className="stk-setInfo"><ShieldCheck/><p>Les droits se règlent dans <strong>Paramètres › Autorisations</strong>, lignes « Stock — … » (par rôle, poste ou personne). Les opérations sur un magasin demandent en plus qu'il soit affecté à une de vos unités, ou que vous en soyez responsable ou magasinier.</p></div>
       {audit&&<article className="stk-setCard stk-journal"><div className="stk-setHead"><ScrollText/><div><h4>Journal des opérations sensibles</h4><small>{audit.length} opération(s) enregistrée(s)</small></div></div>
         <div className="stk-journalTools"><div className="stk-search"><Search/><input value={aq} onChange={e=>setAq(e.target.value)} placeholder="Action, utilisateur, n°…" aria-label="Chercher dans le journal"/></div>
-          <select value={af} onChange={e=>setAf(e.target.value)} aria-label="Type d'opération"><option value="">Toutes les opérations</option>{["Catalogue","Demandes","Mouvements","Magasins","Fournisseurs","Paramètres"].map(f=><option key={f}>{f}</option>)}</select></div>
+          <select value={af} onChange={e=>setAf(e.target.value)} aria-label="Type d'opération"><option value="">Toutes les opérations</option>{["Catalogue","Demandes","Mouvements","Magasins","Fournisseurs","Paramètres"].map(f=><option key={f} value={f}>{f}</option>)}</select></div>
         {!auditRows.length?<div className="stk-empty">Aucune opération.</div>:<><RowLimitBar state={auditLimit} unit="opération(s)"/>
           <ol className={"stk-journalList"+(auditLimit.expanded?" rl-scroll":"")}>{auditLimit.visible.map(a=><li key={a.id}>
             <span className={"stk-journalDot fam-"+auditFamille(a.action).toLowerCase()} aria-hidden="true"/>
@@ -174,13 +175,13 @@ function RateSettings({api,canEdit,onSaved,onError}){
   useEffect(()=>{load();},[]);
   const save=async(devise,body,ok)=>{setBusy(true);try{setD(await api("/api/stock/taux/"+devise,{method:"PUT",body:JSON.stringify(body)}));setEdit(x=>({...x,[devise]:""}));onSaved(ok);}
     catch(e){onError(e.message);}finally{setBusy(false);}};
-  const when=x=>x?new Date(x).toLocaleString("fr-FR",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}):"—";
+  const when=x=>x?new Date(x).toLocaleString(uiLocale(),{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}):"—";
   return <article className="stk-setCard">
     <div className="stk-setHead"><Coins/><div><h4>Taux de change</h4><small>Automatique : taux officiel, mis à jour toutes les 6 heures. Vous pouvez fixer votre propre taux.</small></div>
       <button type="button" className="stk-mini" onClick={()=>load(true)}><RefreshCw/> Actualiser</button></div>
     {!d?<p className="stk-meta">Chargement…</p>:<div className="stk-rates">
       {["USD","EUR"].map(c=>{const r=d.taux?.[c];return <div key={c} className="stk-rate">
-        <div className="stk-rateHead"><strong>1 {c==="USD"?"$":"€"} = {r?Number(r.taux).toLocaleString("fr-FR",{maximumFractionDigits:4})+" DA":"—"}</strong>
+        <div className="stk-rateHead"><strong>1 {c==="USD"?"$":"€"} = {r?Number(r.taux).toLocaleString(uiLocale(),{maximumFractionDigits:4})+" DA":"—"}</strong>
           {r&&<span className={"stk-badge "+(r.source==="manuel"?"warn":"info")}>{r.source==="manuel"?"Fixé à la main":"Automatique"}</span>}</div>
         <small>Mis à jour le {when(r?.maj_le)}{r?.source==="manuel"&&r.maj_par?" par "+r.maj_par:""}</small>
         {canEdit&&<form className="stk-inline" onSubmit={e=>{e.preventDefault();if(edit[c])save(c,{taux:edit[c]},"Taux "+c+" fixé.");}}>

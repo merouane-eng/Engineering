@@ -1,12 +1,13 @@
 // Tableau détaillé : tri par colonne, recherche, pagination et export CSV.
 import React,{useMemo,useState} from "react";
 import {ArrowDown,ArrowUp,ArrowUpDown,Download,Search} from "lucide-react";
+import {translateText} from "../i18nLookup.js";
 import {fmt} from "./charts.jsx";
 
 function csvValue(v){const s=String(v??"");return /^[=+\-@\t\r]/.test(s)?"'"+s:s;}
 export function downloadCSV(name,headers,rows){
  const esc=v=>'"'+csvValue(v).replaceAll('"','""')+'"';
- const content="﻿"+[headers,...rows].map(r=>r.map(esc).join(";")).join("\r\n");
+ const content="﻿"+[headers.map(translateText),...rows].map(r=>r.map(esc).join(";")).join("\r\n");
  const url=URL.createObjectURL(new Blob([content],{type:"text/csv;charset=utf-8"}));
  const a=document.createElement("a");a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
  setTimeout(()=>URL.revokeObjectURL(url),1500);

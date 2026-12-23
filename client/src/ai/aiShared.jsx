@@ -84,13 +84,13 @@ export function Filters({filters,setFilters,options,show=["site","unite","machin
   return <div className={"aimi-filterbar "+(open?"open":"")}>
     <button type="button" className="aimi-filter-toggle" aria-expanded={open} onClick={()=>setOpen(v=>!v)}><SlidersHorizontal/><span>{t("Filtres","Filters")}</span>{active>0&&<em>{active}</em>}<ChevronDown className="chev"/></button>
     <div className="aimi-filters">
-    {show.includes("site")&&<label><span>Site</span><select value={f.site||""} onChange={e=>set("site",e.target.value)}><option value="">{t("Tous","All")}</option>{(o.sites||[]).map(s=><option key={s}>{s}</option>)}</select></label>}
-    {show.includes("unite")&&<label><span>{t("Unité","Unit")}</span><select value={f.unite||""} onChange={e=>set("unite",e.target.value)}><option value="">{t("Toutes","All")}</option>{unites.map(u=><option key={u}>{u}</option>)}</select></label>}
+    {show.includes("site")&&<label><span>Site</span><select value={f.site||""} onChange={e=>set("site",e.target.value)}><option value="">{t("Tous","All")}</option>{(o.sites||[]).map(s=><option key={s} value={s}>{s}</option>)}</select></label>}
+    {show.includes("unite")&&<label><span>{t("Unité","Unit")}</span><select value={f.unite||""} onChange={e=>set("unite",e.target.value)}><option value="">{t("Toutes","All")}</option>{unites.map(u=><option key={u} value={u}>{u}</option>)}</select></label>}
     {show.includes("machine")&&<label className="wide"><span>{t("Équipement","Equipment")}</span><select value={f.machine||""} onChange={e=>set("machine",e.target.value)}><option value="">{t("Tous","All")}</option>{machines.map(m=><option key={m.tag} value={m.tag}>{m.tag} — {m.designation}</option>)}</select></label>}
     {show.includes("start")&&<label><span>{t("Du","From")}</span><input type="date" value={f.start||""} onChange={e=>set("start",e.target.value)}/></label>}
     {show.includes("end")&&<label><span>{t("Au","To")}</span><input type="date" value={f.end||""} onChange={e=>set("end",e.target.value)}/></label>}
     {show.includes("type")&&<label><span>{t("Type de panne","Failure type")}</span><select value={f.type||""} onChange={e=>set("type",e.target.value)}><option value="">{t("Tous","All")}</option>{(o.types||[]).map(x=><option key={x.id} value={x.id}>{x.label} ({x.n})</option>)}</select></label>}
-    {show.includes("criticite")&&<label><span>{t("Criticité","Criticality")}</span><select value={f.criticite||""} onChange={e=>set("criticite",e.target.value)}><option value="">{t("Toutes","All")}</option>{["LOW","MEDIUM","HIGH","CRITICAL"].map(x=><option key={x}>{x}</option>)}</select></label>}
+    {show.includes("criticite")&&<label><span>{t("Criticité","Criticality")}</span><select value={f.criticite||""} onChange={e=>set("criticite",e.target.value)}><option value="">{t("Toutes","All")}</option>{["LOW","MEDIUM","HIGH","CRITICAL"].map(x=><option key={x} value={x}>{x}</option>)}</select></label>}
     {active>0&&<button type="button" className="aimi-link" onClick={()=>setFilters({})}>{t("Effacer","Clear")}</button>}
   </div></div>;
 }

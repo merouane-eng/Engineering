@@ -1,5 +1,7 @@
 // Planches A4 d'étiquettes QR (machines et pièces), ouvertes dans une fenêtre dédiée :
 // dimensions fixes en millimètres, QR toujours carré et net, une page A4 = un bloc (pas de coupure).
+import { translateText } from "../i18nLookup.js";
+import { uiLang } from "../projects/projectI18n.js";
 import { openPrintWindow, loadCompany, esc } from "../print/printDocs.js";
 
 const PAGE = { w: 210, h: 297, margin: 8, gap: 3 };
@@ -61,7 +63,7 @@ const machineLabel = (it, company, logo) => `<div class="lbl">
   <div class="qr"><img src="${it.qr}" alt=""/></div>
   <div class="tx"><div class="code">${esc(it.code)}</div>${it.name ? `<div class="name">${esc(it.name)}</div>` : ""}${it.meta ? `<div class="meta">${esc(it.meta)}</div>` : ""}</div></div>`;
 const partLabel = it => `<div class="lbl">
-  <div class="hd"><span class="kind">Pièce de rechange</span></div>
+  <div class="hd"><span class="kind">${esc(translateText("Pièce de rechange"))}</span></div>
   <div class="qr"><img src="${it.qr}" alt=""/></div>
   <div class="tx"><div class="code">${esc(it.code)}</div>${it.name ? `<div class="name">${esc(it.name)}</div>` : ""}${it.meta ? `<div class="meta">${esc(it.meta)}</div>` : ""}</div></div>`;
 
@@ -81,9 +83,10 @@ export async function printQrLabels({ kind = "machine", items, qrFor, size = "me
     for (let i = 0; i < cells.length; i += g.perPage) pages.push(cells.slice(i, i + g.perPage));
     const body = pages.map(p => `<section class="page">${p.map(it => !it ? `<div class="lbl blank"></div>` : kind === "machine" ? machineLabel(it, company, company.logo) : partLabel(it)).join("")}</section>`).join("");
     const label = items.length + " étiquette(s)" + (n > 1 ? " × " + n : "") + " · " + pages.length + " page(s) A4 · " + (LABEL_SIZES[size]?.label || "");
+    const heading = translateText(title || "Étiquettes QR");
     w.document.open();
-    w.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title || "Étiquettes QR")}</title><style>${css(g, kind)}</style></head><body>
-      <div class="toolbar"><span>${esc(label)}</span><button type="button" onclick="window.print()">Imprimer / PDF</button><button type="button" class="alt" onclick="window.close()">Fermer</button></div>
+    w.document.write(`<!doctype html><html lang="${uiLang()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(heading)}</title><style>${css(g, kind)}</style></head><body>
+      <div class="toolbar"><span>${esc(translateText(label))}</span><button type="button" onclick="window.print()">${esc(translateText("Imprimer / PDF"))}</button><button type="button" class="alt" onclick="window.close()">${esc(translateText("Fermer"))}</button></div>
       ${body}
       <script>window.addEventListener("load",function(){Promise.all([].slice.call(document.images).map(function(i){return i.complete?0:new Promise(function(r){i.onload=i.onerror=r;});})).then(function(){setTimeout(function(){window.print();},300);});});</` + `script></body></html>`);
     w.document.close();

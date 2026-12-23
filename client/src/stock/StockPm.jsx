@@ -29,7 +29,7 @@ function Upcoming({api,ctx,openPiece}){
   return <>
     <div className="stk-toolbar wrap">
       <div className="stk-search"><Search/><input placeholder="Machine, fréquence, pièce…" value={q} onChange={e=>setQ(e.target.value)}/></div>
-      <select value={statut} onChange={e=>setStatut(e.target.value)}><option value="">Tous les statuts</option>{["Non couverte","Partielle","Couverte","Réservée","Réservée partiellement"].map(s=><option key={s}>{s}</option>)}</select>
+      <select value={statut} onChange={e=>setStatut(e.target.value)}><option value="">Tous les statuts</option>{["Non couverte","Partielle","Couverte","Réservée","Réservée partiellement"].map(s=><option key={s} value={s}>{s}</option>)}</select>
     </div>
     <div className="stk-flow"><span>1. Un kit de pièces est défini par machine (et fréquence)</span><span>2. Le stock est alloué aux PM par ordre de date</span><span>3. À la réalisation, seule la consommation réelle est déduite</span></div>
     <Notice message={msg} onClose={()=>setMsg(null)}/>
@@ -74,7 +74,7 @@ function Kits({api,ctx,pieces}){
             :<div className="stk-empty">Aucune pièce dans le kit de cette machine.</div>}
           {canEdit&&<form className="stk-kitForm" onSubmit={e=>{e.preventDefault();save();}}>
             <PieceSelect pieces={sorted.filter(p=>p.actif!==false)} value={d.piece_id} onChange={v=>setD({...d,piece_id:v})} required placeholder="Pièce (compatibles en premier)…"/>
-            <select value={d.frequence} onChange={e=>setD({...d,frequence:e.target.value})}><option value="">Toutes les fréquences</option>{freqs.map(f=><option key={f}>{f}</option>)}</select>
+            <select value={d.frequence} onChange={e=>setD({...d,frequence:e.target.value})}><option value="">Toutes les fréquences</option>{freqs.map(f=><option key={f} value={f}>{f}</option>)}</select>
             <input type="number" min="0.01" step="any" value={d.quantite} onChange={e=>setD({...d,quantite:e.target.value})} aria-label="Quantité" required/>
             <button type="submit" className="primary"><Plus/> Ajouter au kit</button></form>}
           {compat.length>0&&<p className="stk-meta">Pièces compatibles avec {machine} : {compat.map(c=>c.reference).join(", ")}</p>}

@@ -19,7 +19,7 @@ export function Requests({api,ctx,pieces,preset,openPiece,panneId=null,locked=fa
     <div className="stk-toolbar">
       {!panneId&&<div className="stk-search"><Search/><input placeholder="N°, WO, machine, pièce, demandeur…" value={q} onChange={e=>setQ(e.target.value)}/></div>}
       {!panneId&&<select value={origine} onChange={e=>setOrigine(e.target.value)}><option value="">WO et PM</option><option value="WO">Demandes WO</option><option value="PM">Réservations PM</option></select>}
-      {!panneId&&<select value={statut} onChange={e=>setStatut(e.target.value)}><option value="">Tous les statuts</option>{["En attente","Validée","Rejetée","Clôturée","Annulée"].map(s=><option key={s}>{s}</option>)}</select>}
+      {!panneId&&<select value={statut} onChange={e=>setStatut(e.target.value)}><option value="">Tous les statuts</option>{["En attente","Validée","Rejetée","Clôturée","Annulée"].map(s=><option key={s} value={s}>{s}</option>)}</select>}
       {ctx.droits.stock.create&&!locked&&<button type="button" className="primary" onClick={()=>setCreating(panneId?{panne_id:panneId}:{})}><Plus/> {panneId?"Demander des pièces":"Nouvelle demande"}</button>}
     </div>
     {!panneId&&<div className="stk-flow"><span>1. Le technicien demande</span><span>2. Le responsable valide</span><span>3. Le magasinier sort les pièces : elles quittent le stock</span></div>}
@@ -69,7 +69,7 @@ function RequestForm({api,ctx,pieces,initial,onClose,onDone}){
       <span className="stk-avail">{p?"Dispo "+fmt(p.disponible):""}</span>
       <button type="button" className="stk-icon" aria-label="Retirer" onClick={()=>setLines(lines.filter((_,j)=>j!==i))}><Trash2/></button></div>;})}
       <button type="button" className="stk-ghost" onClick={()=>setLines([...lines,{piece_id:"",quantite:1}])}><Plus/> Ajouter une pièce</button></div>
-    <Field label="Priorité"><select value={priorite} onChange={e=>setPriorite(e.target.value)}><option>Urgente</option><option>Normale</option><option>Basse</option></select></Field>
+    <Field label="Priorité"><select value={priorite} onChange={e=>setPriorite(e.target.value)}><option value="Urgente">Urgente</option><option value="Normale">Normale</option><option value="Basse">Basse</option></select></Field>
     <Field label="Commentaire" full><textarea rows={2} value={commentaire} onChange={e=>setCommentaire(e.target.value)}/></Field>
   </Modal>;
 }
@@ -112,7 +112,7 @@ export function Transfers({api,ctx,pieces}){
   const run=async(path,body,ok)=>{try{await api(path,{method:"POST",body:JSON.stringify(body||{})});setMsg({ok});setStep(null);load();}catch(e){setMsg({err:e.message});}};
   const list=rows.filter(t=>!statut||t.statut===statut);
   return <section className="stk-panel">
-    <div className="stk-toolbar"><select value={statut} onChange={e=>setStatut(e.target.value)}><option value="">Tous les statuts</option>{["Brouillon","En attente de validation","Approuvé","En transit","Partiellement reçu","Reçu","Annulé"].map(s=><option key={s}>{s}</option>)}</select>
+    <div className="stk-toolbar"><select value={statut} onChange={e=>setStatut(e.target.value)}><option value="">Tous les statuts</option>{["Brouillon","En attente de validation","Approuvé","En transit","Partiellement reçu","Reçu","Annulé"].map(s=><option key={s} value={s}>{s}</option>)}</select>
       <ExcelTools api={api} sheet="transferts" exportOnly/>
       {ctx.droits.stock_transferts.create&&<button className="primary" type="button" onClick={()=>setCreating(true)}><Plus/> Nouveau transfert</button>}</div>
     <Notice message={msg} onClose={()=>setMsg(null)}/>

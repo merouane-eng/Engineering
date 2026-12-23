@@ -6,6 +6,7 @@ import {localisationName} from "../locationModel.js";
 import {UnitPicker} from "./UnitPicker.jsx";
 import {fmt,money,dateTime,matches,Modal,Badge,Notice,Field,ExcelTools,critLabel,CritOptions,CritPicker} from "./stockShared.jsx";
 import {DocumentsField,DocumentChips,uploadDocuments,abandonDocuments} from "./PartDocuments.jsx";
+import {uiLocale} from "../projects/projectI18n.js";
 import {partQrDataUrl,partUrl} from "../qr/qrModel.js";
 import {printQrLabels,LABEL_SIZES,sizeHint} from "../qr/qrLabels.js";
 import "../qr/qr.css";
@@ -109,7 +110,7 @@ export function PartsCatalogue({api,ctx,pieces,reloadPieces,openPiece}){
       <select value={cat} onChange={e=>setCat(e.target.value)}><option value="">Toutes catégories</option>{ctx.categories.filter(c=>!c.parent_id).map(c=><React.Fragment key={c.id}><option value={c.id}>{c.nom}</option>
         {ctx.categories.filter(x=>Number(x.parent_id)===c.id).map(x=><option key={x.id} value={x.id}>   └ {x.nom}</option>)}</React.Fragment>)}</select>
       <select value={crit} onChange={e=>setCrit(e.target.value)}><option value="">Toute criticité</option><CritOptions/></select>
-      <select value={etat} onChange={e=>setEtat(e.target.value)}><option value="">Tous les états</option><option>Disponible</option><option>Sous le minimum</option><option>Rupture</option></select>
+      <select value={etat} onChange={e=>setEtat(e.target.value)}><option value="">Tous les états</option><option value="Disponible">Disponible</option><option value="Sous le minimum">Sous le minimum</option><option value="Rupture">Rupture</option></select>
       <select value={unit} onChange={e=>setUnit(e.target.value)} aria-label="Unité"><option value="">Toutes unités</option><option value="-">Pièces communes</option>{units.map(u=><option key={u} value={u}>{unitName(u)}</option>)}</select>
       <select value={mag} onChange={e=>setMag(e.target.value)} aria-label="Magasin"><option value="">Tous magasins</option>{ctx.magasins.filter(m=>ctx.admin||ctx.mes_magasins.includes(m.id)).map(m=><option key={m.id} value={m.id}>{m.code}</option>)}</select>
       <select value={orig} onChange={e=>setOrig(e.target.value)} aria-label="Origine"><option value="">Locales et importées</option><option value="Locale">Locales</option><option value="Importée">Importées</option><option value="-">Origine non précisée</option></select>
@@ -392,7 +393,7 @@ export function PartDetail({api,ctx,id,reference,onClose,reloadPieces,onNavigate
     </div>
     <div className="stk-kpiRow"><div><span>Disponible</span><strong>{fmt(p.disponible)}</strong></div>
       <div><span>Stock minimum</span><strong>{fmt(p.stock_min)}</strong></div>{ctx.droits.stock_couts?.view&&<div><span>Prix unitaire</span><strong>{p.prix_unitaire!=null?money(p.prix_unitaire):"—"}</strong>
-        {p.devise&&p.devise!=="DZD"&&p.prix_devise!=null&&<small className="stk-fxNote">{Number(p.prix_devise).toLocaleString("fr-FR",{minimumFractionDigits:2})} {p.devise==="USD"?"$":"€"} × {Number(p.taux_change).toLocaleString("fr-FR")}</small>}</div>}</div>
+        {p.devise&&p.devise!=="DZD"&&p.prix_devise!=null&&<small className="stk-fxNote">{Number(p.prix_devise).toLocaleString(uiLocale(),{minimumFractionDigits:2})} {p.devise==="USD"?"$":"€"} × {Number(p.taux_change).toLocaleString(uiLocale())}</small>}</div>}</div>
     <div className="stk-subtabs" role="tablist">{[["stock","Stock par magasin"],["machines","Machines ("+p.machines.length+")"],["historique","Historique ("+p.mouvements.length+")"]].map(([k,l])=><button key={k} type="button" className={tab===k?"active":""} onClick={()=>setTab(k)}>{l}</button>)}</div>
     {tab==="stock"&&(p.stock.length?<div className="tableWrap stk-table"><table><thead><tr><th>Magasin</th><th>Emplacements</th><th className="num">Disponible</th></tr></thead>
       <tbody>{p.stock.map(s=><tr key={s.magasin_id}><td><strong>{s.code}</strong><small>{s.nom}</small></td><td>{s.emplacements.map((e,i)=><span key={i} className="stk-chip">{e.code} · {fmt(e.qte)}</span>)}</td><td className="num strong">{fmt(s.disponible)}</td></tr>)}</tbody></table></div>
@@ -425,7 +426,7 @@ export function PartScan({api,reference,onClose,onNavigate}){
 }
 
 const PAYS=["Algérie","Allemagne","France","Italie","Espagne","Suisse","Belgique","Pays-Bas","Royaume-Uni","Suède","Danemark","Autriche","Turquie","Chine","Inde","Japon","Corée du Sud","Taïwan","États-Unis","Canada","Tunisie","Maroc","Égypte","Émirats arabes unis"];
-const moneyIn=(v,c)=>Number(v).toLocaleString("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:2})+" "+(c==="DZD"?"DA":c==="USD"?"$":"€");
+const moneyIn=(v,c)=>Number(v).toLocaleString(uiLocale(),{minimumFractionDigits:2,maximumFractionDigits:2})+" "+(c==="DZD"?"DA":c==="USD"?"$":"€");
 // Prix : en DA, ou en dollar / euro converti automatiquement en DA au taux du jour (figé à l'enregistrement).
 function PriceFields({d,set,rates,initial}){
   const foreign=d.devise!=="DZD",r=rates?.taux?.[d.devise];
@@ -433,7 +434,7 @@ function PriceFields({d,set,rates,initial}){
   const rate=same&&!d.reconvertir?{taux:Number(initial.taux_change),maj_le:initial.taux_date,source:"enregistré"}:r;
   const pd=Number(String(d.prix_devise??"").replace(",","."));
   const conv=foreign&&rate&&d.prix_devise!==""&&pd>=0?Math.round(pd*rate.taux*100)/100:null;
-  const when=x=>x?new Date(x).toLocaleString("fr-FR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"";
+  const when=x=>x?new Date(x).toLocaleString(uiLocale(),{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"";
   return <>
     <Field label="Devise du prix"><select value={d.devise} onChange={e=>set("devise",e.target.value)}>
       <option value="DZD">Dinar algérien (DA)</option><option value="USD">Dollar américain ($)</option><option value="EUR">Euro (€)</option></select></Field>

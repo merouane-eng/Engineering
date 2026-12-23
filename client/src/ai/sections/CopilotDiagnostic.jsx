@@ -100,7 +100,7 @@ function ChecklistStep({d,readOnly,lead,run,api,reload}){
     <ol className="cop-checklist">{items.map(x=>{const tone=ITEM_STATUS.find(s=>s[0]===x.statut)?.[1]||"muted";return <li key={x.id} className={"st-"+tone}>
       <div className="cop-ck-main"><span className="cop-ck-num">{x.id}</span><div><p dir="auto">{x.texte}</p><small className="aimi-note">{x.categorie} · {x.origine}{x.base?.length?" · "+x.base.join(", "):""}</small></div></div>
       <div className="cop-ck-ctrl">
-        <select value={x.statut} disabled={readOnly} onChange={e=>upd(x.id,"statut",e.target.value)} aria-label={t("Statut","Status")}>{ITEM_STATUS.map(([s])=><option key={s}>{s}</option>)}</select>
+        <select value={x.statut} disabled={readOnly} onChange={e=>upd(x.id,"statut",e.target.value)} aria-label={t("Statut","Status")}>{ITEM_STATUS.map(([s])=><option key={s} value={s}>{s}</option>)}</select>
         <input value={x.note||""} disabled={readOnly} placeholder={t("Note / mesure","Note / reading")} onChange={e=>upd(x.id,"note",e.target.value)}/>
       </div></li>;})}</ol>}
     {!readOnly&&dirty&&<div className="aimi-actions-row"><button type="button" className="aimi-btn primary" onClick={()=>run("",{checklist:items.map(({id,statut,note})=>({id,statut,note}))},null,"PUT")}><Save/>{t("Enregistrer la checklist","Save checklist")}</button></div>}
@@ -122,7 +122,7 @@ function VerificationStep({d,readOnly,lead,run}){
       {F("tests",t("Tests réalisés","Tests performed"))}
       {F("resultats_tests",t("Résultats des tests","Test results"))}
       {F("anomalies_restantes",t("Anomalies restantes","Remaining anomalies"),1)}
-      <label><span>{t("État de l'équipement (déclaré)","Equipment state (declared)")}</span><select value={v.etat_equipement||""} disabled={readOnly} onChange={e=>setV(x=>({...x,etat_equipement:e.target.value}))}><option value="">—</option>{[t("En marche","Running"),t("En marche dégradée","Running degraded"),t("À l'arrêt","Stopped"),t("En attente de pièce","Waiting for part")].map(o=><option key={o}>{o}</option>)}</select></label>
+      <label><span>{t("État de l'équipement (déclaré)","Equipment state (declared)")}</span><select value={v.etat_equipement||""} disabled={readOnly} onChange={e=>setV(x=>({...x,etat_equipement:e.target.value}))}><option value="">—</option>{[t("En marche","Running"),t("En marche dégradée","Running degraded"),t("À l'arrêt","Stopped"),t("En attente de pièce","Waiting for part")].map(o=><option key={o} value={o}>{o}</option>)}</select></label>
       {F("suivi",t("Suivi recommandé","Recommended follow-up"))}
       <fieldset className="full cop-results"><legend>{t("Résultat de l'intervention","Intervention result")}</legend>{RESULTS.map(([r,tone])=><label key={r} className={"cop-res "+tone+(res===r?" on":"")}><input type="radio" name="res" value={r} checked={res===r} disabled={readOnly} onChange={()=>setRes(r)}/>{r}</label>)}</fieldset>
       {!readOnly&&<div className="cop-form-actions full"><button type="button" className="aimi-btn" onClick={()=>run("",{verification:v,resultat:res||null,etape:"verification"},null,"PUT")}><Save/>{t("Enregistrer","Save")}</button></div>}
