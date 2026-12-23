@@ -1,6 +1,8 @@
 // Compléments de traduction du module Stock (revue complète FR/EN du 22 déc 2026).
 // Les données saisies (noms de pièces, magasins, catégories, fournisseurs) ne sont pas traduites.
 export const STOCK_EN_MORE = {
+  // Cloche : suivi des demandes de sortie
+  "Demande de pièces à approuver":"Request to approve","Bon de sortie à servir":"Request to issue","Demande de pièces approuvée":"Request approved","Pièces prêtes / sorties du magasin":"Request issued","Demande de pièces refusée":"Request refused",
   "Référence mvt":"Mvt reference","Coût (DA)":"Cost (DA)","Prix unitaire (DA)":"Unit price (DA)",
   // Navigation et en-tête
   "Maintenance préventive": "Preventive maintenance",
@@ -496,6 +498,10 @@ const MONTHS = { "janv.":"Jan","févr.":"Feb","mars":"Mar","avr.":"Apr","mai":"M
 const SIZES = { "Mini":"Mini", "Petite":"Small", "Moyenne":"Medium", "Grande":"Large", "Très grande":"Extra large" };
 
 export const STOCK_PATTERNS_MORE = [
+  [/^URGENT — Demande de pièces à approuver$/, () => "URGENT — Request to approve"],
+  [/^URGENT — Bon de sortie à servir$/, () => "URGENT — Request to issue"],
+  [/^(BS-\S+) approuvée par (.*) : en attente du magasinier$/, (n, p) => n + " approved by " + p + ": waiting for the storekeeper"],
+  [/^(BS-\S+) servie par (.+)$/, (n, p) => n + " issued by " + (p === "le magasinier" ? "the storekeeper" : p)],
   [/^(janv\.|févr\.|mars|avr\.|mai|juin|juil\.|août|sept\.|oct\.|nov\.|déc\.)( .*)$/, (m, rest) => MONTHS[m] + rest],
   [/^Prix renseignés : (\d+) \/ (\d+) pièces$/, (a, b) => "Prices entered: " + a + " / " + b + " parts"],
   [/^(Mini|Petite|Moyenne|Grande|Très grande) · (\d+) par page(.*)$/, (s, n, rest) => SIZES[s] + " · " + n + " per page" + rest],
