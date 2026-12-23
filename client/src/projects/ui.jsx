@@ -60,7 +60,7 @@ export function Field({ label, required, hint, children, wide, error }) {
 export function PersonSelect({ people, value, onChange, placeholder = "— Non affecté —", disabled }) {
   return <select value={value || ""} onChange={e => onChange(e.target.value || null)} disabled={disabled}>
     <option value="">{placeholder}</option>
-    {people.map(p => <option key={p.id} value={p.id}>{p.nom}{p.fonction ? " — " + p.fonction : ""}</option>)}
+    {people.map(p => <option key={p.id} value={p.id}>{p.nom}{p.fonction ? " — " : ""}{p.fonction}</option>)}
   </select>;
 }
 

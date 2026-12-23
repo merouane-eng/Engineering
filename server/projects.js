@@ -6,6 +6,7 @@ import {makeMultiSheetXlsx} from "./excel.js";
 import {PROJECT_CATEGORIES,PROJECT_STATUSES,TASK_STATUSES,PRIORITIES,MILESTONE_STATUSES,EXPENSE_CATEGORIES,EXPENSE_STATUSES,RESOURCE_TYPES,
   RISK_STATUSES,ISSUE_STATUSES,ISSUE_TYPES,DOC_CATEGORIES,DEFAULT_STAGES,RECEPTION_TEMPLATE,DONE_TASK,CLOSED_PROJECT,
   projectKpis,projectDelayed,rollupTasks,createsCycle,riskLevel,labelOf,addDays} from "../client/src/projects/projectModel.js";
+import {tr} from "../client/src/projects/projectI18n.js";
 
 const enc=encodeURIComponent;
 const ids=list=>list.map(v=>enc(String(v))).join(",");
@@ -662,6 +663,10 @@ export function registerProjectRoutes(app,{requireAuth,accessManager,supabaseReq
   });
 
   // ---------- Exports Excel ----------
+  // ?lang=en : onglets, en-têtes et libellés en anglais (les textes saisis par les utilisateurs restent tels quels).
+  const translator=req=>{const lang=req.query?.lang==="en"?"en":"fr",L=text=>tr(text,lang);
+    return {L,label:(list,value)=>L(labelOf(list,value)),translate:tabs=>tabs.map(t=>({...t,name:L(t.name),headers:t.headers.map(L)}))};};
+  const stageNames=async()=>new Map([...DEFAULT_STAGES,...(await db("prj_etapes","?select=code,libelle").catch(()=>[])).map(s=>[s.code,s.libelle])]);
   const sendXlsx=(res,name,tabs)=>{
     const file=name.normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^A-Za-z0-9_-]+/g,"_");
     res.setHeader("Content-Type","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
@@ -671,41 +676,41 @@ export function registerProjectRoutes(app,{requireAuth,accessManager,supabaseReq
   const personMap=async()=>new Map((await people()).map(p=>[p.id,p.nom]));
   app.get("/api/projets/export",requireAuth,need("view"),async(req,res)=>{
     try{
-      const day=today();
-      const [rows,names]=await Promise.all([db("prj_v_synthese","?select=*&order=reference.asc"),personMap()]);
+      const day=today(),{L,label,translate}=translator(req);
+      const [rows,names,stages]=await Promise.all([db("prj_v_synthese","?select=*&order=reference.asc"),personMap(),stageNames()]);
       const tasks=rows.length?await supabaseReadAll("prj_taches","?select="+LIGHT_TASK+"&projet_id=in.("+ids(rows.map(r=>r.id))+")"):[];
-      sendXlsx(res,"SOPHAL_APEX_Projets_"+day,[{name:"Portefeuille",headers:["Référence","Titre","Catégorie","Statut","Étape","Priorité","Chef de projet","Service","Unité","Début prévu","Fin prévue","Début réel","Fin réelle",
+      sendXlsx(res,(req.query?.lang==="en"?"SOPHAL_APEX_Projects_":"SOPHAL_APEX_Projets_")+day,translate([{name:"Portefeuille",headers:["Référence","Titre","Catégorie","Statut","Étape","Priorité","Chef de projet","Service","Unité","Début prévu","Fin prévue","Début réel","Fin réelle",
         "Avancement réel %","Avancement planifié %","SPI","CPI","Budget approuvé DA","Coût réel DA","Utilisation budget %","Tâches","Tâches en retard","En retard","Archivé"],
-        rows:rows.map(p=>{const k=projectKpis({project:p,tasks:tasks.filter(t=>t.projet_id===p.id),today:day});return [p.reference,p.titre,labelOf(PROJECT_CATEGORIES,p.categorie),labelOf(PROJECT_STATUSES,p.statut),p.etape,labelOf(PRIORITIES,p.priorite),
+        rows:rows.map(p=>{const k=projectKpis({project:p,tasks:tasks.filter(t=>t.projet_id===p.id),today:day});return [p.reference,p.titre,label(PROJECT_CATEGORIES,p.categorie),label(PROJECT_STATUSES,p.statut),L(stages.get(p.etape)||p.etape||""),label(PRIORITIES,p.priorite),
           names.get(p.chef_projet_id)||"",p.service||"",p.unite||"",p.debut_prevu||"",p.fin_prevue||"",p.debut_reel||"",p.fin_reelle||"",k.actual??"",k.planned??"",k.spi??"",k.cpi??"",
-          p.budget_approuve??p.budget_estime??"",p.cout_reel??0,k.budgetUse??"",p.nb_taches,p.nb_retard,projectDelayed(p,k,day)?"Oui":"Non",p.archive?"Oui":"Non"];})}]);
+          p.budget_approuve??p.budget_estime??"",p.cout_reel??0,k.budgetUse??"",p.nb_taches,p.nb_retard,projectDelayed(p,k,day)?L("Oui"):L("Non"),p.archive?L("Oui"):L("Non")];})}]));
     }catch(e){fail(res,e);}
   });
   app.get("/api/projets/:id(\\d+)/export",requireAuth,need("view"),async(req,res)=>{
     try{
-      const projet=await loadProject(req.params.id);
+      const projet=await loadProject(req.params.id),{L,label,translate}=translator(req);
       const q="?select=*&projet_id=eq."+projet.id;
-      const [taches,jalons,depenses,risques,problemes,reunions,ressources,names]=await Promise.all(
-        ["prj_taches","prj_jalons","prj_depenses","prj_risques","prj_problemes","prj_reunions","prj_ressources"].map(t=>db(t,q+"&order=id.asc")).concat([personMap()]));
+      const [taches,jalons,depenses,risques,problemes,reunions,ressources,names,stages]=await Promise.all(
+        ["prj_taches","prj_jalons","prj_depenses","prj_risques","prj_problemes","prj_reunions","prj_ressources"].map(t=>db(t,q+"&order=id.asc")).concat([personMap(),stageNames()]));
       const n=id=>names.get(id)||"";
       const cost=depenses.filter(d=>!["annule","prevu"].includes(d.statut)).reduce((s,d)=>s+Number(d.montant||0),0);
       const k=projectKpis({project:projet,tasks:taches,today:today(),actualCost:cost});
       const refOf=new Map(taches.map(t=>[t.id,t.reference]));
-      sendXlsx(res,projet.reference+"_"+projet.titre.slice(0,40),[
-        {name:"Synthèse",headers:["Indicateur","Valeur"],rows:[["Référence",projet.reference],["Titre",projet.titre],["Catégorie",labelOf(PROJECT_CATEGORIES,projet.categorie)],["Statut",labelOf(PROJECT_STATUSES,projet.statut)],
-          ["Étape",projet.etape],["Chef de projet",n(projet.chef_projet_id)],["Début prévu",projet.debut_prevu||""],["Fin prévue",projet.fin_prevue||""],["Avancement réel %",k.actual??""],["Avancement planifié %",k.planned??""],
+      sendXlsx(res,projet.reference+"_"+projet.titre.slice(0,40),translate([
+        {name:"Synthèse",headers:["Indicateur","Valeur"],rows:[["Référence",projet.reference],["Titre",projet.titre],["Catégorie",label(PROJECT_CATEGORIES,projet.categorie)],["Statut",label(PROJECT_STATUSES,projet.statut)],
+          ["Étape",L(stages.get(projet.etape)||projet.etape||"")],["Chef de projet",n(projet.chef_projet_id)],["Début prévu",projet.debut_prevu||""],["Fin prévue",projet.fin_prevue||""],["Avancement réel %",k.actual??""],["Avancement planifié %",k.planned??""],
           ["Écart de planning (points)",k.scheduleVariance??""],["SPI",k.spi??""],["CPI",k.cpi??""],["Budget (BAC) DA",k.bac],["Coût réel (AC) DA",k.ac],["Valeur acquise (EV) DA",k.ev??""],
-          ["Écart de coût (CV) DA",k.cv??""],["Écart de délai (SV) DA",k.sv??""],["Utilisation du budget %",k.budgetUse??""],["Tâches en retard %",k.overdueRate],["Tâches terminées à temps %",k.onTimeRate??""]]},
+          ["Écart de coût (CV) DA",k.cv??""],["Écart de délai (SV) DA",k.sv??""],["Utilisation du budget %",k.budgetUse??""],["Tâches en retard %",k.overdueRate],["Tâches terminées à temps %",k.onTimeRate??""]].map(([name,value])=>[L(name),value])},
         {name:"Tâches",headers:["Réf.","Tâche mère","Titre","Responsable","Début","Échéance","Priorité","Statut","Avancement %","Poids","Durée estimée h","Durée réelle h"],
-          rows:taches.map(t=>[t.reference,refOf.get(t.parent_id)||"",t.titre,n(t.responsable_id),t.debut||"",t.echeance||"",labelOf(PRIORITIES,t.priorite),labelOf(TASK_STATUSES,t.statut),t.avancement,t.poids,t.duree_estimee_h??"",t.duree_reelle_h??""])},
-        {name:"Jalons",headers:["Nom","Date prévue","Date réelle","Responsable","Statut","Validé par"],rows:jalons.map(j=>[j.nom,j.date_prevue,j.date_reelle||"",n(j.responsable_id),labelOf(MILESTONE_STATUSES,j.statut),j.valide_par||""])},
-        {name:"Budget",headers:["Date","Catégorie","Libellé","Montant DA","Statut","DA","BC","Fournisseur"],rows:depenses.map(d=>[d.date_depense,labelOf(EXPENSE_CATEGORIES,d.categorie),d.libelle,d.montant,labelOf(EXPENSE_STATUSES,d.statut),d.num_da||"",d.num_bc||"",d.fournisseur||""])},
+          rows:taches.map(t=>[t.reference,refOf.get(t.parent_id)||"",t.titre,n(t.responsable_id),t.debut||"",t.echeance||"",label(PRIORITIES,t.priorite),label(TASK_STATUSES,t.statut),t.avancement,t.poids,t.duree_estimee_h??"",t.duree_reelle_h??""])},
+        {name:"Jalons",headers:["Nom","Date prévue","Date réelle","Responsable","Statut","Validé par"],rows:jalons.map(j=>[j.nom,j.date_prevue,j.date_reelle||"",n(j.responsable_id),label(MILESTONE_STATUSES,j.statut),j.valide_par||""])},
+        {name:"Budget",headers:["Date","Catégorie","Libellé","Montant DA","Statut","DA","BC","Fournisseur"],rows:depenses.map(d=>[d.date_depense,label(EXPENSE_CATEGORIES,d.categorie),d.libelle,d.montant,label(EXPENSE_STATUSES,d.statut),d.num_da||"",d.num_bc||"",d.fournisseur||""])},
         {name:"Risques",headers:["Réf.","Description","Catégorie","Probabilité","Impact","Score","Plan d'atténuation","Responsable","Date cible","Statut"],
-          rows:risques.map(r=>[r.reference,r.description,r.categorie||"",r.probabilite,r.impact,r.probabilite*r.impact,r.plan_mitigation||"",n(r.responsable_id),r.date_cible||"",labelOf(RISK_STATUSES,r.statut)])},
-        {name:"Problèmes",headers:["Titre","Type","Gravité","Responsable","Créé le","Date cible","Statut","Résolution"],rows:problemes.map(p=>[p.titre,labelOf(ISSUE_TYPES,p.type_probleme),labelOf(PRIORITIES,p.gravite),n(p.responsable_id),String(p.created_at).slice(0,10),p.date_cible||"",labelOf(ISSUE_STATUSES,p.statut),p.resolution||""])},
+          rows:risques.map(r=>[r.reference,r.description,L(r.categorie||""),r.probabilite,r.impact,r.probabilite*r.impact,r.plan_mitigation||"",n(r.responsable_id),r.date_cible||"",label(RISK_STATUSES,r.statut)])},
+        {name:"Problèmes",headers:["Titre","Type","Gravité","Responsable","Créé le","Date cible","Statut","Résolution"],rows:problemes.map(p=>[p.titre,label(ISSUE_TYPES,p.type_probleme),label(PRIORITIES,p.gravite),n(p.responsable_id),String(p.created_at).slice(0,10),p.date_cible||"",label(ISSUE_STATUSES,p.statut),p.resolution||""])},
         {name:"Réunions",headers:["Titre","Date","Lieu","Participants","Ordre du jour","Décisions"],rows:reunions.map(r=>[r.titre,String(r.debut).slice(0,16).replace("T"," "),r.lieu||"",(r.participants||[]).map(n).join(", "),r.ordre_du_jour||"",r.decisions||""])},
-        {name:"Ressources",headers:["Type","Libellé","Machine","Quantité","Unité","Début","Fin","Coût estimé DA"],rows:ressources.map(r=>[labelOf(RESOURCE_TYPES,r.type_ressource),r.libelle,r.machine_tag||"",r.quantite??"",r.unite_mesure||"",r.debut||"",r.fin||"",r.cout_estime??""])}
-      ]);
+        {name:"Ressources",headers:["Type","Libellé","Machine","Quantité","Unité","Début","Fin","Coût estimé DA"],rows:ressources.map(r=>[label(RESOURCE_TYPES,r.type_ressource),r.libelle,r.machine_tag||"",r.quantite??"",r.unite_mesure||"",r.debut||"",r.fin||"",r.cout_estime??""])}
+      ]));
     }catch(e){fail(res,e);}
   });
 

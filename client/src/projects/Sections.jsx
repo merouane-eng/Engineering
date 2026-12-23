@@ -3,8 +3,9 @@
 import { compressImage } from "../compressImage.js";
 import React, { useEffect, useMemo, useState } from "react";
 import { Plus, Pencil, Trash2, AlertTriangle, CheckCircle2, Upload, Download, Eye, Link2, FileText, History, Search, PackageOpen, ShieldCheck, Layers } from "lucide-react";
-import { MILESTONE_STATUSES, EXPENSE_CATEGORIES, EXPENSE_STATUSES, RESOURCE_TYPES, RISK_STATUSES, RISK_CATEGORIES, ISSUE_STATUSES, ISSUE_TYPES, PRIORITIES, DOC_CATEGORIES,
+import { PROJECT_CATEGORIES, PROJECT_STATUSES, TASK_STATUSES, MILESTONE_STATUSES, EXPENSE_CATEGORIES, EXPENSE_STATUSES, RESOURCE_TYPES, RISK_STATUSES, RISK_CATEGORIES, ISSUE_STATUSES, ISSUE_TYPES, PRIORITIES, DOC_CATEGORIES,
   RISK_LEVELS, riskLevel, labelOf, money, fmtDay } from "./projectModel.js";
+import { tr, fromUi, uiLocale } from "./projectI18n.js";
 import { Badge, Modal, Field, PersonSelect, Select, personLabel, Empty, useConfirm, J, useDebounced, Avatar } from "./ui.jsx";
 
 // ---------- Section générique ----------
@@ -69,9 +70,9 @@ function input(f, value, onChange, ctx) {
     case "select": return <Select list={f.list} value={value} onChange={onChange} empty={f.required ? undefined : "—"} />;
     case "scale": return <div className="prj-scale">{[1, 2, 3, 4, 5].map(n => <button type="button" key={n} className={Number(value) === n ? "active" : ""} onClick={() => onChange(n)}>{n}</button>)}<small>{f.scaleHint?.[Number(value) - 1] || ""}</small></div>;
     case "person": return <PersonSelect people={ctx.people} value={value} onChange={onChange} />;
-    case "people": return <select multiple size={6} value={value || []} onChange={e => onChange([...e.target.selectedOptions].map(o => o.value))}>{ctx.people.map(p => <option key={p.id} value={p.id}>{p.nom}{p.fonction ? " — " + p.fonction : ""}</option>)}</select>;
+    case "people": return <select multiple size={6} value={value || []} onChange={e => onChange([...e.target.selectedOptions].map(o => o.value))}>{ctx.people.map(p => <option key={p.id} value={p.id}>{p.nom}{p.fonction ? " — " : ""}{p.fonction}</option>)}</select>;
     case "bool": return <label className="prj-check"><input type="checkbox" checked={!!value} onChange={e => onChange(e.target.checked)} /> {f.checkLabel || "Oui"}</label>;
-    case "list": return <><input list={"dl-" + f.key} value={val} onChange={e => onChange(e.target.value)} maxLength={200} /><datalist id={"dl-" + f.key}>{f.options.map(o => <option key={o} value={o} />)}</datalist></>;
+    case "list": return <><input list={"dl-" + f.key} value={tr(val)} onChange={e => onChange(fromUi(e.target.value, f.options))} maxLength={200} /><datalist id={"dl-" + f.key}>{f.options.map(o => <option key={o} value={tr(o)} />)}</datalist></>;
     default: return <input value={val} onChange={e => onChange(e.target.value)} maxLength={f.max || 200} />;
   }
 }
@@ -80,7 +81,7 @@ function input(f, value, onChange, ctx) {
 export function Milestones({ api, ctx, project, people, today, onChanged }) {
   return <RecordSection api={api} ctx={ctx} project={project} people={people} section="jalons" title="Jalons" icon={Layers} onChanged={onChanged} emptyText="Aucun jalon. Ajoutez les étapes clés : commande, livraison, mise en service, réception…"
     defaults={{ statut: "a_venir" }} sort={(a, b) => String(a.date_prevue).localeCompare(String(b.date_prevue))}
-    columns={[{ key: "nom", label: "Jalon", render: r => <><strong>◆ {r.nom}</strong>{r.description && <small className="prj-sub">{r.description}</small>}</> },
+    columns={[{ key: "nom", label: "Jalon", render: r => <><strong data-i18n-skip="">◆ {r.nom}</strong>{r.description && <small className="prj-sub" data-i18n-skip="">{r.description}</small>}</> },
       { key: "date_prevue", label: "Date prévue", render: r => <span className={!["atteint", "annule"].includes(r.statut) && r.date_prevue < today ? "prj-late" : ""}>{fmtDay(r.date_prevue)}</span> },
       { key: "date_reelle", label: "Date réelle", render: r => fmtDay(r.date_reelle) },
       { key: "responsable_id", label: "Responsable", render: r => personLabel(people, r.responsable_id) },
@@ -103,8 +104,8 @@ export function Budget({ api, ctx, project, people, onChanged }) {
       extraActions={({ reload }) => ctx.rights.create && ctx.rights.costs && <button type="button" className="prj-btn" onClick={() => setImporting({ reload })}><PackageOpen /> Reprendre du stock</button>}
       topContent={rows => <BudgetSummary project={project} rows={rows} bac={bac} />}
       columns={[{ key: "date_depense", label: "Date", render: r => fmtDay(r.date_depense) }, { key: "categorie", label: "Catégorie", render: r => labelOf(EXPENSE_CATEGORIES, r.categorie) },
-        { key: "libelle", label: "Libellé", render: r => <><strong>{r.libelle}</strong>{r.fournisseur && <small className="prj-sub">{r.fournisseur}</small>}{r.stk_mouvement_id && <small className="prj-sub">Lié au stock</small>}</> },
-        { key: "num", label: "DA / BC", render: r => [r.num_da && "DA " + r.num_da, r.num_bc && "BC " + r.num_bc].filter(Boolean).join(" · ") || "—" },
+        { key: "libelle", label: "Libellé", render: r => <><strong data-i18n-skip="">{r.libelle}</strong>{r.fournisseur && <small className="prj-sub">{r.fournisseur}</small>}{r.stk_mouvement_id && <small className="prj-sub">Lié au stock</small>}</> },
+        { key: "num", label: "DA / BC", render: r => [r.num_da && tr("DA") + " " + r.num_da, r.num_bc && tr("BC") + " " + r.num_bc].filter(Boolean).join(" · ") || "—" },
         { key: "statut", label: "Statut", render: r => <Badge list={EXPENSE_STATUSES} value={r.statut} /> }, { key: "montant", label: "Montant", num: true, render: r => money(r.montant) }]}
       fields={[{ key: "categorie", label: "Catégorie", type: "select", list: EXPENSE_CATEGORIES, required: true }, { key: "statut", label: "Statut", type: "select", list: EXPENSE_STATUSES, required: true, hint: "« Prévu » et « Annulé » ne comptent pas dans le coût réel." },
         { key: "libelle", label: "Libellé", required: true, wide: true }, { key: "montant", label: "Montant (DA)", type: "money", required: true }, { key: "date_depense", label: "Date", type: "date" },
@@ -142,7 +143,7 @@ function StockImport({ api, project, onClose, onDone }) {
 export function Resources({ api, ctx, project, people, onChanged }) {
   return <RecordSection api={api} ctx={ctx} project={project} people={people} section="ressources" title="Ressources" icon={Layers} onChanged={onChanged} emptyText="Aucune ressource. Ajoutez équipements, outils, pièces, matériaux, sous-traitants ou personnes."
     defaults={{ type_ressource: "equipement" }}
-    columns={[{ key: "type_ressource", label: "Type", render: r => <Badge tone="info">{labelOf(RESOURCE_TYPES, r.type_ressource)}</Badge> }, { key: "libelle", label: "Ressource", render: r => <><strong>{r.libelle}</strong>{r.machine_tag && <small className="prj-sub">Machine {r.machine_tag}</small>}{r.effectif_id && <small className="prj-sub">{personLabel(people, r.effectif_id)}</small>}</> },
+    columns={[{ key: "type_ressource", label: "Type", render: r => <Badge tone="info">{labelOf(RESOURCE_TYPES, r.type_ressource)}</Badge> }, { key: "libelle", label: "Ressource", render: r => <><strong data-i18n-skip="">{r.libelle}</strong>{r.machine_tag && <small className="prj-sub">Machine {r.machine_tag}</small>}{r.effectif_id && <small className="prj-sub">{personLabel(people, r.effectif_id)}</small>}</> },
       { key: "quantite", label: "Quantité", render: r => r.quantite != null ? r.quantite + " " + (r.unite_mesure || "") : "—" }, { key: "periode", label: "Période", render: r => r.debut || r.fin ? fmtDay(r.debut) + " → " + fmtDay(r.fin) : "—" },
       { key: "cout_estime", label: "Coût estimé", num: true, render: r => money(r.cout_estime) }]}
     fields={[{ key: "type_ressource", label: "Type", type: "select", list: RESOURCE_TYPES, required: true }, { key: "libelle", label: "Désignation", required: true },
@@ -158,9 +159,9 @@ export function Risks({ api, ctx, project, people, onChanged }) {
   return <RecordSection api={api} ctx={ctx} project={project} people={people} section="risques" title="Risques" icon={ShieldCheck} onChanged={onChanged} emptyText="Aucun risque identifié."
     defaults={{ probabilite: 3, impact: 3, statut: "ouvert" }}
     topContent={rows => rows.length > 0 && <RiskMatrix rows={rows} focus={focus} setFocus={setFocus} />}
-    columns={[{ key: "reference", label: "Réf.", render: r => <span className="mono">{r.reference}</span> }, { key: "description", label: "Risque", render: r => <><strong>{r.description}</strong>{r.categorie && <small className="prj-sub">{r.categorie}</small>}</> },
+    columns={[{ key: "reference", label: "Réf.", render: r => <span className="mono">{r.reference}</span> }, { key: "description", label: "Risque", render: r => <><strong data-i18n-skip="">{r.description}</strong>{r.categorie && <small className="prj-sub">{r.categorie}</small>}</> },
       { key: "score", label: "P × I", render: r => { const [lvl, s] = riskLevel(r.probabilite, r.impact); return <Badge tone={RISK_LEVELS[lvl][1]}>{r.probabilite}×{r.impact} = {s} · {RISK_LEVELS[lvl][0]}</Badge>; } },
-      { key: "plan_mitigation", label: "Plan d'atténuation", render: r => r.plan_mitigation || "—" }, { key: "responsable_id", label: "Responsable", render: r => personLabel(people, r.responsable_id) },
+      { key: "plan_mitigation", label: "Plan d'atténuation", render: r => <span data-i18n-skip="">{r.plan_mitigation || "—"}</span> }, { key: "responsable_id", label: "Responsable", render: r => personLabel(people, r.responsable_id) },
       { key: "date_cible", label: "Échéance", render: r => fmtDay(r.date_cible) }, { key: "statut", label: "Statut", render: r => <Badge list={RISK_STATUSES} value={r.statut} /> }]}
     fields={[{ key: "description", label: "Description", type: "textarea", required: true }, { key: "categorie", label: "Catégorie", type: "list", options: RISK_CATEGORIES },
       { key: "probabilite", label: "Probabilité (1 à 5)", type: "scale", required: true, scaleHint: PROB }, { key: "impact", label: "Impact (1 à 5)", type: "scale", required: true, scaleHint: IMPACT },
@@ -184,10 +185,10 @@ function RiskMatrix({ rows, focus, setFocus }) {
 export function Issues({ api, ctx, project, people, today, onChanged }) {
   return <RecordSection api={api} ctx={ctx} project={project} people={people} section="problemes" title="Problèmes et anomalies" icon={AlertTriangle} onChanged={onChanged} emptyText="Aucun problème signalé."
     defaults={{ type_probleme: "technique", gravite: "moyenne", statut: "ouvert" }}
-    columns={[{ key: "titre", label: "Problème", render: r => <><strong>{r.titre}</strong>{r.description && <small className="prj-sub">{r.description}</small>}</> }, { key: "type", label: "Type", render: r => labelOf(ISSUE_TYPES, r.type_probleme) },
+    columns={[{ key: "titre", label: "Problème", render: r => <><strong data-i18n-skip="">{r.titre}</strong>{r.description && <small className="prj-sub">{r.description}</small>}</> }, { key: "type", label: "Type", render: r => labelOf(ISSUE_TYPES, r.type_probleme) },
       { key: "gravite", label: "Gravité", render: r => <Badge list={PRIORITIES} value={r.gravite} /> }, { key: "responsable_id", label: "Responsable", render: r => personLabel(people, r.responsable_id) },
       { key: "created_at", label: "Créé le", render: r => fmtDay(r.created_at) }, { key: "date_cible", label: "Date cible", render: r => <span className={r.date_cible && r.date_cible < today && !["resolu", "clos"].includes(r.statut) ? "prj-late" : ""}>{fmtDay(r.date_cible)}</span> },
-      { key: "statut", label: "Statut", render: r => <Badge list={ISSUE_STATUSES} value={r.statut} /> }, { key: "resolution", label: "Résolution", render: r => r.resolution || "—" }]}
+      { key: "statut", label: "Statut", render: r => <Badge list={ISSUE_STATUSES} value={r.statut} /> }, { key: "resolution", label: "Résolution", render: r => <span data-i18n-skip="">{r.resolution || "—"}</span> }]}
     fields={[{ key: "titre", label: "Titre", required: true, wide: true }, { key: "type_probleme", label: "Type", type: "select", list: ISSUE_TYPES, required: true }, { key: "gravite", label: "Gravité", type: "select", list: PRIORITIES, required: true },
       { key: "responsable_id", label: "Responsable", type: "person" }, { key: "date_cible", label: "Date cible de résolution", type: "date" }, { key: "statut", label: "Statut", type: "select", list: ISSUE_STATUSES, required: true },
       { key: "description", label: "Description", type: "textarea" }, { key: "resolution", label: "Résolution", type: "textarea" }]} />;
@@ -197,10 +198,10 @@ export function Issues({ api, ctx, project, people, today, onChanged }) {
 export function Meetings({ api, ctx, project, people, onCreateAction, onChanged }) {
   return <RecordSection api={api} ctx={ctx} project={project} people={people} section="reunions" title="Réunions et comptes rendus" icon={FileText} onChanged={onChanged} emptyText="Aucune réunion enregistrée."
     defaults={{ importante: false }}
-    columns={[{ key: "debut", label: "Date", render: r => new Date(r.debut).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Algiers" }) },
-      { key: "titre", label: "Réunion", render: r => <><strong>{r.titre}</strong>{r.importante && <> <Badge tone="warn">Importante</Badge></>}{r.lieu && <small className="prj-sub">{r.lieu}</small>}</> },
+    columns={[{ key: "debut", label: "Date", render: r => new Date(r.debut).toLocaleString(uiLocale(), { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Algiers" }) },
+      { key: "titre", label: "Réunion", render: r => <><strong data-i18n-skip="">{r.titre}</strong>{r.importante && <> <Badge tone="warn">Importante</Badge></>}{r.lieu && <small className="prj-sub">{r.lieu}</small>}</> },
       { key: "participants", label: "Participants", render: r => <span className="prj-avatars">{(r.participants || []).slice(0, 6).map(id => <Avatar key={id} name={personLabel(people, id)} size={24} />)}{(r.participants || []).length > 6 && <em>+{r.participants.length - 6}</em>}</span> },
-      { key: "ordre_du_jour", label: "Ordre du jour", render: r => <span className="prj-clip">{r.ordre_du_jour || "—"}</span> }, { key: "decisions", label: "Décisions", render: r => <span className="prj-clip">{r.decisions || "—"}</span> }]}
+      { key: "ordre_du_jour", label: "Ordre du jour", render: r => <span className="prj-clip" data-i18n-skip="">{r.ordre_du_jour || "—"}</span> }, { key: "decisions", label: "Décisions", render: r => <span className="prj-clip" data-i18n-skip="">{r.decisions || "—"}</span> }]}
     rowActions={r => ctx.rights.create && <button type="button" className="prj-icon" title="Créer une action (tâche) issue de cette réunion" aria-label="Créer une action" onClick={() => onCreateAction(r)}><Plus /></button>}
     fields={[{ key: "titre", label: "Titre", required: true, wide: true }, { key: "debut", label: "Début", type: "datetime", required: true }, { key: "fin", label: "Fin", type: "datetime" },
       { key: "lieu", label: "Lieu" }, { key: "importante", label: "Réunion importante", type: "bool", checkLabel: "Notifier les participants comme importante" },
@@ -220,7 +221,7 @@ export function Reception({ api, ctx, project, people, onChanged, onProjectPatch
       summary={rows => { const done = rows.filter(r => r.fait).length, res = rows.filter(r => r.reserve && !r.reserve_levee).length;
         return <div className="prj-budget"><div className="prj-mini ok"><small>Points validés</small><strong>{done} / {rows.length}</strong></div><div className={"prj-mini " + (res ? "bad" : "ok")}><small>Réserves en cours</small><strong>{res}</strong><em>{res ? "À lever avant la clôture" : "Aucune réserve ouverte"}</em></div></div>; }}
       columns={[{ key: "fait", label: "Fait", width: 60, render: (r, reload) => <input type="checkbox" checked={!!r.fait} disabled={!ctx.rights.edit} aria-label="Fait" onChange={() => toggle(r, "fait", reload)} /> },
-        { key: "libelle", label: "Point de contrôle", render: r => <><strong className={r.fait ? "prj-done" : ""}>{r.libelle}</strong>{r.commentaire && <small className="prj-sub">{r.commentaire}</small>}</> },
+        { key: "libelle", label: "Point de contrôle", render: r => <><strong className={r.fait ? "prj-done" : ""}>{r.libelle}</strong>{r.commentaire && <small className="prj-sub" data-i18n-skip="">{r.commentaire}</small>}</> },
         { key: "phase", label: "Phase", render: r => r.phase === "cloture" ? "Clôture" : "Réception" },
         { key: "reserve", label: "Réserve", render: r => r.reserve ? (r.reserve_levee ? <Badge tone="ok">Levée</Badge> : <Badge tone="bad">Ouverte</Badge>) : "—" }, { key: "maj_par", label: "Mis à jour par", render: r => r.maj_par || "—" }]}
       fields={[{ key: "libelle", label: "Point de contrôle", required: true, wide: true }, { key: "phase", label: "Phase", type: "select", list: [["reception", "Réception"], ["cloture", "Clôture"]], required: true },
@@ -284,7 +285,7 @@ export function Documents({ api, ctx, project }) {
     {!rows ? <div className="prj-skel" /> : !groups.length ? <Empty icon={FileText} title={rows.length ? "Aucun document ne correspond" : "Aucun document"}>Spécifications, devis, plans, procédures, PV de réception…</Empty> :
       <div className="prj-docs">{groups.map(v => { const d = v[0]; return <div key={d.id} className="prj-doc">
         <span className="ico">{d.lien_externe ? <Link2 /> : <FileText />}</span>
-        <div className="info"><strong>{d.nom}</strong><small>{labelOf(DOC_CATEGORIES, d.categorie)} · v{d.version} · {d.taille ? Math.round(d.taille / 1024) + " Ko · " : ""}{d.depose_par} · {fmtDay(d.created_at)}</small>
+        <div className="info"><strong data-i18n-skip="">{d.nom}</strong><small>{labelOf(DOC_CATEGORIES, d.categorie)} · v{d.version} · {d.taille ? Math.round(d.taille / 1024) + " Ko · " : ""}{d.depose_par} · {fmtDay(d.created_at)}</small>
           {v.length > 1 && <details><summary><History /> {v.length - 1} version(s) précédente(s)</summary>{v.slice(1).map(o => <div key={o.id} className="old"><span>v{o.version} · {fmtDay(o.created_at)} · {o.depose_par}</span><button type="button" className="prj-link" onClick={() => openDoc(o)}>Ouvrir</button>{ctx.rights.edit && <button type="button" className="prj-link danger" onClick={() => remove(o)}>Supprimer</button>}</div>)}</details>}</div>
         <div className="act"><button type="button" className="prj-icon" onClick={() => openDoc(d)} aria-label="Aperçu"><Eye /></button>{!d.lien_externe && <button type="button" className="prj-icon" onClick={() => openDoc(d, true)} aria-label="Télécharger"><Download /></button>}
           {ctx.rights.create && <button type="button" className="prj-icon" title="Nouvelle version" aria-label="Nouvelle version" onClick={() => setUpload({ categorie: d.categorie, parent: d.document_parent_id || d.id, parentName: d.nom })}><Upload /></button>}
@@ -307,13 +308,33 @@ function UploadForm({ initial, busy, onClose, onSend }) {
 }
 
 // ---------- Historique ----------
-export function Activity({ api, project }) {
+// Noms de champs et codes enregistrés dans l'historique, affichés avec les mêmes libellés que les écrans.
+const FIELD_LABELS = { titre: "Titre", description: "Description", categorie: "Catégorie", type_projet: "Type de projet", chef_projet_id: "Chef de projet", service: "Service", unite: "Unité", debut_prevu: "Début prévu", fin_prevue: "Fin prévue",
+  debut_reel: "Début réel", fin_reelle: "Fin réelle", priorite: "Priorité", statut: "Statut", etape: "Étape", budget_estime: "Budget estimé", budget_approuve: "Budget approuvé", avancement: "Avancement", avancement_manuel: "Mode d'avancement manuel",
+  objectifs: "Objectifs", livrables: "Livrables", specifications: "Spécifications techniques", evaluation_finale: "Évaluation finale", note_finale: "Note finale", archive: "Archive", responsable_id: "Responsable", debut: "Début", echeance: "Échéance",
+  poids: "Poids", duree_estimee_h: "Durée estimée (h)", duree_reelle_h: "Durée réelle (h)", ordre: "Ordre", parent_id: "Tâche mère", reunion_id: "Réunion" };
+const CODE_LISTS = { categorie: [PROJECT_CATEGORIES], priorite: [PRIORITIES], statut: [PROJECT_STATUSES, TASK_STATUSES, MILESTONE_STATUSES, EXPENSE_STATUSES, RISK_STATUSES, ISSUE_STATUSES] };
+const stageLabel = (code, ctx) => ctx.stages.find(s => s[0] === code)?.[1] || code;
+function detailValue(key, value, ctx) {
+  if (value == null || value === "") return "—";
+  if (typeof value === "boolean") return value ? "Oui" : "Non";
+  if (key === "etape") return stageLabel(value, ctx);
+  if (key.endsWith("_id") && ctx.people.some(p => p.id === value)) return ctx.people.find(p => p.id === value).nom;
+  if (key.startsWith("budget_")) return money(value);
+  if (/^\d{4}-\d{2}-\d{2}/.test(String(value))) return fmtDay(value);
+  for (const list of CODE_LISTS[key] || []) if (list.some(x => x[0] === value)) return labelOf(list, value);
+  return String(value);
+}
+// Les anciens événements d'étape contiennent les codes (« creation → etude ») : on affiche les libellés.
+const actionText = (action, ctx) => { const m = String(action || "").match(/^Étape : (.+) → (.+)$/); return m ? "Étape : " + stageLabel(m[1], ctx) + " → " + stageLabel(m[2], ctx) : action; };
+
+export function Activity({ api, ctx, project }) {
   const [rows, setRows] = useState(null), [error, setError] = useState("");
   useEffect(() => { api("/api/projets/" + project.id + "/historique").then(setRows).catch(e => setError(e.message)); }, [project.id]);
   if (error) return <div className="prj-alert"><AlertTriangle />{error}</div>;
   if (!rows) return <div className="prj-skel" />;
   return <section className="prj-card"><header><h3><History /> Historique des activités</h3><small>300 derniers événements</small></header>
-    {!rows.length ? <Empty icon={History} title="Aucune activité" /> : <ol className="prj-timeline">{rows.map(r => <li key={r.id}><i /><div><strong>{r.action}</strong><small>{r.auteur || "—"} · {new Date(r.created_at).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Algiers" })}</small>
-      {r.details && typeof r.details === "object" && Object.keys(r.details).length > 0 && !r.details.reference && <details><summary>Détails</summary><ul>{Object.entries(r.details).map(([k, d]) => <li key={k}><code>{k}</code> : {String(d?.avant ?? "—")} → {String(d?.apres ?? d ?? "—")}</li>)}</ul></details>}</div></li>)}</ol>}
+    {!rows.length ? <Empty icon={History} title="Aucune activité" /> : <ol className="prj-timeline">{rows.map(r => <li key={r.id}><i /><div><strong>{actionText(r.action, ctx)}</strong><small>{r.auteur || "—"} · {new Date(r.created_at).toLocaleString(uiLocale(), { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Algiers" })}</small>
+      {r.details && typeof r.details === "object" && Object.keys(r.details).length > 0 && !r.details.reference && <details><summary>Détails</summary><ul>{Object.entries(r.details).map(([k, d]) => <li key={k}><b>{FIELD_LABELS[k] || k}</b> : <span>{detailValue(k, d && typeof d === "object" ? d.avant : null, ctx)}</span> → <span>{detailValue(k, d && typeof d === "object" ? d.apres : d, ctx)}</span></li>)}</ul></details>}</div></li>)}</ol>}
   </section>;
 }

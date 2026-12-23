@@ -4,6 +4,7 @@ import React, { useMemo, useRef, useState, useEffect } from "react";
 import { ZoomIn, ZoomOut, Flag, CornerDownRight, Crosshair } from "lucide-react";
 import { addDays, daysBetween, parseDay, fmtDay, DONE_TASK, TASK_STATUSES, labelOf } from "./projectModel.js";
 import { personLabel } from "./ui.jsx";
+import { tr, uiLang, uiLocale } from "./projectI18n.js";
 
 const ZOOMS = [["day", "Jours", 34], ["week", "Semaines", 13], ["month", "Mois", 4.2]];
 const ROW = 38;
@@ -11,7 +12,7 @@ const ROW = 38;
 export default function Gantt({ tasks, milestones, deps, people, today, canEdit, onMove, onOpenTask, project }) {
   const [zoom, setZoom] = useState(() => localStorage.getItem("prj_gantt_zoom") || "week");
   const [preview, setPreview] = useState(null); // {id, ds, de}
-  const scroller = useRef(null);
+  const scroller = useRef(null), lang = uiLang();
   const px = ZOOMS.find(z => z[0] === zoom)[2];
   const rows = useMemo(() => {
     const top = tasks.filter(t => !t.parent_id), kids = new Map();
@@ -36,12 +37,12 @@ export default function Gantt({ tasks, milestones, deps, people, today, canEdit,
     const months = [], minor = [];
     for (let i = 0; i < span; i++) {
       const iso = addDays(start, i), d = parseDay(iso);
-      if (i === 0 || d.getUTCDate() === 1) months.push({ iso, left: i * px, label: d.toLocaleDateString("fr-FR", { month: zoom === "month" ? "short" : "long", year: "numeric", timeZone: "UTC" }) });
+      if (i === 0 || d.getUTCDate() === 1) months.push({ iso, left: i * px, label: d.toLocaleDateString(uiLocale(), { month: zoom === "month" ? "short" : "long", year: "numeric", timeZone: "UTC" }) });
       if (zoom === "day") minor.push({ iso, left: i * px, label: d.getUTCDate(), we: [0, 6].includes(d.getUTCDay()) });
-      else if (zoom === "week" && d.getUTCDay() === 1) minor.push({ iso, left: i * px, label: "S" + isoWeek(d) });
+      else if (zoom === "week" && d.getUTCDay() === 1) minor.push({ iso, left: i * px, label: (lang === "en" ? "W" : "S") + isoWeek(d) });
     }
     return { months, minor };
-  }, [start, span, px, zoom]);
+  }, [start, span, px, zoom, lang]);
 
   const index = new Map(rows.map((r, i) => [r.id, i]));
   const geom = t => {
@@ -94,7 +95,7 @@ export default function Gantt({ tasks, milestones, deps, people, today, canEdit,
   const height = Math.max(rows.length, 1) * ROW;
   return <div className="prj-gantt">
     <div className="prj-ganttBar">
-      <div className="prj-seg">{ZOOMS.map(([k, l]) => <button key={k} type="button" className={zoom === k ? "active" : ""} onClick={() => setZ(k)}>{l}</button>)}</div>
+      <div className="prj-seg">{ZOOMS.map(([k, l]) => <button key={k} type="button" className={zoom === k ? "active" : ""} onClick={() => setZ(k)}>{k === "month" && lang === "en" ? "Months" : l}</button>)}</div>
       <button type="button" className="prj-btn icon" onClick={() => setZ(ZOOMS[Math.max(0, ZOOMS.findIndex(z => z[0] === zoom) - 1)][0])} aria-label="Zoom avant"><ZoomIn /></button>
       <button type="button" className="prj-btn icon" onClick={() => setZ(ZOOMS[Math.min(2, ZOOMS.findIndex(z => z[0] === zoom) + 1)][0])} aria-label="Zoom arrière"><ZoomOut /></button>
       <button type="button" className="prj-btn" onClick={() => { const el = scroller.current; if (el) el.scrollTo({ left: Math.max(0, x(today) - el.clientWidth / 3), behavior: "smooth" }); }}><Crosshair /> Aujourd'hui</button>
@@ -105,7 +106,7 @@ export default function Gantt({ tasks, milestones, deps, people, today, canEdit,
         <div className="head">Tâche</div>
         <div className="msRow">Jalons</div>
         {rows.map(t => <button type="button" key={t.id} className={"row l" + t.level} onClick={() => onOpenTask?.(t)} title={t.titre}>
-          {t.level ? <CornerDownRight className="sub" /> : null}<span className="ref">{t.reference}</span><span className="name">{t.titre}</span><small>{personLabel(people, t.responsable_id)}</small></button>)}
+          {t.level ? <CornerDownRight className="sub" /> : null}<span className="ref">{t.reference}</span><span className="name" data-i18n-skip="">{t.titre}</span><small>{personLabel(people, t.responsable_id)}</small></button>)}
         {!rows.length && <p className="prj-muted pad">Aucune tâche.</p>}
       </div>
       <div className="prj-ganttRight" ref={scroller} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null; setPreview(null); }}>
@@ -114,7 +115,7 @@ export default function Gantt({ tasks, milestones, deps, people, today, canEdit,
             <div className="months">{ticks.months.map(m => <span key={m.iso} style={{ left: m.left }}>{m.label}</span>)}</div>
             <div className="minor">{ticks.minor.map(m => <span key={m.iso} className={m.we ? "we" : ""} style={{ left: m.left, width: zoom === "day" ? px : px * 7 }}>{m.label}</span>)}</div>
           </div>
-          <div className="msRow">{milestones.map(m => <span key={m.id} className={"ms " + m.statut + (!["atteint", "annule"].includes(m.statut) && m.date_prevue < today ? " late" : "")} style={{ left: x(m.date_prevue) + px / 2 }} title={m.nom + " · " + fmtDay(m.date_prevue)}><Flag /><em>{m.nom}</em></span>)}</div>
+          <div className="msRow">{milestones.map(m => <span key={m.id} className={"ms " + m.statut + (!["atteint", "annule"].includes(m.statut) && m.date_prevue < today ? " late" : "")} style={{ left: x(m.date_prevue) + px / 2 }} title={m.nom + " · " + fmtDay(m.date_prevue)}><Flag /><em data-i18n-skip="">{m.nom}</em></span>)}</div>
           <div className="grid" style={{ height }}>
             {zoom !== "month" && ticks.minor.map(m => <i key={m.iso} className={m.we ? "we" : ""} style={{ left: m.left, width: zoom === "day" ? px : 1 }} />)}
             {zoom === "month" && ticks.months.map(m => <i key={m.iso} style={{ left: m.left, width: 1 }} />)}
@@ -125,7 +126,7 @@ export default function Gantt({ tasks, milestones, deps, people, today, canEdit,
               const late = !DONE_TASK.has(t.statut) && t.echeance && t.echeance < today;
               return <div key={t.id} className="lane" style={{ top: i * ROW }}>
                 {g ? <div className={"bar " + t.statut + (late ? " late" : "") + (t.level ? " sub" : "") + (preview?.id === t.id ? " dragging" : "") + (canEdit ? " editable" : "")} style={{ left: g.left, width: g.width }}
-                  onPointerDown={e => down(e, t, "move")} title={t.reference + " · " + t.titre + "\n" + fmtDay(g.s) + " → " + fmtDay(g.e) + "\n" + labelOf(TASK_STATUSES, t.statut) + " · " + Math.round(t.avancement) + " %"}>
+                  onPointerDown={e => down(e, t, "move")} title={t.reference + " · " + t.titre + "\n" + fmtDay(g.s) + " → " + fmtDay(g.e) + "\n" + tr(labelOf(TASK_STATUSES, t.statut)) + " · " + Math.round(t.avancement) + " %"}>
                   <i style={{ width: Math.min(100, Number(t.avancement) || 0) + "%" }} /><span>{Math.round(t.avancement)}%</span>
                   {canEdit && <em className="handle" onPointerDown={e => down(e, t, "end")} aria-hidden="true" />}
                   {preview?.id === t.id && <small className="tip">{fmtDay(g.s)} → {fmtDay(g.e)}</small>}

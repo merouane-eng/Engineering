@@ -6,6 +6,7 @@ import { FolderKanban, LayoutDashboard, Briefcase, CalendarDays, Users, Plus, Se
 import { ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ComposedChart, Line } from "recharts";
 import { PROJECT_CATEGORIES, PROJECT_STATUSES, PRIORITIES, labelOf, money, pct, fmtDay, CLOSED_PROJECT } from "./projectModel.js";
 import { Badge, Progress, Modal, Field, PersonSelect, Select, usePeople, personLabel, Avatar, useDebounced, Empty, download, J, useForm } from "./ui.jsx";
+import { uiLang, uiLocale } from "./projectI18n.js";
 import ProjectCalendar from "./ProjectCalendar.jsx";
 import "./projects.css";
 
@@ -59,7 +60,7 @@ function Dashboard({ api, ctx, onOpen }) {
   const [data, setData] = useState(null), [error, setError] = useState(""), [loading, setLoading] = useState(false);
   const load = () => { setLoading(true); api("/api/projets/dashboard").then(d => { setData(d); setError(""); }).catch(e => setError(e.message)).finally(() => setLoading(false)); };
   useEffect(load, []);
-  const people = usePeople(ctx);
+  const people = usePeople(ctx), lang = uiLang();
   const s = useMemo(() => {
     if (!data) return null;
     const P = data.projects, by = st => P.filter(p => p.statut === st).length;
@@ -71,8 +72,8 @@ function Dashboard({ api, ctx, onOpen }) {
       dist: PROJECT_STATUSES.map(([k, l]) => ({ key: k, name: l, value: by(k) })).filter(d => d.value),
       progress: active.filter(p => !CLOSED_PROJECT.has(p.statut)).slice(0, 10).map(p => ({ name: p.reference.replace(/^PRJ-/, ""), titre: p.titre, Réel: p.kpi.actual ?? 0, Planifié: p.kpi.planned ?? 0 })),
       budget: active.filter(p => p.kpi.bac || p.kpi.ac).slice(0, 10).map(p => ({ name: p.reference.replace(/^PRJ-/, ""), titre: p.titre, Budget: p.kpi.bac, Réel: p.kpi.ac })),
-      monthly: data.monthly.map(m => ({ ...m, label: new Date(m.mois + "-01T00:00:00Z").toLocaleDateString("fr-FR", { month: "short", timeZone: "UTC" }), taux: m.terminees ? Math.round(m.a_temps / m.terminees * 100) : null })) };
-  }, [data]);
+      monthly: data.monthly.map(m => ({ ...m, label: new Date(m.mois + "-01T00:00:00Z").toLocaleDateString(uiLocale(), { month: "short", timeZone: "UTC" }), taux: m.terminees ? Math.round(m.a_temps / m.terminees * 100) : null })) };
+  }, [data, lang]);
   if (error && !data) return <div className="prj-alert"><AlertTriangle />{error}<button type="button" className="prj-btn" onClick={load}>Réessayer</button></div>;
   if (!s) return <div className="prj-grid"><div className="prj-skel" /><div className="prj-skel tall" /></div>;
   if (!s.total) return <Empty icon={FolderKanban} title="Aucun projet pour l'instant">Créez le premier projet avec le bouton « Nouveau projet ». Le tableau de bord se remplit automatiquement avec les tâches, jalons et dépenses saisis.</Empty>;
@@ -115,11 +116,11 @@ function Dashboard({ api, ctx, onOpen }) {
     </div>
     <div className="prj-lists">
       <ListCard icon={Clock} title="Échéances à venir (14 jours)" empty="Aucune échéance dans les 14 prochains jours." items={data.deadlines} render={t =>
-        <button type="button" key={t.id} onClick={() => onOpen(t.projet_id)}><span className="when">{fmtDay(t.echeance)}</span><span className="what"><strong>{t.reference} · {t.titre}</strong><small>{t.projet?.reference} · {personLabel(people, t.responsable_id)}</small></span><Badge list={PRIORITIES} value={t.priorite} /></button>} />
+        <button type="button" key={t.id} onClick={() => onOpen(t.projet_id)}><span className="when">{fmtDay(t.echeance)}</span><span className="what"><strong data-i18n-skip="">{t.reference} · {t.titre}</strong><small>{t.projet?.reference} · {personLabel(people, t.responsable_id)}</small></span><Badge list={PRIORITIES} value={t.priorite} /></button>} />
       <ListCard icon={AlertTriangle} title="Tâches critiques" empty="Aucune tâche critique, bloquée ou en retard." items={data.critical} tone="bad" render={t =>
-        <button type="button" key={t.id} onClick={() => onOpen(t.projet_id)}><span className={"when" + (t.echeance && t.echeance < data.today ? " late" : "")}>{fmtDay(t.echeance)}</span><span className="what"><strong>{t.reference} · {t.titre}</strong><small>{t.projet?.reference} · {personLabel(people, t.responsable_id)}</small></span>{t.statut === "bloquee" ? <Badge tone="bad">Bloquée</Badge> : t.echeance && t.echeance < data.today ? <Badge tone="bad">En retard</Badge> : <Badge list={PRIORITIES} value={t.priorite} />}</button>} />
+        <button type="button" key={t.id} onClick={() => onOpen(t.projet_id)}><span className={"when" + (t.echeance && t.echeance < data.today ? " late" : "")}>{fmtDay(t.echeance)}</span><span className="what"><strong data-i18n-skip="">{t.reference} · {t.titre}</strong><small>{t.projet?.reference} · {personLabel(people, t.responsable_id)}</small></span>{t.statut === "bloquee" ? <Badge tone="bad">Bloquée</Badge> : t.echeance && t.echeance < data.today ? <Badge tone="bad">En retard</Badge> : <Badge list={PRIORITIES} value={t.priorite} />}</button>} />
       <ListCard icon={Flag} title="Jalons à venir (60 jours)" empty="Aucun jalon à venir." items={data.milestones} render={j =>
-        <button type="button" key={j.id} onClick={() => onOpen(j.projet_id)}><span className={"when" + (j.late ? " late" : "")}>{fmtDay(j.date_prevue)}</span><span className="what"><strong>◆ {j.nom}</strong><small>{j.projet?.reference} · {j.projet?.titre}</small></span>{j.late ? <Badge tone="bad">Dépassé</Badge> : null}</button>} />
+        <button type="button" key={j.id} onClick={() => onOpen(j.projet_id)}><span className={"when" + (j.late ? " late" : "")}>{fmtDay(j.date_prevue)}</span><span className="what"><strong data-i18n-skip="">◆ {j.nom}</strong><small>{j.projet?.reference} · {j.projet?.titre}</small></span>{j.late ? <Badge tone="bad">Dépassé</Badge> : null}</button>} />
     </div>
   </div>;
 }
@@ -154,14 +155,14 @@ function Portfolio({ api, ctx, onOpen, onCreate }) {
       <label className="prj-check"><input type="checkbox" checked={f.archive} onChange={e => setF({ ...f, archive: e.target.checked })} /> Archivés</label>
       <span className="prj-spacer" />
       <div className="prj-seg" role="group" aria-label="Affichage"><button type="button" className={mode === "cards" ? "active" : ""} onClick={() => setMode2("cards")} aria-label="Cartes"><LayoutGrid /></button><button type="button" className={mode === "table" ? "active" : ""} onClick={() => setMode2("table")} aria-label="Tableau"><List /></button></div>
-      <button type="button" className="prj-btn" onClick={() => download("/api/projets/export", "Projets.xlsx").catch(e => setError(e.message))}><FileSpreadsheet /> Excel</button>
+      <button type="button" className="prj-btn" onClick={() => download("/api/projets/export?lang=" + uiLang(), "Projets.xlsx").catch(e => setError(e.message))}><FileSpreadsheet /> Excel</button>
     </div>
     {error && <div className="prj-alert"><AlertTriangle />{error}</div>}
     {!data ? <div className="prj-skel tall" /> : !data.items.length ? <Empty icon={Briefcase} title={dq || f.statut || f.categorie || f.priorite ? "Aucun projet ne correspond aux filtres" : "Aucun projet"}
       action={ctx.rights.create && !dq && <button type="button" className="prj-btn go" onClick={onCreate}><Plus /> Nouveau projet</button>} /> :
       mode === "cards" ? <div className="prj-cards">{data.items.map(p => <button type="button" key={p.id} className={"prj-pcard" + (p.delayed ? " late" : "")} onClick={() => onOpen(p.id)}>
         <div className="top"><span className="ref">{p.reference}</span><Badge list={PROJECT_STATUSES} value={p.statut} />{p.delayed && <Badge tone="bad">En retard</Badge>}</div>
-        <strong className="title">{p.titre}</strong>
+        <strong className="title" data-i18n-skip="">{p.titre}</strong>
         <span className="meta">{labelOf(PROJECT_CATEGORIES, p.categorie)}{p.unite ? " · " + (ctx.localisations.find(l => l[0] === p.unite)?.[1] || p.unite) : ""}</span>
         <Progress value={p.avancement} />
         <div className="foot"><span><Avatar name={personLabel(people, p.chef_projet_id)} size={22} />{personLabel(people, p.chef_projet_id)}</span><span><CalendarDays />{fmtDay(p.fin_prevue)}</span></div>
@@ -169,7 +170,7 @@ function Portfolio({ api, ctx, onOpen, onCreate }) {
       </button>)}</div> :
         <div className="prj-tableWrap"><table className="prj-table"><thead><tr><th>Référence</th><th>Projet</th><th>Catégorie</th><th>Chef de projet</th><th>Statut</th><th>Priorité</th><th>Fin prévue</th><th style={{ width: 160 }}>Avancement</th><th className="num">Budget</th><th className="num">Coût réel</th></tr></thead>
           <tbody>{data.items.map(p => <tr key={p.id} onClick={() => onOpen(p.id)} tabIndex={0} onKeyDown={e => e.key === "Enter" && onOpen(p.id)} className={p.delayed ? "late" : ""}>
-            <td className="mono">{p.reference}</td><td><strong>{p.titre}</strong></td><td>{labelOf(PROJECT_CATEGORIES, p.categorie)}</td><td>{personLabel(people, p.chef_projet_id)}</td>
+            <td className="mono">{p.reference}</td><td><strong data-i18n-skip="">{p.titre}</strong></td><td>{labelOf(PROJECT_CATEGORIES, p.categorie)}</td><td>{personLabel(people, p.chef_projet_id)}</td>
             <td><Badge list={PROJECT_STATUSES} value={p.statut} />{p.delayed && <> <Badge tone="bad">Retard</Badge></>}</td><td><Badge list={PRIORITIES} value={p.priorite} /></td><td>{fmtDay(p.fin_prevue)}</td>
             <td><Progress value={p.avancement} slim /> <small>{Math.round(p.avancement)} %</small></td><td className="num">{money(p.budget_approuve ?? p.budget_estime)}</td><td className="num">{money(p.cout_reel)}</td></tr>)}</tbody></table></div>}
     {data && data.total > size && <div className="prj-pager"><button type="button" className="prj-btn" disabled={!page} onClick={() => setPage(p => p - 1)}><ChevronLeft /></button><span>Page {page + 1} / {pages} · {data.total} projets</span><button type="button" className="prj-btn" disabled={page + 1 >= pages} onClick={() => setPage(p => p + 1)}><ChevronRight /></button></div>}
@@ -231,7 +232,7 @@ export function ProjectForm({ ctx, api, project, onClose, onSaved }) {
         <Field label="Unité / localisation"><Select list={ctx.localisations} value={v.unite} onChange={x => set("unite", x)} empty="— Aucune —" /></Field>
         <Field label="Étape du workflow"><Select list={ctx.stages} value={v.etape} onChange={x => set("etape", x)} /></Field>
         {!isEdit && <Field label="Équipe du projet" wide hint="Ctrl / Cmd + clic pour en choisir plusieurs. L'équipe reste modifiable dans l'onglet Équipe.">
-          <select multiple value={members} onChange={e => setMembers([...e.target.selectedOptions].map(o => o.value))} size={5}>{people.map(p => <option key={p.id} value={p.id}>{p.nom}{p.fonction ? " — " + p.fonction : ""}</option>)}</select></Field>}
+          <select multiple value={members} onChange={e => setMembers([...e.target.selectedOptions].map(o => o.value))} size={5}>{people.map(p => <option key={p.id} value={p.id}>{p.nom}{p.fonction ? " — " : ""}{p.fonction}</option>)}</select></Field>}
       </fieldset>
       <fieldset><legend>Planning</legend>
         <Field label="Début prévu"><input type="date" {...bind("debut_prevu")} /></Field>

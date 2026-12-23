@@ -1,4 +1,5 @@
 // Gestion de projets : référentiels et calculs partagés entre React et l'API (aucun accès réseau ici).
+import {uiLang,uiLocale} from "./projectI18n.js";
 
 export const PROJECT_CATEGORIES=[
   ["installation","Installation d'équipement"],["modification","Modification machine"],["amelioration","Amélioration machine"],
@@ -127,6 +128,8 @@ export function createsCycle(links,taskId,dependsOn){
   return false;
 }
 
-export const money=v=>v==null||v===""?"—":new Intl.NumberFormat("fr-FR",{maximumFractionDigits:0}).format(Number(v))+" DA";
-export const pct=v=>v==null?"—":String(v).replace(".",",")+" %";
-export const fmtDay=v=>{const d=parseDay(v);return d?d.toLocaleDateString("fr-FR",{timeZone:"UTC",day:"2-digit",month:"short",year:"numeric"}):"—";};
+export const money=v=>v==null||v===""?"—":new Intl.NumberFormat(uiLocale(),{maximumFractionDigits:0}).format(Number(v))+" DA";
+// Décimale selon la langue : 12,5 en français, 12.5 en anglais.
+export const decimal=v=>uiLang()==="en"?String(v):String(v).replace(".",",");
+export const pct=v=>v==null?"—":decimal(v)+" %";
+export const fmtDay=v=>{const d=parseDay(v);return d?d.toLocaleDateString(uiLocale(),{timeZone:"UTC",day:"2-digit",month:"short",year:"numeric"}):"—";};

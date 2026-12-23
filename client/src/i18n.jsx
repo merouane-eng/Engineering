@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { EXTRA_EN } from "./i18nExtra.js";
+import { lookupProject, PROJECT_NOTIF_EN, PROJECT_NOTIF_PATTERNS } from "./projects/projectI18n.js";
 import { STOCK_EN, STOCK_PATTERNS } from "./stock/stockI18n.js";
 import { STOCK_EN_MORE, STOCK_PATTERNS_MORE } from "./stock/stockI18nMore.js";
 
@@ -220,7 +221,7 @@ const EN = {
 };
 
 // All current UI strings and newer modules. Stored business values are unchanged.
-const TRANSLATIONS={...STOCK_EN_MORE,...STOCK_EN,...EN,...EXTRA_EN};
+const TRANSLATIONS={...PROJECT_NOTIF_EN,...STOCK_EN_MORE,...STOCK_EN,...EN,...EXTRA_EN};
 const DISPLAY_FR = {
   "Open":"Ouverte", "Close":"Clôturée", "Closed":"Clôturée",
   "WEEKLY":"Hebdomadaire", "MONTHLY":"Mensuelle",
@@ -266,7 +267,8 @@ const patterns=[
   [/^(\d+)\s+équipements? dans le périmètre$/i,n=>n+" assets in scope"],
   [/^Taux\s*:\s*(.+)$/i,v=>"Rate: "+v],
   ...STOCK_PATTERNS,
-  ...STOCK_PATTERNS_MORE
+  ...STOCK_PATTERNS_MORE,
+  ...PROJECT_NOTIF_PATTERNS
 ];
 const reversePatterns=[
   [/^(\d+)\s*\/\s*(\d+)\s+PM displayed$/i,(a,b)=>a+" / "+b+" PM affichée(s)"],
@@ -300,6 +302,13 @@ function translateValue(value,language){
 // guesses a reverse translation (e.g. multiple French statuses -> "Closed").
 const textOrigins=new WeakMap();
 const attrOrigins=new WeakMap();
+// Gestion de projets (blocs .prj) : son propre dictionnaire passe avant le dictionnaire général.
+function translateIn(element,source){
+  const project=element?.closest(".prj")?lookupProject(source):null;
+  if(project===null)return translateValue(source,"en");
+  const text=String(source);
+  return text.match(/^\s*/)[0]+project+text.match(/\s*$/)[0];
+}
 function translateDOM(root,language){
   if(!root)return;
   const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,{
@@ -317,7 +326,7 @@ function translateDOM(root,language){
     const cached=textOrigins.get(node);
     const source=cached&&cached.rendered===current?cached.source:current;
     const key=normalize(source);
-    const next=language==="fr"?(DISPLAY_FR[key]?String(source).replace(key,DISPLAY_FR[key]):source):translateValue(source,"en");
+    const next=language==="fr"?(DISPLAY_FR[key]?String(source).replace(key,DISPLAY_FR[key]):source):translateIn(node.parentElement,source);
     textOrigins.set(node,{source,rendered:next});
     if(next!==current)node.nodeValue=next;
   }
@@ -330,7 +339,7 @@ function translateDOM(root,language){
       const previous=cache[attr];
       const source=previous&&previous.rendered===original?previous.source:original;
       const key=normalize(source);
-    const next=language==="fr"?(DISPLAY_FR[key]?String(source).replace(key,DISPLAY_FR[key]):source):translateValue(source,"en");
+    const next=language==="fr"?(DISPLAY_FR[key]?String(source).replace(key,DISPLAY_FR[key]):source):translateIn(element,source);
       cache[attr]={source,rendered:next};
       if(next!==original)element.setAttribute(attr,next);
     }

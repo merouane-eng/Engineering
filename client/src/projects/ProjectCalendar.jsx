@@ -4,14 +4,15 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, CalendarDays, Plus, Flag, Users, AlertTriangle, ListChecks, ExternalLink } from "lucide-react";
 import { TASK_STATUSES, PRIORITIES, MILESTONE_STATUSES, labelOf, fmtDay, addDays, isoDay, parseDay, daysBetween, DONE_TASK } from "./projectModel.js";
 import { Badge, Modal, Select, usePeople, personLabel, J } from "./ui.jsx";
+import { uiLang, uiLocale } from "./projectI18n.js";
 import TaskForm from "./TaskForm.jsx";
 
 const VIEWS = [["day", "Jour"], ["week", "Semaine"], ["month", "Mois"], ["year", "Année"]];
-const WD = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
+const WEEKDAYS = { fr: ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"], en: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] };
 const todayIso = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Algiers" }).format(new Date());
 const mondayOf = iso => { const d = parseDay(iso); const wd = (d.getUTCDay() + 6) % 7; return addDays(iso, -wd); };
 const monthStart = iso => iso.slice(0, 7) + "-01";
-const monthLabel = iso => parseDay(iso).toLocaleDateString("fr-FR", { month: "long", year: "numeric", timeZone: "UTC" });
+const monthLabel = iso => parseDay(iso).toLocaleDateString(uiLocale(), { month: "long", year: "numeric", timeZone: "UTC" });
 
 function rangeOf(view, cursor) {
   if (view === "day") return [cursor, cursor];
@@ -34,7 +35,7 @@ export default function ProjectCalendar({ api, ctx, projectId, onOpenProject, on
   const [filters, setFilters] = useState({ projet: "", personne: "", service: "", unite: "", priorite: "", statut: "" });
   const [detail, setDetail] = useState(null), [creating, setCreating] = useState(null), [projects, setProjects] = useState(null);
   const cache = useRef(new Map());
-  const people = usePeople(ctx);
+  const people = usePeople(ctx), lang = uiLang(), WD = WEEKDAYS[lang];
   const [from, to] = rangeOf(view, cursor);
   const key = from + ":" + to;
   const load = (force) => {
@@ -66,10 +67,10 @@ export default function ProjectCalendar({ api, ctx, projectId, onOpenProject, on
     for (const r of data.reunions) {
       if (!pass(r.projet_id, r.prj_projets?.service, r.prj_projets?.unite) || (f.personne && !(r.participants || []).includes(f.personne)) || f.priorite || f.statut) continue;
       const day = new Date(r.debut).toLocaleDateString("en-CA", { timeZone: "Africa/Algiers" });
-      out.push({ kind: "meeting", id: "r" + r.id, start: day, end: day, title: new Date(r.debut).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Algiers" }) + " " + r.titre, raw: r, important: r.importante });
+      out.push({ kind: "meeting", id: "r" + r.id, start: day, end: day, title: new Date(r.debut).toLocaleTimeString(uiLocale(), { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Algiers" }) + " " + r.titre, raw: r, important: r.importante });
     }
     return out;
-  }, [data, filters, today]);
+  }, [data, filters, today, lang]);
   const onDay = iso => events.filter(e => e.start <= iso && e.end >= iso);
   const projectList = useMemo(() => { const m = new Map(); for (const t of [...(data?.taches || []), ...(data?.jalons || []), ...(data?.reunions || [])]) if (t.prj_projets) m.set(String(t.projet_id), t.prj_projets.reference + " · " + t.prj_projets.titre); return [...m.entries()]; }, [data]);
   const services = useMemo(() => [...new Set(ctx.people.map(p => p.service).filter(Boolean))].sort().map(s => [s, s]), [ctx]);
@@ -90,7 +91,7 @@ export default function ProjectCalendar({ api, ctx, projectId, onOpenProject, on
   };
   const chip = ev => <button type="button" key={ev.id} draggable={canEdit && ev.kind === "task"} onDragStart={e => onDragStart(e, ev)} onClick={e => { e.stopPropagation(); setDetail(ev); }}
     className={"prj-ev " + ev.kind + " " + (ev.tone || "") + (ev.late ? " late" : "") + (ev.important ? " important" : "") + (ev.raw.priorite === "critique" ? " critical" : "")} title={ev.title}>
-    {ev.kind === "meeting" ? <Users /> : ev.kind === "milestone" ? <Flag /> : null}<span>{ev.title}</span></button>;
+    {ev.kind === "meeting" ? <Users /> : ev.kind === "milestone" ? <Flag /> : null}<span data-i18n-skip="">{ev.title}</span></button>;
   const dayCell = (iso, { muted, max = 3 } = {}) => {
     const list = onDay(iso);
     return <div key={iso} className={"prj-day" + (muted ? " muted" : "") + (iso === today ? " today" : "") + ([5, 6].includes((parseDay(iso).getUTCDay() + 6) % 7) ? " we" : "")}
@@ -100,7 +101,7 @@ export default function ProjectCalendar({ api, ctx, projectId, onOpenProject, on
       {list.slice(0, max).map(chip)}{list.length > max && <button type="button" className="prj-more" onClick={() => { setCursor(iso); setV("day"); }}>+{list.length - max} autres</button>}
     </div>;
   };
-  const title = view === "day" ? parseDay(cursor).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })
+  const title = view === "day" ? parseDay(cursor).toLocaleDateString(uiLocale(), { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })
     : view === "week" ? "Semaine du " + fmtDay(from) : view === "month" ? monthLabel(cursor) : cursor.slice(0, 4);
 
   return <section className="prj-card prj-cal">
@@ -129,7 +130,7 @@ export default function ProjectCalendar({ api, ctx, projectId, onOpenProject, on
     </div> : view === "day" ? <div className="prj-dayView" onDragOver={e => canEdit && e.preventDefault()} onDrop={e => onDrop(e, cursor)}>
       {onDay(cursor).length ? onDay(cursor).map(ev => <button type="button" key={ev.id} className={"prj-dayItem " + ev.kind + (ev.late ? " late" : "")} onClick={() => setDetail(ev)}>
         <span className="k">{ev.kind === "task" ? <ListChecks /> : ev.kind === "milestone" ? <Flag /> : <Users />}</span>
-        <span className="t"><strong>{ev.title}</strong><small>{ev.raw.prj_projets?.reference} · {ev.raw.prj_projets?.titre}{ev.kind === "task" ? " · " + personLabel(people, ev.raw.responsable_id) + " · " + fmtDay(ev.start) + " → " + fmtDay(ev.end) : ""}</small></span>
+        <span className="t"><strong data-i18n-skip="">{ev.title}</strong><small>{ev.raw.prj_projets?.reference} · {ev.raw.prj_projets?.titre}{ev.kind === "task" ? " · " + personLabel(people, ev.raw.responsable_id) + " · " + fmtDay(ev.start) + " → " + fmtDay(ev.end) : ""}</small></span>
         {ev.kind === "task" ? <Badge list={TASK_STATUSES} value={ev.raw.statut} /> : ev.kind === "milestone" ? <Badge list={MILESTONE_STATUSES} value={ev.raw.statut} /> : ev.important ? <Badge tone="warn">Importante</Badge> : null}</button>)
         : <p className="prj-muted pad">Rien de prévu ce jour.{canCreate && <> <button type="button" className="prj-link" onClick={() => startCreate(cursor)}>Créer une tâche</button></>}</p>}
     </div> : <div className="prj-year">
@@ -150,11 +151,11 @@ function EventDetail({ ev, people, onClose, onOpenProject }) {
     icon={ev.kind === "task" ? ListChecks : ev.kind === "milestone" ? Flag : Users}
     footer={<>{onOpenProject && <button type="button" className="prj-btn go" onClick={() => { onClose(); onOpenProject(r.projet_id); }}><ExternalLink /> Ouvrir le projet</button>}<button type="button" className="prj-btn" onClick={onClose}>Fermer</button></>}>
     <dl className="prj-dl">
-      <dt>Intitulé</dt><dd><strong>{r.titre || r.nom}</strong></dd>
+      <dt>Intitulé</dt><dd><strong data-i18n-skip="">{r.titre || r.nom}</strong></dd>
       {ev.kind === "task" && <><dt>Responsable</dt><dd>{personLabel(people, r.responsable_id)}</dd><dt>Période</dt><dd>{fmtDay(r.debut)} → {fmtDay(r.echeance)}{ev.late && <> <Badge tone="bad">En retard</Badge></>}</dd>
         <dt>Statut</dt><dd><Badge list={TASK_STATUSES} value={r.statut} /> · {Math.round(r.avancement)} %</dd><dt>Priorité</dt><dd><Badge list={PRIORITIES} value={r.priorite} /></dd></>}
       {ev.kind === "milestone" && <><dt>Date prévue</dt><dd>{fmtDay(r.date_prevue)}</dd><dt>Statut</dt><dd><Badge list={MILESTONE_STATUSES} value={r.statut} /></dd><dt>Responsable</dt><dd>{personLabel(people, r.responsable_id)}</dd></>}
-      {ev.kind === "meeting" && <><dt>Date</dt><dd>{new Date(r.debut).toLocaleString("fr-FR", { dateStyle: "full", timeStyle: "short", timeZone: "Africa/Algiers" })}</dd><dt>Lieu</dt><dd>{r.lieu || "—"}</dd>
+      {ev.kind === "meeting" && <><dt>Date</dt><dd>{new Date(r.debut).toLocaleString(uiLocale(), { dateStyle: "full", timeStyle: "short", timeZone: "Africa/Algiers" })}</dd><dt>Lieu</dt><dd>{r.lieu || "—"}</dd>
         <dt>Participants</dt><dd>{(r.participants || []).map(id => personLabel(people, id)).join(", ") || "—"}</dd></>}
     </dl>
   </Modal>;
