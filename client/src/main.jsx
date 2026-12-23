@@ -1188,7 +1188,9 @@ function OperatingTime({ user }) {
 
   const machineUnits = new Map(context.machines.map(m => [m.tag, m.unite]));
   const units = [...new Set([...context.units, ...context.machines.map(m=>m.unite)].filter(Boolean))].sort((a,b)=>a.localeCompare(b,"fr"));
-  const machines = [...new Set([...rows.map(r=>r.machine), ...context.machines.map(m=>m.tag)].filter(tag=>tag && (!filterUnit || machineUnits.get(tag)===filterUnit)))].sort((a,b)=>a.localeCompare(b,"fr"));
+  // Filtre Machine : machines critiques seulement (entryMachines les contient seules pour les localisations configurées).
+  const criticalUnits = new Set(context.criticalUnits || []);
+  const machines = (context.entryMachines || []).filter(m => criticalUnits.has(m.unite) && (!filterUnit || m.unite===filterUnit)).map(m => m.tag).sort((a,b)=>a.localeCompare(b,"fr"));
   const filtered = rows.filter(r => JSON.stringify(r).toLowerCase().includes(query.toLowerCase()) && (!filterUnit || machineUnits.get(r.machine)===filterUnit) && (!filterMachine || r.machine===filterMachine) && (!filterMonth || String(r.date_jour || "").slice(0,7)===filterMonth));
   const machineNames = new Map(context.machines.map(m => [m.tag, m.designation]));
   const machineLabel = tag => machineNames.get(tag) ? `${tag} — ${machineNames.get(tag)}` : tag;
