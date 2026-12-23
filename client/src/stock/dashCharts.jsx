@@ -51,8 +51,23 @@ export function FlowArea({data,height=240}){
   </AreaChart></ResponsiveContainer>;
 }
 
+// Libellé long (nom de machine) coupé entre les mots sur deux lignes au plus ; le nom entier reste dans l'infobulle.
+const LINE_MAX=21;
+const cut=s=>s.length>LINE_MAX?s.slice(0,LINE_MAX-1).trimEnd()+"…":s;
+export function twoLines(text){
+  const tag=String(text).match(/^(.+) (\([^()]+\))$/);if(tag&&String(text).length>LINE_MAX)return [cut(tag[1]),tag[2]];
+  const words=String(text).split(/\s+/);let first=words.shift()||"";
+  while(words.length&&(first+" "+words[0]).length<=LINE_MAX)first+=" "+words.shift();
+  return words.length?[cut(first),cut(words.join(" "))]:[cut(first)];
+}
+function LongTick({x,y,payload}){
+  const lines=twoLines(payload.value);
+  return <text x={x} y={y} textAnchor="end" style={{fontSize:12,fontWeight:600,fill:"var(--apx-text)"}}>
+    {lines.map((l,i)=><tspan key={i} x={x} dy={i?"1.15em":lines.length>1?"-.22em":".355em"}>{l}</tspan>)}</text>;
+}
+
 // Classement en barres horizontales arrondies, valeur au bout de la barre.
-export function HBars({rows,k,v,color="var(--apx-chart-1)",fmtV=fmt,empty,max=8}){
+export function HBars({rows,k,v,color="var(--apx-chart-1)",fmtV=fmt,empty,max=8,longLabels=false}){
   const uid=useId().replace(/:/g,"");
   const list=(rows||[]).slice(0,max).map(r=>({name:String(r[k]??"—"),value:Number(r[v])||0}));
   if(!list.length)return <p className="stk-meta stk-dEmpty">{empty}</p>;
@@ -60,11 +75,11 @@ export function HBars({rows,k,v,color="var(--apx-chart-1)",fmtV=fmt,empty,max=8}
   return <ResponsiveContainer width="100%" height={h}><BarChart data={list} layout="vertical" margin={{top:4,right:64,left:4,bottom:4}} barCategoryGap={9}>
     <defs><linearGradient id={uid} x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stopColor={color} stopOpacity={.55}/><stop offset="100%" stopColor={color} stopOpacity={1}/></linearGradient></defs>
     <XAxis type="number" hide domain={[0,"dataMax"]}/>
-    <YAxis type="category" dataKey="name" width={112} tick={{...axis,fill:"var(--apx-text)",fontWeight:600}} tickLine={false} axisLine={false}
-      tickFormatter={s=>s.length>16?s.slice(0,15)+"…":s}/>
+    <YAxis type="category" dataKey="name" width={longLabels?148:112} interval={0} tick={longLabels?<LongTick/>:{...axis,fill:"var(--apx-text)",fontWeight:600}} tickLine={false} axisLine={false}
+      tickFormatter={s=>!longLabels&&s.length>16?s.slice(0,15)+"…":s}/>
     <Tooltip cursor={{fill:"var(--apx-primary-soft)",fillOpacity:.5}} content={<DashTip fmtV={fmtV}/>}/>
     <Bar dataKey="value" name="Valeur" fill={"url(#"+uid+")"} radius={[0,8,8,0]} background={{fill:"var(--apx-surface-2)",radius:8}} {...anim(900)}>
-      <LabelList dataKey="value" position="right" formatter={fmtV} style={{fontSize:12,fontWeight:700,fill:"var(--apx-text)"}}/>
+      <LabelList dataKey="value" position="right" formatter={x=>String(fmtV(x)).replace(/\s/g,"\u00a0")} style={{fontSize:12,fontWeight:700,fill:"var(--apx-text)"}}/>
     </Bar>
   </BarChart></ResponsiveContainer>;
 }

@@ -5,6 +5,12 @@ import {fmt,money,dateOnly,Notice,CRITICITE_LABELS,CRITICITE_DEFS} from "./stock
 import {SERIES,P,month} from "./stockCharts.jsx";
 import {TrendArea,FlowArea,HBars,Ring} from "./dashCharts.jsx";
 import {localisationName} from "../locationModel.js";
+// Nom de la machine à la place du TAG ; le TAG n'est ajouté que si deux machines affichées portent le même nom.
+const withMachineNames=(rows,machines)=>{
+  const names=new Map((machines||[]).map(m=>[m.tag,String(m.designation||"").trim()]));
+  const list=(rows||[]).map(r=>({...r,nom:names.get(r.machine)||r.machine}));
+  return list.map(r=>r.nom!==r.machine&&list.some(o=>o!==r&&o.nom===r.nom)?{...r,nom:r.nom+" ("+r.machine+")"}:r);
+};
 const unitLabel=u=>u==="Non affectée"?u:(localisationName(u)||u);
 
 // Couleurs de la santé du catalogue (anneau et légende).
@@ -122,7 +128,7 @@ export default function StockDashboard({api,ctx,go,openPiece}){
       </article>
       {c?<article className="stk-card2 stk-dCard">
         <header><div><h3>Coût par équipement</h3><span>Top 8, {per}</span></div></header>
-        <HBars rows={c.par_machine} k="machine" v="cout" color="var(--apx-chart-5)" fmtV={v=>money(v,true)} empty="Aucun coût rattaché à une machine sur la période."/>
+        <HBars rows={withMachineNames(c.par_machine,ctx.machines)} k="nom" longLabels v="cout" color="var(--apx-chart-5)" fmtV={v=>money(v,true)} empty="Aucun coût rattaché à une machine sur la période."/>
       </article>:<article className="stk-card2 stk-dCard">
         <header><div><h3>Consommation par équipement</h3><span>Top 8, {per}</span></div></header>
         {o?<HBars rows={o.par_machine} k="machine" v="quantite" color="var(--apx-chart-5)" empty="Aucune sortie rattachée à une machine sur la période."/>:<div className="stk-skel"/>}
