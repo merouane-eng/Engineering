@@ -1,6 +1,8 @@
 // AI Report Generator : rapports construits uniquement à partir des données réelles et des moteurs d'analyse.
+import {availabilityOf} from "../../client/src/stats/statsModel.js";
 import {applyFilters,reliabilityByMachine,repeatedFailures,riskAssessment,rootCause,recommendations,addDays} from "./engines.js";
 import {conceptLabel} from "./text.js";
+const dispo=x=>{const v=availabilityOf(x);return v===null?"—":Math.round(v*10)/10;};
 
 export const REPORT_TYPES=[
   ["mensuel","Monthly Maintenance Intelligence Report","Rapport mensuel d'intelligence maintenance"],
@@ -32,7 +34,7 @@ export function buildReport(data,type,filters,{today,lang="fr",settings={},saved
   const run=sel.operating.reduce((a,o)=>a+o.run,0),planned=sel.operating.reduce((a,o)=>a+o.planned,0);
   const base=[["Interventions (WO)",sel.pannes.length],["Arrêt cumulé (h)",h(totalDt)],["Machines concernées",new Set(sel.pannes.map(p=>p.machine)).size],
     ["MTBF machines critiques (h)",run>0&&crit.length?r1(run/crit.length):"—"],["MTTR machines critiques (min)",critClosed.length?r1(critClosed.reduce((a,p)=>a+p.downtime,0)/critClosed.length):"—"],
-    ["Disponibilité (%)",planned>0?r1(run/planned*100):"—"]];
+    ["Disponibilité (%)",dispo({run,pannes:crit.length,closed:critClosed.length,closedMinutes:critClosed.reduce((a,p)=>a+p.downtime,0),readings:planned>0||run>0})]];
   const rep=()=>repeatedFailures(data,sel.pannes,opts);
   const topTable=(n=15)=>({titre:"Équipements les plus défaillants",colonnes:["Machine","Désignation","Localisation","Pannes","Arrêt (h)","MTBF (h)","MTTR (min)"],
     lignes:[...rel].sort((a,b)=>b.pannes-a.pannes).slice(0,n).map(r=>[r.machine,r.designation,r.unite,r.pannes,h(r.downtime),r.mtbf??"—",r.mttr??"—"])});
@@ -109,7 +111,7 @@ export function buildReport(data,type,filters,{today,lang="fr",settings={},saved
     const units=new Map();
     for(const p of sel.pannes){const u=p.unite||"—";const e=units.get(u)||{pannes:0,dt:0,machines:new Set(),crit:0,critClosed:0,critDt:0};e.pannes++;e.dt+=p.downtime;e.machines.add(p.machine);if(data.critical.has(p.machine)){e.crit++;if(p.closed){e.critClosed++;e.critDt+=p.downtime;}}units.set(u,e);}
     const runBy=new Map();for(const o of sel.operating){const u=data.machines.get(o.machine)?.unite||"—";const e=runBy.get(u)||{run:0,planned:0};e.run+=o.run;e.planned+=o.planned;runBy.set(u,e);}
-    const rows=[...units].map(([u,e])=>{const r=runBy.get(u)||{run:0,planned:0};return [u,e.pannes,h(e.dt),e.machines.size,r.run>0&&e.crit?r1(r.run/e.crit):"—",e.critClosed?r1(e.critDt/e.critClosed):"—",r.planned>0?r1(r.run/r.planned*100):"—"];}).sort((a,b)=>b[1]-a[1]);
+    const rows=[...units].map(([u,e])=>{const r=runBy.get(u)||{run:0,planned:0};return [u,e.pannes,h(e.dt),e.machines.size,r.run>0&&e.crit?r1(r.run/e.crit):"—",e.critClosed?r1(e.critDt/e.critClosed):"—",dispo({run:r.run,pannes:e.crit,closed:e.critClosed,closedMinutes:e.critDt,readings:r.planned>0||r.run>0})];}).sort((a,b)=>b[1]-a[1]);
     report.indicateurs=base.slice(0,3);
     report.graphiques.push({titre:"Pannes par unité",donnees:rows.map(r=>({label:r[0],valeur:r[1]}))});
     report.sections.push({titre:"Comparaison par unité",colonnes:["Unité","Pannes","Arrêt (h)","Machines","MTBF critiques (h)","MTTR critiques (min)","Disponibilité (%)"],lignes:rows});

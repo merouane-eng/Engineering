@@ -149,7 +149,7 @@ const scopeText=[selectedUnits.length?selectedUnits.map(u=>localisationName(u,{w
  const L=loading;
 
  // KPI de fiabilité (machines critiques)
- const kAvail=<KpiCard key="a" label="Disponibilité" value={cur.rel.availability} unit="%" delta={variation(cur.rel.availability,prev.rel.availability)} spark={spark("availability")} icon={Gauge} tone="green" badge={CritBadge} hint="Heures de marche / heures planifiées" loading={L}/>;
+ const kAvail=<KpiCard key="a" label="Disponibilité" value={cur.rel.availability} unit="%" delta={variation(cur.rel.availability,prev.rel.availability)} spark={spark("availability")} icon={Gauge} tone="green" badge={CritBadge} hint="MTBF / (MTBF + MTTR)" loading={L}/>;
  const kMtbf=<KpiCard key="b" label="MTBF" value={cur.rel.mtbf} unit="h" delta={variation(cur.rel.mtbf,prev.rel.mtbf)} spark={spark("mtbf")} icon={Target} tone="violet" badge={CritBadge} hint="Heures de marche / nombre de pannes" loading={L}/>;
  const kMttr=<KpiCard key="c" label="MTTR" value={cur.rel.mttr} unit="min" delta={variation(cur.rel.mttr,prev.rel.mttr)} goodWhenUp={false} spark={spark("mttr")} icon={Timer} tone="blue" badge={CritBadge} hint="Durée moyenne d'intervention" loading={L}/>;
 

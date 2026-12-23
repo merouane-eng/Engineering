@@ -3,6 +3,7 @@
 // - Disponibilité, MTBF et MTTR : uniquement sur les machines critiques (Operating Time).
 // - Toute panne « Close / Clos / Clôturé… » est clôturée (voir panneStatus.js).
 // - La durée d'une panne (downtime, en minutes) est le temps d'intervention.
+// - Disponibilité = MTBF / (MTBF + MTTR) × 100 (demande du 23 déc 2026), MTTR converti en heures.
 // - Comparaison avec la période de même durée juste avant.
 import {isClosedPanne} from "../panneStatus.js";
 import {localisationSite} from "../locationModel.js";
@@ -100,7 +101,21 @@ export function scopeData(data,{site="",unit="",units:unitList=[],machine=""}={}
 }
 
 const sum=(xs,f)=>xs.reduce((a,x)=>a+num(f(x)),0);
+const round1=v=>v===null?null:+v.toFixed(1);
 const ratio=(a,b)=>b>0?a/b:null;
+
+/**
+ * Disponibilité (%) = MTBF / (MTBF + MTTR) × 100, avec MTBF = heures de marche / pannes
+ * et MTTR = minutes d'intervention des pannes clôturées / pannes clôturées.
+ * Sans heure de marche ni panne, ou sans relevé : null. Marche sans panne : 100 %.
+ */
+export function availabilityOf({run,pannes,closed,closedMinutes,readings=run>0}){
+ if(!readings)return null;
+ if(!pannes)return run>0?100:null;
+ if(!closed)return null;
+ const mtbf=run/pannes,mttr=closedMinutes/closed/60;
+ return mtbf+mttr>0?mtbf/(mtbf+mttr)*100:null;
+}
 
 /** Indicateurs de fiabilité (machines critiques uniquement). */
 export function reliability(pannes,operating,critical){
@@ -110,7 +125,7 @@ export function reliability(pannes,operating,critical){
  const closed=ps.filter(p=>isClosedPanne(p.statut));
  return {
   run,planned,pannes:ps.length,
-  availability:planned>0?Math.min(100,run/planned*100):null,
+  availability:availabilityOf({run,pannes:ps.length,closed:closed.length,closedMinutes:sum(closed,p=>p.downtime),readings:ops.length>0}),
   mtbf:ps.length&&ops.length?run/ps.length:null,
   mttr:closed.length?sum(closed,p=>p.downtime)/closed.length:null
  };
@@ -154,7 +169,7 @@ export function timeSeries(scoped,buckets){
   key:b.key,label:b.label,start:b.start,end:b.end,
   pannes:pannes[i],interventionH:+(minutes[i]/60).toFixed(1),
   pmPlanned:pmPlanned[i],pmDone:pmDone[i],pmRate:pmPlanned[i]?+(pmDone[i]/pmPlanned[i]*100).toFixed(1):null,
-  availability:planned[i]?+Math.min(100,run[i]/planned[i]*100).toFixed(1):null,
+  availability:round1(availabilityOf({run:run[i],pannes:critP[i],closed:critClosed[i],closedMinutes:critMin[i],readings:planned[i]>0||run[i]>0})),
   mtbf:critP[i]&&run[i]?+(run[i]/critP[i]).toFixed(1):null,
   mttr:critClosed[i]?+(critMin[i]/critClosed[i]).toFixed(1):null,
   ontime:ontime[i],late:late[i],early:early[i]
@@ -178,7 +193,7 @@ export function machineTable(scoped,m){
  for(const p of m.pannes){if(!p.machine)continue;const r=get(p.machine);r.pannes++;r.minutes+=num(p.downtime);if(isClosedPanne(p.statut)){r.closed++;r.closedMin+=num(p.downtime);}}
  for(const o of m.ops){const r=get(o.machine);r.run+=num(o.heures_marche);r.planned+=num(o.heures_planifiees);}
  return [...byTag.values()].map(r=>({...r,
-  availability:r.planned?Math.min(100,r.run/r.planned*100):null,
+  availability:availabilityOf({run:r.run,pannes:r.pannes,closed:r.closed,closedMinutes:r.closedMin,readings:r.planned>0||r.run>0}),
   mtbf:r.pannes&&r.run?r.run/r.pannes:null,
   mttr:r.closed?r.closedMin/r.closed:null}));
 }

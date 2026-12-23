@@ -1,6 +1,7 @@
 // AI Maintenance Intelligence : moteurs d'analyse déterministes sur les données réelles Engineering.
 // Aucune donnée n'est inventée : chaque résultat renvoie aux WO (pannes) qui le justifient.
 // Unités : downtime des pannes en minutes (temps d'intervention), heures de marche Operating Time en heures.
+import {availabilityOf} from "../../client/src/stats/statsModel.js";
 import {isClosedPanne} from "../../client/src/panneStatus.js";
 import {localisationSite} from "../../client/src/locationModel.js";
 import {analysePanne,conceptLabel,CONCEPT_BY_ID,jaccard,keywords,conceptsOf,norm} from "./text.js";
@@ -52,6 +53,7 @@ export function applyFilters(data,f={}){
     pm:data.pm.filter(p=>machineOk(p.machine)&&p.date>=start&&p.date<=end),start,end,machineOk};
 }
 
+const rate=x=>{const v=availabilityOf(x);return v===null?null:round(v);};
 /** Fiabilité par machine sur une sélection (MTBF h = heures de marche / pannes ; MTTR min = arrêt des WO clôturés / WO clôturés). */
 export function reliabilityByMachine(data,pannes,operating){
   const rows=new Map();
@@ -59,7 +61,7 @@ export function reliabilityByMachine(data,pannes,operating){
   for(const p of pannes){if(!p.machine)continue;const r=get(p.machine);r.pannes++;r.downtime+=p.downtime;if(p.closed){r.closed++;r.closedDowntime+=p.downtime;}}
   for(const o of operating){if(!rows.has(o.machine)&&!data.critical.has(o.machine))continue;const r=get(o.machine);r.run+=o.run;r.planned+=o.planned;}
   return [...rows.values()].map(r=>({...r,mttr:r.closed?round(r.closedDowntime/r.closed):null,mtbf:r.run>0&&r.pannes?round(r.run/r.pannes):null,
-    availability:r.planned>0?round(Math.min(100,r.run/r.planned*100)):null}));
+    availability:rate({run:r.run,pannes:r.pannes,closed:r.closed,closedMinutes:r.closedDowntime,readings:r.planned>0||r.run>0})}));
 }
 
 // --------------------------------------------------------------------------------------------

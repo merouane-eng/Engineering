@@ -1,6 +1,7 @@
 // AI Maintenance Assistant : RAG (recherche des données réelles puis rédaction par le modèle IA).
 // 1. comprendre la question (machines, localisations, période, intention) ; 2. rechercher les données ;
 // 3. calculer ; 4. envoyer au modèle un contexte limité ; 5. réponse structurée avec sources vérifiables.
+import {availabilityOf} from "../../client/src/stats/statsModel.js";
 import {norm,keywords} from "./text.js";
 import {applyFilters,reliabilityByMachine,repeatedFailures,riskAssessment,search,addDays,iso} from "./engines.js";
 
@@ -60,10 +61,11 @@ export function buildContext(data,index,question,{today,lang,maxSources=40,setti
     const tot={pannes:sel.pannes.length,arret_heures:Math.round(sel.pannes.reduce((a,p)=>a+p.downtime,0)/6)/10,machines:new Set(sel.pannes.map(p=>p.machine)).size};
     const run=sel.operating.reduce((a,o)=>a+o.run,0),planned=sel.operating.reduce((a,o)=>a+o.planned,0);
     const critPannes=sel.pannes.filter(p=>data.critical.has(p.machine));const critClosed=critPannes.filter(p=>p.closed);
+    const dispo=availabilityOf({run,pannes:critPannes.length,closed:critClosed.length,closedMinutes:critClosed.reduce((a,p)=>a+p.downtime,0),readings:planned>0||run>0});
     ctx.calculs[label]={...tot,
       mtbf_heures_machines_critiques:run>0&&critPannes.length?Math.round(run/critPannes.length*10)/10:null,
       mttr_minutes_machines_critiques:critClosed.length?Math.round(critClosed.reduce((a,p)=>a+p.downtime,0)/critClosed.length*10)/10:null,
-      disponibilite_pct:planned>0?Math.round(run/planned*1000)/10:null,
+      disponibilite_pct:dispo===null?null:Math.round(dispo*10)/10,
       top_machines:rel.sort((a,b)=>b.pannes-a.pannes).slice(0,10).map(r=>({machine:r.machine,designation:r.designation,unite:r.unite,pannes:r.pannes,arret_h:Math.round(r.downtime/6)/10,mtbf_h:r.mtbf,mttr_min:r.mttr}))};
     if(parsed.intents.includes("repetitives")||parsed.intents.includes("causes")||scope.machine||!parsed.intents.length){
       const rep=repeatedFailures(data,sel.pannes,{minOccurrences:settings.minOccurrences,similarity:settings.similarity,lang,today});

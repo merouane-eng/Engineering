@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {resolveRanges,granularityFor,bucketsFor,scopeData,periodMetrics,timeSeries,variation,reliability,overduePM,technicianTable,machineTable} from "../client/src/stats/statsModel.js";
+import {resolveRanges,granularityFor,bucketsFor,scopeData,periodMetrics,timeSeries,variation,reliability,overduePM,technicianTable,machineTable,availabilityOf} from "../client/src/stats/statsModel.js";
 
 const data={
  units:["U1","U6"],
@@ -45,8 +45,8 @@ test("« Clos », « Close » et « Clôturé » sont des pannes clôturées",()
 
 test("disponibilité, MTBF et MTTR : machines critiques uniquement",()=>{
  const s=scopeData(data);const m=periodMetrics(s,{start:"2026-12-01",end:"2026-12-10"});
- // Critiques M1 + M6 : marche 42 / planifié 48 ; pannes critiques 2 (60 + 90 min)
- assert.equal(m.rel.availability,42/48*100);assert.equal(m.rel.mtbf,21);assert.equal(m.rel.mttr,75);
+ // Critiques M1 + M6 : marche 42 h ; pannes critiques 2 (60 + 90 min)
+ assert.equal(m.rel.availability,21/(21+75/60)*100);assert.equal(m.rel.mtbf,21);assert.equal(m.rel.mttr,75);
  assert.equal(m.intervention,180);assert.equal(m.pmRate,50);assert.equal(m.punctRate,100);
 });
 
@@ -56,7 +56,7 @@ test("filtres globaux et séries alignées",()=>{
  const all=scopeData(data);const b=bucketsFor({start:"2026-12-04",end:"2026-12-10"},"day");
  const ts=timeSeries(all,b);
  assert.equal(ts.reduce((a,x)=>a+x.pannes,0),3);
- assert.equal(ts.find(x=>x.key==="2026-12-05").availability,+(42/48*100).toFixed(1));
+ assert.equal(ts.find(x=>x.key==="2026-12-05").availability,+(42/43*100).toFixed(1));
 });
 
 test("variation, retards PM et tables",()=>{
@@ -105,3 +105,12 @@ test("Carte de chaleur : jour de la semaine (lundi = 0) et heure",()=>{
 });
 
 test("Médiane",()=>{assert.equal(median([3,1,2]),2);assert.equal(median([4,1,2,3]),2.5);assert.equal(median([]),null);});
+
+test("disponibilité = MTBF / (MTBF + MTTR), MTTR en minutes converti en heures",()=>{
+ const v=availabilityOf({run:450,pannes:11,closed:11,closedMinutes:1258});
+ assert.equal(+v.toFixed(1),95.5);
+ assert.equal(availabilityOf({run:100,pannes:0,closed:0,closedMinutes:0}),100);
+ assert.equal(availabilityOf({run:0,pannes:2,closed:2,closedMinutes:60}),null);
+ assert.equal(availabilityOf({run:0,pannes:2,closed:2,closedMinutes:60,readings:true}),0);
+ assert.equal(availabilityOf({run:100,pannes:1,closed:0,closedMinutes:0}),null);
+});
