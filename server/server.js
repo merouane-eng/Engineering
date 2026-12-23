@@ -1,3 +1,4 @@
+import { withLiveStops } from "./operatingStops.js";
 import express from "express";
 import initSqlJs from "sql.js";
 import fs from "fs";
@@ -962,12 +963,13 @@ async function remoteModuleRows(module,user){
   }
   if(module==="operating"){
     if(isInstrumentation(user))return [];
-    const [entries,machines]=await Promise.all([
+    const [entries,machines,pannes]=await Promise.all([
       supabaseReadAll("operating_time","?select=*&order=date_jour.desc,id.desc"),
-      visibleMachineRows(user)
+      visibleMachineRows(user),
+      supabaseReadAll("pannes","?select=id,machine,date_panne,downtime&order=id.asc")
     ]);
     const accessibleTags=new Set(machines.map(m=>m.tag));
-    return entries.filter(row=>accessibleTags.has(row.machine));
+    return withLiveStops(entries.filter(row=>accessibleTags.has(row.machine)),pannes);
   }
   if(module==="sop"){
     const [unitList,rows]=await Promise.all([allowedUnitsForUser(user),supabaseReadAll("sop","?select=*&order=id.desc")]);
