@@ -45,7 +45,7 @@ export default function PmStockConsumption({api,pmId,machine,value,onChange}){
           <option value="">Choisir une pièce…</option>{sorted.map(p=><option key={p.id} value={p.id}>{compatIds.has(p.id)?"★ ":""}{p.reference} — {p.designation}</option>)}</select>
         <select value={l.magasin_id||""} onChange={e=>set(i,{magasin_id:e.target.value})} required><option value="">Magasin…</option>
           {rows.map(s=>{const d=s.disponible+reservedFor(l.piece_id,s.magasin_id);return <option key={s.magasin_id} value={s.magasin_id} disabled={d<=0}>{s.code} · dispo {fmt(d)}</option>;})}</select>
-        <input type="number" min="0.01" step="any" value={l.quantite||""} onChange={e=>set(i,{quantite:e.target.value})} aria-label="Quantité consommée" required/>
+        <input type="number" min="1" step="1" inputMode="numeric" value={l.quantite||""} onChange={e=>set(i,{quantite:e.target.value})} aria-label="Quantité consommée" required/>
         <button type="button" className="stk-icon" aria-label="Retirer" onClick={()=>onChange(value.filter((_,j)=>j!==i))}><Trash2/></button></div>;})}
       {compat.length>0&&<small className="stk-meta">★ pièce compatible avec {machine}</small>}
       {!free&&!res&&<p className="stk-meta">Seul un responsable peut déduire des pièces du stock ici. Faites plutôt une demande de pièces.</p>}

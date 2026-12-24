@@ -75,7 +75,7 @@ function Kits({api,ctx,pieces}){
           {canEdit&&<form className="stk-kitForm" onSubmit={e=>{e.preventDefault();save();}}>
             <PieceSelect pieces={sorted.filter(p=>p.actif!==false)} value={d.piece_id} onChange={v=>setD({...d,piece_id:v})} required placeholder="Pièce (compatibles en premier)…"/>
             <select value={d.frequence} onChange={e=>setD({...d,frequence:e.target.value})}><option value="">Toutes les fréquences</option>{freqs.map(f=><option key={f} value={f}>{f}</option>)}</select>
-            <input type="number" min="0.01" step="any" value={d.quantite} onChange={e=>setD({...d,quantite:e.target.value})} aria-label="Quantité" required/>
+            <input type="number" min="1" step="1" inputMode="numeric" value={d.quantite} onChange={e=>setD({...d,quantite:e.target.value})} aria-label="Quantité" required/>
             <button type="submit" className="primary"><Plus/> Ajouter au kit</button></form>}
           {compat.length>0&&<p className="stk-meta">Pièces compatibles avec {machine} : {compat.map(c=>c.reference).join(", ")}</p>}
         </>}

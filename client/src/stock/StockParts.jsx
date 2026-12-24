@@ -293,11 +293,11 @@ export function PartForm({api,ctx,initial,onClose,onDone}){
     </div>
     <h4 className="stk-formTitle">Stock</h4>
     <div className="stk-form">
-      <Field label="Stock minimum" hint="En dessous, la pièce passe en alerte."><input type="number" min="0" step="any" value={d.stock_min??""} onChange={e=>set("stock_min",e.target.value)}/></Field>
+      <Field label="Stock minimum" hint="En dessous, la pièce passe en alerte."><input type="number" min="0" step="1" inputMode="numeric" value={d.stock_min??""} onChange={e=>set("stock_min",e.target.value)}/></Field>
       {d.id?<Field label={"Quantité disponible"+(qMagInfo?" dans "+qMagInfo.code:"")} hint={!canMove?"Modification réservée aux utilisateurs autorisés à faire des mouvements.":!qMag?"Choisissez le magasin dédié pour saisir la quantité.":!canFix?"Ce magasin n'est pas affecté à vos unités.":qRes>0?fmt(qRes)+" réservé(s) : minimum "+fmt(qRes)+".":"La modification est enregistrée dans l'historique des mouvements."}>
-          <input type="number" min={qRes||0} step="any" value={qVal} disabled={!canFix} onChange={e=>set("qte_physique",e.target.value)}/></Field>
+          <input type="number" min={qRes||0} step="1" inputMode="numeric" value={qVal} disabled={!canFix} onChange={e=>set("qte_physique",e.target.value)}/></Field>
         :<Field label="Quantité disponible" hint={!canQty?"Saisie réservée aux utilisateurs autorisés à faire des mouvements.":!mag?"Choisissez le magasin dédié pour enregistrer la quantité.":"Enregistrée comme stock initial dans "+mag.code+"."}>
-          <input type="number" min="0" step="any" value={d.qte_initiale??""} disabled={!canQty||!mag} onChange={e=>set("qte_initiale",e.target.value)} placeholder="0"/></Field>}
+          <input type="number" min="0" step="1" inputMode="numeric" value={d.qte_initiale??""} disabled={!canQty||!mag} onChange={e=>set("qte_initiale",e.target.value)} placeholder="0"/></Field>}
       {canPrice&&<PriceFields d={d} set={set} rates={rates} initial={initial}/>}
     </div>
     <h4 className="stk-formTitle">Documents</h4>
@@ -345,7 +345,7 @@ function ReceptionForm({api,ctx,piece:p,onClose,onDone}){
     {err&&<Notice message={{err}}/>}
     <p className="stk-meta">{p.designation}</p>
     <div className="stk-form">
-      <Field label="Quantité reçue"><input type="number" min="0.01" step="any" autoFocus value={d.quantite} onChange={e=>setD({...d,quantite:e.target.value})} required/></Field>
+      <Field label="Quantité reçue"><input type="number" min="1" step="1" inputMode="numeric" autoFocus value={d.quantite} onChange={e=>setD({...d,quantite:e.target.value})} required/></Field>
       <Field label="Magasin"><select value={d.magasin_id} onChange={e=>setD({...d,magasin_id:e.target.value,emplacement_id:""})} required><option value="">Magasin…</option>{mags.map(m=><option key={m.id} value={m.id}>{m.code} — {m.nom}</option>)}</select></Field>
       <Field label="Emplacement"><select value={d.emplacement_id} onChange={e=>setD({...d,emplacement_id:e.target.value})}><option value="">Sans emplacement</option>{emps.map(e=><option key={e.id} value={e.id}>{e.code}{e.nom?" — "+e.nom:""}</option>)}</select></Field>
       <ModeAchat origine={p.origine} value={d.mode_achat} onChange={v=>setD({...d,mode_achat:v})}/>
@@ -405,7 +405,7 @@ export function PartDetail({api,ctx,id,reference,onClose,reloadPieces,onNavigate
         :<div className="stk-empty">Aucune machine compatible enregistrée.</div>}
       {ctx.droits.stock.edit&&<div className="stk-linkForm"><input list="stk-machines-detail" placeholder="TAG machine" value={link.machine_tag} onChange={e=>setLink({...link,machine_tag:e.target.value})}/>
         <datalist id="stk-machines-detail">{ctx.machines.map(m=><option key={m.tag} value={m.tag}>{m.designation}</option>)}</datalist>
-        <input type="number" min="1" step="any" value={link.quantite_par_machine} onChange={e=>setLink({...link,quantite_par_machine:e.target.value})} aria-label="Quantité par machine"/>
+        <input type="number" min="1" step="1" inputMode="numeric" value={link.quantite_par_machine} onChange={e=>setLink({...link,quantite_par_machine:e.target.value})} aria-label="Quantité par machine"/>
         <label className="stk-check"><input type="checkbox" checked={link.critique} onChange={e=>setLink({...link,critique:e.target.checked})}/> Critique</label>
         <button type="button" className="primary" disabled={!link.machine_tag} onClick={addLink}><Link2/> Associer</button></div>}
     </>}

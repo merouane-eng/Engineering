@@ -38,6 +38,7 @@ export default function PartsPicker({ api, machine, value, onChange, compact = f
   const add = () => {
     const nom = String(draft.nom_piece || "").trim();
     if (!nom) { setError("Choisir une pièce ou saisir son nom."); return; }
+    if (!Number.isInteger(Number(draft.quantite || 1))) { setError("La quantité doit être un nombre entier (sans virgule)."); return; }
     setError("");
     onChange([...(value || []), { piece_id: draft.piece_id || null, nom_piece: nom,
       reference_piece: String(draft.reference_piece || "").trim(), quantite: Math.max(1, Number(draft.quantite || 1)), nouvelle: isNew }]);
@@ -69,7 +70,7 @@ export default function PartsPicker({ api, machine, value, onChange, compact = f
           onChange={e => setDraft({ ...draft, choice: draft.choice || "new", nom_piece: e.target.value })} /></label>
         <label>Référence<input value={draft.reference_piece} disabled={isNone || (!isNew && Boolean(draft.choice))} placeholder={isNew ? "Référence (facultatif)" : "—"}
           onChange={e => setDraft({ ...draft, choice: draft.choice || "new", reference_piece: e.target.value })} /></label>
-        <label className="pp-qty">Quantité<input type="number" min="1" disabled={isNone} value={draft.quantite} onChange={e => setDraft({ ...draft, quantite: e.target.value })} /></label>
+        <label className="pp-qty">Quantité<input type="number" min="1" step="1" inputMode="numeric" disabled={isNone} value={draft.quantite} onChange={e => setDraft({ ...draft, quantite: e.target.value })} /></label>
         <button className="secondary pp-add" type="button" disabled={isNone} onClick={add}>＋ Ajouter</button>
       </div>
       {isNone && <div className="pp-hint">Aucune pièce de rechange ne sera enregistrée.</div>}
