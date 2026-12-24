@@ -2,6 +2,7 @@
 // Circuit : demande → approbation hiérarchique (superviseur, shift leader, manager ou admin de l'unité)
 // → validation et sortie par le magasinier (droit « stock_bons » Modifier, ou responsable du magasin).
 // L'approbation réserve le stock ; la sortie libère la réservation et sort la quantité servie.
+import {arrondi} from "../client/src/stock/uniteMesure.js";
 import {isLead} from "../client/src/accessPolicy.js";
 
 export const BON_STATUTS=["En attente","Approuvée","Servie","Refusée","Annulée"];
@@ -39,12 +40,22 @@ export function registerBonRoutes(app,h){
       responsableDe:new Set(s.mags.filter(m=>m.statut!=="Inactif"&&((m.responsable_id&&m.responsable_id===me)||(m.responsables||[]).some(p=>p.id===String(me)))).map(m=>m.id)),
       magasinierDe:new Set(s.mags.filter(m=>m.statut!=="Inactif"&&(m.magasiniers||[]).some(p=>p.id===String(me))).map(m=>m.id)),mags:s.mags};
   }
+  // Retours liés à un bon : mouvements RETOUR dont la clé est « bon:<bon>:retour:<ligne>:<envoi> » (aucune colonne ajoutée).
+  const RETOUR_CLE=/^bon:(\d+):retour:(\d+):(.+)$/;
+  async function retoursDe(bons,pIds){
+    const servis=new Set(bons.filter(b=>b.statut==="Servie").map(b=>Number(b.id)));
+    if(!servis.size||!pIds.length)return [];
+    return (await get("stk_mouvements","?select=id,piece_id,quantite,cle,motif,cree_le,utilisateur_nom&type=eq.RETOUR&piece_id="+inList(pIds)+"&order=id.desc&limit=1000"))
+      .map(m=>({m,k:String(m.cle||"").match(RETOUR_CLE)})).filter(x=>x.k&&servis.has(Number(x.k[1])))
+      .map(({m,k})=>({id:m.id,bon_id:Number(k[1]),ligne_id:Number(k[2]),envoi:k[3],quantite:Math.abs(num(m.quantite)),date:m.cree_le,par:m.utilisateur_nom||"",
+        motif:String(m.motif||"").replace(/^Bon de sortie \S+ — retour : /,"")})).reverse();
+  }
   async function enrich(bons,c){
     if(!bons.length)return [];
     const lines=await get("stk_bon_lignes","?select=*&bon_id="+inList(bons.map(b=>b.id))+"&order=id.asc");
     const pIds=ids(lines.map(l=>l.piece_id));
-    const [pieces,soldes]=await Promise.all([pIds.length?get("stk_pieces","?select=id,reference,designation,unite,emplacement_id,magasin_id&id="+inList(pIds)):[],
-      pIds.length?get("stk_soldes","?select=*&piece_id="+inList(pIds)):[]]);
+    const [pieces,soldes,retours]=await Promise.all([pIds.length?get("stk_pieces","?select=id,reference,designation,unite,emplacement_id,magasin_id&id="+inList(pIds)):[],
+      pIds.length?get("stk_soldes","?select=*&piece_id="+inList(pIds)):[],retoursDe(bons,pIds)]);
     return bons.map(b=>{
       const mag=c.mags.find(m=>m.id===Number(b.magasin_id));
       const lignes=lines.filter(l=>l.bon_id===b.id).map(l=>{
@@ -52,9 +63,12 @@ export function registerBonRoutes(app,h){
         const physique=here.reduce((a,s)=>a+num(s.qte_physique),0),reservee=here.reduce((a,s)=>a+num(s.qte_reservee),0);
         const emps=[...new Set(here.filter(s=>num(s.qte_physique)>0&&s.emplacement_id).map(s=>mag?.emplacements.find(e=>e.id===s.emplacement_id)?.code).filter(Boolean))];
         if(!emps.length&&p.emplacement_id&&Number(p.magasin_id)===Number(b.magasin_id)){const e=mag?.emplacements.find(x=>x.id===Number(p.emplacement_id));if(e)emps.push(e.code);}
-        return {...l,reference:p.reference||"?",designation:p.designation||"",unite_mesure:p.unite||"Pièce",disponible:physique-reservee,emplacements:emps};
+        return {...l,qte_retournee:arrondi(retours.filter(r=>r.bon_id===Number(b.id)&&r.ligne_id===Number(l.id)).reduce((a,r)=>a+r.quantite,0)),reference:p.reference||"?",designation:p.designation||"",unite_mesure:p.unite||"Pièce",disponible:physique-reservee,emplacements:emps};
       });
-      return {...b,magasin_code:mag?.code||"",magasin_nom:mag?.nom||"",lignes,droits:bonRights(b,c)};
+      const servi=lignes.reduce((a,l)=>a+num(l.qte_servie),0),rendu=lignes.reduce((a,l)=>a+l.qte_retournee,0);
+      return {...b,magasin_code:mag?.code||"",magasin_nom:mag?.nom||"",lignes,droits:bonRights(b,c),
+        retour:!rendu?null:arrondi(rendu)>=arrondi(servi)?"Retour complet":"Retour partiel",
+        retours:retours.filter(r=>r.bon_id===Number(b.id)).map(r=>({...r,reference:lignes.find(l=>Number(l.id)===r.ligne_id)?.reference||"?"}))};
     });
   }
   async function load(id,user){
@@ -189,6 +203,36 @@ export function registerBonRoutes(app,h){
       audit(req.user,"bon_servi","stk_bons",b.id,{numero:b.numero});notify?.();
       res.json(await load(b.id,req.user));
     }catch(e){reply(res,e,"Sortie impossible");}
+  });
+  // Retour de pièces sur un bon servi (formulaire Mouvement de matériel) : bons de mes magasins ayant encore des pièces à rendre.
+  app.get("/api/stock/bons-retour",requireAuth,need("stock_mouvements","create"),async(req,res)=>{
+    try{
+      const c=await context(req.user);
+      const bons=(await get("stk_bons","?select=*&statut=eq.Servie&order=date_sortie.desc&limit=500")).filter(b=>c.magasinIds.has(Number(b.magasin_id)));
+      res.json((await enrich(bons,c)).filter(b=>b.lignes.some(l=>num(l.qte_servie)>l.qte_retournee)));
+    }catch(e){fail(res,e,"Chargement des bons de sortie impossible");}
+  });
+  app.post("/api/stock/bons/:id/retour",requireAuth,need("stock_mouvements","create"),async(req,res)=>{
+    try{
+      const c=await context(req.user),lire=async()=>{const b=(await get("stk_bons","?select=*&id=eq."+Number(req.params.id)))[0];return b?(await enrich([b],c))[0]:null;};
+      const b=await lire();
+      if(!b)throw bad(404,"Demande introuvable.");
+      if(!c.magasinIds.has(Number(b.magasin_id)))throw bad(403,"Ce magasin n'est pas affecté à vos unités.");
+      if(b.statut!=="Servie")throw bad(409,"Seul un bon de sortie déjà servi peut avoir un retour.");
+      const envoi=txt(req.body?.cle,80).replace(/[^\w-]/g,"");if(!envoi)throw bad(400,"Envoi non identifié. Rouvrez le formulaire.");
+      if(b.retours.some(r=>r.envoi===envoi))return res.json(b); // même envoi reçu deux fois : rien à refaire
+      const motif=txt(req.body?.motif,200);if(!motif)throw bad(400,"Motif obligatoire pour ce mouvement.");
+      const want=new Map((Array.isArray(req.body?.lignes)?req.body.lignes:[]).map(l=>[Number(l.id),num(l.quantite)]));
+      const plan=b.lignes.map(l=>({...l,rendre:want.get(Number(l.id))||0,reste:arrondi(num(l.qte_servie)-l.qte_retournee)})).filter(l=>l.rendre>0);
+      if(!plan.length)throw bad(400,"Indiquez au moins une quantité à retourner.");
+      const trop=plan.find(l=>l.rendre>l.reste);
+      if(trop)throw bad(400,"Pièce "+trop.reference+" : il reste "+Math.max(0,trop.reste)+" à retourner sur ce bon.");
+      await apply(req.user,plan.map(l=>({type:"RETOUR",piece_id:l.piece_id,magasin_id:Number(b.magasin_id),emplacement_id:Number(req.body?.emplacement_id)||0,quantite:l.rendre,
+        machine_tag:b.machine_tag||null,...(b.panne_id?{panne_id:Number(b.panne_id),wo:b.wo||null}:{}),
+        motif:"Bon de sortie "+b.numero+" — retour : "+motif,cle:"bon:"+b.id+":retour:"+l.id+":"+envoi})));
+      audit(req.user,"bon_retour","stk_bons",b.id,{numero:b.numero,lignes:plan.map(l=>({reference:l.reference,quantite:l.rendre}))});notify?.();
+      res.status(201).json(await lire());
+    }catch(e){reply(res,e,"Retour impossible");}
   });
   app.post("/api/stock/bons/:id/refuser",requireAuth,need("stock_bons","view"),async(req,res)=>{
     try{

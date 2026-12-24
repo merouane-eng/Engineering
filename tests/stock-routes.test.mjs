@@ -62,7 +62,8 @@ function harness(seed){
   const stock=registerStockRoutes(app,{requireAuth:(r,s,n)=>n(),supabaseRequest:f.request,supabaseReadAll:(t,q)=>f.request(t,{query:q}),
     permissionAllowed,isAdmin,allowedUnitsForUser:async u=>units[u.id]||[],visibleMachineRows:async()=>[{tag:"M1",designation:"Machine 1",unite:"U1"}],localTimestamp:()=>"2026-12-13 10:00:00",supabaseUrl:"https://db.test",storage});
   async function call(method,path,user,{params={},body={},query={}}={}){
-    const own=routes[method][path];assert.ok(own,"route "+method+" "+path);const handlers=[...avant.filter(([p])=>path.startsWith(p)).map(([p,h])=>(q,r,n)=>h(Object.assign(q,{method:method.toUpperCase(),path:path.slice(p.length)}),r,n)),...own];
+    const url=path.replace(/:(\w+)/g,(_,k)=>params[k]??"");
+    const own=routes[method][path];assert.ok(own,"route "+method+" "+path);const handlers=[...avant.filter(([p])=>path.startsWith(p)).map(([p,h])=>(q,r,n)=>h(Object.assign(q,{method:method.toUpperCase(),path:url.slice(p.length)}),r,n)),...own];
     let status=200,payload;
     const res={status(c){status=c;return res;},json(p){payload=p;return res;},send(p){payload=p;return res;},setHeader(){}};
     const req={user,params,body,query};
@@ -313,6 +314,45 @@ test("Bon de sortie : demande, approbation hiérarchique sans réservation, sort
   assert.equal(s.status,200,JSON.stringify(s.body));assert.equal(s.body.statut,"Servie");
   assert.equal(f.db.stk_soldes[0].qte_physique,4);assert.equal(f.db.stk_soldes[0].qte_reservee,0);
   assert.equal(Number(s.body.lignes[0].qte_servie),1);
+});
+
+test("Bon de sortie : retour lié au bon, limité au servi, bon mis à jour", async()=>{
+  const {call,f}=harness({...seed,stk_bons:[],stk_bon_lignes:[]});
+  const mag={id:"mag",role:"technicien",fonction:"Magasinier",nom:"Mag",permissions:{stock_bons:{view:true,create:true,edit:true},stock_mouvements:{view:true,create:true}}};
+  const c=await call("post","/api/stock/bons",tech,{body:{magasin_id:1,objet:"Roulement",lignes:[{piece_id:1,quantite:3}]}}),id=c.body.id,ligne=c.body.lignes[0].id;
+  const retour=(user,q,cle,motif="Non utilisée")=>call("post","/api/stock/bons/:id/retour",user,{params:{id},body:{cle,motif,lignes:[{id:ligne,quantite:q}]}});
+  assert.equal((await retour(mag,1,"a")).status,409,"pas de retour avant la sortie");
+  await call("post","/api/stock/bons/:id/approuver",sup,{params:{id}});await call("post","/api/stock/bons/:id/servir",mag,{params:{id}});
+  const avant=f.db.stk_soldes[0].qte_physique;
+  assert.equal((await call("get","/api/stock/bons-retour",mag)).body.length,1);
+  assert.equal((await retour(tech,1,"b")).status,403,"droit de mouvement requis");
+  assert.equal((await retour(mag,4,"b")).status,400,"pas plus que servi");
+  assert.equal((await retour(mag,1.5,"b")).status,400,"nombre entier");
+  assert.equal((await retour(mag,1,"b","")).status,400,"motif obligatoire");
+  const r=await retour(mag,1,"b");
+  assert.equal(r.status,201,JSON.stringify(r.body));assert.equal(r.body.retour,"Retour partiel");assert.equal(r.body.lignes[0].qte_retournee,1);
+  assert.equal(r.body.retours[0].motif,"Non utilisée");assert.equal(f.db.stk_soldes[0].qte_physique,avant+1);
+  await retour(mag,1,"b");assert.equal(f.db.stk_soldes[0].qte_physique,avant+1,"double envoi ignoré");
+  assert.equal((await retour(mag,3,"c")).status,400);
+  assert.equal((await retour(mag,2,"d")).body.retour,"Retour complet");
+  assert.equal((await call("get","/api/stock/bons-retour",mag)).body.length,0);
+  assert.equal((await call("get","/api/stock/bons/:id",tech,{params:{id}})).body.lignes[0].qte_retournee,3);
+});
+
+test("Quantités : virgule pour un litre, refusée pour une pièce, sur tout le circuit du bon", async()=>{
+  const s=structuredClone(seed);s.stk_pieces.push({...s.stk_pieces[0],id:2,reference:"HUILE",unite:"Litre"});
+  s.stk_soldes.push({piece_id:2,magasin_id:1,emplacement_id:0,qte_physique:10,qte_reservee:0});
+  const {call,f}=harness({...s,stk_bons:[],stk_bon_lignes:[]});
+  const bon=(piece_id,quantite)=>call("post","/api/stock/bons",tech,{body:{magasin_id:1,objet:"Vidange",lignes:[{piece_id,quantite}]}});
+  assert.equal((await bon(1,1.5)).status,400);assert.equal((await bon(2,1.255)).status,400);
+  const c=await bon(2,2.5);assert.equal(c.status,201,JSON.stringify(c.body));
+  const id=c.body.id,ligne=c.body.lignes[0].id;
+  assert.equal((await call("post","/api/stock/bons/:id/approuver",sup,{params:{id},body:{lignes:[{id:ligne,qte_approuvee:2.4}]}})).status,200);
+  assert.equal((await call("post","/api/stock/bons/:id/servir",admin,{params:{id},body:{lignes:[{id:ligne,quantite:2.3}]}})).status,200);
+  for(const [q,cle] of [[0.7,"a"],[1.6,"b"]])assert.equal((await call("post","/api/stock/bons/:id/retour",admin,{params:{id},body:{cle,motif:"Reste",lignes:[{id:ligne,quantite:q}]}})).status,201);
+  const fin=(await call("get","/api/stock/bons/:id",admin,{params:{id}})).body;
+  assert.equal(fin.retour,"Retour complet");assert.equal(fin.lignes[0].qte_retournee,2.3);
+  assert.equal(Math.round(f.db.stk_soldes[1].qte_physique*100)/100,10);
 });
 
 test("Bon de sortie : refus avec motif et annulation par le demandeur", async()=>{

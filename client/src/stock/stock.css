@@ -793,3 +793,25 @@ button.stk-chip{cursor:pointer;font:inherit;font-size:11.5px;font-weight:700}
 .stk-planList .rl-bar{margin:8px 0 0;padding:6px 6px 6px 10px;box-shadow:none}
 .stk-mini.danger{color:var(--apx-danger-text);border-color:color-mix(in srgb,var(--apx-danger) 35%,var(--s-line));background:var(--apx-danger-soft)}
 .stk-dashGrid.solo{grid-template-columns:1fr}
+/* Retour sur un bon de sortie */
+.stk-retour{grid-column:1/-1;display:grid;gap:8px;min-width:0}
+.stk-retourTitre{font-size:12.5px;color:var(--s-muted)}
+.stk-retourBons{display:grid;gap:6px;max-height:300px;overflow-y:auto}
+.stk-retourBons>button{display:grid;gap:4px;min-height:44px;height:auto;padding:10px 12px;border:1px solid var(--s-line);border-radius:10px;background:var(--s-card);color:var(--s-text);font:inherit;font-size:13px;text-align:left;cursor:pointer;min-width:0}
+.stk-retourBons>button:hover{border-color:var(--apx-primary)}
+.stk-retourBons>button:focus-visible{outline:2px solid var(--apx-primary);outline-offset:1px}
+.stk-retourNum{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.stk-retour small{color:var(--s-muted);font-size:12px;overflow-wrap:anywhere}
+.stk-retourPieces{display:flex;flex-wrap:wrap;gap:4px}
+.stk-retourPieces .stk-chip{white-space:normal;overflow-wrap:anywhere;max-width:100%}
+.stk-retourTete{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--apx-primary);border-radius:10px;background:var(--apx-primary-soft)}
+.stk-retourTete>svg{width:20px;height:20px;flex:none;color:var(--apx-primary)}
+.stk-retourTete>div{display:grid;flex:1;min-width:0}
+.stk-retourLignes,.stk-retours{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.stk-retourLignes li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid var(--s-line);border-radius:10px}
+.stk-retourLignes li>div{display:grid;gap:2px;min-width:0}
+.stk-retourQte{font-size:12.5px;color:var(--s-text)}
+.stk-retourLignes label{display:grid;gap:4px;flex:none;width:96px;font-size:12px;font-weight:700;color:var(--s-muted)}
+.stk-retourLignes input{width:100%;height:40px;text-align:center;font-size:16px;font-weight:700}
+.stk-retours li{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;padding:8px 12px;border:1px solid var(--s-line);border-radius:10px;font-size:12.5px}
+.stk-retours small{color:var(--s-muted);flex-basis:100%}

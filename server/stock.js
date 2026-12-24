@@ -1,6 +1,7 @@
 // Module Stock intelligent : catalogue, magasins, mouvements, demandes WO, PM, transferts, inventaires, alertes.
 // Toute variation de quantité passe par la fonction SQL stk_appliquer (transaction, verrou, idempotence).
 // Achats et valorisation financière sont hors périmètre ; prix unitaire (DA, ou devise convertie) et origine des pièces sont gérés.
+import {quantiteValide,arrondi} from "../client/src/stock/uniteMesure.js";
 import {registerFournisseurRoutes} from "./stockFournisseurs.js";
 import {createRateService,registerDeviseRoutes,convertir,DEVISES,ORIGINES,modeAchat} from "./stockDevise.js";
 import crypto from "node:crypto";
@@ -205,11 +206,12 @@ export function locatePieces(pieces,soldes,mags){
   });
 }
 
-const CHAMPS_QUANTITE=new Set(["quantite","qte_comptee","qte_physique","qte_initiale","stock_min","quantite_par_machine"]);
-export function quantiteDecimale(v){
-  if(Array.isArray(v))return v.some(quantiteDecimale);
-  if(!v||typeof v!=="object")return false;
-  return Object.entries(v).some(([k,x])=>CHAMPS_QUANTITE.has(k)?x!=null&&x!==""&&!Number.isInteger(Number(String(x).replace(",","."))):quantiteDecimale(x));
+const CHAMPS_QUANTITE=new Set(["quantite","qte_approuvee","qte_comptee","qte_physique","qte_initiale","stock_min","quantite_par_machine"]);
+// Quantités non entières d'un envoi, avec l'objet qui les porte (ligne d'un bon, formulaire de pièce…).
+export function quantitesDecimales(v){
+  if(Array.isArray(v))return v.flatMap(quantitesDecimales);
+  if(!v||typeof v!=="object")return [];
+  return Object.entries(v).flatMap(([k,x])=>CHAMPS_QUANTITE.has(k)?(x!=null&&x!==""&&!Number.isInteger(Number(String(x).replace(",",".")))?[{valeur:x,objet:v}]:[]):quantitesDecimales(x));
 }
 export function registerStockRoutes(app,deps){
   const {requireAuth,supabaseRequest,supabaseReadAll,permissionAllowed,isAdmin,allowedUnitsForUser,visibleMachineRows,localTimestamp,accessManager}=deps;
@@ -305,9 +307,29 @@ export function registerStockRoutes(app,deps){
   }
 
   // ---------- Contexte ----------
-  // Toutes les quantités du stock sont des nombres entiers (demande de Merouane, 24 déc 2026). Les imports Excel ont leur propre contrôle.
-  app.use("/api/stock",(req,res,next)=>!["GET","HEAD"].includes(req.method)&&!req.path.startsWith("/excel")&&quantiteDecimale(req.body)
-    ?res.status(400).json({error:"La quantité doit être un nombre entier (sans virgule)."}):next());
+  // Quantités : nombre entier pour ce qui se compte (pièce, kit), virgule permise pour ce qui se mesure (mètre, litre, kg).
+  // Demande de Merouane, 24 déc 2026. Les imports Excel ont leur propre contrôle.
+  const LIGNES={bons:"stk_bon_lignes",transferts:"stk_transfert_lignes",inventaires:"stk_inventaire_lignes",demandes:"stk_demande_lignes"};
+  async function quantitesPermises(path,decimales){
+    const [,groupe,id]=path.match(/^\/([\w-]+)(?:\/(\d+))?/)||[];
+    const unites=new Map(),pieceDe=new Map();
+    if(LIGNES[groupe]&&id){
+      const lignes=ids(decimales.map(d=>d.objet.id));
+      if(lignes.length)for(const l of await get(LIGNES[groupe],"?select=id,piece_id&id="+inList(lignes)))pieceDe.set(Number(l.id),Number(l.piece_id));
+    }
+    const pieceId=o=>Number(o.piece_id)||(groupe==="pieces"?Number(id):pieceDe.get(Number(o.id)))||0;
+    const pIds=ids(decimales.map(d=>pieceId(d.objet)));
+    if(pIds.length)for(const p of await get("stk_pieces","?select=id,unite&id="+inList(pIds)))unites.set(Number(p.id),p.unite);
+    return decimales.every(({valeur,objet})=>quantiteValide(valeur,groupe==="pieces"&&objet.unite?objet.unite:unites.get(pieceId(objet))));
+  }
+  app.use("/api/stock",(req,res,next)=>{
+    const decimales=["GET","HEAD"].includes(req.method)||req.path.startsWith("/excel")?[]:quantitesDecimales(req.body);
+    if(!decimales.length)return next();
+    return requireAuth(req,res,async()=>{
+      try{if(await quantitesPermises(req.path,decimales))return next();}catch(e){return fail(res,e,"Contrôle des quantités impossible");}
+      res.status(400).json({error:"Quantité non valable : nombre entier pour une pièce ou un kit, 2 chiffres au plus après la virgule pour un mètre, un litre ou un kg."});
+    });
+  });
   app.get("/api/stock/context",requireAuth,need("stock","view"),async(req,res)=>{
     try{
       const [s,cats,unitsMesure,units,machines,fournisseurs]=await Promise.all([scope(req.user),get("stk_categories","?select=*&order=nom.asc"),
@@ -514,7 +536,7 @@ export function registerStockRoutes(app,deps){
       const tag=txt(req.body.machine_tag,80);
       const m=await get("machines","?select=tag&tag=eq."+enc(tag)+"&limit=1");
       if(!m.length)return res.status(400).json({error:"Machine inconnue : choisissez un équipement existant."});
-      const row={piece_id:Number(req.params.id),machine_tag:tag,quantite_par_machine:Math.max(1,num(req.body.quantite_par_machine)||1),critique:req.body.critique===true,notes:txt(req.body.notes,300)||null};
+      const row={piece_id:Number(req.params.id),machine_tag:tag,quantite_par_machine:num(req.body.quantite_par_machine)>0?num(req.body.quantite_par_machine):1,critique:req.body.critique===true,notes:txt(req.body.notes,300)||null};
       const out=await supabaseRequest("stk_piece_machines",{method:"POST",query:"?on_conflict=piece_id,machine_tag&select=*",prefer:"resolution=merge-duplicates,return=representation",body:[row]});
       audit(req.user,"compatibilite_ajoutee","stk_piece_machines",out[0]?.id,{piece_id:row.piece_id,machine_tag:tag});
       res.status(201).json(out[0]);
@@ -1051,14 +1073,14 @@ export function registerStockRoutes(app,deps){
       const ops=[];
       for(const l of t.lignes){
         const x=input.get(l.id);if(!x)continue;
-        const reste=num(l.qte_expediee)-num(l.qte_recue),q=Math.min(num(x.quantite),reste);
+        const reste=arrondi(num(l.qte_expediee)-num(l.qte_recue)),q=Math.min(num(x.quantite),reste);
         if(q>0)ops.push({type:"TRANSFERT_ENTREE",piece_id:l.piece_id,magasin_id:t.dest_magasin_id,emplacement_id:Number(x.emplacement_id)||0,quantite:q,
           transfert_id:t.id,transfert_ligne_id:l.id,motif:"Réception "+t.numero,cle:"trf:"+t.id+":rec:"+l.id+":"+token});
         if(txt(x.ecart_motif))await patch("stk_transfert_lignes","?id=eq."+l.id,{ecart_motif:txt(x.ecart_motif,300)});
       }
       // Statut final : reçu si tout l'expédié est arrivé, sinon partiellement reçu (écarts tracés).
       const after=t.lignes.map(l=>({...l,qte_recue:num(l.qte_recue)+(ops.find(o=>o.transfert_ligne_id===l.id)?.quantite||0)}));
-      const complete=after.every(l=>l.qte_recue>=num(l.qte_expediee))||req.body?.solder===true;
+      const complete=after.every(l=>arrondi(l.qte_recue)>=num(l.qte_expediee))||req.body?.solder===true;
       const out=await apply(req.user,ops,{table:"stk_transferts",id:t.id,de:["En transit","Partiellement reçu"],vers:complete?"Reçu":"Partiellement reçu"});
       await patch("stk_transferts","?id=eq."+t.id,{recu_par:who(req.user).nom,date_reception:new Date().toISOString()});
       audit(req.user,"transfert_recu","stk_transferts",t.id,{complet:complete,ecarts:after.filter(l=>l.qte_recue!==num(l.qte_expediee)).map(l=>({ligne:l.id,expedie:l.qte_expediee,recu:l.qte_recue}))});
@@ -1073,7 +1095,7 @@ export function registerStockRoutes(app,deps){
     const pIds=ids(lignes.map(l=>l.piece_id));
     const pieces=pIds.length?await get("stk_pieces","?select=id,reference,designation,unite&id="+inList(pIds)):[];
     return {...inv,lignes:lignes.map(l=>({...l,...(({reference,designation,unite})=>({reference,designation,unite}))(pieces.find(p=>p.id===l.piece_id)||{}),
-      ecart:l.qte_comptee==null?null:num(l.qte_comptee)-num(l.qte_theorique)}))};
+      ecart:l.qte_comptee==null?null:arrondi(num(l.qte_comptee)-num(l.qte_theorique))}))};
   }
   app.get("/api/stock/inventaires",requireAuth,need("stock_inventaire","view"),async(_req,res)=>{
     try{res.json(await get("stk_inventaires","?select=*&order=cree_le.desc&limit=200"));}catch(e){fail(res,e,"Chargement des inventaires impossible");}
