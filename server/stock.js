@@ -205,6 +205,12 @@ export function locatePieces(pieces,soldes,mags){
   });
 }
 
+const CHAMPS_QUANTITE=new Set(["quantite","qte_comptee","qte_physique","qte_initiale","stock_min","quantite_par_machine"]);
+export function quantiteDecimale(v){
+  if(Array.isArray(v))return v.some(quantiteDecimale);
+  if(!v||typeof v!=="object")return false;
+  return Object.entries(v).some(([k,x])=>CHAMPS_QUANTITE.has(k)?x!=null&&x!==""&&!Number.isInteger(Number(String(x).replace(",","."))):quantiteDecimale(x));
+}
 export function registerStockRoutes(app,deps){
   const {requireAuth,supabaseRequest,supabaseReadAll,permissionAllowed,isAdmin,allowedUnitsForUser,visibleMachineRows,localTimestamp,accessManager}=deps;
   const get=(table,query)=>supabaseRequest(table,{query});
@@ -299,6 +305,9 @@ export function registerStockRoutes(app,deps){
   }
 
   // ---------- Contexte ----------
+  // Toutes les quantités du stock sont des nombres entiers (demande de Merouane, 24 déc 2026). Les imports Excel ont leur propre contrôle.
+  app.use("/api/stock",(req,res,next)=>!["GET","HEAD"].includes(req.method)&&!req.path.startsWith("/excel")&&quantiteDecimale(req.body)
+    ?res.status(400).json({error:"La quantité doit être un nombre entier (sans virgule)."}):next());
   app.get("/api/stock/context",requireAuth,need("stock","view"),async(req,res)=>{
     try{
       const [s,cats,unitsMesure,units,machines,fournisseurs]=await Promise.all([scope(req.user),get("stk_categories","?select=*&order=nom.asc"),

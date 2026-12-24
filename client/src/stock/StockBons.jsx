@@ -103,7 +103,7 @@ function BonDetail({api,bon,onClose,onDone}){
       {mode&&<th className="num">{mode==="approuver"?"À approuver":"À sortir"}</th>}</tr></thead>
       <tbody>{b.lignes.map(l=><tr key={l.id}><td><strong>{l.reference}</strong><small>{l.designation}</small></td><td>{l.emplacements.join(", ")||"—"}</td>
         <td className="num">{fmt(l.qte_demandee)}</td><td className="num">{l.qte_approuvee==null?"—":fmt(l.qte_approuvee)}</td>        <td className={"num "+(Number(l.disponible)<=0?"neg":"")}>{fmt(l.disponible)}</td><td className="num strong">{fmt(l.qte_servie)}</td>
-        {mode&&<td className="num"><input className="stk-qty" type="number" min="0" step="any" max={mode==="approuver"?l.qte_demandee:l.qte_approuvee} value={val(l)} onChange={e=>setQty({...qty,[l.id]:e.target.value})} aria-label={"Quantité "+l.reference}/></td>}</tr>)}</tbody></table></div>
+        {mode&&<td className="num"><input className="stk-qty" type="number" min="0" step="1" inputMode="numeric" max={mode==="approuver"?l.qte_demandee:l.qte_approuvee} value={val(l)} onChange={e=>setQty({...qty,[l.id]:e.target.value})} aria-label={"Quantité "+l.reference}/></td>}</tr>)}</tbody></table></div>
     {mode==="approuver"&&<Field label="Note pour le magasinier (facultatif)" full><input value={comment} onChange={e=>setComment(e.target.value)} maxLength={500}/></Field>}
     {mode==="servir"&&<p className="stk-meta">Dès votre validation, ces quantités sont enlevées du stock.</p>}
     {refus!=null&&<div className="stk-refus"><Field label="Motif du refus" full><input autoFocus value={refus} onChange={e=>setRefus(e.target.value)} maxLength={300}/></Field>
@@ -146,7 +146,7 @@ export function BonForm({api,ctx,pieces,initial,onClose,onDone}){
     {d.lignes.length?<div className="tableWrap stk-table"><table><thead><tr><th>Pièce</th><th className="num">Disponible</th><th className="num">Quantité</th><th/></tr></thead>
       <tbody>{d.lignes.map((l,i)=>{const p=pieces.find(x=>x.id===l.piece_id)||{};return <tr key={l.piece_id}><td><strong>{p.reference}</strong><small>{p.designation}</small></td>
         <td className={"num "+(Number(p.disponible)<Number(l.quantite)?"neg":"")}>{fmt(p.disponible)}</td>
-        <td className="num"><input className="stk-qty" type="number" min="0.01" step="any" value={l.quantite} onChange={e=>setLine(i,e.target.value)} aria-label={"Quantité "+p.reference} required/></td>
+        <td className="num"><input className="stk-qty" type="number" min="1" step="1" inputMode="numeric" value={l.quantite} onChange={e=>setLine(i,e.target.value)} aria-label={"Quantité "+p.reference} required/></td>
         <td><button type="button" className="stk-icon" aria-label="Retirer" onClick={()=>setD(x=>({...x,lignes:x.lignes.filter((_,j)=>j!==i)}))}><Trash2/></button></td></tr>;})}</tbody></table></div>
       :<div className="stk-empty small">Ajoutez les pièces avec la recherche ci-dessus.</div>}
   </Modal>;

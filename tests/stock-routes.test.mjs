@@ -54,6 +54,7 @@ function fakeDb(seed){
 function harness(seed){
   const routes={get:{},post:{},put:{},delete:{}};
   const app=Object.fromEntries(Object.keys(routes).map(m=>[m,(path,...h)=>{routes[m][path]=h;}]));
+  const avant=[];app.use=(prefix,h)=>avant.push([prefix,h]); // contrôles communs (quantités entières)
   const f=fakeDb(seed);
   const units={tech:["U1"],sup:["U1"],mag:["U1"],admin:["U1","U2"]};
   const removed=[];
@@ -61,7 +62,7 @@ function harness(seed){
   const stock=registerStockRoutes(app,{requireAuth:(r,s,n)=>n(),supabaseRequest:f.request,supabaseReadAll:(t,q)=>f.request(t,{query:q}),
     permissionAllowed,isAdmin,allowedUnitsForUser:async u=>units[u.id]||[],visibleMachineRows:async()=>[{tag:"M1",designation:"Machine 1",unite:"U1"}],localTimestamp:()=>"2026-12-13 10:00:00",supabaseUrl:"https://db.test",storage});
   async function call(method,path,user,{params={},body={},query={}}={}){
-    const handlers=routes[method][path];assert.ok(handlers,"route "+method+" "+path);
+    const own=routes[method][path];assert.ok(own,"route "+method+" "+path);const handlers=[...avant.filter(([p])=>path.startsWith(p)).map(([p,h])=>(q,r,n)=>h(Object.assign(q,{method:method.toUpperCase(),path:path.slice(p.length)}),r,n)),...own];
     let status=200,payload;
     const res={status(c){status=c;return res;},json(p){payload=p;return res;},send(p){payload=p;return res;},setHeader(){}};
     const req={user,params,body,query};
