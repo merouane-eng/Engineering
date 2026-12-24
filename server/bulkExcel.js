@@ -337,7 +337,7 @@ async function parseValidated(module,encoded,deps){
   for(const action of actions)action.position=positions.get(action.line);
   return {module,total:list.length,creations,updates,duplicates,errors,actions,hash:crypto.createHash("sha256").update(bytes).update(module==="machines"?(updateMachines?"update-existing":"insert-only"):"standard").digest("hex")};
 }
-export function registerExcelRoutes(app,{requireAuth,supabaseRequest,remoteEffectifWithUnits,localTimestamp}){
+export function registerExcelRoutes(app,{requireAuth,supabaseRequest,remoteEffectifWithUnits,localTimestamp,hashPassword}){
   // Contrôle côté serveur : le client ne peut pas débloquer ces routes.
   const admin=async(req,res,next)=>{
     if(req.user.role!=="admin")return res.status(403).json({error:"Fonction réservée aux administrateurs."});
@@ -442,7 +442,7 @@ export function registerExcelRoutes(app,{requireAuth,supabaseRequest,remoteEffec
             if(!data.matricule||!data.nom||!data.prenom)
               throw new Error("Matricule, nom et prénom obligatoires pour le compte.");
             data.username=await availableUsername(data.nom,data.prenom,data.matricule,supabaseRequest);
-            data.password_hash=bcrypt.hashSync(String(data.matricule),10);
+            data.password_hash=hashPassword?await hashPassword(data.matricule,10):bcrypt.hashSync(String(data.matricule),10);
             const created=await supabaseRequest("effectif",{
               method:"POST",query:"?select=id",prefer:"return=representation",body:[data]
             });

@@ -109,6 +109,9 @@ const remoteResources = new Map([
   // Module Stock : tables et suppressions autorisées dans server/stock.js.
   ...STOCK_TABLES.map(table=>[table,stockMethods(table)]),
   ["rpc/stk_appliquer", "POST"],
+  // Neon : bcrypt calculé par la base (pgcrypto), pour tenir dans les 10 ms de Cloudflare gratuit.
+  ["rpc/gmao_verifier_mots_de_passe", "POST"],
+  ["rpc/gmao_hacher_mot_de_passe", "POST"],
   ["stk_acces", "GET POST DELETE"],
   ["stk_magasin_personnes", "GET POST DELETE"],
   ["stk_taux_change", "GET POST PATCH"],
@@ -210,6 +213,21 @@ async function supabaseRequest(table, options = {}) {
 // fait lire et écrire l'app dans Neon (sinon tout reste sur Supabase, comme avant).
 const neonDb = process.env.NEON_DATABASE_URL ? createNeonDatabase(process.env.NEON_DATABASE_URL) : null;
 const neonActive = Boolean(neonDb) && String(process.env.ENGINEERING_DB_PROVIDER||"").toLowerCase() === "neon";
+
+// Mots de passe : avec Neon, bcrypt est calculé par la base (pgcrypto) au lieu de la fonction,
+// car Cloudflare gratuit coupe une requête après 10 ms de calcul. Sinon : bcryptjs comme avant.
+async function passwordMatches(hash, candidates) {
+  if (!hash) return candidates.map(() => false);
+  if (neonActive) {
+    const result = await supabaseRequest("rpc/gmao_verifier_mots_de_passe", { method: "POST", body: { p_hash: String(hash), p_candidats: candidates.map(String) } });
+    return candidates.map((_, i) => result?.[i] === true);
+  }
+  return candidates.map(candidate => bcrypt.compareSync(String(candidate), hash));
+}
+async function hashPassword(password, cost) {
+  if (neonActive) return supabaseRequest("rpc/gmao_hacher_mot_de_passe", { method: "POST", body: { p_mot: String(password), p_cout: cost } });
+  return bcrypt.hashSync(String(password), cost);
+}
 
 // Cache R2 des lectures fréquentes (actif seulement si les variables R2_* sont définies).
 const r2Cache = createR2Cache(process.env, { onError: error => console.warn("R2 :", error?.message) });
@@ -1212,7 +1230,8 @@ app.post("/api/auth/login", async (req, res) => {
         query: `?select=*&username=ilike.${encodeURIComponent(username)}&actif=eq.true&limit=1`
       });
       const user = rows[0];
-      if (!user?.password_hash || !bcrypt.compareSync(password, user.password_hash)) {
+      const [passwordOk, matriculeOk] = await passwordMatches(user?.password_hash, [password, String(user?.matricule || "")]);
+      if (!user?.password_hash || !passwordOk) {
         return res.status(401).json({ error: "Identifiants incorrects" });
       }
       const publicUser = {
@@ -1221,7 +1240,7 @@ app.post("/api/auth/login", async (req, res) => {
         toutes_unites: Boolean(user.toutes_unites)
       };
       delete publicUser.password_hash;
-      publicUser.must_change_password=Boolean(user.matricule&&bcrypt.compareSync(String(user.matricule),user.password_hash));
+      publicUser.must_change_password=Boolean(user.matricule&&matriculeOk);
       publicUser.permissions=await accessManager.resolve(publicUser);
       const token = issueSessionToken(publicUser);
       res.json({ token, user: publicUser });
@@ -1254,13 +1273,13 @@ app.post("/api/auth/change-password", requireAuth, async(req,res)=>{
         query:"?select=id,matricule,password_hash,actif&id=eq."+encodeURIComponent(id)+"&limit=1"
       });
       const account=rows[0];
-      if(!account?.actif||!account.password_hash||!bcrypt.compareSync(current,account.password_hash))
+      if(!account?.actif||!account.password_hash||!(await passwordMatches(account.password_hash,[current]))[0])
         return res.status(401).json({error:"Mot de passe actuel incorrect."});
       if(next===String(account.matricule))
         return res.status(400).json({error:"Le nouveau mot de passe ne peut pas être le matricule."});
       await supabaseRequest("effectif",{method:"PATCH",
         query:"?id=eq."+encodeURIComponent(id),prefer:"return=minimal",
-        body:{password_hash:bcrypt.hashSync(next,12),updated_at:new Date().toISOString()}});
+        body:{password_hash:await hashPassword(next,12),updated_at:new Date().toISOString()}});
     }else{
       const account=dbGet("SELECT id,matricule,password_hash FROM techniciens WHERE id=?",[id]);
       if(!account?.password_hash||!bcrypt.compareSync(current,account.password_hash))
@@ -2045,7 +2064,7 @@ app.post("/api/users/:id/activate-login",requireAuth,requireModule("parametres")
    await availableUsername(account.nom,account.prenom,account.matricule,supabaseRequest);
   const patch={
    username,
-   ...(!account.password_hash?{password_hash:bcrypt.hashSync(String(account.matricule),10)}:{}),
+   ...(!account.password_hash?{password_hash:await hashPassword(account.matricule,10)}:{}),
    updated_at:new Date().toISOString()
   };
   const updated=await supabaseRequest("effectif",{method:"PATCH",
@@ -2064,7 +2083,7 @@ app.put("/api/users/:id/password", requireAuth, requireModule("parametres"), asy
       method: "PATCH",
       query: `?id=eq.${encodeURIComponent(req.params.id)}`,
       prefer: "return=minimal",
-      body: { password_hash: bcrypt.hashSync(password, 10), updated_at: new Date().toISOString() }
+      body: { password_hash: await hashPassword(password, 10), updated_at: new Date().toISOString() }
     });
     return res.json({ ok: true });
   } catch (error) {
@@ -2238,7 +2257,7 @@ app.post("/api/effectif", requireAuth, requirePermission("effectif","create"), (
       toutes_unites: Boolean(req.body.toutes_unites),
       ...(isAdmin(req.user)&&Object.prototype.hasOwnProperty.call(req.body,"masquer_effectif")?{masquer_effectif:Boolean(req.body.masquer_effectif)}:{}),
       username,
-      password_hash: bcrypt.hashSync(matricule, 10)
+      password_hash: await hashPassword(matricule, 10)
     };
     const created = await supabaseRequest("effectif", {
       method: "POST", prefer: "return=representation", body: [payload]
@@ -2666,7 +2685,7 @@ app.delete("/api/tables/:table/:id", requireAuth, async (req, res) => {
 
 
 
-registerExcelRoutes(app,{requireAuth,supabaseRequest,remoteEffectifWithUnits,localTimestamp});
+registerExcelRoutes(app,{requireAuth,supabaseRequest,remoteEffectifWithUnits,localTimestamp,hashPassword});
 const machineParts=registerMachinePartsRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll,visibleMachineRows,remoteModuleRows,isAdmin,isLead,permittedModule,permissionAllowed,localTimestamp});
 const notifications=registerNotificationRoutes(app,{requireAuth,supabaseRequest,remoteModuleRows,canValidatePM,permittedModule,accessManager,localTimestamp,
   extraItems:async user=>[...await stock.notificationsFor(user).catch(()=>[]),...await projects.notificationsFor(user).catch(()=>[])],

@@ -1477,3 +1477,17 @@ ALTER TABLE public.stk_transferts ADD CONSTRAINT stk_transferts_source_magasin_i
 CREATE TRIGGER trg_effectif_updated_at BEFORE UPDATE ON public.effectif FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 CREATE TRIGGER stk_mouvements_prix BEFORE INSERT ON public.stk_mouvements FOR EACH ROW EXECUTE FUNCTION stk_mouvement_prix();
+
+CREATE OR REPLACE FUNCTION public.gmao_verifier_mots_de_passe(p_hash text, p_candidats text[])
+ RETURNS boolean[] LANGUAGE sql STABLE SET search_path TO 'public', 'extensions'
+AS $function$
+  -- Hachages bcryptjs ($2a$ ou $2b$, même algorithme) vérifiés par pgcrypto, qui lit le préfixe $2a$.
+  SELECT coalesce(array_agg(p_hash ~ '^\$2[aby]\$' AND extensions.crypt(c, '$2a$' || substr(p_hash, 5)) = '$2a$' || substr(p_hash, 5) ORDER BY n), '{}')
+  FROM unnest(p_candidats) WITH ORDINALITY u(c, n)
+$function$;
+
+CREATE OR REPLACE FUNCTION public.gmao_hacher_mot_de_passe(p_mot text, p_cout integer DEFAULT 10)
+ RETURNS text LANGUAGE sql VOLATILE SET search_path TO 'public', 'extensions'
+AS $function$
+  SELECT extensions.crypt(p_mot, extensions.gen_salt('bf', least(greatest(coalesce(p_cout, 10), 4), 12)))
+$function$;
