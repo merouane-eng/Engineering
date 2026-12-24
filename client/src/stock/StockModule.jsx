@@ -1,5 +1,6 @@
 // Module Stock intelligent (pièces de rechange) intégré à Engineering : une seule entrée de navigation,
 // une navigation interne regroupée (Pilotage, Stock, Opérations, Configuration).
+import {champQuantite} from "./uniteMesure.js";
 import {modeLabel} from "./modeAchat.js";
 import React,{useEffect,useMemo,useState} from "react";
 import {Truck,Boxes,Package,Warehouse,ArrowLeftRight,ClipboardList,ClipboardCheck,BellRing,FileBarChart,Settings2,History,Plus,Search,RotateCcw,MapPin,Pencil,LayoutDashboard,BrainCircuit,CalendarClock,PackagePlus,Map as MapIcon,FolderTree,ShieldCheck} from "lucide-react";
@@ -14,7 +15,8 @@ import {StockAnalysis} from "./StockAnalysis.jsx";
 import {StockPlan} from "./StockPlan.jsx";
 import {StockCategories} from "./StockCategories.jsx";
 import {UnitPicker,PeoplePicker} from "./UnitPicker.jsx";
-import {StockBons} from "./StockBons.jsx";
+import {StockBons,BonDetail} from "./StockBons.jsx";
+import {RetourBon} from "./RetourBon.jsx";
 import {StockSuppliers} from "./StockSuppliers.jsx";
 import {localisationName} from "../locationModel.js";
 import {stockDemandeSeule} from "../accessPolicy.js";
@@ -159,21 +161,40 @@ export function MovementForm({api,ctx,pieces,initial,onClose,onDone}){
   const mags=ctx.magasins.filter(m=>ctx.mes_magasins.includes(m.id));
   const emps=ctx.magasins.find(m=>String(m.id)===String(d.magasin_id))?.emplacements.filter(e=>e.actif!==false)||[];
   const types=MANUAL.filter(([t])=>t!=="AJUSTEMENT"||ctx.droits.stock_inventaire.edit);
-  const submit=async()=>{setBusy(true);setErr("");
+  // Retour : lié à un bon de sortie, sauf choix « Sans bon de sortie ».
+  const [bon,setBon]=useState(null),[qtes,setQtes]=useState({}),[libre,setLibre]=useState(false),[fait,setFait]=useState(null);
+  const surBon=d.type==="RETOUR"&&!libre;
+  const submit=async()=>{setErr("");
+    if(surBon){
+      if(!bon)return setErr("Choisissez le bon de sortie.");
+      setBusy(true);
+      try{setFait(await api("/api/stock/bons/"+bon.id+"/retour",{method:"POST",body:JSON.stringify({cle,motif:d.motif,emplacement_id:d.emplacement_id,lignes:Object.entries(qtes).map(([id,q])=>({id:Number(id),quantite:Number(q)||0}))})}));}
+      catch(e){setErr(e.message);}finally{setBusy(false);}
+      return;
+    }
+    setBusy(true);
     try{await api("/api/stock/mouvements",{method:"POST",body:JSON.stringify({...d,cle})});
       onDone((types.find(t=>t[0]===d.type)?.[1]||"Mouvement")+" enregistré(e).");}catch(e){setErr(e.message);}finally{setBusy(false);}};
-  return <Modal title="Mouvement de matériel" onClose={onClose} onSubmit={submit} busy={busy}>
+  const fini=()=>onDone("Retour enregistré : bon "+fait.numero+" mis à jour.");
+  if(fait)return <BonDetail api={api} bon={fait} notice="Retour enregistré. Le bon de sortie est à jour, vous pouvez l'imprimer." onClose={fini} onDone={fini}/>;
+  const empsBon=bon&&ctx.magasins.find(m=>m.id===Number(bon.magasin_id))?.emplacements.filter(e=>e.actif!==false)||[];
+  return <Modal title="Mouvement de matériel" onClose={onClose} onSubmit={submit} busy={busy} submitLabel={surBon?"Valider le retour":"Enregistrer"}>
     {err&&<Notice message={{err}}/>}
     {!mags.length&&<Notice message={{err:"Aucun magasin n'est affecté à vos unités."}}/>}
     <div className="stk-form">
       <Field label="Mouvement"><select value={d.type} onChange={e=>setD({...d,type:e.target.value})}>{types.map(([v,l])=>v==="RETOUR"?<option key={v} value={v} data-i18n-skip="">{document.documentElement.lang==="en"?"Return":l}</option>:<option key={v} value={v}>{l}</option>)}</select></Field>
       {d.type==="AJUSTEMENT"&&<Field label="Sens"><select value={d.sens} onChange={e=>setD({...d,sens:e.target.value})}><option value="+">Augmenter (+)</option><option value="-">Diminuer (−)</option></select></Field>}
+      {d.type==="RETOUR"&&<Field label="Origine du retour"><select value={libre?"libre":"bon"} onChange={e=>setLibre(e.target.value==="libre")}><option value="bon">Avec un bon de sortie</option><option value="libre">Sans bon de sortie</option></select></Field>}
+      {surBon&&<RetourBon api={api} pieceId={initial?.piece_id} bon={bon} qtes={qtes} onQtes={setQtes} onBon={b=>{setBon(b);setQtes({});setErr("");setD(x=>({...x,emplacement_id:""}));}}/>}
+      {surBon&&bon&&empsBon.length>0&&<Field label="Emplacement"><select value={d.emplacement_id} onChange={e=>setD({...d,emplacement_id:e.target.value})}><option value="">Sans emplacement</option>{empsBon.map(e=><option key={e.id} value={e.id}>{e.code}{e.nom?" — "+e.nom:""}</option>)}</select></Field>}
+      {!surBon&&<>
       <Field label="Pièce" full><PieceSelect pieces={pieces} value={d.piece_id} onChange={v=>setD({...d,piece_id:v})} required/></Field>
       <Field label="Magasin"><MagasinSelect magasins={mags} value={d.magasin_id} onChange={v=>setD({...d,magasin_id:v,emplacement_id:""})} required/></Field>
       <Field label="Emplacement"><select value={d.emplacement_id} onChange={e=>setD({...d,emplacement_id:e.target.value})}><option value="">{["INITIAL","ENTREE","RETOUR"].includes(d.type)||d.sens==="+"?"Sans emplacement":"Automatique"}</option>{emps.map(e=><option key={e.id} value={e.id}>{e.code}{e.nom?" — "+e.nom:""}</option>)}</select></Field>
-      <Field label={d.type==="SORTIE"?"Quantité sortie":d.type==="RETOUR"?"Quantité retournée":"Quantité"}><input type="number" min="1" step="1" inputMode="numeric" value={d.quantite} onChange={e=>setD({...d,quantite:e.target.value})} required/></Field>
+      <Field label={d.type==="SORTIE"?"Quantité sortie":d.type==="RETOUR"?"Quantité retournée":"Quantité"}><input type="number" {...champQuantite(pieces.find(p=>String(p.id)===String(d.piece_id))?.unite)} value={d.quantite} onChange={e=>setD({...d,quantite:e.target.value})} required/></Field>
       <Field label="Machine concernée" hint="Facultatif : sert à l'historique de consommation par équipement."><input list="stk-machines" value={d.machine_tag} onChange={e=>setD({...d,machine_tag:e.target.value})} placeholder="TAG machine"/>
         <datalist id="stk-machines">{ctx.machines.map(m=><option key={m.tag} value={m.tag}>{m.designation}</option>)}</datalist></Field>
+      </>}
       <Field label={"Motif"+(["SORTIE","RETOUR","AJUSTEMENT"].includes(d.type)?" (obligatoire)":"")} full><input value={d.motif} onChange={e=>setD({...d,motif:e.target.value})} maxLength={300}/></Field>
     </div>
   </Modal>;

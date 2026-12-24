@@ -221,7 +221,7 @@ function LinkModal({ pieces, compat, machine, onClose, onPick }) {
   return <div className="modalBack" role="dialog" aria-modal="true" aria-label="Ajouter une pièce compatible"><div className="modal ms-modal">
     <div className="modalHead"><h3>Pièce compatible — {machine}</h3><button type="button" className="iconButton" aria-label="Fermer" onClick={onClose}><X /></button></div>
     <div className="ms-search"><Search /><input autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder="Référence, désignation, fabricant…" aria-label="Chercher une pièce du catalogue" /></div>
-    <div className="ms-linkOpts"><label>Quantité par machine<input type="number" min="1" step="1" inputMode="numeric" value={qty} onChange={e => setQty(e.target.value)} /></label>
+    <div className="ms-linkOpts"><label>Quantité par machine<input type="number" min="0.01" step="0.01" inputMode="decimal" value={qty} onChange={e => setQty(e.target.value)} /></label>
       <label className="ms-check"><input type="checkbox" checked={critique} onChange={e => setCritique(e.target.checked)} /> Pièce critique pour cette machine</label></div>
     <div className="ms-pick">{hits.length ? hits.map(p => <button key={p.id} type="button" onClick={() => onPick(p, { quantite_par_machine: Number(qty) || 1, critique })}>
       <span><b>{p.reference}</b> {p.designation}<small>{p.categorie}{p.ref_fabricant ? " · " + p.ref_fabricant : ""}</small></span>

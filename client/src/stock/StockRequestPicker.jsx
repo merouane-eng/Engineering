@@ -1,5 +1,6 @@
 // Demande de pièces du stock intégrée à un formulaire (Saisie panne) : recherche, pièces compatibles en premier,
 // disponibilité en direct, et selon les droits : demande au responsable, ou sortie directe.
+import {champQuantite} from "./uniteMesure.js";
 import React,{useEffect,useMemo,useState} from "react";
 import {Search,Plus,Trash2,Boxes,Send,Lock,PackageMinus,Star} from "lucide-react";
 import "./stock.css";
@@ -37,7 +38,7 @@ export default function StockRequestPicker({api,machine,value,onChange}){
       return <div className="stk-reqLine" key={l.piece_id}>
         <div><strong>{p.reference}</strong><small>{p.designation}</small></div>
         <span className={"stk-badge "+(Number(p.disponible)<=0?"bad":short?"warn":"ok")}>{Number(p.disponible)<=0?"Rupture":"Dispo "+fmt(p.disponible)}</span>
-        <input type="number" min="1" step="1" inputMode="numeric" value={l.quantite} onChange={e=>set({lignes:v.lignes.map((x,j)=>j===i?{...x,quantite:e.target.value}:x)})} aria-label={"Quantité "+p.reference}/>
+        <input type="number" {...champQuantite(p.unite)} value={l.quantite} onChange={e=>set({lignes:v.lignes.map((x,j)=>j===i?{...x,quantite:e.target.value}:x)})} aria-label={"Quantité "+p.reference}/>
         <span className="stk-meta">{p.unite}</span>
         <button type="button" className="stk-icon" aria-label={"Retirer "+p.reference} onClick={()=>set({lignes:v.lignes.filter((_,j)=>j!==i)})}><Trash2/></button></div>;})}</div>}
     {v.lignes.length>0&&<div className="stk-reqOptions">

@@ -1,4 +1,5 @@
 // Demandes de pièces WO (validation, sortie réelle), transferts et inventaires physiques.
+import {champQuantite,arrondi} from "./uniteMesure.js";
 import React,{useEffect,useMemo,useState} from "react";
 import {Plus,Search,Check,X,PackageMinus,Lock,Send,Truck,PackageCheck,Ban,ClipboardCheck,Trash2,Wrench,RotateCcw} from "lucide-react";
 import {fmt,dateTime,matches,Modal,Badge,Notice,Field,PieceSelect,MagasinSelect,ExcelTools} from "./stockShared.jsx";
@@ -65,7 +66,7 @@ function RequestForm({api,ctx,pieces,initial,onClose,onDone}){
     {suggest.length>0&&<div className="stk-suggest"><span>Pièces compatibles avec {wo.machine} :</span>{suggest.map(p=><button type="button" key={p.id} className={"stk-chip"+(p.disponible>0?"":" off")} onClick={()=>addPiece(p.id)}>{p.reference} · dispo {fmt(p.disponible)}</button>)}</div>}
     <div className="stk-lines">{lines.map((l,i)=>{const p=pieces.find(x=>String(x.id)===String(l.piece_id));return <div className="stk-line" key={i}>
       <PieceSelect pieces={pieces} value={l.piece_id} onChange={v=>setLines(lines.map((x,j)=>j===i?{...x,piece_id:v}:x))} required/>
-      <input type="number" min="1" step="1" inputMode="numeric" value={l.quantite} onChange={e=>setLines(lines.map((x,j)=>j===i?{...x,quantite:e.target.value}:x))} aria-label="Quantité" required/>
+      <input type="number" {...champQuantite(p?.unite)} value={l.quantite} onChange={e=>setLines(lines.map((x,j)=>j===i?{...x,quantite:e.target.value}:x))} aria-label="Quantité" required/>
       <span className="stk-avail">{p?"Dispo "+fmt(p.disponible):""}</span>
       <button type="button" className="stk-icon" aria-label="Retirer" onClick={()=>setLines(lines.filter((_,j)=>j!==i))}><Trash2/></button></div>;})}
       <button type="button" className="stk-ghost" onClick={()=>setLines([...lines,{piece_id:"",quantite:1}])}><Plus/> Ajouter une pièce</button></div>
@@ -91,13 +92,13 @@ function RejectForm({onClose,onRun}){
 }
 function IssueForm({ctx,d,pm,onClose,onRun}){
   const [cle]=useState(()=>crypto.randomUUID?crypto.randomUUID():String(Date.now()));
-  const [q,setQ]=useState(Object.fromEntries(d.lignes.map(l=>[l.id,Math.max(0,l.qte_demandee-l.qte_sortie)||""]))),[mag,setMag]=useState({}),[busy,setBusy]=useState(false);
+  const [q,setQ]=useState(Object.fromEntries(d.lignes.map(l=>[l.id,Math.max(0,arrondi(l.qte_demandee-l.qte_sortie))||""]))),[mag,setMag]=useState({}),[busy,setBusy]=useState(false);
   const submit=async()=>{setBusy(true);await onRun({cle,lignes:d.lignes.map(l=>({id:l.id,quantite:q[l.id],magasin_id:mag[l.id]||l.magasin_id})).filter(x=>Number(x.quantite)>0)});setBusy(false);};
   return <Modal title={"Sortie réelle — "+d.numero} onClose={onClose} onSubmit={submit} busy={busy} submitLabel="Enregistrer la sortie">
     <p className="stk-meta">Indiquez les quantités réellement sorties du magasin.</p>
     <div className="stk-lines">{d.lignes.map(l=><div className="stk-line" key={l.id}><span className="stk-lineName">{lineLabel(pm,l.piece_id)}<small>demandé {fmt(l.qte_demandee)} · déjà sorti {fmt(l.qte_sortie)}</small></span>
       {!l.magasin_id&&<MagasinSelect magasins={ctx.magasins} only={ctx.mes_magasins} value={mag[l.id]} onChange={v=>setMag({...mag,[l.id]:v})}/>}
-      <input type="number" min="0" step="1" inputMode="numeric" value={q[l.id]} onChange={e=>setQ({...q,[l.id]:e.target.value})} aria-label="Quantité sortie"/></div>)}</div>
+      <input type="number" {...champQuantite(pm.get(l.piece_id)?.unite,true)} value={q[l.id]} onChange={e=>setQ({...q,[l.id]:e.target.value})} aria-label="Quantité sortie"/></div>)}</div>
   </Modal>;
 }
 
@@ -143,7 +144,7 @@ function TransferForm({api,ctx,pieces,onClose,onDone}){
     <div className="stk-form"><Field label="Magasin source"><MagasinSelect magasins={ctx.magasins} only={ctx.admin?undefined:ctx.mes_magasins} value={d.source_magasin_id} onChange={v=>setD({...d,source_magasin_id:v})} required/></Field>
       <Field label="Magasin destination"><MagasinSelect magasins={ctx.magasins.filter(m=>String(m.id)!==String(d.source_magasin_id))} value={d.dest_magasin_id} onChange={v=>setD({...d,dest_magasin_id:v})} required/></Field></div>
     <div className="stk-lines">{d.lignes.map((l,i)=><div className="stk-line" key={i}><PieceSelect pieces={pieces} value={l.piece_id} onChange={v=>setD({...d,lignes:d.lignes.map((x,j)=>j===i?{...x,piece_id:v}:x)})} required/>
-      <input type="number" min="1" step="1" inputMode="numeric" value={l.quantite} onChange={e=>setD({...d,lignes:d.lignes.map((x,j)=>j===i?{...x,quantite:e.target.value}:x)})} aria-label="Quantité"/>
+      <input type="number" {...champQuantite(pieces.find(x=>String(x.id)===String(l.piece_id))?.unite)} value={l.quantite} onChange={e=>setD({...d,lignes:d.lignes.map((x,j)=>j===i?{...x,quantite:e.target.value}:x)})} aria-label="Quantité"/>
       <button type="button" className="stk-icon" aria-label="Retirer" onClick={()=>setD({...d,lignes:d.lignes.filter((_,j)=>j!==i)})}><Trash2/></button></div>)}
       <button type="button" className="stk-ghost" onClick={()=>setD({...d,lignes:[...d.lignes,{piece_id:"",quantite:1}]})}><Plus/> Ajouter une pièce</button></div>
     <Field label="Notes" full><textarea rows={2} value={d.notes} onChange={e=>setD({...d,notes:e.target.value})}/></Field>
@@ -153,13 +154,13 @@ function TransferForm({api,ctx,pieces,onClose,onDone}){
 function TransferStep({ctx,pm,step,onClose,onRun}){
   const {t,kind}=step,exp=kind==="expedier";
   const [cle]=useState(()=>crypto.randomUUID?crypto.randomUUID():String(Date.now()));
-  const [q,setQ]=useState(Object.fromEntries(t.lignes.map(l=>[l.id,exp?l.qte_demandee:Math.max(0,l.qte_expediee-l.qte_recue)]))),[ecart,setEcart]=useState({}),[emp,setEmp]=useState({}),[solder,setSolder]=useState(false),[busy,setBusy]=useState(false);
+  const [q,setQ]=useState(Object.fromEntries(t.lignes.map(l=>[l.id,exp?l.qte_demandee:Math.max(0,arrondi(l.qte_expediee-l.qte_recue))]))),[ecart,setEcart]=useState({}),[emp,setEmp]=useState({}),[solder,setSolder]=useState(false),[busy,setBusy]=useState(false);
   const emps=ctx.magasins.find(m=>m.id===t.dest_magasin_id)?.emplacements||[];
   const submit=async()=>{setBusy(true);await onRun({cle,solder,lignes:t.lignes.map(l=>({id:l.id,quantite:q[l.id],ecart_motif:ecart[l.id],emplacement_id:emp[l.id]}))});setBusy(false);};
   return <Modal title={(exp?"Expédier ":"Réceptionner ")+t.numero} onClose={onClose} onSubmit={submit} busy={busy} submitLabel={exp?"Confirmer l'expédition":"Confirmer la réception"}>
-    <div className="stk-lines">{t.lignes.map(l=>{const max=exp?l.qte_demandee:l.qte_expediee-l.qte_recue;return <div className="stk-line" key={l.id}>
+    <div className="stk-lines">{t.lignes.map(l=>{const max=exp?l.qte_demandee:arrondi(l.qte_expediee-l.qte_recue);return <div className="stk-line" key={l.id}>
       <span className="stk-lineName">{lineLabel(pm,l.piece_id)}<small>{exp?"demandé "+fmt(l.qte_demandee):"expédié "+fmt(l.qte_expediee)+" · déjà reçu "+fmt(l.qte_recue)}</small></span>
-      <input type="number" min="0" max={max} step="1" inputMode="numeric" value={q[l.id]} onChange={e=>setQ({...q,[l.id]:e.target.value})} aria-label="Quantité"/>
+      <input type="number" {...champQuantite(pm.get(l.piece_id)?.unite,true)} max={max} value={q[l.id]} onChange={e=>setQ({...q,[l.id]:e.target.value})} aria-label="Quantité"/>
       {!exp&&emps.length>0&&<select value={emp[l.id]||""} onChange={e=>setEmp({...emp,[l.id]:e.target.value})}><option value="">Sans emplacement</option>{emps.map(e=><option key={e.id} value={e.id}>{e.code}</option>)}</select>}
       {!exp&&Number(q[l.id])<max&&<input placeholder="Motif de l'écart" value={ecart[l.id]||""} onChange={e=>setEcart({...ecart,[l.id]:e.target.value})}/>}</div>;})}</div>
     {!exp&&<label className="stk-check"><input type="checkbox" checked={solder} onChange={e=>setSolder(e.target.checked)}/> Solder le transfert même s'il reste un écart (statut Reçu)</label>}
@@ -219,10 +220,10 @@ function InventorySheet({api,ctx,id,onClose,onMsg}){
     {err&&<Notice message={{err}}/>}
     <div className="stk-toolbar"><Badge value={inv.statut}/><span className="stk-meta">{inv.lignes.length} ligne(s) · {gaps} écart(s)</span><div className="stk-search"><Search/><input placeholder="Filtrer…" value={q} onChange={e=>setQ(e.target.value)}/></div></div>
     <div className="tableWrap stk-table"><table><thead><tr><th>Pièce</th><th>Emplacement</th><th className="num">Théorique</th><th className="num">Compté</th><th className="num">Écart</th><th>Motif</th></tr></thead>
-      <tbody>{lines.map(l=>{const v=draft[l.id]||{};const gap=v.qte_comptee===""||v.qte_comptee==null?null:Number(v.qte_comptee)-Number(l.qte_theorique);
+      <tbody>{lines.map(l=>{const v=draft[l.id]||{};const gap=v.qte_comptee===""||v.qte_comptee==null?null:arrondi(Number(v.qte_comptee)-Number(l.qte_theorique));
         return <tr key={l.id} className={gap?"stk-rowLow":""}><td><strong>{l.reference}</strong><small>{l.designation}</small></td><td>{l.emplacement_id?ctx.magasins.find(m=>m.id===inv.magasin_id)?.emplacements.find(e=>e.id===l.emplacement_id)?.code:"—"}</td>
         <td className="num">{fmt(l.qte_theorique)}</td>
-        <td className="num">{editable?<input className="stk-count" type="number" min="0" step="1" inputMode="numeric" value={v.qte_comptee} onChange={e=>setDraft({...draft,[l.id]:{...v,qte_comptee:e.target.value}})} aria-label={"Quantité comptée "+l.reference}/>:fmt(l.qte_comptee)}</td>
+        <td className="num">{editable?<input className="stk-count" type="number" {...champQuantite(l.unite,true)} value={v.qte_comptee} onChange={e=>setDraft({...draft,[l.id]:{...v,qte_comptee:e.target.value}})} aria-label={"Quantité comptée "+l.reference}/>:fmt(l.qte_comptee)}</td>
         <td className={"num strong "+(gap>0?"pos":gap<0?"neg":"")}>{gap==null?"—":(gap>0?"+":"")+fmt(gap)}</td>
         <td>{editable?<input value={v.motif} onChange={e=>setDraft({...draft,[l.id]:{...v,motif:e.target.value}})} placeholder={gap?"Motif obligatoire":""}/>:l.motif}</td></tr>;})}</tbody></table></div>
   </Modal>;

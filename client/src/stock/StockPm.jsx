@@ -1,4 +1,5 @@
 // Besoins PM : PM planifiées à venir avec leur kit de pièces, couverture par le stock, réservation anticipée ; gestion des kits par machine.
+import {champQuantite} from "./uniteMesure.js";
 import React,{useEffect,useMemo,useState} from "react";
 import {CalendarClock,Lock,Unlock,Plus,Trash2,Search,Wrench,Package} from "lucide-react";
 import {fmt,dateOnly,matches,Notice,Field,PieceSelect,ExcelTools} from "./stockShared.jsx";
@@ -75,7 +76,7 @@ function Kits({api,ctx,pieces}){
           {canEdit&&<form className="stk-kitForm" onSubmit={e=>{e.preventDefault();save();}}>
             <PieceSelect pieces={sorted.filter(p=>p.actif!==false)} value={d.piece_id} onChange={v=>setD({...d,piece_id:v})} required placeholder="Pièce (compatibles en premier)…"/>
             <select value={d.frequence} onChange={e=>setD({...d,frequence:e.target.value})}><option value="">Toutes les fréquences</option>{freqs.map(f=><option key={f} value={f}>{f}</option>)}</select>
-            <input type="number" min="1" step="1" inputMode="numeric" value={d.quantite} onChange={e=>setD({...d,quantite:e.target.value})} aria-label="Quantité" required/>
+            <input type="number" {...champQuantite(sorted.find(p=>String(p.id)===String(d.piece_id))?.unite)} value={d.quantite} onChange={e=>setD({...d,quantite:e.target.value})} aria-label="Quantité" required/>
             <button type="submit" className="primary"><Plus/> Ajouter au kit</button></form>}
           {compat.length>0&&<p className="stk-meta">Pièces compatibles avec {machine} : {compat.map(c=>c.reference).join(", ")}</p>}
         </>}
