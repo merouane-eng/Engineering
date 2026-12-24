@@ -70,10 +70,13 @@ function isPrivateSupabaseKey(key) {
 }
 const SUPABASE_KEY = serverKey || (process.env.VERCEL ? "" : SUPABASE_ANON_KEY);
 const sessionSecret = process.env.SESSION_SECRET || (process.env.VERCEL ? "" : "engineering-local-session");
-const hasRemoteDatabase = Boolean(SUPABASE_URL && SUPABASE_KEY);
+// Base Neon : NEON_DATABASE_URL permet la copie depuis Supabase ; ENGINEERING_DB_PROVIDER=neon
+// fait lire et écrire l'app dans Neon (la clé Supabase ne sert plus alors qu'aux fichiers joints).
+const neonActive = Boolean(process.env.NEON_DATABASE_URL) && String(process.env.ENGINEERING_DB_PROVIDER||"").toLowerCase() === "neon";
+const hasRemoteDatabase = Boolean(SUPABASE_URL && SUPABASE_KEY) || neonActive;
 const invalidVercelSettings = [];
-if (!SUPABASE_URL) invalidVercelSettings.push("SUPABASE_URL absente");
-if (!isPrivateSupabaseKey(serverKey)) invalidVercelSettings.push("Clé serveur Supabase absente ou invalide");
+if (!neonActive && !SUPABASE_URL) invalidVercelSettings.push("SUPABASE_URL absente");
+if (!neonActive && !isPrivateSupabaseKey(serverKey)) invalidVercelSettings.push("Clé serveur Supabase absente ou invalide");
 if (sessionSecret.length < 32 || sessionSecret === serverKey || sessionSecret === SUPABASE_ANON_KEY)
   invalidVercelSettings.push("SESSION_SECRET invalide");
 
@@ -209,10 +212,7 @@ async function supabaseRequest(table, options = {}) {
   return supabaseFetch(table, method, options);
 }
 
-// Base Neon : NEON_DATABASE_URL permet la copie depuis Supabase ; ENGINEERING_DB_PROVIDER=neon
-// fait lire et écrire l'app dans Neon (sinon tout reste sur Supabase, comme avant).
 const neonDb = process.env.NEON_DATABASE_URL ? createNeonDatabase(process.env.NEON_DATABASE_URL) : null;
-const neonActive = Boolean(neonDb) && String(process.env.ENGINEERING_DB_PROVIDER||"").toLowerCase() === "neon";
 
 // Mots de passe : avec Neon, bcrypt est calculé par la base (pgcrypto) au lieu de la fonction,
 // car Cloudflare gratuit coupe une requête après 10 ms de calcul. Sinon : bcryptjs comme avant.
