@@ -1,5 +1,5 @@
 // Outils partagés du module Stock (formatage, modale, badges, téléchargement).
-import React from "react";
+import React,{useEffect,useRef} from "react";
 import {uiLocale} from "../projects/projectI18n.js";
 import {X,Save,Download,Upload,FileSpreadsheet} from "lucide-react";
 
@@ -131,4 +131,12 @@ export function ExcelTools({api,sheet,canImport=false,exportOnly=false,onImporte
           <tbody>{result.errors.map((e,i)=><tr key={i}><td>{e.ligne}</td><td>{e.erreur}</td></tr>)}</tbody></table></div>}</div>
       <div className="modalActions"><button type="button" className="primary" onClick={()=>setResult(null)}>Fermer</button></div></div></div>}
   </>;
+}
+
+// Après un mouvement de stock, les écrans déjà ouverts relisent leurs quantités (sinon ils gardent l'ancien chiffre).
+const STOCK_CHANGE="stk:mouvement";
+export const annoncerMouvement=()=>window.dispatchEvent(new Event(STOCK_CHANGE));
+export function useMouvement(recharger){
+  const ref=useRef(recharger);ref.current=recharger;
+  useEffect(()=>{const f=()=>ref.current();window.addEventListener(STOCK_CHANGE,f);return ()=>window.removeEventListener(STOCK_CHANGE,f);},[]);
 }

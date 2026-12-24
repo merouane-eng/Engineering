@@ -2,7 +2,7 @@
 import {champQuantite} from "./uniteMesure.js";
 import React,{useEffect,useMemo,useState} from "react";
 import {Plus,Search,Printer,Check,X,PackageMinus,FileText,Trash2,Ban,ClipboardList,UserCheck,Warehouse,Send} from "lucide-react";
-import {fmt,dateTime,dateOnly,matches,Modal,Notice,Field,ExcelTools} from "./stockShared.jsx";
+import {fmt,dateTime,dateOnly,matches,Modal,Notice,Field,ExcelTools,useMouvement} from "./stockShared.jsx";
 import {localisationName} from "../locationModel.js";
 import {openPrintWindow,writeDocument,loadCompany,companyHeader,companyFooter,esc,L,card,sig} from "../print/printDocs.js";
 import {translateText as T} from "../i18n.jsx";
@@ -35,7 +35,7 @@ export function StockBons({api,ctx,pieces,preset,onChange,reloadPieces}){
   const [rows,setRows]=useState([]),[loading,setLoading]=useState(true),[err,setErr]=useState(""),[msg,setMsg]=useState(null);
   const [view,setView]=useState("a_traiter"),[q,setQ]=useState(""),[open,setOpen]=useState(null),[form,setForm]=useState(preset?.nouvelle?{piece_id:preset.piece_id}:null);
   const load=()=>{setLoading(true);api("/api/stock/bons").then(setRows).catch(e=>setErr(e.message)).finally(()=>setLoading(false));};
-  useEffect(load,[]);
+  useEffect(load,[]);useMouvement(load);
   const me=ctx.moi.id;
   const todo=rows.filter(b=>b.droits.approuver||b.droits.servir);
   const views=[["a_traiter","À traiter",todo.length],["mes","Mes demandes",rows.filter(b=>b.demandeur_id===me).length],["en_cours","En cours",rows.filter(b=>["En attente","Approuvée"].includes(b.statut)).length],["toutes","Toutes",rows.length]];
@@ -101,11 +101,12 @@ export function BonDetail({api,bon,onClose,onDone,notice}){
       {b.machine_tag&&<><dt>Machine</dt><dd>{b.machine_tag}</dd></>}<dt>Priorité</dt><dd>{b.priorite}{b.date_besoin?" · besoin le "+dateOnly(b.date_besoin):""}</dd>
       {b.commentaire&&<><dt>Commentaire</dt><dd>{b.commentaire}</dd></>}{b.commentaire_approbation&&<><dt>Note d'approbation</dt><dd>{b.commentaire_approbation}</dd></>}
       {b.motif_refus&&<><dt>Motif du refus</dt><dd className="neg">{b.motif_refus}</dd></>}</dl>
-    <div className="tableWrap stk-table compact stk-bonTable"><table><thead><tr><th>Pièce</th><th>Empl.</th><th className="num">Dem.</th><th className="num">Appr.</th><th className="num" title="Disponible dans le magasin">Dispo</th><th className="num">Servie</th>{b.retours?.length>0&&<><th className="num">Retournée</th><th className="num">Gardée</th></>}
+    <div className="tableWrap stk-table compact stk-bonTable stk-stackMobile"><table><thead><tr><th>Pièce</th><th>Empl.</th><th className="num">Dem.</th><th className="num">Appr.</th><th className="num" title="Disponible dans le magasin">Dispo</th><th className="num">Servie</th>{b.retours?.length>0&&<><th className="num">Retournée</th><th className="num">Gardée</th></>}
       {mode&&<th className="num">{mode==="approuver"?"À approuver":"À sortir"}</th>}</tr></thead>
-      <tbody>{b.lignes.map(l=><tr key={l.id}><td><strong>{l.reference}</strong><small>{l.designation}</small></td><td>{l.emplacements.join(", ")||"—"}</td>
-        <td className="num">{fmt(l.qte_demandee)}</td><td className="num">{l.qte_approuvee==null?"—":fmt(l.qte_approuvee)}</td>        <td className={"num "+(Number(l.disponible)<=0?"neg":"")}>{fmt(l.disponible)}</td><td className="num strong">{fmt(l.qte_servie)}</td>{b.retours?.length>0&&<><td className="num">{fmt(l.qte_retournee)}</td><td className="num strong">{fmt(l.qte_servie-l.qte_retournee)}</td></>}
-        {mode&&<td className="num"><input className="stk-qty" type="number" {...champQuantite(l.unite_mesure,true)} max={mode==="approuver"?l.qte_demandee:l.qte_approuvee} value={val(l)} onChange={e=>setQty({...qty,[l.id]:e.target.value})} aria-label={"Quantité "+l.reference}/></td>}</tr>)}</tbody></table></div>
+      <tbody>{b.lignes.map(l=><tr key={l.id}><td className="sm-head"><strong>{l.reference}</strong><small>{l.designation}</small></td><td data-label="Emplacement">{l.emplacements.join(", ")||"—"}</td>
+        <td className="num" data-label="Demandée">{fmt(l.qte_demandee)}</td><td className="num" data-label="Approuvée">{l.qte_approuvee==null?"—":fmt(l.qte_approuvee)}</td>
+        <td data-label="Disponible" className={"num "+(Number(l.disponible)<=0?"neg":"")}>{fmt(l.disponible)}</td><td className="num strong" data-label="Servie">{fmt(l.qte_servie)}</td>{b.retours?.length>0&&<><td className="num" data-label="Retournée">{fmt(l.qte_retournee)}</td><td className="num strong" data-label="Gardée">{fmt(l.qte_servie-l.qte_retournee)}</td></>}
+        {mode&&<td className="num" data-label={mode==="approuver"?"À approuver":"À sortir"}><input className="stk-qty" type="number" {...champQuantite(l.unite_mesure,true)} max={mode==="approuver"?l.qte_demandee:l.qte_approuvee} value={val(l)} onChange={e=>setQty({...qty,[l.id]:e.target.value})} aria-label={"Quantité "+l.reference}/></td>}</tr>)}</tbody></table></div>
     {b.retours?.length>0&&<><h4 className="stk-formTitle">Retours au magasin</h4><ul className="stk-retours">{b.retours.map(r=><li key={r.id}><strong data-i18n-skip="">{r.reference} × {fmt(r.quantite)}</strong><span data-i18n-skip="">{dateTime(r.date)} · {r.par}</span><small data-i18n-skip="">{r.motif}</small></li>)}</ul></>}
     {mode==="approuver"&&<Field label="Note pour le magasinier (facultatif)" full><input value={comment} onChange={e=>setComment(e.target.value)} maxLength={500}/></Field>}
     {mode==="servir"&&<p className="stk-meta">Dès votre validation, ces quantités sont enlevées du stock.</p>}

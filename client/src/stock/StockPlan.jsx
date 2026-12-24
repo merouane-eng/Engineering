@@ -3,7 +3,7 @@
 import React,{useEffect,useLayoutEffect,useRef,useState} from "react";
 import {createPortal} from "react-dom";
 import {Search,Plus,MapPin,Pencil,Move,X,Grid3x3,PackageSearch,Package,LocateFixed,EyeOff,Trash2,Maximize2,Minimize2,ZoomIn,ZoomOut} from "lucide-react";
-import {fmt,Modal,Notice,Field,ExcelTools} from "./stockShared.jsx";
+import {fmt,Modal,Notice,Field,ExcelTools,useMouvement} from "./stockShared.jsx";
 import {useRowLimit,RowLimitBar} from "../table/RowLimit.jsx";
 
 export const PLACE_TYPES=["Rayonnage","Armoire","Étagère","Bac","Zone au sol","Palette","Tiroir"];
@@ -32,7 +32,7 @@ export function StockPlan({api,ctx,reloadCtx,openPiece,focus}){
   const [q,setQ]=useState(focus?.reference||""),[hits,setHits]=useState([]),[mark,setMark]=useState(new Set(focus?.emplacement_id?[focus.emplacement_id]:[]));
   const canCreate=ctx.droits.stock_magasins.create,canEdit=ctx.droits.stock_magasins.edit;
   const load=()=>{if(!magId)return;setErr("");api("/api/stock/plan/"+magId).then(setPlan).catch(e=>setErr(e.message));};
-  useEffect(()=>{setPlan(null);load();},[magId]);
+  useEffect(()=>{setPlan(null);load();},[magId]);useMouvement(()=>load());
   // Recherche d'une pièce : emplacements où elle se trouve, tous magasins confondus.
   const timer=useRef();
   useEffect(()=>{clearTimeout(timer.current);if(q.trim().length<2){setHits([]);return;}
