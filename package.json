@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.21.0",
+    "@neondatabase/serverless": "^1.2.2",
     "bcryptjs": "^3.0.2",
     "express": "^4.21.2",
     "jsqr": "^1.4.0",

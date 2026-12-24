@@ -29,6 +29,9 @@ import { createSettingsHandlers } from "./desktopSettings.js";
 import { registerCompanyRoutes } from "./companySettings.js";
 import { machineAllowedForEntry, postgrestInList } from "./operatingCritical.js";
 import { registerAiRoutes } from "./ai/routes.js";
+import { createNeonDatabase } from "./neonDatabase.js";
+import { copyToNeon } from "./neonCopy.js";
+import { createR2Cache } from "./r2Cache.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -203,7 +206,34 @@ async function supabaseRequest(table, options = {}) {
   return supabaseFetch(table, method, options);
 }
 
+// Base Neon : NEON_DATABASE_URL permet la copie depuis Supabase ; ENGINEERING_DB_PROVIDER=neon
+// fait lire et écrire l'app dans Neon (sinon tout reste sur Supabase, comme avant).
+const neonDb = process.env.NEON_DATABASE_URL ? createNeonDatabase(process.env.NEON_DATABASE_URL) : null;
+const neonActive = Boolean(neonDb) && String(process.env.ENGINEERING_DB_PROVIDER||"").toLowerCase() === "neon";
+
+// Cache R2 des lectures fréquentes (actif seulement si les variables R2_* sont définies).
+const r2Cache = createR2Cache(process.env, { onError: error => console.warn("R2 :", error?.message) });
+
 async function supabaseFetch(table, method, options) {
+  if (!r2Cache) return databaseFetch(table, method, options);
+  if (method === "GET") return r2Cache.read(table, options.query || "", () => databaseFetch(table, method, options));
+  const result = await databaseFetch(table, method, options);
+  if (!readOnlyRpc(table, options)) await r2Cache.invalidate(table);
+  return result;
+}
+
+async function databaseFetch(table, method, options) {
+  if (neonActive) {
+    try { return await neonDb.request(table, method, options); }
+    catch (error) {
+      if (table !== "engineering_control_events") await recordControlEvent("error","neon",`Neon ${method} ${table}`,{error:String(error?.message||"").slice(0,500)});
+      throw error;
+    }
+  }
+  return supabaseRestFetch(table, method, options);
+}
+
+async function supabaseRestFetch(table, method, options) {
   const response = await fetch(`${SUPABASE_URL}/rest/v1/${table}${options.query || ""}`, {
     method,
     redirect: "error",
@@ -1113,6 +1143,21 @@ app.delete("/api/admin/control-center/events/:id?", requireAuth, requireModule("
   } catch(err) {
     return res.status(503).json({error:"Suppression du journal impossible."});
   }
+});
+
+// Copie Supabase → Neon (administrateurs, hors production) : ?etape=structure|donnees|finaliser.
+app.post("/api/admin/neon/copie", requireAuth, requireModule("parametres"), async (req,res) => {
+  if(!isAdmin(req.user))return res.status(403).json({error:"Réservé aux administrateurs."});
+  if(process.env.VERCEL_ENV==="production")return res.status(403).json({error:"Copie Neon interdite en production."});
+  if(!neonDb)return res.status(503).json({error:"NEON_DATABASE_URL absente."});
+  try{
+    const result=await copyToNeon(String(req.query.etape||""),{neonDb,supabaseFetch:supabaseRestFetch,neonActive});
+    return res.json({ok:true,etape:req.query.etape,...result});
+  }catch(err){return res.status(400).json({error:String(err?.message||err).slice(0,500)});}
+});
+app.get("/api/admin/neon/etat", requireAuth, requireModule("parametres"), (req,res) => {
+  if(!isAdmin(req.user))return res.status(403).json({error:"Réservé aux administrateurs."});
+  res.json({neonConfiguree:Boolean(neonDb),neonActive,r2:r2Cache?{actif:true,...r2Cache.stats}:{actif:false}});
 });
 
 app.get("/api/health", (_req, res) => res.json({ ok: true, database: DB_PATH }));
