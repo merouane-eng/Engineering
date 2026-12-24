@@ -6,7 +6,7 @@ import React,{useEffect,useMemo,useState} from "react";
 import {Truck,Boxes,Package,Warehouse,ArrowLeftRight,ClipboardList,ClipboardCheck,BellRing,FileBarChart,Settings2,History,Plus,Search,RotateCcw,MapPin,Pencil,LayoutDashboard,BrainCircuit,CalendarClock,PackagePlus,Map as MapIcon,FolderTree,ShieldCheck} from "lucide-react";
 import "./stock.css";
 import {useRowLimit,RowLimitBar} from "../table/RowLimit.jsx";
-import {fmt,dateTime,matches,Modal,Badge,Notice,Field,PieceSelect,MagasinSelect,ExcelTools,critLabel} from "./stockShared.jsx";
+import {fmt,dateTime,matches,Modal,Badge,Notice,Field,annoncerMouvement,useMouvement,PieceSelect,MagasinSelect,ExcelTools,critLabel} from "./stockShared.jsx";
 import {PartsCatalogue,PartDetail} from "./StockParts.jsx";
 import {Requests,Transfers,Inventories} from "./StockOps.jsx";
 import {Alerts,Reports,StockSettings} from "./StockInsights.jsx";
@@ -16,7 +16,7 @@ import {StockPlan} from "./StockPlan.jsx";
 import {StockCategories} from "./StockCategories.jsx";
 import {UnitPicker,PeoplePicker} from "./UnitPicker.jsx";
 import {StockBons,BonDetail} from "./StockBons.jsx";
-import {RetourBon} from "./RetourBon.jsx";
+import {RetourBon,MotifsRetour,OrigineRetour} from "./RetourBon.jsx";
 import {StockSuppliers} from "./StockSuppliers.jsx";
 import {localisationName} from "../locationModel.js";
 import {stockDemandeSeule} from "../accessPolicy.js";
@@ -43,6 +43,8 @@ export default function StockModule({api,user,preset,onNavigate,tools}){
   const pick=(id,mag)=>{if(mag)setPlanFocus({magasin_id:mag,k:Date.now()});setTab(id);setDrawer(false);};
   const loadPieces=()=>api("/api/stock/pieces").then(setPieces).catch(e=>setError(e.message));
   useEffect(()=>{loadCtx();loadPieces();},[]);
+  const [maj,setMaj]=useState(0);
+  useMouvement(()=>{loadPieces();loadCounts();setMaj(n=>n+1);});
   const hits=useMemo(()=>find.trim().length<2?[]:pieces.filter(p=>matches(find,p.reference,p.designation,p.fabricant,p.ref_fabricant,p.categorie,(p.machines||[]).join(" "))).slice(0,8),[find,pieces]);
   if(error&&!ctx)return <div className="stk"><Notice message={{err:error}}/></div>;
   if(!ctx)return <div className="stk"><div className="stk-skel"/><div className="stk-skel tall"/></div>;
@@ -97,8 +99,8 @@ export default function StockModule({api,user,preset,onNavigate,tools}){
       <main className="stk-main">
         {error&&<Notice message={{err:error}} onClose={()=>setError("")}/>}
         <Notice message={msg} onClose={()=>setMsg(null)}/>
-        {current==="tableau"&&<StockDashboard {...shared} go={pick}/>}
-        {current==="analyse"&&<StockAnalysis {...shared}/>}
+        {current==="tableau"&&<StockDashboard key={maj} {...shared} go={pick}/>}
+        {current==="analyse"&&<StockAnalysis key={maj} {...shared}/>}
         {current==="stock"&&<Balances {...shared}/>}
         {current==="pieces"&&<PartsCatalogue {...shared}/>}
         {current==="emplacements"&&<StockPlan key={planFocus?.k||0} {...shared} focus={planFocus}/>}
@@ -109,8 +111,8 @@ export default function StockModule({api,user,preset,onNavigate,tools}){
         {current==="inventaires"&&<Inventories {...shared}/>}
         {current==="magasins"&&<Warehouses {...shared}/>}
         {current==="fournisseurs"&&<StockSuppliers {...shared}/>}
-        {current==="alertes"&&<Alerts {...shared}/>}
-        {current==="rapports"&&<Reports {...shared}/>}
+        {current==="alertes"&&<Alerts key={maj} {...shared}/>}
+        {current==="rapports"&&<Reports key={maj} {...shared}/>}
         {current==="parametres"&&<StockSettings {...shared}/>}
         {current==="acces"&&user?.role==="admin"&&<React.Suspense fallback={null}><AccessPanel api={api} base="/api/stock/acces" moduleName="Stock" withRights={false}
           intro="Seuls les administrateurs et les personnes de cette liste voient le module Stock. Les autres ne l'ont plus dans le menu mais demandent toujours des pièces dans la saisie de panne et les PM. Seuls les administrateurs modifient cette liste."/></React.Suspense>}
@@ -125,7 +127,7 @@ export default function StockModule({api,user,preset,onNavigate,tools}){
 function Balances({api,ctx,openPiece,pieces}){
   const [rows,setRows]=useState([]),[mag,setMag]=useState(""),[q,setQ]=useState(""),[only,setOnly]=useState(""),[loading,setLoading]=useState(true),[moving,setMoving]=useState(null),[msg,setMsg]=useState(null);
   const load=()=>{setLoading(true);api("/api/stock/soldes"+(mag?"?magasin="+mag:"")).then(setRows).catch(e=>setMsg({err:e.message})).finally(()=>setLoading(false));};
-  useEffect(load,[mag]);
+  useEffect(load,[mag]);useMouvement(load);
   const magName=id=>ctx.magasins.find(m=>m.id===id)?.code||"?";
   const empName=(magId,id)=>ctx.magasins.find(m=>m.id===magId)?.emplacements.find(e=>e.id===id)?.code||"?";
   const list=rows.filter(r=>matches(q,r.reference,r.designation,r.categorie,magName(r.magasin_id))&&(only!=="dispo"||r.disponible>0)&&(only!=="vide"||r.disponible<=0))
@@ -168,23 +170,23 @@ export function MovementForm({api,ctx,pieces,initial,onClose,onDone}){
     if(surBon){
       if(!bon)return setErr("Choisissez le bon de sortie.");
       setBusy(true);
-      try{setFait(await api("/api/stock/bons/"+bon.id+"/retour",{method:"POST",body:JSON.stringify({cle,motif:d.motif,emplacement_id:d.emplacement_id,lignes:Object.entries(qtes).map(([id,q])=>({id:Number(id),quantite:Number(q)||0}))})}));}
+      try{setFait(await api("/api/stock/bons/"+bon.id+"/retour",{method:"POST",body:JSON.stringify({cle,motif:d.motif,emplacement_id:d.emplacement_id,lignes:Object.entries(qtes).map(([id,q])=>({id:Number(id),quantite:Number(q)||0}))})}));annoncerMouvement();}
       catch(e){setErr(e.message);}finally{setBusy(false);}
       return;
     }
     setBusy(true);
-    try{await api("/api/stock/mouvements",{method:"POST",body:JSON.stringify({...d,cle})});
+    try{await api("/api/stock/mouvements",{method:"POST",body:JSON.stringify({...d,cle})});annoncerMouvement();
       onDone((types.find(t=>t[0]===d.type)?.[1]||"Mouvement")+" enregistré(e).");}catch(e){setErr(e.message);}finally{setBusy(false);}};
   const fini=()=>onDone("Retour enregistré : bon "+fait.numero+" mis à jour.");
   if(fait)return <BonDetail api={api} bon={fait} notice="Retour enregistré. Le bon de sortie est à jour, vous pouvez l'imprimer." onClose={fini} onDone={fini}/>;
   const empsBon=bon&&ctx.magasins.find(m=>m.id===Number(bon.magasin_id))?.emplacements.filter(e=>e.actif!==false)||[];
-  return <Modal title="Mouvement de matériel" onClose={onClose} onSubmit={submit} busy={busy} submitLabel={surBon?"Valider le retour":"Enregistrer"}>
+  return <Modal title="Mouvement de matériel" onClose={onClose} onSubmit={submit} busy={busy} submitLabel={surBon?"Valider le retour":"Enregistrer"} wide={surBon} footer={surBon&&!bon?<button type="button" onClick={onClose}>Annuler</button>:null}>
     {err&&<Notice message={{err}}/>}
     {!mags.length&&<Notice message={{err:"Aucun magasin n'est affecté à vos unités."}}/>}
     <div className="stk-form">
       <Field label="Mouvement"><select value={d.type} onChange={e=>setD({...d,type:e.target.value})}>{types.map(([v,l])=>v==="RETOUR"?<option key={v} value={v} data-i18n-skip="">{document.documentElement.lang==="en"?"Return":l}</option>:<option key={v} value={v}>{l}</option>)}</select></Field>
       {d.type==="AJUSTEMENT"&&<Field label="Sens"><select value={d.sens} onChange={e=>setD({...d,sens:e.target.value})}><option value="+">Augmenter (+)</option><option value="-">Diminuer (−)</option></select></Field>}
-      {d.type==="RETOUR"&&<Field label="Origine du retour"><select value={libre?"libre":"bon"} onChange={e=>setLibre(e.target.value==="libre")}><option value="bon">Avec un bon de sortie</option><option value="libre">Sans bon de sortie</option></select></Field>}
+      {d.type==="RETOUR"&&<OrigineRetour libre={libre} onChange={v=>{setLibre(v);setErr("");}}/>}
       {surBon&&<RetourBon api={api} pieceId={initial?.piece_id} bon={bon} qtes={qtes} onQtes={setQtes} onBon={b=>{setBon(b);setQtes({});setErr("");setD(x=>({...x,emplacement_id:""}));}}/>}
       {surBon&&bon&&empsBon.length>0&&<Field label="Emplacement"><select value={d.emplacement_id} onChange={e=>setD({...d,emplacement_id:e.target.value})}><option value="">Sans emplacement</option>{empsBon.map(e=><option key={e.id} value={e.id}>{e.code}{e.nom?" — "+e.nom:""}</option>)}</select></Field>}
       {!surBon&&<>
@@ -195,7 +197,9 @@ export function MovementForm({api,ctx,pieces,initial,onClose,onDone}){
       <Field label="Machine concernée" hint="Facultatif : sert à l'historique de consommation par équipement."><input list="stk-machines" value={d.machine_tag} onChange={e=>setD({...d,machine_tag:e.target.value})} placeholder="TAG machine"/>
         <datalist id="stk-machines">{ctx.machines.map(m=><option key={m.tag} value={m.tag}>{m.designation}</option>)}</datalist></Field>
       </>}
-      <Field label={"Motif"+(["SORTIE","RETOUR","AJUSTEMENT"].includes(d.type)?" (obligatoire)":"")} full><input value={d.motif} onChange={e=>setD({...d,motif:e.target.value})} maxLength={300}/></Field>
+      {(!surBon||bon)&&<>
+      <Field label={"Motif"+(["SORTIE","RETOUR","AJUSTEMENT"].includes(d.type)?" (obligatoire)":"")} full><input value={d.motif} onChange={e=>setD({...d,motif:e.target.value})} maxLength={300} required={["SORTIE","RETOUR","AJUSTEMENT"].includes(d.type)}/></Field>
+      {d.type==="RETOUR"&&<MotifsRetour onPick={m=>setD({...d,motif:m})}/>}</>}
     </div>
   </Modal>;
 }
@@ -204,7 +208,7 @@ export function MovementForm({api,ctx,pieces,initial,onClose,onDone}){
 function Movements({api,ctx,pieces,openPiece}){
   const [rows,setRows]=useState([]),[f,setF]=useState({type:"",magasin:"",piece:"",du:"",au:"",machine:""}),[q,setQ]=useState(""),[loading,setLoading]=useState(true),[err,setErr]=useState("");
   const load=()=>{setLoading(true);const p=new URLSearchParams(Object.entries(f).filter(([,v])=>v));api("/api/stock/mouvements?"+p).then(setRows).catch(e=>setErr(e.message)).finally(()=>setLoading(false));};
-  useEffect(load,[f]);
+  useEffect(load,[f]);useMouvement(load);
   const pm=useMemo(()=>new Map(pieces.map(p=>[p.id,p])),[pieces]);
   const list=rows.filter(r=>matches(q,r.reference,pm.get(r.piece_id)?.reference,pm.get(r.piece_id)?.designation,r.machine_tag,r.wo,r.utilisateur_nom,r.motif));
   const lim=useRowLimit(list);
