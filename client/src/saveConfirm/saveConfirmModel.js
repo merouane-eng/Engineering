@@ -114,6 +114,8 @@ const RULES = [
   ["*", /^\/api\/operating(\/|$)/, "operating", "operatingSaved"],
   ["*", /^\/api\/production\/saisies/, "production", "productionSaved", "deleted"],
   ["*", /^\/api\/production\/cadences/, "production", "rateSaved", "deleted"],
+  ["*", /^\/api\/production\/acces\//, "production", "accessSaved", "deleted"],
+  ["*", /^\/api\/production\/reglages$/, "production", "saved"],
   ["*", /^\/api\/production\/objectif$/, "production", "targetSaved"],
   ["*", /^\/api\/stock\/(pieces|piece-machines)\/[^/]+\/machines$|^\/api\/stock\/piece-machines\//, "stock", "partLinked", "deleted"],
   ["*", /^\/api\/stock\/demandes/, "stock", "stockRequest"],

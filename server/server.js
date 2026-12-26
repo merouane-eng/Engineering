@@ -35,7 +35,7 @@ import { registerAiRoutes } from "./ai/routes.js";
 import { createNeonDatabase } from "./neonDatabase.js";
 import { copyToNeon } from "./neonCopy.js";
 import { createR2Cache } from "./r2Cache.js";
-import { registerProductionRoutes, canUseProduction } from "./production.js";
+import { registerProductionRoutes } from "./production.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -158,10 +158,12 @@ const remoteResources = new Map([
   ["prj_checklist", "GET POST PATCH DELETE"],
   ["prj_etapes", "GET"],
   ["prj_v_synthese", "GET"],
-  // Production (TRS) : accès Admin/Admin2 vérifié dans server/production.js.
+  // Production (TRS) : accès nominatif vérifié dans server/production.js.
   ["prd_saisies", "GET POST PATCH DELETE"],
   ["prd_cadences", "GET POST PATCH DELETE"],
-  ["prd_parametres", "GET PATCH"]
+  ["prd_parametres", "GET PATCH"],
+  ["prd_acces", "GET POST DELETE"],
+  ["prd_unites", "GET POST"]
 ]);
 
 // Stockage Supabase : buckets privés « projets » et « pieces », par URL signées de courte durée.
@@ -1330,7 +1332,7 @@ app.post("/api/auth/logout", requireAuth, (req, res) => {
   res.json({ ok: true });
 });
 
-app.get("/api/me", requireAuth, (req, res) => res.json({...req.user,production:canUseProduction(req.user)}));
+app.get("/api/me", requireAuth, async (req, res) => res.json({...req.user,production:await production.role(req.user)}));
 
 app.get("/api/saisie/context", requireAuth, requireModule("saisie"), async (req, res) => {
   try {
@@ -2772,7 +2774,7 @@ const projects=registerProjectRoutes(app,{requireAuth,accessManager,supabaseRequ
     return [...byKey.values()];}});
 accessManager.register(app,requireAuth);
 registerAiRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll,scope:{allowedUnitsForUser,visibleMachineRows,panneInDepartment,permissionAllowed,isLead}});
-registerProductionRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll,readCriticalTags});
+const production=registerProductionRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll,readCriticalTags});
 const desktopSettings=createSettingsHandlers({supabaseRequest,remoteEffectifWithUnits});
 desktopSettings.register(app,requireAuth);
 registerCompanyRoutes(app,{requireAuth,requireModule,supabaseRequest,remoteModuleRows,userName:userFullName});

@@ -59,7 +59,7 @@ export default function HomeDashboard({user,onNavigate,api}){
   try{const r=await Promise.all([api("/api/dashboard"),api("/api/supabase/status").catch(()=>({linked:false}))]);setData(r[0]);setCloud(r[1]);}
   catch(e){setError(e.message||"Chargement impossible");}finally{setLoading(false);}};
  useEffect(()=>{load();},[]);
- const can=m=>m==="production"?isAdmin(user)&&user.production===true:permittedModule(user,m);
+ const can=m=>m==="production"?Boolean(user.production):permittedModule(user,m);
  const go=(m,preset)=>can(m)?()=>onNavigate(m,preset):undefined;
  const {month,monthEnd}=monthInfo();
  const dateLabel=new Intl.DateTimeFormat(locale(),{weekday:"long",day:"numeric",month:"long",year:"numeric"}).format(new Date());

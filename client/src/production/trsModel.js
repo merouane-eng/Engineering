@@ -9,6 +9,7 @@
  *   TRS = Disponibilité × Performance × Qualité = utile ÷ requis
  */
 import { validDate } from "../operating/entryModel.js";
+import { HEURES_DEFAUT, heureValide } from "./syncModel.js";
 
 export const EQUIPES = [["matin", "Matin"], ["apres_midi", "Après-midi"], ["nuit", "Nuit"], ["journee", "Journée"]];
 export const UNITES_COMPTEES = ["unités", "comprimés", "gélules", "blisters", "étuis", "boîtes", "flacons", "ampoules", "seringues", "sachets", "tubes", "kg", "litres"];
@@ -39,13 +40,19 @@ export const MAX_ARRETS = 40;
 const num = value => Number(value) || 0;
 const ratio = (a, b) => b > 0 ? a / b : null;
 
+// Arrêts saisis à la main + pannes et PM synchronisées (row.auto, voir syncModel.js).
+export const tousArrets = row => [...(row.arrets || []), ...(row.auto || []).filter(a => a.compte && a.minutes > 0)];
+
 // Temps (en minutes) et quantités d'une saisie.
 export function tempsSaisie(row) {
   const ouverture = num(row.minutes_ouverture), cadence = num(row.cadence_heure);
   let planifie = 0, subi = 0;
-  for (const arret of row.arrets || []) if (estPlanifie(arret.motif)) planifie += num(arret.minutes); else subi += num(arret.minutes);
+  for (const arret of tousArrets(row)) if (estPlanifie(arret.motif)) planifie += num(arret.minutes); else subi += num(arret.minutes);
   const total = num(row.qte_totale), rebut = num(row.qte_rebut), bons = Math.max(0, total - rebut);
-  const requis = Math.max(0, ouverture - planifie), marche = Math.max(0, requis - subi);
+  planifie = Math.min(planifie, ouverture);
+  const requis = ouverture - planifie;
+  subi = Math.min(subi, requis);
+  const marche = requis - subi;
   return { ouverture, planifie, requis, subi, marche, total, rebut, bons,
     net: cadence > 0 ? total / cadence * 60 : 0, utile: cadence > 0 ? bons / cadence * 60 : 0 };
 }
@@ -70,7 +77,7 @@ export function grouper(rows, keyOf) {
 // Arrêts non planifiés par motif, du plus long au plus court.
 export function pertesParMotif(rows) {
   const map = new Map();
-  for (const row of rows) for (const arret of row.arrets || []) {
+  for (const row of rows) for (const arret of tousArrets(row)) {
     if (estPlanifie(arret.motif)) continue;
     const item = map.get(arret.motif) || { motif: arret.motif, minutes: 0, nombre: 0 };
     item.minutes += num(arret.minutes); item.nombre++; map.set(arret.motif, item);
@@ -130,14 +137,15 @@ export function lireSaisie(input, aujourdhui) {
     const minutes = nombre(item?.minutes);
     if (!MOTIF.has(item?.motif)) return { error: "Choisissez le motif de chaque arrêt." };
     if (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440) return { error: "Indiquez la durée de chaque arrêt en minutes entières." };
-    const wo = item.motif === "panne" ? txt(item.wo, 80) : "";
-    arrets.push({ motif: item.motif, minutes, ...(wo ? { wo } : {}) });
+    arrets.push({ motif: item.motif, minutes });
   }
   const qte_totale = nombre(input.qte_totale), qte_rebut = input.qte_rebut === "" || input.qte_rebut == null ? 0 : Number(input.qte_rebut);
   if (!Number.isFinite(qte_totale) || qte_totale < 0 || qte_totale > 1e10) return { error: "Quantité totale obligatoire." };
   if (!Number.isFinite(qte_rebut) || qte_rebut < 0) return { error: "Quantité rebutée invalide." };
   if (qte_rebut > qte_totale) return { error: "Les rebuts dépassent la quantité totale." };
-  const row = { ...cadence.row, date_jour: input.date_jour, equipe: input.equipe, lot: txt(input.lot, 80), minutes_ouverture, arrets, qte_totale, qte_rebut, commentaire: String(input.commentaire ?? "").trim().slice(0, 2000) };
+  if (input.heure_debut && !heureValide(input.heure_debut)) return { error: "Heure de début du poste invalide." };
+  const exclus = [...new Set((Array.isArray(input.exclus) ? input.exclus : []).map(String).filter(ref => /^(wo|pm):\d{1,15}$/.test(ref)))].slice(0, 100);
+  const row = { ...cadence.row, responsable: txt(input.responsable, 120), heure_debut: input.heure_debut || HEURES_DEFAUT[input.equipe], exclus, date_jour: input.date_jour, equipe: input.equipe, lot: txt(input.lot, 80), minutes_ouverture, arrets, qte_totale, qte_rebut, commentaire: String(input.commentaire ?? "").trim().slice(0, 2000) };
   const t = tempsSaisie(row);
   if (t.planifie + t.subi > minutes_ouverture) return { error: "Les arrêts dépassent le temps d’ouverture." };
   if (qte_totale > 0 && t.marche === 0) return { error: "Une quantité est saisie alors que la machine n’a pas de temps de marche." };
