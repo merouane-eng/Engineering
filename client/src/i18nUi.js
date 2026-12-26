@@ -107,6 +107,8 @@ const SCREENS_EN = {
   "PM sélectionnées":"Selected PM", "réalisée":"completed",
 
   // Operating Time
+  "Ajouter une ligne":"Add a line", "Supprimer la ligne":"Delete the line", "Lignes":"Lines", "Modifier Operating Time":"Edit Operating Time",
+  "Cette date est déjà sur une autre ligne.":"This date is already on another line.", "Déjà enregistré ce jour, sera remplacé :":"Already recorded for this day, will be replaced:",
   "Seules ces machines sont proposées à la saisie Operating Time.":"Only these machines are offered for Operating Time entry.",
   "Aucune machine cochée ici : toutes les machines de cette localisation restent proposées à la saisie.":"No machine ticked here: all machines of this location remain available for entry.",
   "Toutes":"All", "Non critiques":"Not critical", "Continuer":"Keep editing", "Quitter":"Leave", "Afficher":"Show", "Rechercher une machine":"Search for a machine",
