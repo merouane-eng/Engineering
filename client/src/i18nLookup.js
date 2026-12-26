@@ -5,6 +5,7 @@ import { STOCK_EN, STOCK_PATTERNS } from "./stock/stockI18n.js";
 import { STOCK_EN_MORE, STOCK_PATTERNS_MORE } from "./stock/stockI18nMore.js";
 
 import { UI_EN, UI_PATTERNS } from "./i18nUi.js";
+import { PRODUCTION_EN } from "./production/productionI18n.js";
 
 const EN = {
   "Accueil":"Home",
@@ -223,7 +224,7 @@ const EN = {
 };
 
 // All current UI strings and newer modules. Stored business values are unchanged.
-const TRANSLATIONS={...UI_EN,...PROJECT_NOTIF_EN,...STOCK_EN_MORE,...STOCK_EN,...EN,...EXTRA_EN};
+const TRANSLATIONS={...PRODUCTION_EN,...UI_EN,...PROJECT_NOTIF_EN,...STOCK_EN_MORE,...STOCK_EN,...EN,...EXTRA_EN};
 export const DISPLAY_FR = {
   "Open":"Ouverte", "Close":"Clôturée", "Closed":"Clôturée",
   "WEEKLY":"Hebdomadaire", "MONTHLY":"Mensuelle",

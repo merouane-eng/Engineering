@@ -3,7 +3,7 @@ import React,{useEffect,useState} from "react";
 import {
  Activity,ArrowRight,ArrowUpRight,CalendarClock,CalendarDays,CheckCircle2,CircleAlert,ClipboardCheck,
  ClipboardList,Clock3,Gauge,PlusCircle,RefreshCw,Users,Wrench,AlarmClock,BarChart3,Sparkles,Boxes
-,GraduationCap,FolderKanban} from "lucide-react";
+,GraduationCap,FolderKanban,Factory} from "lucide-react";
 // Indicateurs Stock intégrés à l'Accueil (chargés à la demande avec Recharts).
 const StockHomeSection=React.lazy(()=>import("../stock/StockHome.jsx"));
 const PartLookup=React.lazy(()=>import("../stock/PartLookup.jsx"));
@@ -59,7 +59,7 @@ export default function HomeDashboard({user,onNavigate,api}){
   try{const r=await Promise.all([api("/api/dashboard"),api("/api/supabase/status").catch(()=>({linked:false}))]);setData(r[0]);setCloud(r[1]);}
   catch(e){setError(e.message||"Chargement impossible");}finally{setLoading(false);}};
  useEffect(()=>{load();},[]);
- const can=m=>permittedModule(user,m);
+ const can=m=>m==="production"?isAdmin(user)&&user.production===true:permittedModule(user,m);
  const go=(m,preset)=>can(m)?()=>onNavigate(m,preset):undefined;
  const {month,monthEnd}=monthInfo();
  const dateLabel=new Intl.DateTimeFormat(locale(),{weekday:"long",day:"numeric",month:"long",year:"numeric"}).format(new Date());
@@ -77,6 +77,7 @@ export default function HomeDashboard({user,onNavigate,api}){
   ["machines","Consulter les machines","Voir le parc et ses équipements",Wrench,"blue"],
   ["pm","Planifier une PM","Organiser la maintenance préventive",CalendarClock,"green"],
   ["operating","Saisir l’Operating Time","Heures de marche des machines critiques",Gauge,"teal"],
+  ["production","Suivre la production","TRS, cadences et pertes de temps des machines",Factory,"green"],
   ["stats","Voir les statistiques","Analyser les indicateurs maintenance",BarChart3,"violet"],
   ["stock","Gérer le stock","Pièces, magasins, demandes WO et inventaires",Boxes,"blue"],
   ["skills","Skill matrix","Niveaux de l’équipe par machine et compétence",GraduationCap,"violet"],
