@@ -1,3 +1,5 @@
+import {createEgressMeter,createMetricsReader,keepAlive} from "./supabaseHealth.js";
+import {blockingRisk} from "../client/src/controlCenter/supabaseHealthModel.js";
 import { withLiveStops } from "./operatingStops.js";
 import express from "express";
 import initSqlJs from "sql.js";
@@ -87,6 +89,8 @@ const remoteResources = new Map([
   ["engineering_presence", "GET POST"],
   ["engineering_control_events", "GET POST DELETE"],
   ["rpc/engineering_db_capacity", "POST"],
+  ["rpc/engineering_db_health", "POST"],
+  ["rpc/engineering_sortie_ajouter", "POST"],
   ["effectif_unites", "GET POST DELETE"],
   ["machines", "GET POST PATCH DELETE"],
   ["pannes", "GET POST PATCH DELETE"],
@@ -189,7 +193,8 @@ function invalidateReadCache(table){
   if(String(table).startsWith("rpc/")){readCache.clear();return;}
   for(const key of readCache.keys())if(key.startsWith(table+"?")||key===table)readCache.delete(key);
 }
-const readOnlyRpc=(table,options)=>/^rpc\/engineering_permissions_rpc/.test(table)&&["resolve","list"].includes(options?.body?.p_action);
+const readOnlyRpc=(table,options)=>/^rpc\/engineering_(?:db_|sortie_)/.test(table)||
+  /^rpc\/engineering_permissions_rpc/.test(table)&&["resolve","list"].includes(options?.body?.p_action);
 
 async function supabaseRequest(table, options = {}) {
   if (!hasRemoteDatabase) throw new Error("Configuration Supabase serveur manquante");
@@ -290,6 +295,12 @@ async function recordControlEvent(severity, source, message, details = {}) {
   } catch {}
 }
 
+// Sortie de données Supabase : cumul par jour, affiché dans le Centre de contrôle.
+const egressMeter=createEgressMeter({origin:SUPABASE_URL,save:({bytes,count})=>
+  supabaseRequest("rpc/engineering_sortie_ajouter",{method:"POST",body:{p_octets:bytes,p_requetes:count}})});
+if(hasRemoteDatabase)egressMeter.start();
+const readSupabaseMetrics=createMetricsReader({url:SUPABASE_URL,key:SUPABASE_KEY});
+
 const supabaseReadAll=(table,query,options)=>readAllSupabase(supabaseRequest,table,query,options);
 const accessManager=createAccessManager({supabaseRequest});
 
@@ -307,6 +318,7 @@ const SUPABASE_TABLES = {
 
 app.use(express.json({ limit: "10mb" }));
 app.use("/api",(req,res,next)=>{
+  keepAlive(egressMeter.flush());
   res.on("finish",()=>{
     if(res.statusCode>=500)recordControlEvent("error","api",`HTTP ${res.statusCode} ${req.method} ${req.path}`).catch(()=>{});
   });
@@ -1133,7 +1145,18 @@ app.get("/api/admin/control-center", requireAuth, requireModule("parametres"), a
   }
   // Capacité réelle : lecture seule via la fonction engineering_db_capacity (service_role uniquement).
   let capacity=null;
-  try { capacity=await supabaseRequest("rpc/engineering_db_capacity",{method:"POST",body:{}}); } catch { capacity=null; }
+  // Charge, activité et sortie de données : chaque mesure peut manquer sans bloquer les autres.
+  await egressMeter.flush(true);
+  const [capacityResult,healthResult,metrics]=await Promise.all([
+    supabaseRequest("rpc/engineering_db_capacity",{method:"POST",body:{}}).catch(()=>null),
+    supabaseRequest("rpc/engineering_db_health",{method:"POST",body:{}}).catch(()=>null),
+    readSupabaseMetrics()
+  ]);
+  capacity=capacityResult;
+  const risk=blockingRisk({capacity,egress:healthResult?.egress,plan:SUPABASE_PLAN_LIMITS},now);
+  // Alerte au journal, une fois par jour tant que le risque dure.
+  if(risk.level==="bad"&&!events.some(e=>e.source==="quota-supabase"&&now-Date.parse(e.created_at)<86400000))
+    await recordControlEvent("warning","quota-supabase",`Forfait ${SUPABASE_PLAN_LIMITS.name} : risque de blocage Supabase`,{quota:risk.worst,pourcentage:risk.percent});
   const cutoff=now-90*1000;
   const active=presence.filter(p=>Date.parse(p.last_seen_at||"")>=cutoff);
   const onlineIds=new Set(active.map(p=>String(p.effectif_id)));
@@ -1144,7 +1167,8 @@ app.get("/api/admin/control-center", requireAuth, requireModule("parametres"), a
     database:{linked:hasRemoteDatabase,healthy:checks.every(t=>t.ok),tables_ok:tableOk,tables_total:checks.length,tables:checks},
     users:{total:users.length,enabled:users.filter(u=>u.actif===true).length,disabled:users.filter(u=>u.actif!==true).length,online:active.length,online_users:active.map(p=>({...p,online:true})),recent_presence:presence.slice(0,50).map(p=>({...p,online:Date.parse(p.last_seen_at||"")>=cutoff}))},
     errors:{recent:events,recent_count:events.length,unresolved_count:recentErrors},
-    capacity:capacity?{...capacity,plan:SUPABASE_PLAN_LIMITS}:null
+    capacity:capacity?{...capacity,plan:SUPABASE_PLAN_LIMITS}:null,
+    health:{metrics,activity:healthResult?.activity||null,egress:healthResult?.egress||null,risk,plan:SUPABASE_PLAN_LIMITS}
   });
 });
 
@@ -1690,7 +1714,7 @@ app.get("/api/perf/bench",async(req,res)=>{
   if(process.env.VERCEL_ENV==="production"||!hasRemoteDatabase)return res.status(404).json({error:"Introuvable"});
   const timed=async(label,fn)=>{const t=performance.now();const out=await fn();return [label,Math.round(performance.now()-t),out];};
   try{
-    const result={region:process.env.VERCEL_REGION||"local",steps:{}};
+    const result={region:process.env.VERCEL_REGION||"local",steps:{},metriques_supabase:await readSupabaseMetrics()};
     const admin=(await supabaseRequest("effectif",{query:"?select=id,matricule,nom,prenom,role,fonction,service,site,toutes_unites,actif&role=eq.admin&actif=eq.true&limit=1"}))[0];
     const authStep=async()=>{
       const rows=await supabaseRequest("effectif",{query:"?select=id,matricule,nom,prenom,role,fonction,service,site,toutes_unites,actif&id=eq."+encodeURIComponent(admin.id)+"&limit=1"});
@@ -1714,6 +1738,7 @@ app.get("/api/perf/bench",async(req,res)=>{
       }
       result.steps[label+"_ms"]=runs;
     }
+    result.sortie_mesuree=egressMeter.pending();
     return res.json(result);
   }catch(error){return res.status(500).json({error:String(error?.message||error).slice(0,200)});}
 });
