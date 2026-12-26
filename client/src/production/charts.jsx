@@ -22,7 +22,7 @@ export function Equation({ total, avant, objectif, onObjectif }) {
     <article className={"trs-result" + (atteint ? " ok" : "")}>
       <h2>TRS</h2><strong>{pct(total.trs)}</strong>
       <span className="trs-etat">{total.trs === null ? "Pas de temps requis" : atteint ? "Objectif atteint" : "Sous l’objectif"}</span>
-      <button type="button" onClick={onObjectif} title="Modifier l’objectif"><span>Objectif</span> <b>{nombre(objectif, 1)} %</b> <Pencil aria-hidden="true" /></button>
+      {onObjectif ? <button type="button" onClick={onObjectif} title="Modifier l’objectif"><span>Objectif</span> <b>{nombre(objectif, 1)} %</b> <Pencil aria-hidden="true" /></button> : <em><span>Objectif</span> <b>{nombre(objectif, 1)} %</b></em>}
       {ecart !== null && <em><b>{ecart >= 0 ? "+" : "−"}{nombre(Math.abs(ecart), 1)} pts</b> <span>par rapport à la période précédente</span></em>}
     </article>
   </section>;

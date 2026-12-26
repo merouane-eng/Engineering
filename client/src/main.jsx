@@ -36,7 +36,7 @@ import StockRequestPicker from "./stock/StockRequestPicker.jsx";
 const StockModule = React.lazy(() => import("./stock/StockModule.jsx"));
 const SkillMatrix = React.lazy(() => import("./skills/SkillMatrix.jsx"));
 const ProjectsModule = React.lazy(() => import("./projects/ProjectsModule.jsx"));
-// Production (TRS) : Admin / Admin2 uniquement pendant le développement, vérifié par le serveur.
+// Production (TRS) : accès nominatif (Production › Paramètres), vérifié par le serveur.
 const ProductionModule = React.lazy(() => import("./production/ProductionModule.jsx"));
 const WoStockPanel = React.lazy(() => import("./stock/WoStockPanel.jsx"));
 const PartScan = React.lazy(() => import("./stock/StockParts.jsx").then(m => ({ default: m.PartScan })));
@@ -1357,7 +1357,7 @@ function App() {
   const logout = async () => { try { await api("/api/auth/logout", { method: "POST" }); } catch {} localStorage.removeItem("engineering_token"); localStorage.removeItem("engineering_user"); setUser(null); };
   if (!user) return <Login onLogin={login} language={language} setLanguage={setLanguage} />;
   if(user.must_change_password)return <FirstPasswordChange onComplete={login} onLogout={logout}/>;
-  const allowed = item => item==="control-center" ? isAdmin(user) : item==="production" ? isAdmin(user)&&user.production===true : permittedModule(user,item);
+  const allowed = item => item==="control-center" ? isAdmin(user) : item==="production" ? Boolean(user.production) : permittedModule(user,item);
   const visibleModule=allowed(module)?module:modules.find(([id])=>allowed(id))?.[0]||"";
   const bellNavigate = (id, next) => { if (!id) return; if (scanTag) closeScan(); setMenuOpen(false); navigate(id, next); };
   const content = scanPart ? <React.Suspense fallback={null}><PartScan key={scanPart} api={api} reference={scanPart} onClose={closePart} onNavigate={(id, next) => { closePart(); navigate(id, next); }} /></React.Suspense> : scanTag ? <React.Suspense fallback={null}><MachineScan key={scanTag} tag={scanTag} user={user} api={api} onClose={closeScan} onNavigate={(id, next) => { closeScan(); navigate(id, next); }} /></React.Suspense> : !visibleModule?<div className="formError">Aucun module autorisé pour ce compte. Contactez un administrateur.</div>:visibleModule === "accueil" ? <HomeDashboard user={user} onNavigate={navigate} api={api} /> : visibleModule === "stats" ? <React.Suspense fallback={<div className="statsMaster" aria-busy="true"><div className="sm-skel" style={{height:180}}/><div className="sm-skel" style={{height:320}}/></div>}><StatsMaster theme={theme} onThemeChange={setTheme} language={language} /></React.Suspense> : visibleModule === "machines" ? <MachinePage key={"machines"+(preset?.ts||"")} user={user} preset={preset} /> : visibleModule === "saisie" ? <FailureEntry key={"saisie"+(preset?.ts||"")} user={user} preset={preset} /> : visibleModule === "pm" ? <PreventiveMaintenance key={"pm"+(preset?.ts||"")} user={user} preset={preset} /> : visibleModule === "operating" ? <OperatingTime user={user} /> : visibleModule === "effectif" ? <Effectif user={user} api={api} /> :
