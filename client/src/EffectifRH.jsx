@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Users, Plus, Save, X, Search, RotateCcw, Layers, MapPin, CheckCircle2, CalendarDays, TrendingUp, BarChart3, ArrowUpRight, CircleAlert, Filter, Activity } from "lucide-react";
 import "./styles.css";
-import { useRowLimit, RowLimitBar } from "./table/RowLimit.jsx";
+import ModuleHead from "./layout/ModuleHead.jsx";
+import { usePager, Pager, Paged } from "./table/Pager.jsx";
 import {permissionAllowed} from "./accessPolicy.js";
 import {effectifAnnee,presentsAnnee} from "./effectifAnnee.js";
 import {filtrer,options,optionsLocalisation,rechercheOk} from "./effectifFiltres.js";
@@ -70,7 +71,7 @@ function EffectifRH({ user, api }) {
   const allUnitOptions=unique([...(context.units||[]),...rows.flatMap(employeeUnits),"SG01","SG02"]);
   const filtered=filtrer(functionRows,{localisation:unite,statut:status,recherche:query});
   const reportRows=filtered, yearRows=presentsAnnee(reportRows,year);
-  const peopleLimit=useRowLimit(filtered,12);
+  const peoplePage=usePager(filtered,{resetKey:[query,site,service,fonction,unite,status].join("|")});
   const cddCount=yearRows.filter(r=>r.type_contrat==="CDD").length;
   const dueDate=new Date();dueDate.setDate(dueDate.getDate()+30);
   const today=new Date().toISOString().slice(0,10);
@@ -138,10 +139,7 @@ function EffectifRH({ user, api }) {
   // La lecture restreinte ne reçoit du serveur que quatre données :
   // nom, prénom, fonction et localisations autorisées.
   if(!admin)return <div className="effectifMaster ef-rh">
-    <section className="ef-hero"><div><span className="ef-eyebrow">SOPHAL GMAO · ÉQUIPES</span>
-      <h1>Effectifs de mon département</h1>
-      <p>Collaborateurs de votre département et de vos localisations. Lecture seule.</p>
-    </div><div className="ef-heroIcon"><Users/></div></section>
+    <ModuleHead module="effectif" title="Effectifs de mon département" subtitle="Collaborateurs de votre département et de vos localisations. Lecture seule."/>
     <section className="ef-toolbar"><div className="ef-search"><Search/>
       <input placeholder="Rechercher nom, prénom, fonction ou localisation..." value={query}
         onChange={e=>setQuery(e.target.value)} aria-label="Rechercher un collaborateur"/></div></section>
@@ -164,18 +162,14 @@ function EffectifRH({ user, api }) {
     </section>}
   </div>;
   return <div className="effectifMaster ef-rh">
-    <section className="ef-hero">
-      <div><span className="ef-eyebrow">SOPHAL GMAO · PEOPLE & OPERATIONS</span><h1>Effectif & ressources humaines</h1>
-        <p>Équipes, affectations, contrats et mouvements du personnel en temps réel.</p></div>
-      <div className="ef-heroIcon"><Users/></div>
-    </section>
+    <ModuleHead module="effectif" title="Effectif & ressources humaines" subtitle="Équipes, affectations, contrats et mouvements du personnel en temps réel."/>
     <div className="ef-kpiYear"><strong>Indicateurs de l'année</strong>
       <select value={year} onChange={e=>setYear(e.target.value)} aria-label="Année des indicateurs">{years.map(y=><option value={y} key={y}>{y}</option>)}</select></div>
     <section className="ef-kpis">
-      <article className="ef-kpi"><div className="ef-kpiTop"><span className="ef-kpiIcon blue"><Users/></span><span className="ef-kpiTag">COLLABORATEURS</span></div><strong>{kpi.collaborateurs}</strong><small>Présents dans l'année</small></article>
-      <article className="ef-kpi"><div className="ef-kpiTop"><span className="ef-kpiIcon green"><CheckCircle2/></span><span className="ef-kpiTag">ACTIFS</span></div><strong>{kpi.actifs}</strong><small>{kpi.sortis} sorti(s) dans l'année</small></article>
-      <article className="ef-kpi"><div className="ef-kpiTop"><span className="ef-kpiIcon violet"><Layers/></span><span className="ef-kpiTag">CONTRATS CDD</span></div><strong>{kpi.cdd}</strong><small>{kpi.cdi} CDI renseigné(s)</small></article>
-      <article className="ef-kpi"><div className="ef-kpiTop"><span className="ef-kpiIcon orange"><CalendarDays/></span><span className="ef-kpiTag">ÉCHÉANCES</span></div><strong>{kpi.echeances}</strong><small><span>CDD terminant dans l'année</span>{year===today.slice(0,4)&&<><br/><span>Dans les 30 prochains jours :</span> {soon.length}</>}</small></article>
+      <article className="ef-kpi"><div className="ef-kpiTop"><span className="ef-kpiIcon blue"><Users/></span><span className="ef-kpiTag">Collaborateurs</span></div><strong>{kpi.collaborateurs}</strong><small>Présents dans l'année</small></article>
+      <article className="ef-kpi"><div className="ef-kpiTop"><span className="ef-kpiIcon green"><CheckCircle2/></span><span className="ef-kpiTag">Actifs</span></div><strong>{kpi.actifs}</strong><small>{kpi.sortis} sorti(s) dans l'année</small></article>
+      <article className="ef-kpi"><div className="ef-kpiTop"><span className="ef-kpiIcon violet"><Layers/></span><span className="ef-kpiTag">Contrats CDD</span></div><strong>{kpi.cdd}</strong><small>{kpi.cdi} CDI renseigné(s)</small></article>
+      <article className="ef-kpi"><div className="ef-kpiTop"><span className="ef-kpiIcon orange"><CalendarDays/></span><span className="ef-kpiTag">Échéances</span></div><strong>{kpi.echeances}</strong><small><span>CDD terminant dans l'année</span>{year===today.slice(0,4)&&<><br/><span>Dans les 30 prochains jours :</span> {soon.length}</>}</small></article>
     </section>
     <section className="ef-rhToggle"><div><span className="ef-rhToggleIcon"><BarChart3/></span><div><strong>Tableau de bord RH</strong><small>Entrées, sorties, évolution et répartition des contrats</small></div></div>
       <button type="button" onClick={()=>setShowRh(v=>!v)} aria-expanded={showRh} className={showRh?"ef-rhToggleBtn selected":"ef-rhToggleBtn"}><TrendingUp/>{showRh?"Masquer les graphes":"Voir les graphes"}<ArrowUpRight/></button>
@@ -217,17 +211,16 @@ function EffectifRH({ user, api }) {
       </div>
       <div className="ef-rhMovements"><div className="ef-rhPanelHead"><div><h3>Journal des mouvements</h3><small>Événements enregistrés pour {year}</small></div>
         <div className="ef-rhTabs"><button className={rhTab==="mouvements"?"active":""} onClick={()=>setRhTab("mouvements")}>Mouvements</button><button className={rhTab==="contrats"?"active":""} onClick={()=>setRhTab("contrats")}>Contrats CDD</button></div></div>
-        {rhTab==="mouvements"?<div className="ef-rhEventList ef-moves">{movements.length?movements.slice(0,50).map(m=><div key={m.id} className="ef-rhEvent">
-          <span className={m.label==="Entrée"?"ef-rhEventTag in":"ef-rhEventTag out"}>{m.label}</span><strong>{m.nom}</strong><small>{m.service||"—"}</small><time>{formatDate(m.date)}</time></div>):<div className="ef-rhNoData">Aucune entrée ni sortie renseignée pour cette année.</div>}</div>
-        :<div className="ef-rhEventList">{yearRows.filter(r=>r.type_contrat==="CDD").sort((a,b)=>iso(a.date_fin_contrat).localeCompare(iso(b.date_fin_contrat))).map(r=><div key={r.id} className="ef-rhEvent">
-          <span className="ef-rhEventTag contract">CDD</span><strong>{[r.prenom,r.nom].filter(Boolean).join(" ")}</strong><small>{r.service||"—"}</small><time>{formatDate(r.date_fin_contrat)}</time></div>)}
+        {rhTab==="mouvements"?<div className="ef-rhEventList ef-moves">{movements.length?<Paged rows={movements} resetKey={year} unit="mouvement(s)">{pageRows=>pageRows.map(m=><div key={m.id} className="ef-rhEvent">
+          <span className={m.label==="Entrée"?"ef-rhEventTag in":"ef-rhEventTag out"}>{m.label}</span><strong>{m.nom}</strong><small>{m.service||"—"}</small><time>{formatDate(m.date)}</time></div>)}</Paged>:<div className="ef-rhNoData">Aucune entrée ni sortie renseignée pour cette année.</div>}</div>
+        :<div className="ef-rhEventList"><Paged rows={yearRows.filter(r=>r.type_contrat==="CDD").sort((a,b)=>iso(a.date_fin_contrat).localeCompare(iso(b.date_fin_contrat)))} resetKey={year} unit="contrat(s)">{pageRows=>pageRows.map(r=><div key={r.id} className="ef-rhEvent">
+          <span className="ef-rhEventTag contract">CDD</span><strong>{[r.prenom,r.nom].filter(Boolean).join(" ")}</strong><small>{r.service||"—"}</small><time>{formatDate(r.date_fin_contrat)}</time></div>)}</Paged>
           {!cddCount&&<div className="ef-rhNoData">Aucun contrat CDD renseigné.</div>}</div>}
       </div>
     </section>}
     <div className="ef-results"><span><strong>{filtered.length}</strong> collaborateur(s) affiché(s) · {rows.length} enregistré(s)</span><button type="button" onClick={load} disabled={loading}>{loading?"Chargement…":"Actualiser"}</button></div>
     {error&&!form&&<div className="formError" role="alert">{error}</div>}
-    {!loading&&filtered.length>0&&<RowLimitBar state={peopleLimit} unit="collaborateur(s)"/>}
-    {!loading&&(filtered.length?<section className="ef-grid">{peopleLimit.visible.map(row=>{
+    {!loading&&(filtered.length?<section className="ef-grid">{peoplePage.visible.map(row=>{
       const units=employeeUnits(row), badge=clean(row.initiale)||([row.prenom,row.nom].map(s=>clean(s).slice(0,1)).join("")).toUpperCase()||"—";
       const expired=row.type_contrat==="CDD"&&iso(row.date_fin_contrat)&&iso(row.date_fin_contrat)<today;
       return <article className="ef-person" key={row.id||row.matricule}>

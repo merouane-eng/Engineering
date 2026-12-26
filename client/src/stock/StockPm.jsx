@@ -1,4 +1,5 @@
 // Besoins PM : PM planifiées à venir avec leur kit de pièces, couverture par le stock, réservation anticipée ; gestion des kits par machine.
+import { Paged } from "../table/Pager.jsx";
 import {champQuantite} from "./uniteMesure.js";
 import React,{useEffect,useMemo,useState} from "react";
 import {CalendarClock,Lock,Unlock,Plus,Trash2,Search,Wrench,Package} from "lucide-react";
@@ -69,9 +70,9 @@ function Kits({api,ctx,pieces}){
       <div className="stk-kitMain">
         {!machine?<div className="stk-empty"><Package/>Choisissez une machine pour voir ou définir son kit de pièces PM. Une ligne sans fréquence s'applique à toutes les PM de la machine ; une ligne avec fréquence la remplace pour cette fréquence.</div>:<>
           <h3 className="stk-formTitle">{machine}{info?" — "+info.designation:""}</h3>
-          {rows.length?<div className="tableWrap stk-table compact"><table><thead><tr><th>Pièce</th><th>Fréquence</th><th className="num">Quantité</th><th className="num">Disponible</th><th/></tr></thead>
-            <tbody>{rows.map(k=><tr key={k.id}><td><strong>{k.reference}</strong><small>{k.designation}</small></td><td>{k.frequence||"Toutes"}</td><td className="num">{fmt(k.quantite)} <small>{k.unite}</small></td>
-              <td className={"num strong "+(k.disponible<k.quantite?"neg":"")}>{fmt(k.disponible)}</td><td>{canEdit&&<button type="button" className="stk-icon" aria-label="Retirer" onClick={()=>remove(k)}><Trash2/></button>}</td></tr>)}</tbody></table></div>
+          {rows.length?<Paged rows={rows} resetKey={machine} unit="pièce(s)">{pageRows=><div className="tableWrap stk-table compact"><table><thead><tr><th>Pièce</th><th>Fréquence</th><th className="num">Quantité</th><th className="num">Disponible</th><th/></tr></thead>
+            <tbody>{pageRows.map(k=><tr key={k.id}><td><strong>{k.reference}</strong><small>{k.designation}</small></td><td>{k.frequence||"Toutes"}</td><td className="num">{fmt(k.quantite)} <small>{k.unite}</small></td>
+              <td className={"num strong "+(k.disponible<k.quantite?"neg":"")}>{fmt(k.disponible)}</td><td>{canEdit&&<button type="button" className="stk-icon" aria-label="Retirer" onClick={()=>remove(k)}><Trash2/></button>}</td></tr>)}</tbody></table></div>}</Paged>
             :<div className="stk-empty">Aucune pièce dans le kit de cette machine.</div>}
           {canEdit&&<form className="stk-kitForm" onSubmit={e=>{e.preventDefault();save();}}>
             <PieceSelect pieces={sorted.filter(p=>p.actif!==false)} value={d.piece_id} onChange={v=>setD({...d,piece_id:v})} required placeholder="Pièce (compatibles en premier)…"/>

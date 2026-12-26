@@ -1,4 +1,5 @@
 // Demandes de pièces WO (validation, sortie réelle), transferts et inventaires physiques.
+import { Paged } from "../table/Pager.jsx";
 import {champQuantite,arrondi} from "./uniteMesure.js";
 import React,{useEffect,useMemo,useState} from "react";
 import {Plus,Search,Check,X,PackageMinus,Lock,Send,Truck,PackageCheck,Ban,ClipboardCheck,Trash2,Wrench,RotateCcw} from "lucide-react";
@@ -26,7 +27,7 @@ export function Requests({api,ctx,pieces,preset,openPiece,panneId=null,locked=fa
     {!panneId&&<div className="stk-flow"><span>1. Le technicien demande</span><span>2. Le responsable valide</span><span>3. Le magasinier sort les pièces : elles quittent le stock</span></div>}
     <Notice message={msg} onClose={()=>setMsg(null)}/>
     {loading?<div className="stk-empty">Chargement…</div>:!list.length?<div className="stk-empty"><Wrench/>Aucune demande de pièces.</div>:
-    <div className="stk-reqList">{list.map(d=><article key={d.id} className="stk-req">
+    <Paged rows={list} resetKey={q+"|"+statut} unit="demande(s)">{pageRows=><div className="stk-reqList">{pageRows.map(d=><article key={d.id} className="stk-req">
       <header><div><span className="stk-code">{d.numero}</span><strong>{d.origine==="PM"?"Réservation PM":"WO "+(d.wo||d.panne_id)}</strong>{d.priorite==="Urgente"&&<span className="stk-badge bad">Urgente</span>}<small>{d.machine_tag}{d.date_besoin?" · besoin le "+d.date_besoin.split("-").reverse().join("/"):""} · {d.demandeur_nom} · {dateTime(d.cree_le)}</small></div><Badge value={d.statut}/></header>
       <div className="tableWrap stk-table compact"><table><thead><tr><th>Pièce</th><th>Magasin</th><th className="num">Demandé</th><th className="num">Sorti</th></tr></thead>
         <tbody>{d.lignes.map(l=><tr key={l.id} className={d.statut==="Validée"&&l.qte_sortie<l.qte_demandee?"stk-rowLow":""}>
@@ -40,7 +41,7 @@ export function Requests({api,ctx,pieces,preset,openPiece,panneId=null,locked=fa
         {d.statut==="Validée"&&canIssue&&d.origine!=="PM"&&<button type="button" className="primary" onClick={()=>setAction({kind:"sortie",d})}><PackageMinus/> Sortie réelle</button>}
         {["Validée","En attente"].includes(d.statut)&&canValidate&&<button type="button" className="stk-ghost" onClick={()=>window.confirm("Clôturer cette demande ? Le WO n'est pas modifié.")&&run("/api/stock/demandes/"+d.id+"/cloturer",{},"Demande clôturée.")}><Lock/> Clôturer</button>}
       </footer>
-    </article>)}</div>}
+    </article>)}</div>}</Paged>}
     {creating&&<RequestForm api={api} ctx={ctx} pieces={pieces} initial={creating} onClose={()=>setCreating(null)} onDone={t=>{setCreating(null);setMsg({ok:t});load();onChange?.();}}/>}
     {action?.kind==="valider"&&<ValidateForm ctx={ctx} d={action.d} pm={pm} api={api} onClose={()=>setAction(null)} onRun={(body)=>run("/api/stock/demandes/"+action.d.id+"/valider",body,"Demande validée.")}/>}
     {action?.kind==="rejeter"&&<RejectForm onClose={()=>setAction(null)} onRun={motif=>run("/api/stock/demandes/"+action.d.id+"/rejeter",{motif},"Demande rejetée.")}/>}
@@ -118,7 +119,7 @@ export function Transfers({api,ctx,pieces}){
       {ctx.droits.stock_transferts.create&&<button className="primary" type="button" onClick={()=>setCreating(true)}><Plus/> Nouveau transfert</button>}</div>
     <Notice message={msg} onClose={()=>setMsg(null)}/>
     {loading?<div className="stk-empty">Chargement…</div>:!list.length?<div className="stk-empty"><Truck/>Aucun transfert.</div>:
-    <div className="stk-reqList">{list.map(t=><article key={t.id} className="stk-req">
+    <Paged rows={list} resetKey={statut} unit="transfert(s)">{pageRows=><div className="stk-reqList">{pageRows.map(t=><article key={t.id} className="stk-req">
       <header><div><span className="stk-code">{t.numero}</span><strong>{code(t.source_magasin_id)} → {code(t.dest_magasin_id)}</strong><small>{t.demandeur_nom} · {dateTime(t.cree_le)}</small></div><Badge value={t.statut}/></header>
       <div className="tableWrap stk-table compact"><table><thead><tr><th>Pièce</th><th className="num">Demandé</th><th className="num">Expédié</th><th className="num">Reçu</th><th>Écart</th></tr></thead>
         <tbody>{t.lignes.map(l=>{const gap=Number(l.qte_expediee)-Number(l.qte_recue);return <tr key={l.id}><td>{lineLabel(pm,l.piece_id)}</td><td className="num">{fmt(l.qte_demandee)}</td><td className="num">{fmt(l.qte_expediee)}</td><td className="num strong">{fmt(l.qte_recue)}</td>
@@ -131,7 +132,7 @@ export function Transfers({api,ctx,pieces}){
         {t.statut==="Approuvé"&&ctx.droits.stock_transferts.edit&&mine(t.source_magasin_id)&&<button type="button" className="primary" onClick={()=>setStep({kind:"expedier",t})}><Truck/> Expédier</button>}
         {["En transit","Partiellement reçu"].includes(t.statut)&&ctx.droits.stock_transferts.edit&&mine(t.dest_magasin_id)&&<button type="button" className="primary" onClick={()=>setStep({kind:"recevoir",t})}><PackageCheck/> Réceptionner</button>}
         {["Brouillon","En attente de validation","Approuvé"].includes(t.statut)&&ctx.droits.stock_transferts.create&&<button type="button" className="stk-ghost" onClick={()=>window.confirm("Annuler ce transfert ?")&&run("/api/stock/transferts/"+t.id+"/annuler",{},"Transfert annulé.")}><Ban/> Annuler</button>}
-      </footer></article>)}</div>}
+      </footer></article>)}</div>}</Paged>}
     {creating&&<TransferForm api={api} ctx={ctx} pieces={pieces} onClose={()=>setCreating(false)} onDone={t=>{setCreating(false);setMsg({ok:t});load();}}/>}
     {step&&<TransferStep ctx={ctx} pm={pm} step={step} onClose={()=>setStep(null)} onRun={(body)=>run("/api/stock/transferts/"+step.t.id+"/"+step.kind,body,step.kind==="expedier"?"Transfert expédié : stock sorti du magasin source.":"Réception enregistrée.")}/>}
   </section>;
@@ -178,10 +179,10 @@ export function Inventories({api,ctx,pieces}){
     <div className="stk-flow"><span>1. Création : quantités théoriques figées</span><span>2. Comptage et motifs d'écart</span><span>3. Validation autorisée : ajustements appliqués</span><span>4. Clôture</span></div>
     <Notice message={msg} onClose={()=>setMsg(null)}/>
     {loading?<div className="stk-empty">Chargement…</div>:!rows.length?<div className="stk-empty"><ClipboardCheck/>Aucun inventaire.</div>:
-    <div className="tableWrap stk-table"><table><thead><tr><th>N°</th><th>Magasin</th><th>Périmètre</th><th>Statut</th><th>Responsable</th><th>Créé le</th><th>Validé par</th><th/></tr></thead>
-      <tbody>{rows.map(i=><tr key={i.id}><td><strong>{i.numero}</strong></td><td>{code(i.magasin_id)}</td>
+    <Paged rows={rows} unit="inventaire(s)">{pageRows=><div className="tableWrap stk-table"><table><thead><tr><th>N°</th><th>Magasin</th><th>Périmètre</th><th>Statut</th><th>Responsable</th><th>Créé le</th><th>Validé par</th><th/></tr></thead>
+      <tbody>{pageRows.map(i=><tr key={i.id}><td><strong>{i.numero}</strong></td><td>{code(i.magasin_id)}</td>
         <td>{[i.emplacement_id&&"Emplacement "+(ctx.magasins.find(m=>m.id===i.magasin_id)?.emplacements.find(e=>e.id===i.emplacement_id)?.code||""),i.categorie_id&&ctx.categories.find(c=>c.id===i.categorie_id)?.nom,i.piece_id&&pieces.find(p=>p.id===i.piece_id)?.reference].filter(Boolean).join(" · ")||"Tout le magasin"}</td>
-        <td><Badge value={i.statut}/></td><td>{i.responsable_nom}</td><td>{dateTime(i.cree_le)}</td><td>{i.valide_par_nom||"—"}</td><td><button type="button" className="stk-mini" onClick={()=>setOpen(i.id)}>Ouvrir</button></td></tr>)}</tbody></table></div>}
+        <td><Badge value={i.statut}/></td><td>{i.responsable_nom}</td><td>{dateTime(i.cree_le)}</td><td>{i.valide_par_nom||"—"}</td><td><button type="button" className="stk-mini" onClick={()=>setOpen(i.id)}>Ouvrir</button></td></tr>)}</tbody></table></div>}</Paged>}
     {creating&&<InventoryForm api={api} ctx={ctx} pieces={pieces} onClose={()=>setCreating(false)} onDone={inv=>{setCreating(false);load();setOpen(inv.id);}}/>}
     {open&&<InventorySheet api={api} ctx={ctx} id={open} onClose={()=>{setOpen(null);load();}} onMsg={setMsg}/>}
   </section>;
@@ -219,12 +220,12 @@ function InventorySheet({api,ctx,id,onClose,onMsg}){
   </>}>
     {err&&<Notice message={{err}}/>}
     <div className="stk-toolbar"><Badge value={inv.statut}/><span className="stk-meta">{inv.lignes.length} ligne(s) · {gaps} écart(s)</span><div className="stk-search"><Search/><input placeholder="Filtrer…" value={q} onChange={e=>setQ(e.target.value)}/></div></div>
-    <div className="tableWrap stk-table"><table><thead><tr><th>Pièce</th><th>Emplacement</th><th className="num">Théorique</th><th className="num">Compté</th><th className="num">Écart</th><th>Motif</th></tr></thead>
-      <tbody>{lines.map(l=>{const v=draft[l.id]||{};const gap=v.qte_comptee===""||v.qte_comptee==null?null:arrondi(Number(v.qte_comptee)-Number(l.qte_theorique));
+    <Paged rows={lines} resetKey={q}>{pageRows=><div className="tableWrap stk-table"><table><thead><tr><th>Pièce</th><th>Emplacement</th><th className="num">Théorique</th><th className="num">Compté</th><th className="num">Écart</th><th>Motif</th></tr></thead>
+      <tbody>{pageRows.map(l=>{const v=draft[l.id]||{};const gap=v.qte_comptee===""||v.qte_comptee==null?null:arrondi(Number(v.qte_comptee)-Number(l.qte_theorique));
         return <tr key={l.id} className={gap?"stk-rowLow":""}><td><strong>{l.reference}</strong><small>{l.designation}</small></td><td>{l.emplacement_id?ctx.magasins.find(m=>m.id===inv.magasin_id)?.emplacements.find(e=>e.id===l.emplacement_id)?.code:"—"}</td>
         <td className="num">{fmt(l.qte_theorique)}</td>
         <td className="num">{editable?<input className="stk-count" type="number" {...champQuantite(l.unite,true)} value={v.qte_comptee} onChange={e=>setDraft({...draft,[l.id]:{...v,qte_comptee:e.target.value}})} aria-label={"Quantité comptée "+l.reference}/>:fmt(l.qte_comptee)}</td>
         <td className={"num strong "+(gap>0?"pos":gap<0?"neg":"")}>{gap==null?"—":(gap>0?"+":"")+fmt(gap)}</td>
-        <td>{editable?<input value={v.motif} onChange={e=>setDraft({...draft,[l.id]:{...v,motif:e.target.value}})} placeholder={gap?"Motif obligatoire":""}/>:l.motif}</td></tr>;})}</tbody></table></div>
+        <td>{editable?<input value={v.motif} onChange={e=>setDraft({...draft,[l.id]:{...v,motif:e.target.value}})} placeholder={gap?"Motif obligatoire":""}/>:l.motif}</td></tr>;})}</tbody></table></div>}</Paged>
   </Modal>;
 }

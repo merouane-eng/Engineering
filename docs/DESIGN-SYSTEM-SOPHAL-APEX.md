@@ -31,3 +31,12 @@ Le logo société imprimé sur les WO/PM reste celui des Paramètres (`app_socie
   ajouter un nouveau bandeau à la liste `:is(...)` de `apexShell.css` pour qu'il en profite.
 - Les palettes « Émeraude » et « Royal » des Statistiques sont des options utilisateur conservées.
 - L'aperçu papier de « Informations de la société » et les documents imprimés restent blancs (voulu).
+
+## Tableaux par pages et en-têtes communs (26 déc 2026)
+
+- Toute liste longue passe par `client/src/table/Pager.jsx` (`usePager`, `<Pager>`, `<Paged>`) : 20 lignes par page
+  (`PAGE_SIZE` dans `table/paging.js`), boutons Précédent / Suivant, retour en page 1 quand un filtre change (`resetKey`).
+  Les filtres, totaux et exports portent sur toute la liste, jamais sur la seule page affichée.
+- « Tout cocher » coche la page affichée et garde la sélection des autres pages ; « Toutes les pages (N) » coche tout.
+- En-tête de module : `client/src/layout/ModuleHead.jsx` + `moduleHead.css`, couleur par module `--apx-mod-hi-<module>`.
+- `client/src/theme/moduleUnify.css`, importé en dernier, aligne cartes de chiffres, filtres, Gestion Excel et espacements.

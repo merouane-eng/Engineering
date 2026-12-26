@@ -43,8 +43,11 @@ const StatsMaster = React.lazy(() => import("./StatsMaster.jsx"));
 // Module privé AI Maintenance Intelligence (Admin / Admin2 uniquement, vérifié par le serveur).
 const AIIntelligence = React.lazy(() => import("./ai/AIIntelligence.jsx"));
 import MachineForm from "./MachineForm.jsx";
-import { useRowLimit, RowLimitBar } from "./table/RowLimit.jsx";
+import ModuleHead, { HeadRing } from "./layout/ModuleHead.jsx";
+import { usePager, Pager, Paged } from "./table/Pager.jsx";
+import { toggleRows } from "./table/paging.js";
 import "./table/dataTable.css";
+import "./theme/moduleUnify.css";
 import {SITES, localisationSite, localisationLabel, localisationName, localisationsForSite, sortLocalisations} from "./locationModel.js";
 import {isAdmin,isLead,canManageMachines,canPlanPM,permittedModule,permissionAllowed} from "./accessPolicy.js";
 import DesktopSettings from "./DesktopSettings.jsx";
@@ -356,10 +359,6 @@ function StatsAncien() {
     <div className="statsFooter"><span>SOPHAL GMAO · Tableau de bord statistique</span><span>Indicateurs calculés à partir des enregistrements disponibles</span></div>
   </div>;
 }
-function PageTitle({ title, subtitle }) {
-  return <header className="pageTitle"><div><span className="eyebrow">SOPHAL GMAO</span><h2>{title}</h2><p>{subtitle}</p></div></header>;
-}
-
 function MachinePage({ user, preset }) {
   const [presetActive,setPresetActive]=useState(Boolean(preset?.actifOnly));
   const [qrMachine,setQrMachine]=useState(null);
@@ -374,7 +373,7 @@ function MachinePage({ user, preset }) {
   const areas=unique(rows.filter(r=>(!site||(r.site||localisationSite(r.unite))===site)&&(!unit||r.unite===unit)).map(r=>r.zone));
   const active=v=>v===true||v===1||v==="1"||String(v).toLowerCase()==="true";
   const filtered=rows.filter(r=>[r.tag,r.designation,r.unite,localisationLabel(r.unite),r.site,r.zone,r.marque,r.modele].join(" ").toLowerCase().includes(query.toLowerCase())&&(!site||(r.site||localisationSite(r.unite))===site)&&(!unit||r.unite===unit)&&(!area||r.zone===area)&&(!presetActive||active(r.actif)));
-  const machineLimit=useRowLimit(filtered,12);
+  const machinePage=usePager(filtered,{resetKey:[site,unit,area,query,presetActive].join("|")});
   const activeCount=rows.filter(r=>active(r.actif)).length,inactiveCount=rows.length-activeCount;
   const unitCount=unique(rows.map(r=>r.unite)).length,siteCount=sites.length,areaCount=unique(rows.map(r=>r.zone)).length;
   const byUnit=unique(rows.map(r=>r.unite)).map(code=>({name:localisationName(code,{withSite:true}),code,count:rows.filter(r=>r.unite===code).length})).sort((x,y)=>y.count-x.count);
@@ -384,40 +383,40 @@ function MachinePage({ user, preset }) {
   const reset=()=>{setSite("");setUnit("");setArea("");setQuery("");setPresetActive(false);};
   return <div className="machineMaster">
     <style>{`
-      .machineMaster{color:var(--apx-text);padding-bottom:28px}.machineMaster .mm-hero{display:flex;justify-content:space-between;align-items:center;gap:20px;padding:27px 30px;margin:4px 0 19px;border-radius:20px;color:var(--apx-on-accent);background:linear-gradient(115deg,var(--apx-primary-soft),var(--apx-primary-solid) 62%,var(--apx-primary-solid));box-shadow:0 12px 30px color-mix(in srgb, var(--apx-primary) 12%, transparent)}.machineMaster .mm-eyebrow{font-size:10px;font-weight:800;letter-spacing:1.6px;color:var(--apx-primary)}.machineMaster .mm-hero h1{font-size:26px;margin:9px 0 6px;color:var(--apx-text)}.machineMaster .mm-hero p{margin:0;color:var(--apx-text);font-size:13px}.machineMaster .mm-heroIcon{width:62px;height:62px;display:grid;place-items:center;border:1px solid #ffffff38;border-radius:18px;background:#ffffff18}.machineMaster .mm-heroIcon svg{width:30px;height:30px}
+      .machineMaster{color:var(--apx-text);padding-bottom:28px}
       .machineMaster .mm-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:18px}.machineMaster .mm-kpi{padding:15px 17px;border:1px solid var(--apx-border);border-radius:15px;background:var(--apx-surface);box-shadow:0 5px 18px color-mix(in srgb, var(--apx-primary) 3%, transparent);min-width:0}.machineMaster .mm-kpiTop{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.machineMaster .mm-kpiIcon{width:35px;height:35px;display:grid;place-items:center;border-radius:11px;background:var(--apx-primary-soft);color:var(--apx-primary)}.machineMaster .mm-kpiIcon svg{width:18px;height:18px}.machineMaster .mm-kpi:nth-child(2) .mm-kpiIcon{background:var(--apx-bg);color:var(--apx-success-text)}.machineMaster .mm-kpi:nth-child(3) .mm-kpiIcon{background:var(--apx-violet-soft);color:var(--apx-violet)}.machineMaster .mm-kpi:nth-child(4) .mm-kpiIcon{background:var(--apx-warning-soft);color:var(--apx-warning-text)}.machineMaster .mm-kpi strong{display:block;font-size:27px;color:var(--apx-primary);font-weight:850}.machineMaster .mm-kpi span:last-child{display:block;margin-top:5px;color:var(--apx-muted);font-size:11px;font-weight:650}
       .machineMaster .mm-toolbar{display:flex;align-items:end;justify-content:space-between;gap:12px;margin-bottom:13px}.machineMaster .mm-sectionTitle h2{margin:3px 0 0;font-size:17px;color:var(--apx-text)}.machineMaster .mm-filters{display:grid;grid-template-columns:minmax(190px,1.5fr) repeat(3,minmax(130px,1fr)) auto;gap:9px;padding:13px;margin-bottom:16px;border:1px solid var(--apx-border);border-radius:14px;background:var(--apx-surface)}.machineMaster .mm-field{display:flex;flex-direction:column;gap:6px;min-width:0}.machineMaster .mm-field label{font-size:10px;font-weight:800;color:var(--apx-muted)}.machineMaster .mm-field input,.machineMaster .mm-field select{box-sizing:border-box;width:100%;height:39px;min-width:0;border:1px solid var(--apx-border);border-radius:9px;background:var(--apx-field);color:var(--apx-text-2);padding:0 10px;font:inherit;font-size:11px;outline:none}.machineMaster .mm-reset{height:39px;display:flex;align-items:center;gap:6px;padding:0 11px;border:1px solid var(--apx-border);border-radius:9px;background:var(--apx-surface-2);color:var(--apx-muted);font-size:10px;font-weight:750;cursor:pointer;white-space:nowrap}.machineMaster .mm-reset svg{width:14px;height:14px}
       .machineMaster .mm-content{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:14px;align-items:start}.machineMaster .mm-listPanel,.machineMaster .mm-sidePanel{border:1px solid var(--apx-border);border-radius:15px;background:var(--apx-surface);box-shadow:0 5px 18px color-mix(in srgb, var(--apx-primary) 3%, transparent);min-width:0}.machineMaster .mm-listHead{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:15px 17px;border-bottom:1px solid var(--apx-border)}.machineMaster .mm-listHead h3{margin:0;font-size:13px;color:var(--apx-text-2)}.machineMaster .mm-listHead span{font-size:10px;color:var(--apx-muted)}.machineMaster .mm-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:13px}.machineMaster .mm-machine{padding:13px;border:1px solid var(--apx-border);border-radius:12px;background:linear-gradient(145deg,var(--apx-surface),var(--apx-surface-2));min-width:0}.machineMaster .mm-machineTop{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}.machineMaster .mm-tag{display:inline-flex;padding:5px 8px;border-radius:7px;background:var(--apx-primary-soft);color:var(--apx-primary);font-size:10px;font-weight:850}.machineMaster .mm-status{display:inline-flex;align-items:center;gap:5px;font-size:9px;font-weight:750;color:var(--apx-success-text)}.machineMaster .mm-status.off{color:var(--apx-warning-text)}.machineMaster .mm-status i{width:6px;height:6px;border-radius:50%;background:currentColor}.machineMaster .mm-machine h4{margin:10px 0 4px;font-size:13px;color:var(--apx-text);line-height:1.35;overflow-wrap:anywhere}.machineMaster .mm-machineMeta{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.machineMaster .mm-machineMeta span{display:inline-flex;align-items:center;gap:5px;padding:6px 7px;border-radius:7px;background:var(--apx-bg);color:var(--apx-muted);font-size:9px;font-weight:650}.machineMaster .mm-machineMeta svg{width:12px;height:12px}.machineMaster .mm-machineFoot{display:flex;justify-content:flex-end;gap:6px;margin-top:11px;padding-top:9px;border-top:1px solid var(--apx-border)}.machineMaster .mm-machineFoot button{padding:6px 8px;border:1px solid var(--apx-border);border-radius:7px;background:var(--apx-surface);color:var(--apx-text-2);font-size:9px;font-weight:750;cursor:pointer}.machineMaster .mm-machineFoot button.dangerText{color:var(--apx-danger-text)}
       .machineMaster .mm-sidePanel{padding:15px}.machineMaster .mm-sidePanel h3{margin:0 0 4px;font-size:12px;color:var(--apx-text-2)}.machineMaster .mm-sidePanel>p{margin:0 0 15px;font-size:9px;color:var(--apx-muted)}.machineMaster .mm-unitRow{margin:12px 0}.machineMaster .mm-unitLabel{display:flex;justify-content:space-between;gap:8px;margin-bottom:6px;font-size:10px;color:var(--apx-muted)}.machineMaster .mm-unitLabel strong{color:var(--apx-text-2)}.machineMaster .mm-track{height:6px;overflow:hidden;border-radius:9px;background:var(--apx-surface-3)}.machineMaster .mm-track i{display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,var(--apx-primary-solid),var(--apx-primary-solid))}.machineMaster .mm-sideStats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px;padding-top:13px;border-top:1px solid var(--apx-border)}.machineMaster .mm-sideStats div{padding:9px;border-radius:9px;background:var(--apx-surface-2)}.machineMaster .mm-sideStats strong{display:block;font-size:18px;color:var(--apx-primary)}.machineMaster .mm-sideStats span{font-size:9px;color:var(--apx-muted)}.machineMaster .mm-empty{padding:35px 15px;text-align:center;color:var(--apx-muted);font-size:11px}.machineMaster .mm-empty svg{display:block;width:25px;height:25px;margin:0 auto 9px;color:var(--apx-muted)}.machineMaster .mm-notice{margin-bottom:12px;padding:10px 12px;border:1px solid var(--apx-border);border-radius:9px;background:var(--apx-surface-2);color:var(--apx-danger-text);font-size:11px}
-      @media(max-width:1100px){.machineMaster .mm-content{grid-template-columns:1fr}.machineMaster .mm-sidePanel{display:none}}@media(max-width:850px){.machineMaster .mm-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.machineMaster .mm-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.machineMaster .mm-search{grid-column:1/-1}}@media(max-width:600px){.machineMaster .mm-hero{padding:21px 17px}.machineMaster .mm-hero h1{font-size:21px}.machineMaster .mm-grid{grid-template-columns:1fr}.machineMaster .mm-filters{grid-template-columns:1fr}.machineMaster .mm-search{grid-column:auto}.machineMaster .mm-toolbar{align-items:stretch;flex-direction:column}}
+      @media(max-width:1100px){.machineMaster .mm-content{grid-template-columns:1fr}.machineMaster .mm-sidePanel{display:none}}@media(max-width:850px){.machineMaster .mm-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.machineMaster .mm-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.machineMaster .mm-search{grid-column:1/-1}}@media(max-width:600px){.machineMaster .mm-grid{grid-template-columns:1fr}.machineMaster .mm-filters{grid-template-columns:1fr}.machineMaster .mm-search{grid-column:auto}.machineMaster .mm-toolbar{align-items:stretch;flex-direction:column}}
     `}</style>
-    <section className="mm-hero"><div><span className="mm-eyebrow">SOPHAL GMAO · ASSET MANAGEMENT</span><h1>Parc machines</h1><p>Explorez vos équipements par site, localisation et zone, et suivez votre parc en un coup d'œil.</p></div><div className="mm-heroIcon"><Wrench/></div></section>
+    <ModuleHead module="machines" title="Parc machines" subtitle="Explorez vos équipements par site, localisation et zone, et suivez votre parc en un coup d'œil."/>
     <div className="mm-viewTabs" role="tablist"><button type="button" className={view==="parc"?"active":""} onClick={()=>setView("parc")}>Parc machines</button><button type="button" className={view==="pieces"?"active":""} onClick={()=>setView("pieces")}>Pièces de rechange</button><button type="button" className={view==="qr"?"active":""} onClick={()=>setView("qr")}>Codes QR</button></div>
     {view==="qr"?<QrPrintPanel machines={rows}/>:view==="pieces"?<MachinePartsPanel api={api} user={user} machines={rows} machine={partsMachine} onMachine={setPartsMachine}/>:<>
     <section className="mm-kpis">
-      <article className="mm-kpi"><div className="mm-kpiTop"><span className="mm-kpiIcon"><Wrench/></span><span className="eyebrow">PARC TOTAL</span></div><strong>{loading?"—":rows.length}</strong><span>Machines référencées</span></article>
-      <article className="mm-kpi"><div className="mm-kpiTop"><span className="mm-kpiIcon"><Activity/></span><span className="eyebrow">EN SERVICE</span></div><strong>{loading?"—":activeCount}</strong><span>Machines actives</span></article>
-      <article className="mm-kpi"><div className="mm-kpiTop"><span className="mm-kpiIcon"><Layers/></span><span className="eyebrow">ORGANISATION</span></div><strong>{loading?"—":unitCount}</strong><span>Localisations couvertes</span></article>
-      <article className="mm-kpi"><div className="mm-kpiTop"><span className="mm-kpiIcon"><MapPin/></span><span className="eyebrow">LOCALISATION</span></div><strong>{loading?"—":areaCount}</strong><span>Areas / zones</span></article>
+      <article className="mm-kpi"><div className="mm-kpiTop"><span className="mm-kpiIcon"><Wrench/></span><span className="mm-kpiLabel">Parc total</span></div><strong>{loading?"—":rows.length}</strong><span>Machines référencées</span></article>
+      <article className="mm-kpi"><div className="mm-kpiTop"><span className="mm-kpiIcon"><Activity/></span><span className="mm-kpiLabel">En service</span></div><strong>{loading?"—":activeCount}</strong><span>Machines actives</span></article>
+      <article className="mm-kpi"><div className="mm-kpiTop"><span className="mm-kpiIcon"><Layers/></span><span className="mm-kpiLabel">Localisations</span></div><strong>{loading?"—":unitCount}</strong><span>Localisations couvertes</span></article>
+      <article className="mm-kpi"><div className="mm-kpiTop"><span className="mm-kpiIcon"><MapPin/></span><span className="mm-kpiLabel">Zones</span></div><strong>{loading?"—":areaCount}</strong><span>Areas / zones</span></article>
     </section>
-    <div className="mm-toolbar"><div className="mm-sectionTitle"><span className="eyebrow">EXPLORATEUR DU PARC</span><h2>Équipements</h2></div>{permissionAllowed(user,"machines","create")&&<button className="primary" onClick={()=>setEditing({site:"Site 01",unite:"",departement:isAdmin(user)?"":(user.service||"")})}><Plus/> Ajouter une machine</button>}</div>
+    <div className="mm-toolbar"><div className="mm-sectionTitle"><h2>Équipements</h2></div>{permissionAllowed(user,"machines","create")&&<button className="primary" onClick={()=>setEditing({site:"Site 01",unite:"",departement:isAdmin(user)?"":(user.service||"")})}><Plus/> Ajouter une machine</button>}</div>
     <section className="mm-filters">
-      <div className="mm-field mm-search"><label>RECHERCHE RAPIDE</label><input placeholder="Tag, désignation, marque…" value={query} onChange={e=>setQuery(e.target.value)}/></div>
-      <div className="mm-field"><label>SITE</label><select value={site} onChange={e=>{setSite(e.target.value);setUnit("");setArea("");}}><option value="">Tous les sites</option>{SITES.map(v=><option key={v} value={v}>{v}</option>)}</select></div>
-       <div className="mm-field"><label>LOCALISATION</label><select value={unit} onChange={e=>{setUnit(e.target.value);setArea("");}}><option value="">Toutes les localisations</option><LocalisationOptions codes={units}/></select></div>
-      <div className="mm-field"><label>AREA / ZONE</label><select value={area} onChange={e=>setArea(e.target.value)}><option value="">Toutes les zones</option>{areas.map(v=><option key={v} value={v}>{v}</option>)}</select></div>
+      <div className="mm-field mm-search"><label>Recherche rapide</label><input placeholder="Tag, désignation, marque…" value={query} onChange={e=>setQuery(e.target.value)}/></div>
+      <div className="mm-field"><label>Site</label><select value={site} onChange={e=>{setSite(e.target.value);setUnit("");setArea("");}}><option value="">Tous les sites</option>{SITES.map(v=><option key={v} value={v}>{v}</option>)}</select></div>
+       <div className="mm-field"><label>Localisation</label><select value={unit} onChange={e=>{setUnit(e.target.value);setArea("");}}><option value="">Toutes les localisations</option><LocalisationOptions codes={units}/></select></div>
+      <div className="mm-field"><label>Area / Zone</label><select value={area} onChange={e=>setArea(e.target.value)}><option value="">Toutes les zones</option>{areas.map(v=><option key={v} value={v}>{v}</option>)}</select></div>
       <button className="mm-reset" onClick={reset}><RotateCcw/> Effacer</button>
     </section>
     <PresetBanner label={presetActive?"Machines en service":""} onClear={()=>setPresetActive(false)}/>
     {error&&<div className="mm-notice">{error}</div>}
     <section className="mm-content"><article className="mm-listPanel">
       <div className="mm-listHead"><h3>Liste des équipements</h3><span>{filtered.length} / {rows.length} machine(s)</span></div>
-      {loading?<div className="mm-empty">Chargement du parc machines…</div>:filtered.length?<><RowLimitBar state={machineLimit} unit="machine(s)"/><div className="mm-grid">{machineLimit.visible.map(row=><article className="mm-machine" key={row.id||row.tag}>
+      {loading?<div className="mm-empty">Chargement du parc machines…</div>:filtered.length?<><div className="mm-grid">{machinePage.visible.map(row=><article className="mm-machine" key={row.id||row.tag}>
         <div className="mm-machineTop"><span className="mm-tag">{row.tag||"SANS TAG"}</span><span className={active(row.actif)?"mm-status":"mm-status off"}><i/>{active(row.actif)?"En service":"Inactive"}</span></div>
         <h4>{row.designation||"Machine sans désignation"}</h4><div className="mm-machineMeta"><span><MapPin/>{row.site||localisationSite(row.unite)}</span><span><Layers/>{localisationLabel(row.unite)||"Localisation non définie"}</span><span><MapPin/>{row.zone||"Zone non définie"}</span><span><Users/>{row.departement||"Équipement partagé"}</span></div>
         {(row.marque||row.modele)&&<div className="mm-machineMeta"><span>{[row.marque,row.modele].filter(Boolean).join(" · ")}</span></div>}
         <div className="mm-machineFoot"><button onClick={()=>window.dispatchEvent(new CustomEvent("engineering:open-machine",{detail:row.tag}))}>Fiche intelligente</button><button onClick={()=>setQrMachine(row)}>QR code</button><button onClick={()=>{setPartsMachine(row.tag);setView("pieces");}}>Pièces de rechange</button>{permissionAllowed(user,"machines","edit")&&<button onClick={()=>setEditing(row)}>Modifier</button>}{isAdmin(user)&&<button className="dangerText" onClick={()=>remove(row.id)}>Supprimer</button>}</div>
-      </article>)}</div></>:<div className="mm-empty"><Wrench/>Aucune machine ne correspond à ces filtres.</div>}
+      </article>)}</div><Pager state={machinePage} unit="machine(s)"/></>:<div className="mm-empty"><Wrench/>Aucune machine ne correspond à ces filtres.</div>}
     </article><aside className="mm-sidePanel"><h3>Répartition par localisation</h3><p>Nombre d'équipements par localisation et site</p>
       {byUnit.length?byUnit.map(item=><div className="mm-unitRow" key={item.name}><div className="mm-unitLabel"><span>{item.name}</span><strong>{item.count}</strong></div><div className="mm-track"><i style={{width:(item.count/maxUnit*100)+"%"}}/></div></div>):<div className="mm-empty">Aucune donnée</div>}
       <div className="mm-sideStats"><div><strong>{siteCount}</strong><span>Sites</span></div><div><strong>{inactiveCount}</strong><span>Inactives</span></div></div>
@@ -453,7 +452,7 @@ function DataPage({ module, user, preset, onNavigate }) {
   const toggleSelected=id=>setSelected(current=>{const next=new Set(current);next.has(id)?next.delete(id):next.add(id);return next;});
   const confirmDelete=async()=>{const ids=deleteAsk||[];setDeleteBusy(true);try{const result=await api("/api/pannes/supprimer",{method:"POST",body:JSON.stringify({ids})});setSelected(new Set());setDeleteAsk(null);setListMessage({ok:result?.supprimees??ids.length});await load();}catch(err){setDeleteAsk(null);setListMessage({err:err.message});}finally{setDeleteBusy(false);}};
   const filtered=rows.filter(row=>{if(!JSON.stringify(row).toLowerCase().includes(query.toLowerCase()))return false;if(module!=="liste")return true;const date=String(row.date_panne||"").slice(0,10);return(!unitFilter||row.unite===unitFilter)&&(!departmentFilter||row.service===departmentFilter)&&(!areaFilter||(row.area||row.zone)===areaFilter)&&(!technicianFilter||row.technicien===technicianFilter)&&(!machineFilter||String(row.machine||"").trim()===machineFilter)&&(!monthFilter||date.startsWith(monthFilter))&&(!statusFilter||(statusFilter==="open"?isOpenPanne(row.statut):isClosedPanne(row.statut)));});
-  const rowLimit=useRowLimit(filtered);
+  const rowPage=usePager(filtered,{resetKey:[module,query,unitFilter,departmentFilter,areaFilter,technicianFilter,machineFilter,monthFilter,statusFilter].join("|")});
   const save=async values=>{const table=tables[module];await api(editing?.id?"/api/tables/"+table+"/"+editing.id:"/api/tables/"+table,{method:editing?.id?"PUT":"POST",body:JSON.stringify(values)});setEditing(null);load();};
   const [statusBusy,setStatusBusy]=useState(null);
   const changeStatus=async(row,value)=>{if(canonicalPanneStatus(row.statut)===value)return;setStatusBusy(row.id);setListMessage(null);try{const updated=await api("/api/tables/pannes/"+row.id,{method:"PUT",body:JSON.stringify({statut:value})});setRows(current=>current.map(r=>r.id===row.id?{...r,...updated}:r));if(updated?.avertissement)setListMessage({err:updated.avertissement,kind:"status"});else setListMessage({info:"WO "+(row.wo??row.id)+" : statut « "+(value==="Open"||value==="Close"?panneStatusLabel(value,languageForUI()):value)+" » enregistré."});}catch(err){setListMessage({err:err.message,kind:"status"});}finally{setStatusBusy(null);}};
@@ -466,13 +465,13 @@ function DataPage({ module, user, preset, onNavigate }) {
   const openCount=rows.filter(r=>isOpenPanne(r.statut)).length, closedCount=rows.length-openCount, currentMonth=new Date().toISOString().slice(0,7), monthCount=rows.filter(r=>String(r.date_panne||"").slice(0,7)===currentMonth).length;
   const reset=()=>{setQuery("");setUnitFilter("");setDepartmentFilter("");setAreaFilter("");setTechnicianFilter("");setMachineFilter("");setMonthFilter("");setStatusFilter("");setPresetLabel("");};
   return <div className={module==="liste"?"breakdownListMaster":""}>
-    <PageTitle title={title} subtitle={filtered.length+" / "+rows.length+" enregistrement(s)"} />
+    <ModuleHead module={module} title={title} subtitle={filtered.length+" / "+rows.length+" enregistrement(s)"} />
     {module==="liste"&&<>
       <section className="bl-kpis">
-        <article className="bl-kpi"><div className="bl-kpiTop"><span>TOTAL DES PANNES</span><span className="bl-kpiIcon bl-blue"><ClipboardList/></span></div><strong>{rows.length}</strong><small>Toutes les déclarations enregistrées</small></article>
-        <article className="bl-kpi"><div className="bl-kpiTop"><span>OUVERTES</span><span className="bl-kpiIcon bl-orange"><CircleAlert/></span></div><strong>{openCount}</strong><small>Interventions à traiter / en cours</small></article>
-        <article className="bl-kpi"><div className="bl-kpiTop"><span>CLÔTURÉES</span><span className="bl-kpiIcon bl-green"><CheckCircle2/></span></div><strong>{closedCount}</strong><small>Interventions terminées</small></article>
-        <article className="bl-kpi"><div className="bl-kpiTop"><span>CE MOIS-CI</span><span className="bl-kpiIcon bl-violet"><CalendarDays/></span></div><strong>{monthCount}</strong><small>Pannes déclarées ce mois</small></article>
+        <article className="bl-kpi"><div className="bl-kpiTop"><span>Total des pannes</span><span className="bl-kpiIcon bl-blue"><ClipboardList/></span></div><strong>{rows.length}</strong><small>Toutes les déclarations enregistrées</small></article>
+        <article className="bl-kpi"><div className="bl-kpiTop"><span>Ouvertes</span><span className="bl-kpiIcon bl-orange"><CircleAlert/></span></div><strong>{openCount}</strong><small>Interventions à traiter / en cours</small></article>
+        <article className="bl-kpi"><div className="bl-kpiTop"><span>Clôturées</span><span className="bl-kpiIcon bl-green"><CheckCircle2/></span></div><strong>{closedCount}</strong><small>Interventions terminées</small></article>
+        <article className="bl-kpi"><div className="bl-kpiTop"><span>Ce mois-ci</span><span className="bl-kpiIcon bl-violet"><CalendarDays/></span></div><strong>{monthCount}</strong><small>Pannes déclarées ce mois</small></article>
       </section>
       <section className="bl-filters">
         <div className="bl-search"><Search/><input placeholder="Rechercher WO, machine, problème..." value={query} onChange={e=>setQuery(e.target.value)}/></div>
@@ -486,11 +485,11 @@ function DataPage({ module, user, preset, onNavigate }) {
       <PresetBanner label={presetLabel} onClear={reset}/>
       <div className="bl-count"><span><strong>{filtered.length}</strong> panne(s) affichée(s) sur {rows.length}</span><span>Filtres cumulables · Données inchangées</span><button type="button" className="prn-listBtn" disabled={!filtered.length} onClick={()=>setPrintAsk({rows:filtered,label:"Liste filtrée : "+filtered.length+" work order(s) affiché(s)"})}><Printer/> Imprimer la liste</button></div>
       {listMessage&&<div className={"bl-message"+(listMessage.err?" err":"")} role="status">{listMessage.info?<span>{listMessage.info}</span>:listMessage.err?<><span>{listMessage.kind==="status"?"Statut :":"Suppression impossible :"}</span> {listMessage.err}</>:<><strong>{listMessage.ok}</strong> <span>panne(s) supprimée(s).</span></>}<button type="button" onClick={()=>setListMessage(null)} aria-label="Fermer"><X/></button></div>}
-      {canSelectPannes&&selected.size>0&&<div className={"bl-selectionBar"+(canDeletePannes?"":" prn-bar")}><span><strong>{selected.size}</strong> panne(s) sélectionnée(s)</span><button type="button" onClick={()=>setSelected(new Set())}>Désélectionner</button><button type="button" className="prn-primary" onClick={()=>setPrintAsk({rows:rows.filter(r=>selected.has(r.id)),label:"Work orders sélectionnés"})}><Printer/> Imprimer la sélection</button>{canDeletePannes&&<button type="button" className="bl-deleteMany" onClick={()=>setDeleteAsk([...selected])}><Trash2/> Supprimer la sélection</button>}</div>}
+      {canSelectPannes&&selected.size>0&&<div className={"bl-selectionBar"+(canDeletePannes?"":" prn-bar")}><span><strong>{selected.size}</strong> panne(s) sélectionnée(s)</span>{selected.size<filtered.length&&<button type="button" onClick={()=>setSelected(new Set(filtered.map(r=>r.id)))}><span>Toutes les pages</span> ({filtered.length})</button>}<button type="button" onClick={()=>setSelected(new Set())}>Désélectionner</button><button type="button" className="prn-primary" onClick={()=>setPrintAsk({rows:rows.filter(r=>selected.has(r.id)),label:"Work orders sélectionnés"})}><Printer/> Imprimer la sélection</button>{canDeletePannes&&<button type="button" className="bl-deleteMany" onClick={()=>setDeleteAsk([...selected])}><Trash2/> Supprimer la sélection</button>}</div>}
     </>}
     {module!=="liste"&&<section className="toolbar"><div className="search"><Search/><input placeholder="Rechercher..." value={query} onChange={e=>setQuery(e.target.value)}/></div>{permissionAllowed(user,module,"create")&&<button className="primary" onClick={()=>setEditing({})}><Plus/> Ajouter</button>}</section>}
-    <RowLimitBar state={rowLimit} unit={module==="liste"?"panne(s)":"ligne(s)"}/>
-    <div className={"tableWrap"+(rowLimit.expanded?" rl-scroll":"")}><table><thead><tr>{canSelectPannes&&<th className="bl-check"><input type="checkbox" aria-label="Tout sélectionner" checked={rowLimit.visible.length>0&&rowLimit.visible.every(row=>selected.has(row.id))} onChange={e=>setSelected(e.target.checked?new Set(rowLimit.visible.map(row=>row.id)):new Set())}/></th>}{defs.map(([key,label])=><th key={key}>{label}</th>)}<th/></tr></thead><tbody>{rowLimit.visible.map(row=><tr key={row.id} className={selected.has(row.id)?"bl-selected":""}>{canSelectPannes&&<td className="bl-check"><input type="checkbox" aria-label="Sélectionner" checked={selected.has(row.id)} onChange={()=>toggleSelected(row.id)}/></td>}{defs.map(([key])=><td key={key} data-i18n-skip={["probleme","commentaire","pieces_consommees"].includes(key)?"":undefined} className={key==="technicien"?"bl-technician-cell":""}>{key==="actif"?(row[key]?"Oui":"Non"):key==="unite"?localisationName(row.unite,{withSite:true}):key==="technicien"?<span className="bl-tech"><i>{String(row[key]||"—").slice(0,1).toUpperCase()}</i>{row[key]||"—"}</span>:key==="wo"?<span className="bl-wo">{row[key]??"—"}</span>:key==="statut"&&module==="liste"?(permissionAllowed(user,module,"edit")&&row.peut_modifier===true?<PanneStatusSelect value={row.statut} statuses={context.statuses} disabled={statusBusy===row.id} aria-label={"Statut du WO "+(row.wo??"")} onChange={value=>changeStatus(row,value)}/>:<span className={"bl-statusTag "+(isClosedPanne(row.statut)?"closed":"open")}>{panneStatusLabel(row.statut,languageForUI())}</span>):row[key]??"—"}</td>)}<td className="actions">{module==="liste"&&<button type="button" className="prn-rowBtn" title={"Imprimer le WO "+(row.wo??"")} aria-label={"Imprimer le WO "+(row.wo??"")} onClick={()=>setPrintAsk({rows:[row]})}><Printer/></button>}{permissionAllowed(user,module,"edit")&&(module!=="liste"||row.peut_modifier===true)&&<button onClick={()=>setEditing(row)}>Modifier</button>}{module==="liste"&&permissionAllowed(user,"stock","view")&&<button title="Pièces du stock de ce WO : demandes, réservations, sorties" onClick={()=>setWoStock(row)}>Pièces</button>}{module!=="liste"&&isAdmin(user)&&<button className="dangerText" onClick={()=>remove(row.id)}>Supprimer</button>}{canDeletePannes&&<button className="dangerText" onClick={()=>setDeleteAsk([row.id])}>Supprimer</button>}</td></tr>)}</tbody></table>{!filtered.length&&<div className="empty">Aucun résultat</div>}</div>
+    <div className="tableWrap"><table><thead><tr>{canSelectPannes&&<th className="bl-check"><input type="checkbox" aria-label="Tout sélectionner" checked={rowPage.visible.length>0&&rowPage.visible.every(row=>selected.has(row.id))} onChange={e=>setSelected(current=>toggleRows(current,rowPage.visible,e.target.checked))}/></th>}{defs.map(([key,label])=><th key={key}>{label}</th>)}<th/></tr></thead><tbody>{rowPage.visible.map(row=><tr key={row.id} className={selected.has(row.id)?"bl-selected":""}>{canSelectPannes&&<td className="bl-check"><input type="checkbox" aria-label="Sélectionner" checked={selected.has(row.id)} onChange={()=>toggleSelected(row.id)}/></td>}{defs.map(([key])=><td key={key} data-i18n-skip={["probleme","commentaire","pieces_consommees"].includes(key)?"":undefined} className={key==="technicien"?"bl-technician-cell":""}>{key==="actif"?(row[key]?"Oui":"Non"):key==="unite"?localisationName(row.unite,{withSite:true}):key==="technicien"?<span className="bl-tech"><i>{String(row[key]||"—").slice(0,1).toUpperCase()}</i>{row[key]||"—"}</span>:key==="wo"?<span className="bl-wo">{row[key]??"—"}</span>:key==="statut"&&module==="liste"?(permissionAllowed(user,module,"edit")&&row.peut_modifier===true?<PanneStatusSelect value={row.statut} statuses={context.statuses} disabled={statusBusy===row.id} aria-label={"Statut du WO "+(row.wo??"")} onChange={value=>changeStatus(row,value)}/>:<span className={"bl-statusTag "+(isClosedPanne(row.statut)?"closed":"open")}>{panneStatusLabel(row.statut,languageForUI())}</span>):row[key]??"—"}</td>)}<td className="actions">{module==="liste"&&<button type="button" className="prn-rowBtn" title={"Imprimer le WO "+(row.wo??"")} aria-label={"Imprimer le WO "+(row.wo??"")} onClick={()=>setPrintAsk({rows:[row]})}><Printer/></button>}{permissionAllowed(user,module,"edit")&&(module!=="liste"||row.peut_modifier===true)&&<button onClick={()=>setEditing(row)}>Modifier</button>}{module==="liste"&&permissionAllowed(user,"stock","view")&&<button title="Pièces du stock de ce WO : demandes, réservations, sorties" onClick={()=>setWoStock(row)}>Pièces</button>}{module!=="liste"&&isAdmin(user)&&<button className="dangerText" onClick={()=>remove(row.id)}>Supprimer</button>}{canDeletePannes&&<button className="dangerText" onClick={()=>setDeleteAsk([row.id])}>Supprimer</button>}</td></tr>)}</tbody></table>{!filtered.length&&<div className="empty">Aucun résultat</div>}</div>
+    <Pager state={rowPage} unit={module==="liste"?"panne(s)":"ligne(s)"}/>
     {deleteAsk&&<div className="modalBack" role="dialog" aria-modal="true"><div className="modal bl-confirm"><div className="bl-confirmIcon"><Trash2/></div><h3>{deleteAsk.length>1?"Supprimer les pannes sélectionnées ?":"Supprimer cette panne ?"}</h3><p><strong>{deleteAsk.length}</strong> panne(s) seront supprimées définitivement.</p><p>Les pièces de rechange saisies dans ces pannes seront aussi supprimées de l'historique. Le référentiel des machines est conservé.</p><div className="modalActions"><button type="button" disabled={deleteBusy} onClick={()=>setDeleteAsk(null)}>Annuler</button><button type="button" className="bl-deleteMany" disabled={deleteBusy} onClick={confirmDelete}><Trash2/> {deleteBusy?"Suppression...":"Supprimer définitivement"}</button></div></div></div>}
     {printAsk&&<PrintDialog type="wo" rows={printAsk.rows} scopeLabel={printAsk.label} onClose={()=>setPrintAsk(null)}/>}
     {woStock&&<React.Suspense fallback={null}><WoStockPanel api={api} panne={woStock} onClose={()=>setWoStock(null)}/></React.Suspense>}
@@ -616,11 +615,7 @@ function FailureEntry({ user, preset }) {
   const progress=Math.round(steps.slice(0,3).filter(x=>x.done).length/3*100);
   const selectedMachine=machines.find(item=>item.tag===draft.machine);
   return !permissionAllowed(user,"saisie","create")?<div className="formError">Vous pouvez consulter cette rubrique, mais la création de pannes est désactivée pour votre compte.</div>:<div className="panneForm">
-    <header className="pf-hero">
-      <div className="pf-heroIcon"><ClipboardPlus/></div>
-      <div className="pf-heroText"><span className="pf-eyebrow">SOPHAL GMAO · WORK ORDER MANAGEMENT</span><h1>Déclaration d'une panne</h1><p>De la détection à la clôture, assurez une traçabilité complète de l'intervention.</p></div>
-      <div className="pf-progress" aria-label="Progression"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.5" className="pf-ringBg"/><circle cx="18" cy="18" r="15.5" className="pf-ring" style={{strokeDasharray:(progress*0.974)+" 100"}}/></svg><b>{progress}%</b><small>Complété</small></div>
-    </header>
+    <ModuleHead module="saisie" title="Déclaration d'une panne" subtitle="De la détection à la clôture, assurez une traçabilité complète de l'intervention."><HeadRing value={progress} label="Complété"/></ModuleHead>
     <nav className="pf-steps">{steps.map(x=><a key={x.n} href={"#pf-step-"+x.n} className={x.done?"pf-step done":"pf-step"}><b>{x.done?<CheckCircle2/>:x.n}</b><span><strong>{x.t}</strong><small>{x.d}</small></span></a>)}</nav>
     {saved&&<div className="pf-alert ok"><CheckCircle2/> Panne enregistrée avec succès.{savedInfo?" "+savedInfo:""}</div>}{error&&<div className="pf-alert err"><CircleAlert/> {error}</div>}
     <form className="pf-layout" onSubmit={submit}>
@@ -653,7 +648,7 @@ function FailureEntry({ user, preset }) {
           <PartsPicker api={api} machine={draft.machine} value={pieces} onChange={setPieces}/></details>
       </section>
       <section className="pf-card"><div className="pf-head"><span className="pf-num pf-numGhost"><ClipboardCheck/></span><div><h3>Historique des pièces utilisées</h3><p>Traçabilité des consommations précédentes pour cette machine.</p></div></div>
-        {draft.machine&&pieceContext.history.length>0&&<div className="pf-history"><table><thead><tr><th>Date</th><th>Origine</th><th>WO</th><th>Machine</th><th>Pièce</th><th>Référence</th><th>Quantité</th><th>Action</th></tr></thead><tbody>{pieceContext.history.slice(0,50).map(piece=><tr key={(piece.source||"")+piece.id}><td>{piece.date_utilisation||"—"}</td><td><span className={"pf-src pf-src-"+String(piece.source||"Panne").toLowerCase()}>{piece.source||"Panne"}</span></td><td>{piece.wo||"—"}</td><td>{piece.machine}</td><td>{piece.nom}</td><td>{piece.reference||"—"}</td><td>{piece.quantite}</td><td><button type="button" className="pf-reuse" onClick={()=>setPieces(current=>[...current,{piece_id:piece.piece_id||null,nom_piece:piece.nom,reference_piece:piece.reference||"",quantite:1}])}>Réutiliser</button></td></tr>)}</tbody></table></div>}
+        {draft.machine&&pieceContext.history.length>0&&<Paged rows={pieceContext.history} resetKey={draft.machine}>{pageRows=><div className="pf-history"><table><thead><tr><th>Date</th><th>Origine</th><th>WO</th><th>Machine</th><th>Pièce</th><th>Référence</th><th>Quantité</th><th>Action</th></tr></thead><tbody>{pageRows.map(piece=><tr key={(piece.source||"")+piece.id}><td>{piece.date_utilisation||"—"}</td><td><span className={"pf-src pf-src-"+String(piece.source||"Panne").toLowerCase()}>{piece.source||"Panne"}</span></td><td>{piece.wo||"—"}</td><td>{piece.machine}</td><td>{piece.nom}</td><td>{piece.reference||"—"}</td><td>{piece.quantite}</td><td><button type="button" className="pf-reuse" onClick={()=>setPieces(current=>[...current,{piece_id:piece.piece_id||null,nom_piece:piece.nom,reference_piece:piece.reference||"",quantite:1}])}>Réutiliser</button></td></tr>)}</tbody></table></div>}</Paged>}
         {!draft.machine&&<div className="pf-empty">Sélectionnez une machine pour afficher son historique.</div>}{draft.machine&&!pieceContext.history.length&&<div className="pf-empty">Aucun historique de pièce pour cette machine.</div>}
       </section>
       </div>
@@ -712,16 +707,16 @@ function AccessSettings({ user }) {
     alert("Mot de passe mis à jour.");
   };
   return <div>
-    <PageTitle title="Paramètres & accès" subtitle="Gestion des rôles et comptes" />
-    <div className="tableWrap"><table><thead><tr><th>Nom</th><th>Utilisateur</th><th>Fonction</th><th>Rôle</th><th /></tr></thead><tbody>
-      {users.map(row => {
+    <ModuleHead module="parametres" title="Paramètres & accès" subtitle="Gestion des rôles et comptes" />
+    <Paged rows={users} unit="compte(s)">{pageRows=><div className="tableWrap"><table><thead><tr><th>Nom</th><th>Utilisateur</th><th>Fonction</th><th>Rôle</th><th /></tr></thead><tbody>
+      {pageRows.map(row => {
         const role = row.role || (row.is_admin ? "admin" : /superviseur|supervisor/i.test(row.fonction || "") ? "superviseur" : /magasinier|storekeeper/i.test(row.fonction || "") ? "magasinier" : "technicien");
         return <tr key={row.id}><td>{row.nom} {row.prenom || ""}</td><td>{row.username}</td><td>{row.fonction}</td>
           <td><select value={role} disabled={row.id === user.id} onChange={e => changeRole(row.id, e.target.value)}>
             <option value="technicien">Technicien</option><option value="magasinier">Magasinier</option><option value="superviseur">Superviseur</option><option value="admin">Administrateur</option>
           </select></td><td><button onClick={() => changePassword(row.id)}>Mot de passe</button></td></tr>;
       })}
-    </tbody></table></div>
+    </tbody></table></div>}</Paged>
     <CompanySettings />
     <AccessPermissions api={api} />
     <DesktopSettings />
@@ -868,7 +863,7 @@ function PreventiveMaintenance({ user, preset }) {
   const units = [...new Set([...(context.units || []), ...rows.map(r => r.unite)].filter(Boolean))].sort((a,b) => a.localeCompare(b,"fr"));
   const done = r => ["réalisée","realisee","réalisé","realise","done","completed"].includes(String(r.statut || "").trim().toLowerCase());
   const filtered = rows.filter(r => JSON.stringify(r).toLowerCase().includes(query.toLowerCase()) && (!filterUnit || r.unite === filterUnit) && (!filterMonth || String(r.date_prevue || "").slice(0,7) === filterMonth) && (!dueBy || String(r.date_prevue || "").slice(0,10) <= dueBy) && (!filterStatus || (filterStatus === "done" ? done(r) : filterStatus === "to_validate" ? pmNeedsValidation(r) : filterStatus === "validated" ? (Boolean(r.date_validation) || pmValidatedBeforeRule(r)) : !done(r))));
-  const pmLimit = useRowLimit(filtered);
+  const pmPage = usePager(filtered, { resetKey: [query, filterUnit, filterStatus, filterMonth].join("|") });
   const realizedCount = filtered.filter(done).length;
   const plannedCount = filtered.length - realizedCount;
   const completion = filtered.length ? Math.round(realizedCount / filtered.length * 100) : 0;
@@ -883,7 +878,6 @@ function PreventiveMaintenance({ user, preset }) {
   const [pmDeleteAsk, setPmDeleteAsk] = useState(null);
   const [pmDeleteBusy, setPmDeleteBusy] = useState(false);
   const [pmMessage, setPmMessage] = useState(null);
-  const [cardLimit, setCardLimit] = useState(30);
   const canDeletePM = isAdmin(user);
   const canSelectPM = true;
   const [pmPrintAsk, setPmPrintAsk] = useState(null);
@@ -1004,7 +998,7 @@ function PreventiveMaintenance({ user, preset }) {
   };
 
   return <div className="breakdownListMaster operationsMaster">
-    <PageTitle title="Maintenance préventive" subtitle={rows.length + " PM accessibles · planning et liste synchronisés"} />
+    <ModuleHead module="pm" title="Maintenance préventive" subtitle={rows.length + " PM accessibles · planning et liste synchronisés"} />
     {!isAdmin(user)&&<div className="pm-electricScope"><Wrench size={16}/> Département : <strong>{user.service||"Non affecté"}</strong> — les PM attribuées sont limitées à votre département. Les anciennes PM sans service attribué sont consultables en lecture seule par les techniciens et responsables autorisés. Un administrateur doit attribuer leur service avant réalisation.</div>}
     {error && <div className="formError">{error}</div>}
     {myValidations.length>0&&<div className="pm-validateBanner"><ShieldAlert size={18}/><span><strong>{myValidations.length}</strong> <span>PM réalisée(s) en attente de votre validation</span></span><button type="button" onClick={()=>{setPmView("liste");setFilterStatus("to_validate");}}>Voir les PM à valider</button></div>}
@@ -1014,10 +1008,10 @@ function PreventiveMaintenance({ user, preset }) {
     </div>
     {pmView==="liste"&&<>
     <section className="bl-kpis">
-      <article className="bl-kpi"><div className="bl-kpiTop"><span>TOTAL PM</span><span className="bl-kpiIcon bl-blue"><CalendarClock /></span></div><strong>{filtered.length}</strong><small>Maintenances filtrées</small></article>
-      <article className="bl-kpi"><div className="bl-kpiTop"><span>PLANIFIÉES</span><span className="bl-kpiIcon bl-orange"><Clock3 /></span></div><strong>{plannedCount}</strong><small>PM restant à réaliser</small></article>
-      <article className="bl-kpi"><div className="bl-kpiTop"><span>RÉALISÉES</span><span className="bl-kpiIcon bl-green"><CheckCircle2 /></span></div><strong>{realizedCount}</strong><small>PM terminées</small></article>
-      <article className="bl-kpi"><div className="bl-kpiTop"><span>TAUX DE RÉALISATION</span><span className="bl-kpiIcon bl-violet"><TrendingUp /></span></div><strong>{completion} %</strong><small>{realizedCount} réalisées sur {filtered.length}</small></article>
+      <article className="bl-kpi"><div className="bl-kpiTop"><span>Total PM</span><span className="bl-kpiIcon bl-blue"><CalendarClock /></span></div><strong>{filtered.length}</strong><small>Maintenances filtrées</small></article>
+      <article className="bl-kpi"><div className="bl-kpiTop"><span>Planifiées</span><span className="bl-kpiIcon bl-orange"><Clock3 /></span></div><strong>{plannedCount}</strong><small>PM restant à réaliser</small></article>
+      <article className="bl-kpi"><div className="bl-kpiTop"><span>Réalisées</span><span className="bl-kpiIcon bl-green"><CheckCircle2 /></span></div><strong>{realizedCount}</strong><small>PM terminées</small></article>
+      <article className="bl-kpi"><div className="bl-kpiTop"><span>Taux de réalisation</span><span className="bl-kpiIcon bl-violet"><TrendingUp /></span></div><strong>{completion} %</strong><small>{realizedCount} réalisées sur {filtered.length}</small></article>
     </section>
     <section className="bl-filters">
       <div className="bl-search"><Search /><input aria-label="Rechercher une PM" placeholder="Rechercher machine, responsable..." value={query} onChange={e => setQuery(e.target.value)} /></div>
@@ -1029,15 +1023,14 @@ function PreventiveMaintenance({ user, preset }) {
     <PresetBanner label={presetLabel} onClear={resetFilters}/>
     <div className="bl-count"><span><strong>{filtered.length}</strong> PM sur {rows.length}</span><span>Cartes et liste synchronisées avec les filtres</span><button type="button" className="prn-listBtn" disabled={!filtered.length} onClick={()=>setPmPrintAsk({rows:filtered,label:"Liste filtrée : "+filtered.length+" PM affichée(s)"})}><Printer/> Imprimer la liste</button></div>
     {pmMessage&&<div className={"bl-message"+(pmMessage.err?" err":"")} role="status">{pmMessage.err?<><span>Suppression impossible :</span> {pmMessage.err}</>:<><strong>{pmMessage.ok}</strong> <span>PM supprimée(s).</span></>}<button type="button" onClick={()=>setPmMessage(null)} aria-label="Fermer"><X/></button></div>}
-    {canSelectPM&&pmSelected.size>0&&<div className={"bl-selectionBar"+(canDeletePM?"":" prn-bar")}><span><strong>{pmSelected.size}</strong> <span>PM sélectionnée(s)</span></span><button type="button" onClick={()=>setPmSelected(new Set())}>Désélectionner</button><button type="button" className="prn-primary" onClick={()=>setPmPrintAsk({rows:rows.filter(r=>pmSelected.has(r.id)),label:"PM sélectionnées"})}><Printer/> Imprimer la sélection</button>{canDeletePM&&<button type="button" className="bl-deleteMany" onClick={()=>setPmDeleteAsk([...pmSelected])}><Trash2/> Supprimer la sélection</button>}</div>}
+    {canSelectPM&&pmSelected.size>0&&<div className={"bl-selectionBar"+(canDeletePM?"":" prn-bar")}><span><strong>{pmSelected.size}</strong> <span>PM sélectionnée(s)</span></span>{pmSelected.size<filtered.length&&<button type="button" onClick={()=>setPmSelected(new Set(filtered.map(r=>r.id)))}><span>Toutes les pages</span> ({filtered.length})</button>}<button type="button" onClick={()=>setPmSelected(new Set())}>Désélectionner</button><button type="button" className="prn-primary" onClick={()=>setPmPrintAsk({rows:rows.filter(r=>pmSelected.has(r.id)),label:"PM sélectionnées"})}><Printer/> Imprimer la sélection</button>{canDeletePM&&<button type="button" className="bl-deleteMany" onClick={()=>setPmDeleteAsk([...pmSelected])}><Trash2/> Supprimer la sélection</button>}</div>}
     <div className="operationsActions">{canPlan && <button className="primary" onClick={openForm}><Plus /> Ajouter une PM</button>}</div>
     </>}
     {pmView==="planning"&&<PMPlanning items={rows} user={user} canPlan={canPlan} onPlan={openForm} canRealize={permissionAllowed(user,"pm","edit")} onRealize={openRealization} canAssign={isAdmin(user)} onAssign={()=>setPmView("liste")} canValidate={canValidate} onValidate={validatePM} canEdit={canEditPlan} onEdit={openEdit} canEditRealization={canEditReal} onEditRealization={openRealizationEdit} canDelete={()=>canDeletePM} onDelete={row=>setPmDeleteAsk([row.id])} canDeleteRealization={canDeleteReal} onDeleteRealization={row=>setRealDeleteAsk(row)}/>}
-    {pmView==="liste"&&<RowLimitBar state={pmLimit} unit="PM"/>}
-    {pmView==="liste"&&<div className={"tableWrap pm-tableDesktop"+(pmLimit.expanded?" rl-scroll":"")}>
+    {pmView==="liste"&&<div className="tableWrap pm-tableDesktop">
       <table>
-        <thead><tr>{canSelectPM&&<th className="bl-check"><input type="checkbox" aria-label="Tout sélectionner" checked={pmLimit.visible.length>0&&pmLimit.visible.every(row=>pmSelected.has(row.id))} onChange={e=>setPmSelected(e.target.checked?new Set(pmLimit.visible.map(row=>row.id)):new Set())}/></th>}<th>Date prévue</th><th>Localisation</th><th>Machine</th><th>Fréquence</th><th>Responsable</th><th>Service intervenant</th><th>Statut</th><th /></tr></thead>
-        <tbody>{pmLimit.visible.map(row => <tr key={row.id} className={pmSelected.has(row.id)?"bl-selected":""}>
+        <thead><tr>{canSelectPM&&<th className="bl-check"><input type="checkbox" aria-label="Tout sélectionner" checked={pmPage.visible.length>0&&pmPage.visible.every(row=>pmSelected.has(row.id))} onChange={e=>setPmSelected(current=>toggleRows(current,pmPage.visible,e.target.checked))}/></th>}<th>Date prévue</th><th>Localisation</th><th>Machine</th><th>Fréquence</th><th>Responsable</th><th>Service intervenant</th><th>Statut</th><th /></tr></thead>
+        <tbody>{pmPage.visible.map(row => <tr key={row.id} className={pmSelected.has(row.id)?"bl-selected":""}>
           {canSelectPM&&<td className="bl-check"><input type="checkbox" aria-label="Sélectionner" checked={pmSelected.has(row.id)} onChange={()=>togglePm(row.id)}/></td>}
           <td>{row.date_prevue}</td><td>{localisationName(row.unite,{withSite:true})}</td>
           <td>{row.machine_tag} — {row.machine_designation || ""}</td><td>{row.frequence}</td>
@@ -1050,8 +1043,8 @@ function PreventiveMaintenance({ user, preset }) {
       {!filtered.length && <div className="empty">Aucune maintenance préventive</div>}
     </div>}
     {pmView==="liste"&&<div className="pm-cards">
-      {canSelectPM&&filtered.length>0&&<label className="pm-cardsAll"><input type="checkbox" checked={pmLimit.visible.slice(0,cardLimit).every(row=>pmSelected.has(row.id))} onChange={e=>setPmSelected(e.target.checked?new Set(pmLimit.visible.slice(0,cardLimit).map(row=>row.id)):new Set())}/> <span>Tout sélectionner</span></label>}
-      {pmLimit.visible.slice(0,cardLimit).map(row=><article key={row.id} className={"pm-card"+(pmSelected.has(row.id)?" selected":"")}>
+      {canSelectPM&&filtered.length>0&&<label className="pm-cardsAll"><input type="checkbox" checked={pmPage.visible.every(row=>pmSelected.has(row.id))} onChange={e=>setPmSelected(current=>toggleRows(current,pmPage.visible,e.target.checked))}/> <span>Tout sélectionner</span></label>}
+      {pmPage.visible.map(row=><article key={row.id} className={"pm-card"+(pmSelected.has(row.id)?" selected":"")}>
         <header>{canSelectPM&&<input type="checkbox" aria-label="Sélectionner" checked={pmSelected.has(row.id)} onChange={()=>togglePm(row.id)}/>}<div><strong>{row.machine_tag}</strong><small>{row.machine_designation||""}</small></div><PmValidationStatus row={row}/></header>
         <dl>
           <div><dt>Date prévue</dt><dd>{row.date_prevue||"—"}</dd></div>
@@ -1070,9 +1063,9 @@ function PreventiveMaintenance({ user, preset }) {
           {canDeletePM&&<button className="pm-cardDelete" onClick={()=>setPmDeleteAsk([row.id])}><Trash2/> Supprimer</button>}
         </footer>
       </article>)}
-      {pmLimit.visible.length>cardLimit&&<button type="button" className="pm-cardsMore" onClick={()=>setCardLimit(n=>n+30)}>Afficher plus <span>({pmLimit.visible.length-cardLimit})</span></button>}
       {!filtered.length && <div className="empty">Aucune maintenance préventive</div>}
     </div>}
+    {pmView==="liste"&&<Pager state={pmPage} unit="PM"/>}
     {pmPrintAsk&&<PrintDialog type="pm" rows={pmPrintAsk.rows} scopeLabel={pmPrintAsk.label} onClose={()=>setPmPrintAsk(null)}/>}
     {pmDeleteAsk&&<div className="modalBack" role="dialog" aria-modal="true"><div className="modal bl-confirm"><div className="bl-confirmIcon"><Trash2/></div><h3>{pmDeleteAsk.length>1?"Supprimer les PM sélectionnées ?":"Supprimer cette PM ?"}</h3><p><strong>{pmDeleteAsk.length}</strong> <span>PM seront supprimées définitivement, avec leur réalisation.</span></p><p>Les pièces de rechange saisies avec ces PM seront aussi supprimées de l'historique. Le référentiel des machines est conservé.</p><div className="modalActions"><button type="button" disabled={pmDeleteBusy} onClick={()=>setPmDeleteAsk(null)}>Annuler</button><button type="button" className="bl-deleteMany" disabled={pmDeleteBusy} onClick={confirmPmDelete}><Trash2/> {pmDeleteBusy?"Suppression...":"Supprimer définitivement"}</button></div></div></div>}
     {realDeleteAsk&&<div className="modalBack" role="dialog" aria-modal="true"><div className="modal bl-confirm"><div className="bl-confirmIcon"><Trash2/></div><h3>Supprimer la réalisation de cette PM ?</h3><p><strong>{realDeleteAsk.machine_tag}</strong> — {realDeleteAsk.date_prevue}. <span>La PM redevient « Planifiée » et sa validation est effacée.</span></p><p>Les pièces hors stock saisies avec la réalisation sont retirées de l'historique. Les sorties de stock déjà enregistrées ne sont pas annulées : faire un retour en stock si nécessaire.</p><div className="modalActions"><button type="button" disabled={realDeleteBusy} onClick={()=>setRealDeleteAsk(null)}>Annuler</button><button type="button" className="bl-deleteMany" disabled={realDeleteBusy} onClick={confirmRealDelete}><Trash2/> {realDeleteBusy?"Suppression...":"Supprimer la réalisation"}</button></div></div></div>}
@@ -1148,7 +1141,7 @@ function OperatingTime({ user }) {
     const text = new Date(Number(month.slice(0,4)), Number(month.slice(5,7)) - 1, 1).toLocaleDateString(languageForUI(), { month: "long", year: "numeric" });
     return text.charAt(0).toUpperCase() + text.slice(1);
   };
-  const opLimit = useRowLimit(filtered);
+  const opPage = usePager(filtered, { resetKey: [query, filterUnit, filterMachine, filterMonth].join("|") });
   const running = filtered.reduce((sum,r)=>sum+(Number(r.heures_marche)||0),0);
   const stopped = filtered.reduce((sum,r)=>sum+(Number(r.heures_arret)||0),0);
   // Choix de Merouane (23 déc. 2026) : marche ÷ (marche + arrêt) ; le temps non planifié ne compte pas comme un arrêt.
@@ -1183,13 +1176,13 @@ function OperatingTime({ user }) {
   };
 
   return <div className="breakdownListMaster operationsMaster">
-    <PageTitle title="Operating Time" subtitle={filtered.length + " / " + rows.length + " saisie(s)"} />
+    <ModuleHead module="operating" title="Operating Time" subtitle={filtered.length + " / " + rows.length + " saisie(s)"} />
     {error && <div className="formError">{error}</div>}
     <section className="bl-kpis">
-      <article className="bl-kpi"><div className="bl-kpiTop"><span>SAISIES</span><span className="bl-kpiIcon bl-blue"><ClipboardList /></span></div><strong>{filtered.length}</strong><small>Enregistrements sélectionnés</small></article>
-      <article className="bl-kpi"><div className="bl-kpiTop"><span>HEURES DE MARCHE</span><span className="bl-kpiIcon bl-green"><Gauge /></span></div><strong>{hours(running)}</strong><small>Temps de fonctionnement</small></article>
-      <article className="bl-kpi"><div className="bl-kpiTop"><span>HEURES D'ARRÊT</span><span className="bl-kpiIcon bl-orange"><Clock3 /></span></div><strong>{hours(stopped)}</strong><small>Arrêts enregistrés</small></article>
-      <article className="bl-kpi"><div className="bl-kpiTop"><span>DISPONIBILITÉ</span><span className="bl-kpiIcon bl-violet"><TrendingUp /></span></div><strong>{availability}</strong><small>Marche / (marche + arrêt)</small></article>
+      <article className="bl-kpi"><div className="bl-kpiTop"><span>Saisies</span><span className="bl-kpiIcon bl-blue"><ClipboardList /></span></div><strong>{filtered.length}</strong><small>Enregistrements sélectionnés</small></article>
+      <article className="bl-kpi"><div className="bl-kpiTop"><span>Heures de marche</span><span className="bl-kpiIcon bl-green"><Gauge /></span></div><strong>{hours(running)}</strong><small>Temps de fonctionnement</small></article>
+      <article className="bl-kpi"><div className="bl-kpiTop"><span>Heures d'arrêt</span><span className="bl-kpiIcon bl-orange"><Clock3 /></span></div><strong>{hours(stopped)}</strong><small>Arrêts enregistrés</small></article>
+      <article className="bl-kpi"><div className="bl-kpiTop"><span>Disponibilité</span><span className="bl-kpiIcon bl-violet"><TrendingUp /></span></div><strong>{availability}</strong><small>Marche / (marche + arrêt)</small></article>
     </section>
     <section className="bl-filters">
       <div className="bl-search"><Search /><input aria-label="Rechercher une saisie" placeholder="Rechercher machine, commentaire..." value={query} onChange={e => setQuery(e.target.value)} /></div>
@@ -1200,13 +1193,13 @@ function OperatingTime({ user }) {
     </section>
     <div className="bl-count"><span><strong>{filtered.length}</strong> saisie(s) sur {rows.length}</span><span>Indicateurs calculés sur la sélection</span></div>
     <div className="operationsActions">{isAdmin(user)&&<CriticalMachinesButton count={criticalCount} onClick={()=>setCriticalOpen(true)} />}{permissionAllowed(user,"operating","create")&&<button className="primary" onClick={()=>{setError("");setAdding(true);}}><Plus /> Ajouter Operating Time</button>}</div>
-    <RowLimitBar state={opLimit} unit="saisie(s)"/>
-    <div className={"tableWrap"+(opLimit.expanded?" rl-scroll":"")}>
+    <div className="tableWrap">
       <table><thead><tr><th>Date</th><th>Machine</th><th>Marche</th><th>Arrêt</th><th>Commentaire</th><th>Saisi par</th><th /></tr></thead>
-        <tbody>{opLimit.visible.map(row => <tr key={row.id}><td>{row.date_jour}</td><td>{row.machine}</td><td>{Number(row.heures_marche || 0).toFixed(2)} h</td><td>{Number(row.heures_arret || 0).toFixed(2)} h</td><td data-i18n-skip="">{row.commentaire || "—"}</td><td>{row.saisi_par || "—"}</td><td>{permissionAllowed(user,"operating","edit")&&<button type="button" onClick={()=>editEntry(row)}>Modifier</button>}</td></tr>)}</tbody>
+        <tbody>{opPage.visible.map(row => <tr key={row.id}><td>{row.date_jour}</td><td>{row.machine}</td><td>{Number(row.heures_marche || 0).toFixed(2)} h</td><td>{Number(row.heures_arret || 0).toFixed(2)} h</td><td data-i18n-skip="">{row.commentaire || "—"}</td><td>{row.saisi_par || "—"}</td><td>{permissionAllowed(user,"operating","edit")&&<button type="button" onClick={()=>editEntry(row)}>Modifier</button>}</td></tr>)}</tbody>
       </table>
       {!filtered.length && <div className="empty">Aucune saisie Operating Time</div>}
     </div>
+    <Pager state={opPage} unit="saisie(s)"/>
     {criticalOpen && <CriticalMachines api={api} onClose={()=>setCriticalOpen(false)} onSaved={()=>loadContext()} />}
     {adding && <OperatingEntry api={api} context={context} rows={rows} onClose={()=>setAdding(false)} onSaved={()=>{setAdding(false);load();}} onRefresh={load} />}
     {editing && <div className="modalBack"><form className="modal" onSubmit={save}>
@@ -1249,7 +1242,7 @@ function ControlCenter({user}) {
   ]:[];
   const duration=value=>{const seconds=Math.max(0,Math.floor((Date.now()-Date.parse(value||""))/1000));return seconds<60?"Il y a "+seconds+" s":seconds<3600?"Il y a "+Math.floor(seconds/60)+" min":"Il y a "+Math.floor(seconds/3600)+" h";};
   return <div className="controlCenter">
-    <div className="cc-hero"><div><span className="eyebrow">ADMINISTRATION · SUPERVISION SYSTÈME</span><h1>Centre de contrôle</h1><p>Visibilité sur les comptes, la base de données et la santé technique d’Engineering.</p></div><button className="cc-refresh" onClick={load} disabled={loading}><RefreshCw size={16} className={loading?"cc-spin":""}/> Actualiser</button></div>
+    <ModuleHead module="control-center" title="Centre de contrôle" subtitle="Visibilité sur les comptes, la base de données et la santé technique d’Engineering."><button type="button" onClick={load} disabled={loading}><RefreshCw size={16} className={loading?"cc-spin":""}/> Actualiser</button></ModuleHead>
     {error&&<div className="cc-errorBanner"><AlertTriangle size={18}/><span>{error}</span></div>}
     <div className="cc-kpis">
       <article><span className="cc-kpiIcon blue"><UsersRound/></span><small>Comptes actifs</small><strong>{data?.users?.enabled??"—"}</strong><em>{data?data.users.total+" comptes au total":"Effectif"}</em></article>
@@ -1273,16 +1266,16 @@ function ControlCenter({user}) {
         <span><small>Espace restant</small><strong>{bytes(Math.max(0,(plan.database_bytes||0)-(cap.database_bytes||0)))}</strong></span>
       </div>
       <div className="cc-userTable"><div className="cc-userRow cc-capRow cc-userHeader"><span>Plus grosses tables</span><span>Lignes</span><span>Taille</span><span>Part de la base</span></div>
-      {(cap.tables||[]).map(t=><div className="cc-userRow cc-capRow" key={t.name}><span><strong>{t.name}</strong></span><span>{Number(t.rows||0).toLocaleString(languageForUI())}</span><span>{bytes(t.bytes)}</span><span>{pct(t.bytes,cap.database_bytes)} %</span></div>)}</div>
+      <Paged rows={cap.tables||[]} unit="table(s)">{pageRows=>pageRows.map(t=><div className="cc-userRow cc-capRow" key={t.name}><span><strong>{t.name}</strong></span><span>{Number(t.rows||0).toLocaleString(languageForUI())}</span><span>{bytes(t.bytes)}</span><span>{pct(t.bytes,cap.database_bytes)} %</span></div>)}</Paged></div>
       {plan.pause_after_days&&<p className="cc-note">Forfait Free : le projet Supabase est mis en pause après {plan.pause_after_days} jours sans activité.</p>}
       </>}
     </section>
     <section className="cc-panel"><div className="cc-panelHead"><div><h2><UsersRound size={18}/> Activité des utilisateurs</h2><p>Un compte est en ligne si l’application envoie un signal récent.</p></div><span className="cc-count">{data?.users?.online??0} en ligne</span></div>
       <div className="cc-userTable"><div className="cc-userRow cc-userHeader"><span>Utilisateur</span><span>Rôle / service</span><span>Dernière activité</span><span>État</span></div>
-      {(data?.users?.recent_presence||[]).length===0?<div className="cc-empty">Aucune présence enregistrée pour le moment.</div>:(data.users.recent_presence).map(person=><div className="cc-userRow" key={person.effectif_id}><span className="cc-userName"><i>{(person.prenom||person.nom||"?").slice(0,1)}</i><strong>{person.prenom} {person.nom}</strong></span><span>{person.role} · {person.service||person.site||"—"}</span><span>{duration(person.last_seen_at)}</span><span><b className={person.online?"cc-online":"cc-offline"}/>{person.online?"En ligne":"Hors ligne"}</span></div>)}</div>
+      {(data?.users?.recent_presence||[]).length===0?<div className="cc-empty">Aucune présence enregistrée pour le moment.</div>:<Paged rows={data.users.recent_presence} unit="compte(s)">{pageRows=>pageRows.map(person=><div className="cc-userRow" key={person.effectif_id}><span className="cc-userName"><i>{(person.prenom||person.nom||"?").slice(0,1)}</i><strong>{person.prenom} {person.nom}</strong></span><span>{person.role} · {person.service||person.site||"—"}</span><span>{duration(person.last_seen_at)}</span><span><b className={person.online?"cc-online":"cc-offline"}/>{person.online?"En ligne":"Hors ligne"}</span></div>)}</Paged>}</div>
     </section>
     <section className="cc-panel"><div className="cc-panelHead"><div><h2><Bug size={18}/> Journal des événements & erreurs</h2><p>Erreurs et alertes techniques remontées par le backend.</p></div><div className="cc-headActions"><span className="cc-count">{data?.errors?.recent_count??0} événements</span>{isAdmin(user)&&(data?.errors?.recent||[]).length>0&&<button type="button" className="cc-danger" onClick={()=>removeEvents()} disabled={busy}><Trash2 size={14}/> Vider le journal</button>}</div></div>
-      {(data?.errors?.recent||[]).length===0?<div className="cc-empty"><CircleCheck size={19}/> Aucun événement enregistré.</div>:<div className="cc-eventList">{data.errors.recent.map(event=><article key={event.id} className={"cc-event "+event.severity}><span className="cc-eventMark">{event.severity==="critical"||event.severity==="error"?<AlertTriangle size={17}/>:<Activity size={17}/>}</span><div><strong>{event.message}</strong><small>{event.source} · {stamp(event.created_at)}</small>{event.details?.error&&<code>{event.details.error}</code>}</div><em>{event.severity}</em>{isAdmin(user)&&<button type="button" className="cc-eventDelete" title="Supprimer cet événement" aria-label="Supprimer cet événement" onClick={()=>removeEvents(event.id)} disabled={busy}><Trash2 size={14}/></button>}</article>)}</div>}
+      {(data?.errors?.recent||[]).length===0?<div className="cc-empty"><CircleCheck size={19}/> Aucun événement enregistré.</div>:<Paged rows={data.errors.recent} unit="événement(s)">{pageRows=><div className="cc-eventList">{pageRows.map(event=><article key={event.id} className={"cc-event "+event.severity}><span className="cc-eventMark">{event.severity==="critical"||event.severity==="error"?<AlertTriangle size={17}/>:<Activity size={17}/>}</span><div><strong>{event.message}</strong><small>{event.source} · {stamp(event.created_at)}</small>{event.details?.error&&<code>{event.details.error}</code>}</div><em>{event.severity}</em>{isAdmin(user)&&<button type="button" className="cc-eventDelete" title="Supprimer cet événement" aria-label="Supprimer cet événement" onClick={()=>removeEvents(event.id)} disabled={busy}><Trash2 size={14}/></button>}</article>)}</div>}</Paged>}
     </section>
     <div className="cc-foot"><span><RefreshCw size={13}/> Actualisation automatique · 60 s</span><span>Dernière mise à jour : {updatedAt?stamp(updatedAt):"—"}</span></div>
   </div>;

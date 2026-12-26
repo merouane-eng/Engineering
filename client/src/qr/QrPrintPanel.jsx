@@ -1,3 +1,4 @@
+import { Paged } from "../table/Pager.jsx";
 import React, { useMemo, useState } from "react";
 import { Printer, Search, QrCode, CheckSquare, XSquare } from "lucide-react";
 import { qrDataUrl } from "./qrModel.js";
@@ -62,10 +63,10 @@ export default function QrPrintPanel({ machines }) {
     </div>
 
     <div className="qr-layout">
-      <div className="qr-list">{visible.length ? visible.map(m => <label key={m.tag} className={selected.has(m.tag) ? "qr-item on" : "qr-item"}>
+      <div className="qr-pick"><Paged rows={visible} resetKey={JSON.stringify(f) + onlySel} unit="machine(s)">{pageRows => <div className="qr-list">{pageRows.length ? pageRows.map(m => <label key={m.tag} className={selected.has(m.tag) ? "qr-item on" : "qr-item"}>
         <input type="checkbox" checked={selected.has(m.tag)} onChange={() => toggle(m.tag)} />
         <span><b>{m.tag}</b><small>{m.designation || "—"}</small></span><em>{localisationName(m.unite)}{!isActive(m) ? " · inactive" : ""}</em>
-      </label>) : <div className="qr-empty">Aucune machine pour ces filtres.</div>}</div>
+      </label>) : <div className="qr-empty">Aucune machine pour ces filtres.</div>}</div>}</Paged></div>
 
       <aside className="qr-options">
         <h4>Étiquettes</h4>

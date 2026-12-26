@@ -1,3 +1,4 @@
+import { Paged } from "../table/Pager.jsx";
 import React, { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, CalendarCheck, CalendarClock, CheckCircle2, ChevronRight, ClipboardList, FileText, Gauge, History, Link2, PackagePlus, Plus, Printer,
   Search, ShieldAlert, Star, Timer, Trash2, Wrench, X, Boxes, Activity } from "lucide-react";
@@ -158,32 +159,32 @@ export default function MachineScan({ tag, user, api, onClose, onNavigate }) {
       {activeTab === "pm" && <div className="ms-tabBody">
         <div className="ms-seg" role="radiogroup">{[["prevues", "Prévues", pm.prevues.length], ["realisees", "Réalisées", pm.realisees.length]].map(([id, l, n]) =>
           <button key={id} type="button" role="radio" aria-checked={pmView === id} className={pmView === id ? "active" : ""} onClick={() => setPmView(id)}>{l} <b>{n}</b></button>)}</div>
-        {pmView === "prevues" ? (pm.prevues.length ? <div className="ms-rows">{pm.prevues.slice(0, 40).map(p => <div key={p.id} className={isLate(p) ? "late" : ""}>
+        {pmView === "prevues" ? (pm.prevues.length ? <Paged rows={pm.prevues} unit="PM">{pageRows=><div className="ms-rows">{pageRows.map(p => <div key={p.id} className={isLate(p) ? "late" : ""}>
           <span className="ms-date"><b>{dfr(p.date_prevue).slice(0, 5)}</b><small>{p.date_prevue.slice(0, 4)}</small></span>
           <div><b>{p.frequence || "PM"}</b><small>{[p.service_intervenant, p.responsable && "Resp. " + p.responsable].filter(Boolean).join(" · ") || "—"}</small></div>
           {isLate(p) ? <em className="ms-tag crit">En retard</em> : p.date_prevue <= today ? <em className="ms-tag warn">Dans la tolérance</em> : <em className="ms-tag">Planifiée</em>}
           <button type="button" className="ms-icon" aria-label="Ouvrir dans le module PM" onClick={() => onNavigate("pm", { query: machine.tag, status: "planned", label: "PM planifiées — " + machine.tag })}><ChevronRight /></button>
-        </div>)}</div> : <p className="ms-empty"><CalendarClock />Aucune PM planifiée.</p>)
-          : (pm.realisees.length ? <div className="ms-rows">{pm.realisees.slice(0, 40).map(p => <div key={p.id}>
+        </div>)}</div>}</Paged> : <p className="ms-empty"><CalendarClock />Aucune PM planifiée.</p>)
+          : (pm.realisees.length ? <Paged rows={pm.realisees} unit="PM">{pageRows=><div className="ms-rows">{pageRows.map(p => <div key={p.id}>
             <span className="ms-date done"><b>{dfr(p.realisation?.date_debut || p.date_prevue).slice(0, 5)}</b><small>{String(p.realisation?.date_debut || p.date_prevue).slice(0, 4)}</small></span>
             <div><b>{p.frequence || "PM"}</b><small>{[p.realisation?.technicien, p.realisation?.downtime ? minutes(p.realisation.downtime) : "", p.realisation?.ponctualite].filter(Boolean).join(" · ") || "Prévue le " + dfr(p.date_prevue)}</small></div>
             {p.valide_par ? <em className="ms-tag ok">Validée</em> : <em className="ms-tag">Réalisée</em>}
-          </div>)}</div> : <p className="ms-empty"><CalendarCheck />Aucune PM réalisée.</p>)}
+          </div>)}</div>}</Paged> : <p className="ms-empty"><CalendarCheck />Aucune PM réalisée.</p>)}
       </div>}
 
       {activeTab === "pannes" && <div className="ms-tabBody">
         {openWo.length > 0 && <p className="ms-note crit">{openWo.length} WO ouvert(s) en haut de la liste.</p>}
-        {pannes.length ? <div className="ms-rows">{[...openWo, ...pannes.filter(p => isClosedPanne(p.statut))].slice(0, 60).map(p => <div key={p.id} className={isClosedPanne(p.statut) ? "" : "open"}>
+        {pannes.length ? <Paged rows={[...openWo, ...pannes.filter(p => isClosedPanne(p.statut))]} unit="panne(s)">{pageRows=><div className="ms-rows">{pageRows.map(p => <div key={p.id} className={isClosedPanne(p.statut) ? "" : "open"}>
           <span className="ms-date red"><b>{dfr(p.date_debut).slice(0, 5)}</b><small>{String(p.date_debut || "").slice(0, 4)}</small></span>
           <div>{p.probleme ? <b data-i18n-skip="">{p.probleme}</b> : <b>Panne</b>}<small>{[p.wo, p.technicien, p.downtime ? "arrêt " + minutes(p.downtime) : "", p.pieces_consommees && "pièces : " + p.pieces_consommees].filter(Boolean).join(" · ")}</small></div>
           {isClosedPanne(p.statut) ? <em className="ms-tag ok">Clôturé</em> : <em className="ms-tag crit">Ouvert</em>}
           {p.wo && <button type="button" className="ms-icon" aria-label={"Ouvrir " + p.wo + " dans la liste des pannes"} onClick={() => onNavigate("liste", { query: p.wo, label: "WO " + p.wo })}><ChevronRight /></button>}
-        </div>)}</div> : <p className="ms-empty"><Activity />Aucune panne enregistrée pour cette machine.</p>}
+        </div>)}</div>}</Paged> : <p className="ms-empty"><Activity />Aucune panne enregistrée pour cette machine.</p>}
       </div>}
 
-      {activeTab === "conso" && <div className="ms-tabBody">{parts.lignes.length ? <div className="ms-rows">{parts.lignes.map(r => <div key={r.uid}>
+      {activeTab === "conso" && <div className="ms-tabBody">{parts.lignes.length ? <Paged rows={parts.lignes}>{pageRows=><div className="ms-rows">{pageRows.map(r => <div key={r.uid}>
         <span className={"ms-src ms-" + String(r.source).toLowerCase()}>{r.source}</span>
-        <div><b>{r.nom}</b><small>{r.reference || "Sans référence"} · Qté {r.quantite}{r.wo ? " · " + r.wo : ""}{r.technicien ? " · " + r.technicien : ""}</small></div><em>{dfr(r.date_utilisation)}</em></div>)}</div>
+        <div><b>{r.nom}</b><small>{r.reference || "Sans référence"} · Qté {r.quantite}{r.wo ? " · " + r.wo : ""}{r.technicien ? " · " + r.technicien : ""}</small></div><em>{dfr(r.date_utilisation)}</em></div>)}</div>}</Paged>
         : <p className="ms-empty"><Boxes />Aucune pièce consommée pour cette machine.</p>}</div>}
 
       {activeTab === "referentiel" && <div className="ms-tabBody">

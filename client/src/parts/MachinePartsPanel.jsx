@@ -1,3 +1,4 @@
+import { Pager } from "../table/Pager.jsx";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { permissionAllowed, isAdmin } from "../accessPolicy.js";
 import "./parts.css";
@@ -14,7 +15,7 @@ const toBase64 = file => new Promise((resolve, reject) => {
   reader.onerror = () => reject(new Error("Lecture du fichier impossible."));
   reader.readAsDataURL(file);
 });
-const PAGE = 25;
+const PAGE = 20;
 
 /* Référentiel et historique des pièces de rechange, par machine ou pour tout le parc. */
 export default function MachinePartsPanel({ api, user, machines, machine, onMachine }) {
@@ -134,7 +135,7 @@ export default function MachinePartsPanel({ api, user, machines, machine, onMach
           <tbody>{visible.map(r => <tr key={r.uid}><td>{r.date_utilisation || "—"}</td><td><b>{r.machine}</b><small>{r.designation}</small></td>
             <td><span className={"mp-src mp-" + String(r.source).toLowerCase()}>{r.source}</span></td><td>{r.wo || "—"}</td><td>{r.nom}</td><td>{r.reference || "—"}</td><td>{r.quantite}</td><td>{r.technicien || "—"}</td>{canDelete && <td><button type="button" className="dangerText" onClick={() => removeHistory(r)}>Supprimer</button></td>}</tr>)}</tbody></table>}
     </div>
-    {pages > 1 && <div className="mp-pager"><button type="button" disabled={page === 0} onClick={() => setPage(page - 1)}>‹</button><span>{page + 1} / {pages} · {filtered.length} lignes</span><button type="button" disabled={page >= pages - 1} onClick={() => setPage(page + 1)}>›</button></div>}
+    <Pager state={{ page: page + 1, pages, total: filtered.length, from: page * PAGE + 1, to: Math.min((page + 1) * PAGE, filtered.length), go: n => setPage(n - 1) }} />
     {form && <div className="modalBack"><form className="modal" onSubmit={addReferentiel}>
       <div className="modalHead"><h3>Ajouter une pièce au référentiel</h3><button type="button" className="iconButton" onClick={() => setForm(null)}>✕</button></div>
       <div className="formGrid">

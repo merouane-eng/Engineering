@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import {trackRows} from "../server/stockExcel.js";
 import {pageSlice,PER_PAGE} from "../client/src/stock/stockPaging.js";
 
-test("catalogue : 10 cartes et 20 lignes par page", () => {
-  assert.equal(PER_PAGE.cartes, 10);
+test("catalogue : 20 pièces par page, cartes ou liste", () => {
+  assert.equal(PER_PAGE.cartes, 20);
   assert.equal(PER_PAGE.liste, 20);
   const items = Array.from({length: 45}, (_, i) => i + 1);
   const p3 = pageSlice(items, 3, 20);
