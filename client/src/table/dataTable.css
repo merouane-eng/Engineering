@@ -2,7 +2,7 @@
    SOPHAL GMAO — Tableaux de données (18 déc 2026)
    Chargé après styles.css et apexShell.css : harmonise tous les tableaux
    « .tableWrap » (Liste des pannes, PM, Operating Time, Stock…) et la barre
-   « Afficher tout / Réduire » (RowLimit.jsx). Couleurs : jetons --apx-* seulement.
+   de pagination (Pager.jsx : 20 lignes, Précédent / Suivant). Couleurs : jetons --apx-* seulement.
    ========================================================================== */
 
 /* ---------- Conteneur ---------- */
@@ -13,10 +13,6 @@
   border-radius:var(--apx-radius,12px);
   box-shadow:var(--apx-shadow-sm);
 }
-/* Liste complète : le tableau défile dans son cadre, en-tête figé,
-   la barre « Réduire » reste visible juste au-dessus. */
-.tableWrap.rl-scroll{max-height:min(72vh,820px);overflow:auto;overscroll-behavior:contain}
-.tableWrap.rl-scroll::-webkit-scrollbar{width:9px}
 
 /* ---------- En-têtes ---------- */
 :root[data-theme] .tableWrap th,
@@ -78,40 +74,42 @@
 .tableWrap td select{height:32px;min-height:32px;border-radius:8px;font-size:12px}
 .tableWrap td select.bl-statusSelect{height:30px;min-height:30px;padding-top:0;padding-bottom:0;border-radius:999px}
 
-/* ---------- Barre Afficher tout / Réduire ---------- */
-.rl-bar{
-  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
-  margin:2px 0 8px;padding:8px 8px 8px 14px;
-  border:1px solid var(--apx-border);border-radius:10px;
+/* ---------- Pagination (Pager.jsx) ---------- */
+.pg-bar{
+  display:flex;align-items:center;justify-content:space-between;gap:10px 16px;flex-wrap:wrap;
+  margin:10px 0 18px;padding:8px 8px 8px 14px;
+  border:1px solid var(--apx-border);border-radius:var(--apx-radius,12px);
   background:var(--apx-surface);color:var(--apx-muted);
-  font-size:12.5px;box-shadow:var(--apx-shadow-sm);
+  font-family:var(--apx-font,Inter,"Segoe UI",Arial,sans-serif);font-size:13px;
 }
-.rl-bar.is-expanded{border-color:color-mix(in srgb,var(--apx-primary) 35%,var(--apx-border))}
-.rl-info{display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap}
-.rl-info svg{width:16px;height:16px;color:var(--apx-primary);margin-right:3px}
-.rl-info strong{color:var(--apx-text);font-weight:800;font-variant-numeric:tabular-nums}
-.rl-dot{opacity:.6}
-.rl-toggle{
-  display:inline-flex;align-items:center;gap:7px;
-  min-height:34px;padding:0 14px;border-radius:8px;
-  border:1px solid var(--apx-primary-solid);
-  background:var(--apx-primary-solid);color:var(--apx-on-primary,#fff);
-  font-size:12.5px;font-weight:700;cursor:pointer;
-  transition:background-color .15s,transform .15s;
+.pg-info strong{color:var(--apx-text);font-weight:750;font-variant-numeric:tabular-nums}
+.pg-nav{display:flex;align-items:center;gap:8px}
+.pg-nums{display:inline-flex;align-items:center;gap:4px}
+.pg-nums i{font-style:normal;padding:0 2px}
+.pg-of{display:none;white-space:nowrap;font-variant-numeric:tabular-nums}
+.pg-bar .pg-step,.pg-bar .pg-num{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  height:36px;min-height:36px;margin:0;border:1px solid var(--apx-border);border-radius:9px;
+  background:var(--apx-surface);color:var(--apx-text);
+  font:650 13px/1 var(--apx-font,Inter,"Segoe UI",Arial,sans-serif);cursor:pointer;
+  transition:background-color .15s,border-color .15s;
 }
-.rl-toggle:hover{background:var(--apx-primary-solid-hover,var(--apx-primary-solid))}
-.rl-toggle:active{transform:translateY(1px)}
-.rl-toggle:focus-visible{outline:2px solid var(--apx-focus,var(--apx-primary));outline-offset:2px}
-.rl-toggle svg{width:16px;height:16px}
-.rl-bar.is-expanded .rl-toggle{background:var(--apx-surface);color:var(--apx-primary);border-color:var(--apx-border)}
-.rl-bar.is-expanded .rl-toggle:hover{background:var(--apx-primary-soft)}
-.rl-count{
-  display:inline-grid;place-items:center;min-width:22px;height:20px;padding:0 6px;border-radius:999px;
-  background:color-mix(in srgb,var(--apx-on-primary,#fff) 22%,transparent);
-  font-size:11px;font-weight:800;font-variant-numeric:tabular-nums;
+.pg-bar .pg-step{padding:0 13px}
+.pg-bar .pg-step svg{width:16px;height:16px;color:var(--apx-primary)}
+.pg-bar .pg-num{min-width:36px;padding:0 8px;border-color:transparent;background:transparent;color:var(--apx-text-2);font-variant-numeric:tabular-nums}
+.pg-bar :is(.pg-step,.pg-num):hover:not(:disabled):not(.active){background:var(--apx-primary-soft);border-color:var(--apx-primary)}
+.pg-bar .pg-num.active{background:var(--apx-primary-solid);color:var(--apx-on-primary,#fff);cursor:default}
+.pg-bar .pg-step:disabled{opacity:.45;cursor:not-allowed}
+.pg-bar button:focus-visible{outline:2px solid var(--apx-focus,var(--apx-primary));outline-offset:2px}
+/* Dans une carte ou une fenêtre : barre sans cadre, alignée sur le contenu */
+:is(.modal,.mm-listPanel,.prj-card,.cc-panel,.cc-userTable,.ds-section,.pf-card,.sm-table,.aimi-card,.ms-tabBody,.stk-setCard,.stk-alertGroup,.stk-planList,.skm-preview,.ef-rhMovements) .pg-bar{
+  margin:0;padding:10px 12px;border-width:1px 0 0;border-radius:0;background:transparent;
 }
-/* Grilles de cartes (Machines, Effectif) */
-.mm-listPanel .rl-bar,.effectifMaster .rl-bar{margin-bottom:12px}
+/* Colonne étroite : seulement Précédent, page, Suivant */
+.stk-planList .pg-bar{justify-content:center;padding:8px 0 0}
+.stk-planList :is(.pg-nums,.pg-info,.pg-step span){display:none}
+.stk-planList .pg-of{display:inline}
+.tableWrap,.mm-grid,.ef-grid{scroll-margin-top:76px}
 
 /* ---------- Tablette / téléphone ---------- */
 @media (max-width:900px){
@@ -119,16 +117,17 @@
   .tableWrap td{font-size:12.5px;padding:9px 12px}
 }
 @media (max-width:640px){
-  .tableWrap.rl-scroll{max-height:70vh}
-  .rl-bar{padding:8px 8px 8px 12px;font-size:12px}
-  .rl-toggle{min-height:40px;flex:1 1 100%;justify-content:center}
+  .pg-bar{justify-content:center;padding:10px;font-size:12.5px}
+  .pg-nav{width:100%;justify-content:space-between}
+  .pg-nums{display:none}
+  .pg-of{display:inline}
+  .pg-bar .pg-step{height:42px;min-height:42px;padding:0 14px}
   .tableWrap td :is(button,a):not(.primary):not(.stk-link){min-height:36px}
 }
 @media (prefers-reduced-motion:reduce){
-  .tableWrap td,.rl-toggle,.tableWrap td :is(button,a){transition:none}
+  .tableWrap td,.pg-step,.pg-num,.tableWrap td :is(button,a){transition:none}
 }
 @media print{
-  .rl-bar{display:none}
-  .tableWrap.rl-scroll{max-height:none;overflow:visible}
+  .pg-bar{display:none}
   .tableWrap th{position:static}
 }

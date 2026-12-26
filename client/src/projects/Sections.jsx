@@ -1,5 +1,6 @@
 // Onglets « liste » d'un projet : jalons, budget, ressources, risques (+ matrice), problèmes, réunions,
 // réception / clôture, documents et historique. Chaque onglet charge ses données à son ouverture.
+import { Paged } from "../table/Pager.jsx";
 import { compressImage } from "../compressImage.js";
 import React, { useEffect, useMemo, useState } from "react";
 import { Plus, Pencil, Trash2, AlertTriangle, CheckCircle2, Upload, Download, Eye, Link2, FileText, History, Search, PackageOpen, ShieldCheck, Layers } from "lucide-react";
@@ -26,10 +27,10 @@ export function RecordSection({ api, ctx, project, people, section, title, icon:
     {topContent?.(rows || [])}
     {rows && summary && rows.length > 0 && summary(rows)}
     {!rows ? <div className="prj-skel" /> : !rows.length ? <Empty icon={Icon} title={emptyText || "Rien pour l'instant"} /> :
-      <div className="prj-tableWrap"><table className="prj-table"><thead><tr>{columns.map(c => <th key={c.key} className={c.num ? "num" : ""} style={c.width ? { width: c.width } : undefined}>{c.label}</th>)}{(canEdit || rowActions) && <th className="act" />}</tr></thead>
-        <tbody>{rows.map(r => <tr key={r.id} className={r._late ? "late" : ""}>{columns.map(c => <td key={c.key} className={c.num ? "num" : ""} data-label={c.label}>{c.render ? c.render(r, load) : r[c.key] ?? "—"}</td>)}
+      <Paged rows={rows}>{pageRows=><div className="prj-tableWrap"><table className="prj-table"><thead><tr>{columns.map(c => <th key={c.key} className={c.num ? "num" : ""} style={c.width ? { width: c.width } : undefined}>{c.label}</th>)}{(canEdit || rowActions) && <th className="act" />}</tr></thead>
+        <tbody>{pageRows.map(r => <tr key={r.id} className={r._late ? "late" : ""}>{columns.map(c => <td key={c.key} className={c.num ? "num" : ""} data-label={c.label}>{c.render ? c.render(r, load) : r[c.key] ?? "—"}</td>)}
           {(canEdit || rowActions) && <td className="act">{rowActions?.(r, load)}{canEdit && fields && <button type="button" className="prj-icon" onClick={() => setForm(r)} aria-label="Modifier"><Pencil /></button>}
-            {canEdit && <button type="button" className="prj-icon danger" onClick={() => remove(r)} aria-label="Supprimer"><Trash2 /></button>}</td>}</tr>)}</tbody></table></div>}
+            {canEdit && <button type="button" className="prj-icon danger" onClick={() => remove(r)} aria-label="Supprimer"><Trash2 /></button>}</td>}</tr>)}</tbody></table></div>}</Paged>}
     {form && <RecordForm api={api} ctx={ctx} project={project} section={section} title={title} fields={fields} row={form} onClose={() => setForm(null)} onSaved={saved} />}
     {confirmNode}
   </section>;
@@ -134,8 +135,8 @@ function StockImport({ api, project, onClose, onDone }) {
   return <Modal title="Reprendre des coûts de pièces du Stock" subtitle="Sorties valorisées des 12 derniers mois, pas encore comptées dans un projet." size="lg" onClose={onClose}
     footer={<><span className="prj-muted">{sel.length} sortie(s) · {money(total)}</span><button type="button" className="prj-btn" onClick={onClose}>Annuler</button><button type="button" className="prj-btn go" disabled={!sel.length || busy} onClick={go}>Ajouter au budget</button></>}>
     {error && <div className="prj-alert"><AlertTriangle />{error}</div>}
-    {!rows ? <div className="prj-skel" /> : !rows.length ? <Empty title="Aucune sortie de stock valorisée disponible" /> : <div className="prj-tableWrap"><table className="prj-table"><thead><tr><th /><th>Date</th><th>Pièce</th><th>Machine / WO</th><th className="num">Qté</th><th className="num">Montant</th></tr></thead>
-      <tbody>{rows.map(r => <tr key={r.id} onClick={() => setSel(s => s.includes(r.id) ? s.filter(x => x !== r.id) : [...s, r.id])}><td><input type="checkbox" checked={sel.includes(r.id)} readOnly aria-label="Sélectionner" /></td><td>{fmtDay(r.date)}</td><td>{r.piece}</td><td>{[r.machine, r.wo && "WO " + r.wo].filter(Boolean).join(" · ") || "—"}</td><td className="num">{r.quantite}</td><td className="num">{money(r.montant)}</td></tr>)}</tbody></table></div>}
+    {!rows ? <div className="prj-skel" /> : !rows.length ? <Empty title="Aucune sortie de stock valorisée disponible" /> : <Paged rows={rows}>{pageRows=><div className="prj-tableWrap"><table className="prj-table"><thead><tr><th /><th>Date</th><th>Pièce</th><th>Machine / WO</th><th className="num">Qté</th><th className="num">Montant</th></tr></thead>
+      <tbody>{pageRows.map(r => <tr key={r.id} onClick={() => setSel(s => s.includes(r.id) ? s.filter(x => x !== r.id) : [...s, r.id])}><td><input type="checkbox" checked={sel.includes(r.id)} readOnly aria-label="Sélectionner" /></td><td>{fmtDay(r.date)}</td><td>{r.piece}</td><td>{[r.machine, r.wo && "WO " + r.wo].filter(Boolean).join(" · ") || "—"}</td><td className="num">{r.quantite}</td><td className="num">{money(r.montant)}</td></tr>)}</tbody></table></div>}</Paged>}
   </Modal>;
 }
 

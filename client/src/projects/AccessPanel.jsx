@@ -1,5 +1,6 @@
 // Accès au module Gestion de projets : liste nominative tenue par les administrateurs.
 // Les droits sont enregistrés dans le système de droits existant (règles « personne »).
+import { Paged } from "../table/Pager.jsx";
 import React, { useEffect, useMemo, useState } from "react";
 import { ShieldCheck, UserPlus, Search, Trash2, ShieldAlert } from "lucide-react";
 import { Avatar, Empty, J, useConfirm } from "./ui.jsx";
@@ -57,9 +58,9 @@ export default function AccessPanel({ api, base = "/api/projets/acces", moduleNa
 
     <section className="prj-card flush">
       <h3 className="prj-accessTitle pad"><ShieldCheck /> Personnes autorisées <em>{data.membres.length}</em></h3>
-      {data.membres.length ? <div className="prj-tableWrap"><table className="prj-table"><thead><tr>
+      {data.membres.length ? <Paged rows={data.membres} unit="personne(s)">{pageRows=><div className="prj-tableWrap"><table className="prj-table"><thead><tr>
         <th>Personne</th><th>Poste</th><th>Service</th>{withRights && <><th className="ctr">Voir</th><th className="ctr">Créer</th><th className="ctr">Modifier</th></>}<th className="act" /></tr></thead>
-        <tbody>{data.membres.map(p => <tr key={p.id}>
+        <tbody>{pageRows.map(p => <tr key={p.id}>
           <td><span className="prj-accessName"><Avatar name={fullName(p)} /><strong>{fullName(p)}</strong></span></td>
           <td>{p.fonction || "—"}</td><td>{p.service || "—"}</td>
           {withRights && <>
@@ -68,7 +69,7 @@ export default function AccessPanel({ api, base = "/api/projets/acces", moduleNa
           <td className="ctr"><input type="checkbox" checked={p.edit} disabled={busy === p.id} aria-label={"Modifier pour " + fullName(p)} onChange={e => save(p, { view: true, create: p.create, edit: e.target.checked })} /></td>
           </>}
           <td className="act"><button type="button" className="prj-icon danger" disabled={busy === p.id} aria-label={"Retirer l'accès de " + fullName(p)} title="Retirer l'accès" onClick={() => remove(p)}><Trash2 /></button></td>
-        </tr>)}</tbody></table></div>
+        </tr>)}</tbody></table></div>}</Paged>
         : <Empty icon={ShieldCheck} title="Aucune personne autorisée">Seuls les administrateurs voient le module.</Empty>}
     </section>
 

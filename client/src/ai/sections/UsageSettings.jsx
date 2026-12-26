@@ -1,3 +1,4 @@
+import { Paged } from "../../table/Pager.jsx";
 import React, {useEffect, useState} from "react";
 import {ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip} from "recharts";
 import {Gauge, KeyRound, Save, Trash2, PlugZap, Settings2, Coins, ShieldCheck, Info} from "lucide-react";
@@ -28,9 +29,9 @@ function Usage(){
           <Tooltip {...CHART.tooltip} formatter={(v,k)=>k==="cout"?"$"+fmtNum(v,4):v}/><Bar dataKey="requetes" name={t("Requêtes","Requests")} fill={CHART.blue} isAnimationActive={false}/></BarChart></ResponsiveContainer>:<Empty>{t("Aucune requête IA pour le moment.","No AI request yet.")}</Empty>}
       </Card>
       <Card title={t("Historique des requêtes","Request history")}>
-        {d.historique.length?<div className="aimi-scroll short"><table className="aimi-table"><thead><tr><th>{t("Date","Date")}</th><th>Admin</th><th>{t("Opération","Operation")}</th><th>{t("Modèle","Model")}</th><th>Tokens</th><th>{t("Coût","Cost")}</th><th>{t("Statut","Status")}</th></tr></thead>
-          <tbody>{d.historique.map(r=><tr key={r.id}><td>{fmtDate(r.cree_le)}</td><td>{r.admin_nom||"—"}</td><td>{OPS[r.operation]||r.operation}</td><td className="muted">{r.modele||"—"}</td><td>{r.depuis_cache?t("cache","cache"):fmtNum(Number(r.tokens_entree||0)+Number(r.tokens_sortie||0),0)}</td><td>{r.cout_estime?"$"+fmtNum(r.cout_estime,4):"—"}</td>
-            <td><span className={"aimi-chip "+(r.statut==="ok"?"ok":"crit")} title={r.erreur||""}>{r.statut}</span></td></tr>)}</tbody></table></div>:<Empty>—</Empty>}
+        {d.historique.length?<Paged rows={d.historique}>{pageRows=><div className="aimi-scroll short"><table className="aimi-table"><thead><tr><th>{t("Date","Date")}</th><th>Admin</th><th>{t("Opération","Operation")}</th><th>{t("Modèle","Model")}</th><th>Tokens</th><th>{t("Coût","Cost")}</th><th>{t("Statut","Status")}</th></tr></thead>
+          <tbody>{pageRows.map(r=><tr key={r.id}><td>{fmtDate(r.cree_le)}</td><td>{r.admin_nom||"—"}</td><td>{OPS[r.operation]||r.operation}</td><td className="muted">{r.modele||"—"}</td><td>{r.depuis_cache?t("cache","cache"):fmtNum(Number(r.tokens_entree||0)+Number(r.tokens_sortie||0),0)}</td><td>{r.cout_estime?"$"+fmtNum(r.cout_estime,4):"—"}</td>
+            <td><span className={"aimi-chip "+(r.statut==="ok"?"ok":"crit")} title={r.erreur||""}>{r.statut}</span></td></tr>)}</tbody></table></div>}</Paged>:<Empty>—</Empty>}
       </Card>
     </div>
   </>;

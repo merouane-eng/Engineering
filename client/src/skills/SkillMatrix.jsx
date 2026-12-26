@@ -1,4 +1,6 @@
 // Module Skill matrix : machines et compétences par groupe et par unité, niveaux 0 à 4, export / import Excel.
+import ModuleHead, { HeadRing } from "../layout/ModuleHead.jsx";
+import { Paged } from "../table/Pager.jsx";
 import React,{useEffect,useMemo,useRef,useState} from "react";
 import {GraduationCap,Grid3x3,UserRound,Settings2,Search,Download,Upload,Cog,Sparkles,TriangleAlert,X,History,Check,Trash2,FileSpreadsheet,Users,Target,Award} from "lucide-react";
 import "./skills.css";
@@ -89,12 +91,8 @@ export default function SkillMatrix({api,user}){
   const unitsCount=u=>(data?.people||[]).filter(p=>p.units.includes(u)).length;
 
   return <div className="skm">
-    <section className="skm-hero">
-      <div className="skm-heroText"><span className="skm-eyebrow"><GraduationCap/> SOPHAL GMAO · SKILL MATRIX</span>
-        <h1>Matrice des compétences</h1>
-        <p>Qui sait intervenir sur quelle machine, avec quel niveau. Chaque groupe a ses propres machines et compétences, définies par l'administrateur.</p></div>
-      <div className="skm-heroRing"><Ring value={stats.pct} size={96} stroke={9} tone="light"/><span>Couverture<br/>{group?.label}{unite?" · "+unitName(unite):""}</span></div>
-    </section>
+    <ModuleHead module="skills" title="Matrice des compétences" subtitle="Qui sait intervenir sur quelle machine, avec quel niveau. Chaque groupe a ses propres machines et compétences.">
+      <HeadRing value={stats.pct} label={<>Couverture<br/>{group?.label}{unite?" · "+unitName(unite):""}</>}/></ModuleHead>
 
     <div className="skm-groups" role="tablist" aria-label="Groupe">{ctx.groups.map(g=>
       <button key={g.id} type="button" role="tab" aria-selected={g.id===groupe} className={g.id===groupe?"active":""} onClick={()=>setGroupe(g.id)}>
@@ -173,7 +171,7 @@ function Legend(){
 }
 
 function Matrix({elements,people,index,stats,canEdit,onCell,onPerson,onElement}){
-  return <div className="skm-matrixWrap" role="region" aria-label="Skill matrix" tabIndex={0}>
+  return <Paged rows={people} resetKey={people.map(p=>p.id).join()} unit="personne(s)">{pageRows=><div className="skm-matrixWrap" role="region" aria-label="Skill matrix" tabIndex={0}>
     <table className="skm-matrix">
       <thead><tr>
         <th className="skm-corner"><span>Personne</span><small>{people.length} pers. · {elements.length} éléments</small></th>
@@ -185,7 +183,7 @@ function Matrix({elements,people,index,stats,canEdit,onCell,onPerson,onElement})
           </button></th>;})}
         <th className="skm-totHead">Couverture</th>
       </tr></thead>
-      <tbody>{people.map(p=>{const s=stats.byPerson.get(p.id);return <tr key={p.id}>
+      <tbody>{pageRows.map(p=>{const s=stats.byPerson.get(p.id);return <tr key={p.id}>
         <th scope="row" className="skm-person"><button type="button" onClick={()=>onPerson(p)}>
           <span className="skm-avatar">{initials(p)}</span><span><strong>{fullName(p)}</strong><small>{p.fonction||p.matricule}{p.units.length?" · "+p.units.map(u=>unitName(u)).join(", "):""}</small></span></button></th>
         {elements.map(e=>{const ev=index.get(p.id+":"+e.id),st=cellStatus(e,p,ev?.niveau);
@@ -200,17 +198,17 @@ function Matrix({elements,people,index,stats,canEdit,onCell,onPerson,onElement})
           <strong>{s.qualified}</strong><small>/{s.applicable}</small></td>;})}
         <td className="skm-tot"><strong>{stats.pct==null?"—":stats.pct+"%"}</strong></td></tr></tfoot>
     </table>
-  </div>;
+  </div>}</Paged>;
 }
 
 function Cards({elements,people,index,stats,onPerson}){
-  return <div className="skm-cards">{people.map(p=>{const s=stats.byPerson.get(p.id);
+  return <Paged rows={people} resetKey={people.map(p=>p.id).join()} unit="personne(s)">{pageRows=><div className="skm-cards">{pageRows.map(p=>{const s=stats.byPerson.get(p.id);
     const list=elements.filter(e=>applies(e,p));
     return <button type="button" key={p.id} className="skm-card" onClick={()=>onPerson(p)}>
       <div className="skm-cardHead"><span className="skm-avatar lg">{initials(p)}</span><span><strong>{fullName(p)}</strong><small>{p.fonction||"—"} · {p.units.map(u=>unitName(u)).join(", ")}</small></span><Ring value={s?.pct} size={52} stroke={6}/></div>
       <div className="skm-cardBalls">{list.slice(0,24).map(e=>{const ev=index.get(p.id+":"+e.id);return <span key={e.id} title={e.code+" : "+(ev?levelLabel(ev.niveau):"non évalué")}><Ball level={ev?.niveau} status={cellStatus(e,p,ev?.niveau)} size={18}/></span>;})}{list.length>24&&<em>+{list.length-24}</em>}</div>
       <div className="skm-cardStats"><span className="ok">{s.qualified} qualifié{s.qualified>1?"s":""}</span><span className="bad">{s.gaps} écart{s.gaps>1?"s":""}</span><span>{s.applicable-s.evaluated} non évalué{s.applicable-s.evaluated>1?"s":""}</span></div>
-    </button>;})}</div>;
+    </button>;})}</div>}</Paged>;
 }
 
 function Drawer({title,subtitle,onClose,children,head}){
@@ -313,8 +311,8 @@ function ImportDialog({api,groupe,group,onClose,onDone}){
         <div className="skm-kpis small"><Kpi icon={Check} label="Changements" value={preview.changements} tone={preview.changements?"ok":""}/><Kpi icon={Award} label="Identiques" value={preview.identiques}/><Kpi icon={TriangleAlert} label="Erreurs" value={preview.nb_erreurs} tone={preview.nb_erreurs?"bad":"ok"}/></div>
         {preview.codes_inconnus?.length>0&&<p className="skm-meta">Colonnes ignorées (codes inconnus dans ce groupe) : {preview.codes_inconnus.join(", ")}</p>}
         {preview.erreurs?.length>0&&<ul className="skm-errors">{preview.erreurs.map((e,i)=><li key={i}>{e}</li>)}{preview.nb_erreurs>preview.erreurs.length&&<li>… et {preview.nb_erreurs-preview.erreurs.length} autre(s)</li>}</ul>}
-        {preview.apercu?.length>0&&<table className="skm-table"><thead><tr><th>Personne</th><th>Élément</th><th>Avant</th><th>Après</th></tr></thead>
-          <tbody>{preview.apercu.map((c,i)=><tr key={i}><td>{c.personne}</td><td>{c.code}</td><td>{c.ancien??"—"}</td><td><b>{c.niveau}</b></td></tr>)}</tbody></table>}
+        {preview.apercu?.length>0&&<Paged rows={preview.apercu} unit="changement(s)">{pageRows=><table className="skm-table"><thead><tr><th>Personne</th><th>Élément</th><th>Avant</th><th>Après</th></tr></thead>
+          <tbody>{pageRows.map((c,i)=><tr key={i}><td>{c.personne}</td><td>{c.code}</td><td>{c.ancien??"—"}</td><td><b>{c.niveau}</b></td></tr>)}</tbody></table>}</Paged>}
         {preview.changements>preview.apercu?.length&&<p className="skm-meta">… et {preview.changements-preview.apercu.length} autre(s) changement(s).</p>}
         {preview.nb_erreurs>0&&preview.changements>0&&<label className="skm-check"><input type="checkbox" checked={force} onChange={e=>setForce(e.target.checked)}/> Importer quand même les lignes valides</label>}
       </div>}

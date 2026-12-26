@@ -1,8 +1,9 @@
 // Catalogue des pièces de rechange, fiche pièce (stock, compatibilité machines, historique, QR).
+import { Pager, Paged } from "../table/Pager.jsx";
 import {champQuantite} from "./uniteMesure.js";
 import {modeCourant,modeLabel,modesFor} from "./modeAchat.js";
 import React,{useEffect,useMemo,useRef,useState} from "react";
-import {Search,Plus,Package,Pencil,QrCode,Printer,Download,Trash2,Link2,Wrench,MapPin,Users,ClipboardList,LayoutGrid,List,ChevronLeft,ChevronRight,ChevronsLeft,ChevronsRight,Check,PackagePlus} from "lucide-react";
+import {Search,Plus,Package,Pencil,QrCode,Printer,Download,Trash2,Link2,Wrench,MapPin,Users,ClipboardList,LayoutGrid,List,Check,PackagePlus} from "lucide-react";
 import {localisationName} from "../locationModel.js";
 import {UnitPicker} from "./UnitPicker.jsx";
 import {fmt,money,dateTime,matches,Modal,Badge,Notice,Field,ExcelTools,critLabel,CritOptions,CritPicker} from "./stockShared.jsx";
@@ -40,19 +41,6 @@ export function printPartLabels(list,ctx,size="small",options={}){
     qrFor:it=>qrCache.get(it.code)||partQrDataUrl(it.code)});
 }
 const TONE={Rupture:"bad","Sous le minimum":"warn",Disponible:"ok"};
-function Pager({info,total,onPage}){
-  if(total<=0)return null;
-  return <div className="stk-pager" role="group" aria-label="Pages du catalogue">
-    <span className="stk-pagerInfo">{info.from}–{info.to} sur {total}</span>
-    <div className="stk-pagerBtns">
-      <button type="button" className="stk-icon" disabled={info.page<=1} onClick={()=>onPage(1)} aria-label="Première page" title="Première page"><ChevronsLeft/></button>
-      <button type="button" className="stk-icon" disabled={info.page<=1} onClick={()=>onPage(info.page-1)} aria-label="Page précédente" title="Page précédente"><ChevronLeft/></button>
-      <span className="stk-pagerNum">Page <b>{info.page}</b> / {info.pages}</span>
-      <button type="button" className="stk-icon" disabled={info.page>=info.pages} onClick={()=>onPage(info.page+1)} aria-label="Page suivante" title="Page suivante"><ChevronRight/></button>
-      <button type="button" className="stk-icon" disabled={info.page>=info.pages} onClick={()=>onPage(info.pages)} aria-label="Dernière page" title="Dernière page"><ChevronsRight/></button>
-    </div>
-  </div>;
-}
 
 export function PartsCatalogue({api,ctx,pieces,reloadPieces,openPiece}){
   const [q,setQ]=useState(""),[cat,setCat]=useState(""),[crit,setCrit]=useState(""),[etat,setEtat]=useState(""),[actifs,setActifs]=useState("1"),[unit,setUnit]=useState(""),[mag,setMag]=useState(""),[orig,setOrig]=useState(""),[edit,setEdit]=useState(null),[msg,setMsg]=useState(null);
@@ -68,7 +56,6 @@ export function PartsCatalogue({api,ctx,pieces,reloadPieces,openPiece}){
     return x===y?0:x==="Sans catégorie"?1:y==="Sans catégorie"?-1:x.localeCompare(y);}):list,[list,grouped]);
   useEffect(()=>{setPage(1);},[q,cat,crit,etat,actifs,unit,mag,orig,grouped,view]);
   const info=pageSlice(ordered,page,PER_PAGE[view]),shown=info.items;
-  const goPage=n=>{setPage(n);document.querySelector(".stk-partsTop")?.scrollIntoView({block:"start",behavior:"smooth"});};
   const qr=usePartQrs(view==="cartes"?shown.map(p=>p.reference):[]);
   const groups=useMemo(()=>{if(!grouped)return [["",null,shown]];const m=new Map();
     for(const p of shown){const k=catKey(p);if(!m.has(k))m.set(k,[]);m.get(k).push(p);}
@@ -135,14 +122,13 @@ export function PartsCatalogue({api,ctx,pieces,reloadPieces,openPiece}){
     </details>
     <Notice message={msg} onClose={()=>setMsg(null)}/>
     {!list.length?<div className="stk-empty"><Package/>{pieces.length?"Aucune pièce pour ces filtres.":"Le catalogue est vide. Ajoutez la première pièce."}</div>:<>
-    <Pager info={info} total={list.length} onPage={goPage}/>
-    {groups.map(([key,label,items])=>{const gOn=items.every(p=>sel.has(p.id));return <div key={key||"all"} className="stk-partSection">
+    <div>{groups.map(([key,label,items])=>{const gOn=items.every(p=>sel.has(p.id));return <div key={key||"all"} className="stk-partSection">
       {label!=null&&<div className="stk-partSectionHead"><h3>{label}</h3><span>{items.length} pièce(s) sur cette page</span>
         <button type="button" className="stk-mini" onClick={()=>setMany(items,!gOn)}><QrCode/> {gOn?"Désélectionner":"Sélectionner"} ces pièces</button></div>}
       {view==="cartes"?<div className="stk-partGrid">{items.map(p=><PartCard key={p.id} p={p} ctx={ctx} qr={qr(p.reference)} selected={sel.has(p.id)} onToggle={()=>toggle(p.id)} onOpen={()=>openPiece(p.id)}/>)}</div>
         :<PartTable items={items} ctx={ctx} sel={sel} toggle={toggle} setMany={setMany} openPiece={openPiece}/>}
-    </div>;})}
-    <Pager info={info} total={list.length} onPage={goPage}/></>}
+    </div>;})}</div>
+    <Pager state={{...info,total:list.length,go:setPage}} unit="pièce(s)"/></>}
     {edit&&<PartForm api={api} ctx={ctx} initial={edit} onClose={()=>setEdit(null)} onDone={t=>{setEdit(null);setMsg(t);reloadPieces();}}/>}
   </section>;
 }
@@ -400,9 +386,9 @@ export function PartDetail({api,ctx,id,reference,onClose,reloadPieces,onNavigate
       <tbody>{p.stock.map(s=><tr key={s.magasin_id}><td><strong>{s.code}</strong><small>{s.nom}</small></td><td>{s.emplacements.map((e,i)=><span key={i} className="stk-chip">{e.code} · {fmt(e.qte)}</span>)}</td><td className="num strong">{fmt(s.disponible)}</td></tr>)}</tbody></table></div>
       :<div className="stk-empty">Aucun stock enregistré pour cette pièce.</div>)}
     {tab==="machines"&&<>
-      {p.machines.length?<div className="tableWrap stk-table"><table><thead><tr><th>Machine</th><th>Localisation</th><th className="num">Qté / machine</th><th>Critique</th><th className="num">Consommé</th><th/></tr></thead>
-        <tbody>{p.machines.map(l=><tr key={l.id}><td><strong>{l.machine_tag}</strong><small>{l.designation}</small></td><td>{l.unite}</td><td className="num">{fmt(l.quantite_par_machine)}</td><td>{l.critique?<span className="stk-badge bad">Critique</span>:"—"}</td><td className="num">{fmt(l.consommation)}</td>
-          <td>{ctx.droits.stock.edit&&<button type="button" className="stk-icon" aria-label="Retirer" onClick={()=>removeLink(l)}><Trash2/></button>}</td></tr>)}</tbody></table></div>
+      {p.machines.length?<Paged rows={p.machines} unit="machine(s)">{pageRows=><div className="tableWrap stk-table"><table><thead><tr><th>Machine</th><th>Localisation</th><th className="num">Qté / machine</th><th>Critique</th><th className="num">Consommé</th><th/></tr></thead>
+        <tbody>{pageRows.map(l=><tr key={l.id}><td><strong>{l.machine_tag}</strong><small>{l.designation}</small></td><td>{l.unite}</td><td className="num">{fmt(l.quantite_par_machine)}</td><td>{l.critique?<span className="stk-badge bad">Critique</span>:"—"}</td><td className="num">{fmt(l.consommation)}</td>
+          <td>{ctx.droits.stock.edit&&<button type="button" className="stk-icon" aria-label="Retirer" onClick={()=>removeLink(l)}><Trash2/></button>}</td></tr>)}</tbody></table></div>}</Paged>
         :<div className="stk-empty">Aucune machine compatible enregistrée.</div>}
       {ctx.droits.stock.edit&&<div className="stk-linkForm"><input list="stk-machines-detail" placeholder="TAG machine" value={link.machine_tag} onChange={e=>setLink({...link,machine_tag:e.target.value})}/>
         <datalist id="stk-machines-detail">{ctx.machines.map(m=><option key={m.tag} value={m.tag}>{m.designation}</option>)}</datalist>
@@ -410,9 +396,9 @@ export function PartDetail({api,ctx,id,reference,onClose,reloadPieces,onNavigate
         <label className="stk-check"><input type="checkbox" checked={link.critique} onChange={e=>setLink({...link,critique:e.target.checked})}/> Critique</label>
         <button type="button" className="primary" disabled={!link.machine_tag} onClick={addLink}><Link2/> Associer</button></div>}
     </>}
-    {tab==="historique"&&(p.mouvements.length?<div className="tableWrap stk-table"><table><thead><tr><th>Date</th><th>Type</th><th>Magasin</th><th className="num">Qté</th><th>Machine / WO / PM</th><th>Utilisateur</th></tr></thead>
-      <tbody>{p.mouvements.map(m=>{const res=m.type==="RESERVATION"||m.type==="LIBERATION";const q=res?m.variation_reservee:m.quantite;return <tr key={m.id}><td className="nowrap">{dateTime(m.cree_le)}</td><td><span className={"stk-type t-"+m.type}>{ctx.types[m.type]}</span>{m.mode_achat&&<small>{modeLabel(m.mode_achat,p.origine)}</small>}</td><td>{ctx.magasins.find(x=>x.id===m.magasin_id)?.code}</td>
-        <td className={"num strong "+(q>0?"pos":q<0?"neg":"")}>{q>0?"+":""}{fmt(q)}</td><td>{[m.machine_tag,m.wo&&"WO "+m.wo,m.pm_programmee_id&&"PM "+m.pm_programmee_id].filter(Boolean).join(" · ")}</td><td>{m.utilisateur_nom}</td></tr>;})}</tbody></table></div>
+    {tab==="historique"&&(p.mouvements.length?<Paged rows={p.mouvements} unit="mouvement(s)">{pageRows=><div className="tableWrap stk-table"><table><thead><tr><th>Date</th><th>Type</th><th>Magasin</th><th className="num">Qté</th><th>Machine / WO / PM</th><th>Utilisateur</th></tr></thead>
+      <tbody>{pageRows.map(m=>{const res=m.type==="RESERVATION"||m.type==="LIBERATION";const q=res?m.variation_reservee:m.quantite;return <tr key={m.id}><td className="nowrap">{dateTime(m.cree_le)}</td><td><span className={"stk-type t-"+m.type}>{ctx.types[m.type]}</span>{m.mode_achat&&<small>{modeLabel(m.mode_achat,p.origine)}</small>}</td><td>{ctx.magasins.find(x=>x.id===m.magasin_id)?.code}</td>
+        <td className={"num strong "+(q>0?"pos":q<0?"neg":"")}>{q>0?"+":""}{fmt(q)}</td><td>{[m.machine_tag,m.wo&&"WO "+m.wo,m.pm_programmee_id&&"PM "+m.pm_programmee_id].filter(Boolean).join(" · ")}</td><td>{m.utilisateur_nom}</td></tr>;})}</tbody></table></div>}</Paged>
       :<div className="stk-empty">Aucun mouvement.</div>)}
   </Modal>;
 }

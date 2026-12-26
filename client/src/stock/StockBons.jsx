@@ -1,4 +1,5 @@
 // Demandes de pièces avec bon de sortie : demande → approbation hiérarchique → validation et sortie magasinier.
+import { Paged } from "../table/Pager.jsx";
 import {champQuantite} from "./uniteMesure.js";
 import React,{useEffect,useMemo,useState} from "react";
 import {Plus,Search,Printer,Check,X,PackageMinus,FileText,Trash2,Ban,ClipboardList,UserCheck,Warehouse,Send} from "lucide-react";
@@ -55,14 +56,14 @@ export function StockBons({api,ctx,pieces,preset,onChange,reloadPieces}){
     </div>
     <Notice message={msg} onClose={()=>setMsg(null)}/>{err&&<Notice message={{err}}/>}
     {loading?<div className="stk-skel tall"/>:!list.length?<div className="stk-empty"><ClipboardList/>{view==="a_traiter"?"Rien à approuver ni à servir pour le moment.":"Aucune demande."}</div>:
-    <div className="stk-bonList">{list.map(b=><button type="button" key={b.id} className={"stk-bon "+(TONE[b.statut]||"")} onClick={()=>setOpen(b)}>
+    <Paged rows={list} resetKey={view+"|"+q} unit="demande(s)">{pageRows=><div className="stk-bonList">{pageRows.map(b=><button type="button" key={b.id} className={"stk-bon "+(TONE[b.statut]||"")} onClick={()=>setOpen(b)}>
       <div className="stk-bonMain"><span className="stk-code">{b.numero}</span><strong>{b.objet}</strong>
         <small>{b.demandeur_nom} · {localisationName(b.unite)} · {b.magasin_code}{b.machine_tag?" · "+b.machine_tag:""}</small></div>
       <div className="stk-bonLines">{b.lignes.slice(0,3).map(l=><span key={l.id} className="stk-chip">{l.reference} × {fmt(l.qte_approuvee??l.qte_demandee)}</span>)}{b.lignes.length>3&&<span className="stk-chip">+{b.lignes.length-3}</span>}</div>
       <div className="stk-bonSide"><span className={"stk-badge "+(TONE[b.statut]||"muted")}>{b.statut}</span>{b.retour&&<span className="stk-badge info">{b.retour}</span>}{b.priorite==="Urgente"&&<span className="stk-badge bad">Urgente</span>}
         <small>{dateTime(b.cree_le)}</small>
         {(b.droits.approuver||b.droits.servir)&&<em className="stk-bonTodo">{b.droits.approuver?"À approuver":"À servir"}</em>}</div>
-    </button>)}</div>}
+    </button>)}</div>}</Paged>}
     {open&&<BonDetail api={api} bon={open} onClose={()=>setOpen(null)} onDone={done}/>}
     {form&&<BonForm api={api} ctx={ctx} pieces={pieces} initial={form} onClose={()=>setForm(null)} onDone={b=>{setForm(null);setView("mes");done(b,"Demande "+b.numero+" envoyée pour approbation.");}}/>}
   </section>;

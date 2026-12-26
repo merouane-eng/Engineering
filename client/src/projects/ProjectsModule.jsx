@@ -1,8 +1,9 @@
 // Module Gestion de projets : tableau de bord, portefeuille, calendrier global, charge de l'équipe et fiches projet.
 // Chargement paresseux : chaque vue ne demande ses données qu'à l'ouverture (aucune interrogation périodique).
+import { Pager, Paged } from "../table/Pager.jsx";
 import React, { useEffect, useMemo, useState, Suspense } from "react";
 import { FolderKanban, LayoutDashboard, Briefcase, CalendarDays, Users, Plus, Search, RefreshCw, FileSpreadsheet, AlertTriangle, CheckCircle2,
-  PauseCircle, XCircle, Activity, Flag, Clock, Target, Wallet, LayoutGrid, List, ChevronLeft, ChevronRight, Timer, ShieldCheck } from "lucide-react";
+  PauseCircle, XCircle, Activity, Flag, Clock, Target, Wallet, LayoutGrid, List, Timer, ShieldCheck } from "lucide-react";
 import { ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ComposedChart, Line } from "recharts";
 import { PROJECT_CATEGORIES, PROJECT_STATUSES, PRIORITIES, labelOf, money, pct, fmtDay, CLOSED_PROJECT } from "./projectModel.js";
 import { Badge, Progress, Modal, Field, PersonSelect, PeoplePicker, Select, usePeople, personLabel, Avatar, useDebounced, Empty, download, J, useForm } from "./ui.jsx";
@@ -135,7 +136,7 @@ function Portfolio({ api, ctx, onOpen, onCreate }) {
   const [f, setF] = useState({ statut: "", categorie: "", priorite: "", tri: "recent", archive: false });
   const [page, setPage] = useState(0), [data, setData] = useState(null), [error, setError] = useState(""), [mode, setMode] = useState(() => localStorage.getItem("prj_view") || "cards");
   const people = usePeople(ctx);
-  const size = 24;
+  const size = 20;
   useEffect(() => { setPage(0); }, [dq, f]);
   useEffect(() => {
     let alive = true;
@@ -173,7 +174,7 @@ function Portfolio({ api, ctx, onOpen, onCreate }) {
             <td className="mono">{p.reference}</td><td><strong data-i18n-skip="">{p.titre}</strong></td><td>{labelOf(PROJECT_CATEGORIES, p.categorie)}</td><td>{personLabel(people, p.chef_projet_id)}</td>
             <td><Badge list={PROJECT_STATUSES} value={p.statut} />{p.delayed && <> <Badge tone="bad">Retard</Badge></>}</td><td><Badge list={PRIORITIES} value={p.priorite} /></td><td>{fmtDay(p.fin_prevue)}</td>
             <td><Progress value={p.avancement} slim /> <small>{Math.round(p.avancement)} %</small></td><td className="num">{money(p.budget_approuve ?? p.budget_estime)}</td><td className="num">{money(p.cout_reel)}</td></tr>)}</tbody></table></div>}
-    {data && data.total > size && <div className="prj-pager"><button type="button" className="prj-btn" disabled={!page} onClick={() => setPage(p => p - 1)}><ChevronLeft /></button><span>Page {page + 1} / {pages} · {data.total} projets</span><button type="button" className="prj-btn" disabled={page + 1 >= pages} onClick={() => setPage(p => p + 1)}><ChevronRight /></button></div>}
+    {data && <Pager state={{ page: page + 1, pages, total: data.total, from: page * size + 1, to: Math.min((page + 1) * size, data.total), go: n => setPage(n - 1) }} unit="projets" />}
   </div>;
 }
 
@@ -186,12 +187,12 @@ function Workload({ api, ctx }) {
   if (!data.items.length) return <Empty icon={Users} title="Aucune tâche assignée">La charge apparaît dès qu'une tâche de projet est confiée à une personne.</Empty>;
   const max = Math.max(...data.items.map(r => r.ouvertes), 1);
   return <section className="prj-card"><header><h3><Users /> Charge de l'équipe</h3><small>Tâches ouvertes de tous les projets · réalisations des 90 derniers jours</small></header>
-    <div className="prj-tableWrap"><table className="prj-table"><thead><tr><th>Personne</th><th style={{ width: "32%" }}>Tâches ouvertes</th><th className="num">En retard</th><th className="num">Critiques</th><th className="num">Heures estimées</th><th className="num">Projets</th><th className="num">Terminées 90 j</th><th className="num">À temps</th></tr></thead>
-      <tbody>{data.items.map(r => { const p = people.get(r.effectif_id); return <tr key={r.effectif_id}>
+    <Paged rows={data.items} unit="personne(s)">{pageRows=><div className="prj-tableWrap"><table className="prj-table"><thead><tr><th>Personne</th><th style={{ width: "32%" }}>Tâches ouvertes</th><th className="num">En retard</th><th className="num">Critiques</th><th className="num">Heures estimées</th><th className="num">Projets</th><th className="num">Terminées 90 j</th><th className="num">À temps</th></tr></thead>
+      <tbody>{pageRows.map(r => { const p = people.get(r.effectif_id); return <tr key={r.effectif_id}>
         <td><span className="prj-person"><Avatar name={p?.nom || "?"} />{p ? <span><strong>{p.nom}</strong><small>{p.fonction}</small></span> : <span className="prj-muted">Personne inactive</span>}</span></td>
         <td><span className="prj-load"><i style={{ width: r.ouvertes / max * 100 + "%" }} className={r.en_retard ? "bad" : r.ouvertes > 8 ? "warn" : ""} /><b>{r.ouvertes}</b></span></td>
         <td className={"num" + (r.en_retard ? " bad" : "")}>{r.en_retard}</td><td className="num">{r.critiques}</td><td className="num"><Timer className="ico" /> {Math.round(r.heures)} h</td><td className="num">{r.projets}</td>
-        <td className="num">{r.terminees_90j}</td><td className="num">{r.terminees_90j ? Math.round(r.a_temps_90j / r.terminees_90j * 100) + " %" : "—"}</td></tr>; })}</tbody></table></div></section>;
+        <td className="num">{r.terminees_90j}</td><td className="num">{r.terminees_90j ? Math.round(r.a_temps_90j / r.terminees_90j * 100) + " %" : "—"}</td></tr>; })}</tbody></table></div>}</Paged></section>;
 }
 
 export function ProjectForm({ ctx, api, project, onClose, onSaved }) {

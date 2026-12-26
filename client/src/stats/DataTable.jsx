@@ -1,4 +1,5 @@
 // Tableau détaillé : tri par colonne, recherche, pagination et export CSV.
+import { Pager } from "../table/Pager.jsx";
 import React,{useMemo,useState} from "react";
 import {ArrowDown,ArrowUp,ArrowUpDown,Download,Search} from "lucide-react";
 import {translateText} from "../i18nLookup.js";
@@ -17,7 +18,7 @@ export function downloadCSV(name,headers,rows){
  * @param {{columns:{key:string,label:string,type?:"number"|"text"|"date",digits?:number,render?:(row:any)=>any,csv?:(row:any)=>any}[],
  *   rows:any[],fileName:string,pageSize?:number,initialSort?:{key:string,dir:"asc"|"desc"},loading?:boolean,caption?:string}} props
  */
-export default function DataTable({columns,rows,fileName,pageSize=15,initialSort,loading,caption}){
+export default function DataTable({columns,rows,fileName,pageSize=20,initialSort,loading,caption}){
  const [query,setQuery]=useState(""),[sort,setSort]=useState(initialSort||{key:columns[0].key,dir:"asc"}),[page,setPage]=useState(0);
  const filtered=useMemo(()=>{
   const q=query.normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().trim();
@@ -48,7 +49,6 @@ export default function DataTable({columns,rows,fileName,pageSize=15,initialSort
      <tr><td colSpan={columns.length} className="sm-tableEmpty">Aucune ligne ne correspond à la sélection.</td></tr>}</tbody>
    </table>
   </div>
-  {pages>1&&<div className="sm-pager"><button type="button" onClick={()=>setPage(current-1)} disabled={current===0}>Précédent</button>
-   <span>Page {current+1} / {pages}</span><button type="button" onClick={()=>setPage(current+1)} disabled={current>=pages-1}>Suivant</button></div>}
+  <Pager state={{page:current+1,pages,total:filtered.length,from:current*pageSize+1,to:Math.min((current+1)*pageSize,filtered.length),go:n=>setPage(n-1)}}/>
  </div>;
 }

@@ -1,4 +1,5 @@
 // Configuration d'un groupe : l'administrateur décide quoi suivre (machines du référentiel ou compétences libres).
+import { Paged } from "../table/Pager.jsx";
 import React,{useMemo,useState} from "react";
 import {Cog,Sparkles,Plus,ArrowUp,ArrowDown,Pencil,Eye,EyeOff,Search,X,Check,Trash2} from "lucide-react";
 import {ELEMENT_TYPES,COMPETENCE_CATEGORIES,DEFAULT_REQUIRED,LEVELS,normKey} from "./skillModel.js";
@@ -38,9 +39,9 @@ export default function SkillConfig({api,groupe,group,data,reload,onToast,canDel
       <select value={type} onChange={e=>setType(e.target.value)} aria-label="Type"><option value="">Machines et compétences</option><option value="machine">Machines</option><option value="competence">Compétences</option></select>
     </div>
     {!elements.length?<div className="skm-empty"><Cog/>Aucun élément. Commencez par ajouter les machines critiques de chaque unité, puis les compétences transverses.</div>:
-    <div className="skm-tableWrap"><table className="skm-table config">
+    <Paged rows={list} resetKey={[q,unit,type].join("|")} unit="élément(s)">{pageRows=><div className="skm-tableWrap"><table className="skm-table config">
       <thead><tr><th>Ordre</th><th>Code</th><th>Libellé</th><th>Type</th><th>Unité</th><th>Catégorie</th><th>Requis</th><th>État</th><th></th></tr></thead>
-      <tbody>{list.map(e=><tr key={e.id} className={e.actif===false?"off":""}>
+      <tbody>{pageRows.map(e=><tr key={e.id} className={e.actif===false?"off":""}>
         <td className="nowrap"><button type="button" className="skm-icon" disabled={busy} onClick={()=>move(e,-1)} aria-label="Monter"><ArrowUp/></button><button type="button" className="skm-icon" disabled={busy} onClick={()=>move(e,1)} aria-label="Descendre"><ArrowDown/></button></td>
         <td><span className="skm-codeTag">{e.code}</span></td>
         <td><strong>{e.libelle}</strong>{e.machine_tag&&e.machine_tag!==e.code&&<small>TAG {e.machine_tag}</small>}</td>
@@ -51,7 +52,7 @@ export default function SkillConfig({api,groupe,group,data,reload,onToast,canDel
         <td className="nowrap"><button type="button" className="skm-icon" onClick={()=>setEditing(e)} aria-label="Modifier"><Pencil/></button>
           <button type="button" className="skm-icon" disabled={busy} onClick={()=>toggle(e)} aria-label={e.actif===false?"Réactiver":"Masquer"} title={e.actif===false?"Réactiver":"Masquer de la matrice (rien n'est supprimé)"}>{e.actif===false?<Eye/>:<EyeOff/>}</button>
           {canDelete&&<button type="button" className="skm-icon del" disabled={busy} onClick={()=>setRemoving(e)} aria-label="Supprimer" title="Retirer de la matrice"><Trash2/></button>}</td>
-      </tr>)}</tbody></table></div>}
+      </tr>)}</tbody></table></div>}</Paged>}
     {removing&&<Dialog title={"Supprimer « "+removing.code+" » ?"} onClose={()=>setRemoving(null)} footer={<><span className="skm-spacer"/>
       <button type="button" className="skm-btn" onClick={()=>setRemoving(null)}>Annuler</button>
       <button type="button" className="skm-btn del" disabled={busy} onClick={()=>run(()=>api("/api/skills/elements/"+removing.id,{method:"DELETE"}),removing.code+" supprimé.").then(()=>setRemoving(null))}><Trash2/> Supprimer</button></>}>

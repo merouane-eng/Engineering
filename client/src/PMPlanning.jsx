@@ -52,23 +52,6 @@ export default function PMPlanning({items=[],user,canRealize=false,onRealize,can
   const selectedStatus=selected?pmStatus(selected,today):"planned";
 
   return <section className="pmcal" aria-label="Planning mensuel de maintenance préventive">
-    <div className="pmcal-hero">
-      <div className="pmcal-heroMain">
-        <span className="pmcal-kicker"><CalendarCheck size={15}/> VUE OPÉRATIONNELLE · MAINTENANCE PLANIFIÉE</span>
-        <h2>Planning préventif</h2>
-        <p>Un mois, une vision complète. Chaque intervention apparaît automatiquement à sa date prévue.</p>
-        <div className="pmcal-heroStats">
-          <div><span>Interventions du mois</span><strong>{monthly.length}</strong></div>
-          <div><span>Réalisées</span><strong>{completed}</strong></div>
-          <div><span>En alerte</span><strong>{late}</strong></div>
-        </div>
-      </div>
-      <div className="pmcal-heroArt" aria-hidden="true">
-        <div className="pmcal-heroArtRing"><CalendarDays size={57}/></div>
-        <span className="pmcal-heroArtTag"><CheckCircle2 size={16}/> Pilotage en temps réel</span>
-      </div>
-    </div>
-
     <div className="pmcal-toolbar">
       <div className="pmcal-monthSwitch">
         <button type="button" title="Mois précédent" aria-label="Mois précédent" onClick={()=>setMonth(k=>moveMonth(k,-1))}><ChevronLeft size={19}/></button>

@@ -1,3 +1,4 @@
+import { Paged } from "../../table/Pager.jsx";
 import React, {useState} from "react";
 import {ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, ReferenceLine} from "recharts";
 import {Radar, AlertTriangle, Info, GitBranch, Save} from "lucide-react";
@@ -25,8 +26,8 @@ export default function Predictive({options,focus,go}){
     <ErrorBox error={error} onRetry={reload}/>
     {loading&&!data?<Loading/>:data&&<div className="aimi-split">
       <Card title={t("Équipements nécessitant une attention prioritaire","Equipment needing priority attention")} icon={Radar}>
-        {rows.length?<div className="aimi-scroll"><table className="aimi-table"><thead><tr><th>#</th><th>{t("Équipement","Equipment")}</th><th>{t("Niveau","Level")}</th><th>Score</th><th>{t("Facteur principal","Main factor")}</th></tr></thead>
-          <tbody>{rows.map((r,i)=><tr key={r.machine} className={"click "+(sel===r.machine?"sel":"")} onClick={()=>setSel(r.machine)}><td>{i+1}</td><td><b>{r.machine}</b><small>{r.designation} · {r.unite}{r.critique?" · ★":""}</small></td><td><Level value={r.niveau}/></td><td>{r.score??"—"}</td><td className="muted">{r.facteurs[0]?.label||"—"}</td></tr>)}</tbody></table></div>:<Empty>—</Empty>}
+        {rows.length?<Paged rows={rows}>{(pageRows,start)=><div className="aimi-scroll"><table className="aimi-table"><thead><tr><th>#</th><th>{t("Équipement","Equipment")}</th><th>{t("Niveau","Level")}</th><th>Score</th><th>{t("Facteur principal","Main factor")}</th></tr></thead>
+          <tbody>{pageRows.map((r,i)=><tr key={r.machine} className={"click "+(sel===r.machine?"sel":"")} onClick={()=>setSel(r.machine)}><td>{start+i+1}</td><td><b>{r.machine}</b><small>{r.designation} · {r.unite}{r.critique?" · ★":""}</small></td><td><Level value={r.niveau}/></td><td>{r.score??"—"}</td><td className="muted">{r.facteurs[0]?.label||"—"}</td></tr>)}</tbody></table></div>}</Paged>:<Empty>—</Empty>}
       </Card>
       <Card title={current?current.machine+" — "+current.designation:t("Détail du risque","Risk detail")}>
         {!current?<Empty>{t("Sélectionnez un équipement.","Select equipment.")}</Empty>:<div className="aimi-risk">

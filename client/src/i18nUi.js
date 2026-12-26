@@ -297,6 +297,7 @@ const SCREEN_PATTERNS = [
   [/^(\d+) demande\(s\) de pièces à traiter$/, n => n + " parts request(s) to process"],
   [/^Pièce ajoutée au référentiel de (.+)\.$/, v => "Part added to the reference list of " + v + "."],
   [/^Historique de la machine \((\d+)\)$/, n => "Machine history (" + n + ")"], [/^Référentiel de la machine \((\d+)\)$/, n => "Machine reference list (" + n + ")"],
+  [/^(\d+) \/ (\d+) (enregistrement|saisie)\(s\)$/, (a, b) => a + " / " + b + " record(s)"],
   [/^dernière fois (.+)$/, v => "last time " + v], [/^(\d+) fois$/, n => n + " times"],
   [/^(.+) ajoutée aux pièces compatibles\.$/, v => v + " added to the compatible parts."], [/^Retirer (.+) des pièces compatibles de (.+) \?$/, (a, b) => "Remove " + a + " from the compatible parts of " + b + "?"],
   [/^(\d+) pièce\(s\) compatible\(s\) proposées$/, n => n + " compatible part(s) suggested"], [/^PM planifiées — (.+)$/, v => "Scheduled PM — " + v],

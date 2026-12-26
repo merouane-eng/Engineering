@@ -44,8 +44,6 @@
 .machineParts2 .mp-pm{background:linear-gradient(135deg,var(--apx-primary-solid),var(--apx-primary-solid))}
 .machineParts2 .mp-import{background:linear-gradient(135deg,var(--apx-primary-solid),var(--apx-primary-solid))}
 .machineParts2 .mp-empty{padding:30px;text-align:center;color:var(--pp-muted);font-size:12px}
-.machineParts2 .mp-pager{display:flex;justify-content:flex-end;align-items:center;gap:10px;margin-top:9px;font-size:11px;color:var(--pp-muted)}
-.machineParts2 .mp-pager button{width:30px;height:30px;border:1px solid var(--pp-line);border-radius:8px;background:var(--pp-field);color:var(--pp-text);cursor:pointer}
 @media(max-width:600px){.machineParts2 .mp-filters,.machineParts2 .mp-filters label{width:100%}.machineParts2 .mp-filters select,.machineParts2 .mp-filters input{min-width:0;max-width:none;width:100%}}
 
 .mm-viewTabs{display:inline-flex;gap:4px;margin-bottom:14px;padding:4px;border-radius:12px;background:var(--skin-field,#f6f9fd);border:1px solid var(--skin-line,#dce5ef)}

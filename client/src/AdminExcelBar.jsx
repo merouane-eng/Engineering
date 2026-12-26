@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from "react";
-import {FileSpreadsheet,Upload,Download,FileDown,ShieldCheck,X,CheckCircle2,AlertTriangle} from "lucide-react";
+import {FileSpreadsheet,Upload,Download,FileDown,ShieldCheck,X,CheckCircle2,AlertTriangle,ChevronDown} from "lucide-react";
 
 const DATASETS=[
   {id:"machines",label:"Machines"},
@@ -33,6 +33,7 @@ export default function AdminExcelBar({module,onSuccess}){
   const [dataset,setDataset]=useState(FOR_MODULE[module]||"machines");
   const [busy,setBusy]=useState(""),[error,setError]=useState(""),[preview,setPreview]=useState(null),[report,setReport]=useState(null);
   const [importProgress,setImportProgress]=useState(0);
+  const [open,setOpen]=useState(false); // téléphone : outils repliés par défaut
   const [updateMachines,setUpdateMachines]=useState(false);
   const picker=useRef(null);
   useEffect(()=>{
@@ -103,10 +104,11 @@ export default function AdminExcelBar({module,onSuccess}){
       }
     }finally{setBusy("");}
   };
-  return <section className="adminExcel" aria-label="Gestion Excel administrateur">
+  return <section className={"adminExcel"+(open?" open":"")} aria-label="Gestion Excel administrateur">
     <div className="adminExcelTop">
       <span className="adminExcelBadge"><ShieldCheck size={15}/> ADMIN</span>
       <div className="adminExcelTitle"><FileSpreadsheet size={19}/><div><strong>Gestion Excel</strong><small>Import, export et modèle compatibles avec Engineering PC</small></div></div>
+      <button type="button" className="adminExcelFold" aria-expanded={open} aria-label="Afficher les outils Excel" onClick={()=>setOpen(v=>!v)}><ChevronDown size={18}/></button>
       <div className="adminExcelSelector"><label htmlFor="excelDataset">Module</label><select id="excelDataset" value={dataset} disabled={Boolean(busy)}
         onChange={e=>{setDataset(e.target.value);setUpdateMachines(false);setPreview(null);setReport(null);setError("");}}>
         {DATASETS.map(x=><option value={x.id} key={x.id}>{x.label}</option>)}

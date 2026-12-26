@@ -1,4 +1,5 @@
 // Fournisseurs : fiches (coordonnées, contact, délai, devise, NIF / RC, évaluation) et pièces fournies.
+import { Paged } from "../table/Pager.jsx";
 import React,{useEffect,useState} from "react";
 import {Search,Plus,Pencil,Truck,Phone,Mail,Globe,MapPin,Package,Star,Ban,RotateCcw,Trash2,Clock,User} from "lucide-react";
 import {matches,Modal,Badge,Notice,Field,ExcelTools,critLabel} from "./stockShared.jsx";
@@ -29,7 +30,7 @@ export function StockSuppliers({api,ctx,reloadCtx}){
     <Notice message={msg} onClose={()=>setMsg(null)}/>
     {rows&&rows.length>0&&<div className="stk-supSummary"><span><strong>{total.length}</strong> fournisseur(s) actif(s)</span><span><strong>{total.length-etr}</strong> local(aux)</span><span><strong>{etr}</strong> étranger(s)</span></div>}
     {!rows?<div className="stk-skel"/>:!list.length?<div className="stk-empty"><Truck/>{rows.length?"Aucun fournisseur ne correspond.":"Aucun fournisseur. Ajoutez vos fournisseurs locaux et étrangers pour les choisir dans le catalogue."}</div>:
-    <div className="stk-cards stk-supGrid">{list.map(f=><article key={f.id} className={"stk-card stk-supCard"+(f.actif===false?" off":"")}>
+    <Paged rows={list} resetKey={[q,orig,actifs].join("|")} unit="fournisseur(s)">{pageRows=><div className="stk-cards stk-supGrid">{pageRows.map(f=><article key={f.id} className={"stk-card stk-supCard"+(f.actif===false?" off":"")}>
       <header>{f.code&&<span className="stk-code">{f.code}</span>}<span className={"stk-badge "+(f.origine==="Étranger"?"info":"ok")}>{f.origine||"Origine ?"}</span>
         {f.actif===false&&<Badge value="Inactif"/>}{f.evaluation&&<span className="stk-stars" aria-label={f.evaluation+" sur 5"}>{[1,2,3,4,5].map(i=><Star key={i} className={i<=f.evaluation?"on":""}/>)}</span>}</header>
       <h3>{f.nom}</h3>
@@ -48,7 +49,7 @@ export function StockSuppliers({api,ctx,reloadCtx}){
         {canEdit&&<button type="button" className="stk-mini" onClick={()=>toggle(f)}>{f.actif===false?<><RotateCcw/> Réactiver</>:<><Ban/> Désactiver</>}</button>}
         {ctx.admin&&<button type="button" className="stk-mini danger" onClick={()=>remove(f)} aria-label={"Supprimer "+f.nom}><Trash2/></button>}
       </footer>
-    </article>)}</div>}
+    </article>)}</div>}</Paged>}
     {edit&&<SupplierForm api={api} initial={edit} onClose={()=>setEdit(null)} onDone={done}/>}
     {parts&&<SupplierParts api={api} supplier={parts} onClose={()=>setParts(null)}/>}
   </section>;
@@ -103,7 +104,7 @@ function SupplierParts({api,supplier,onClose}){
   return <Modal title={"Pièces fournies par "+supplier.nom} onClose={onClose}>
     {err&&<Notice message={{err}}/>}
     {!rows?<div className="stk-skel"/>:!rows.length?<div className="stk-empty"><Package/>Aucune pièce liée. Choisissez ce fournisseur dans le formulaire d'une pièce du catalogue.</div>:
-      <div className="tableWrap stk-table compact"><table><thead><tr><th>Référence</th><th>Désignation</th><th>Criticité</th><th>Origine</th></tr></thead>
-        <tbody>{rows.map(p=><tr key={p.id} className={p.actif===false?"off":""}><td><strong>{p.reference}</strong></td><td>{p.designation}</td><td>{critLabel(p.criticite)}</td><td>{p.origine||"—"}</td></tr>)}</tbody></table></div>}
+      <Paged rows={rows} unit="pièce(s)">{pageRows=><div className="tableWrap stk-table compact"><table><thead><tr><th>Référence</th><th>Désignation</th><th>Criticité</th><th>Origine</th></tr></thead>
+        <tbody>{pageRows.map(p=><tr key={p.id} className={p.actif===false?"off":""}><td><strong>{p.reference}</strong></td><td>{p.designation}</td><td>{critLabel(p.criticite)}</td><td>{p.origine||"—"}</td></tr>)}</tbody></table></div>}</Paged>}
   </Modal>;
 }

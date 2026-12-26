@@ -1,3 +1,4 @@
+import { Paged } from "../../table/Pager.jsx";
 import React, {useState} from "react";
 import {ResponsiveContainer, BarChart, Bar, XAxis, Tooltip} from "recharts";
 import {History, GitBranch, Save, TrendingUp, TrendingDown, Minus, X} from "lucide-react";
@@ -9,8 +10,8 @@ export function FailureHistoryModal({cluster,onClose}){
   return <div className="aimi-modal" role="dialog" aria-modal="true" onClick={e=>e.target===e.currentTarget&&onClose()}>
     <div className="aimi-modal-box wide">
       <header><History/><h3>{t("Historique des pannes","Failure history")} — {cluster.machine} · {cluster.type}</h3><button type="button" className="aimi-icon" onClick={onClose}><X/></button></header>
-      {loading?<Loading/>:<table className="aimi-table"><thead><tr><th>WO</th><th>Date</th><th>{t("Problème","Problem")}</th><th>{t("Action réalisée","Action taken")}</th><th>{t("Technicien","Technician")}</th><th>{t("Arrêt","Downtime")}</th><th/></tr></thead>
-        <tbody>{(data?.interventions||[]).map(p=><tr key={p.id}><td><b>{p.wo||"—"}</b></td><td>{fmtDate(p.date)}</td><td>{p.probleme}</td><td className="muted">{p.commentaire}</td><td>{p.technicien}</td><td>{p.downtime} min</td><td><button type="button" className="aimi-btn xs" onClick={()=>setSrc({id:p.id,type:"WO",wo:p.wo})}>VIEW SOURCE</button></td></tr>)}</tbody></table>}
+      {loading?<Loading/>:<Paged rows={(data?.interventions||[])}>{pageRows=><table className="aimi-table"><thead><tr><th>WO</th><th>Date</th><th>{t("Problème","Problem")}</th><th>{t("Action réalisée","Action taken")}</th><th>{t("Technicien","Technician")}</th><th>{t("Arrêt","Downtime")}</th><th/></tr></thead>
+        <tbody>{pageRows.map(p=><tr key={p.id}><td><b>{p.wo||"—"}</b></td><td>{fmtDate(p.date)}</td><td>{p.probleme}</td><td className="muted">{p.commentaire}</td><td>{p.technicien}</td><td>{p.downtime} min</td><td><button type="button" className="aimi-btn xs" onClick={()=>setSrc({id:p.id,type:"WO",wo:p.wo})}>VIEW SOURCE</button></td></tr>)}</tbody></table>}</Paged>}
       {src&&<SourceModal source={src} onClose={()=>setSrc(null)}/>}
     </div></div>;
 }

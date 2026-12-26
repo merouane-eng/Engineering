@@ -1,3 +1,4 @@
+import { Paged } from "./table/Pager.jsx";
 import React,{useEffect,useMemo,useRef,useState} from "react";
 import {SlidersHorizontal,Plus,Pencil,Trash2,RefreshCcw,Save,X,Search,ShieldCheck,Database,Download,Upload,AlertTriangle,CheckCircle2,Layers,ChevronRight} from "lucide-react";
 import "./desktopSettings.css";
@@ -125,9 +126,9 @@ export default function DesktopSettings(){
     <div className="ds-search"><Search size={16}/><input aria-label="Rechercher une référence" placeholder={"Rechercher dans "+label+"…"} value={query} onChange={e=>setQuery(e.target.value)}/></div>
     <button type="button" className="ds-primary" onClick={()=>openForm()}><Plus size={16}/> Ajouter</button>
    </div>
-   <div className="ds-tableWrap"><table>
+   <Paged rows={current} resetKey={tab+"|"+query} unit="référence(s)">{pageRows=><div className="ds-tableWrap"><table>
     <thead><tr><th>Valeur</th><th>Site</th><th>Utilisation</th><th>Actions</th></tr></thead>
-    <tbody>{current.length?current.map(r=><tr key={r.id}>
+    <tbody>{current.length?pageRows.map(r=><tr key={r.id}>
      <td><strong>{tab==="unite"?localisationLabel(r.valeur):r.valeur}</strong></td>
      <td>{tab==="unite"?(r.site||localisationSite(r.valeur)):"—"}</td>
      <td><span className={r.usage?"ds-usage used":"ds-usage"}>{r.usage||0} usage{r.usage===1?"":"s"}</span></td>
@@ -137,7 +138,7 @@ export default function DesktopSettings(){
        disabled={r.usage>0} onClick={()=>remove(r)}><Trash2 size={15}/></button>
      </div></td>
     </tr>):<tr><td colSpan={4} className="ds-empty">Aucune référence à afficher.</td></tr>}</tbody>
-   </table></div>
+   </table></div>}</Paged>
   </div>
   <div className="ds-section ds-backup">
    <div className="ds-heading"><div><h3><Database size={20}/> Sauvegarde / Restauration</h3>

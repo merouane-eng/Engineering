@@ -416,7 +416,6 @@
 .stk .stk-journalTools .stk-search{flex:1 1 240px;max-width:none}
 .stk .stk-journalTools select{flex:0 1 220px;height:40px}
 .stk .stk-journalList{list-style:none;margin:0;padding:0;display:grid;border:1px solid var(--apx-border);border-radius:10px;overflow:hidden}
-.stk .stk-journalList.rl-scroll{max-height:520px;overflow:auto}
 .stk .stk-journalList li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 14px;border-top:1px solid var(--apx-border)}
 .stk .stk-journalList li:first-child{border-top:0}
 .stk .stk-journalDot{width:9px;height:9px;border-radius:50%;background:var(--apx-muted)}

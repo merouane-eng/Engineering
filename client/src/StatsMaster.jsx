@@ -1,5 +1,6 @@
 // Module Statistiques — tableau de bord de pilotage maintenance (refonte déc. 2026).
 // Calculs : stats/statsModel.js · Graphiques : stats/charts.jsx · Tableaux : stats/DataTable.jsx
+import ModuleHead from "./layout/ModuleHead.jsx";
 import React,{useEffect,useMemo,useState} from "react";
 import {
  Activity,AlertCircle,BarChart3,CalendarClock,CalendarDays,Check,CheckCircle2,ChevronDown,ChartNoAxesCombined,
@@ -185,14 +186,8 @@ const scopeText=[selectedUnits.length?selectedUnits.map(u=>localisationName(u,{w
   return [...m.entries()].map(([name,value])=>({name,value})).sort((a,b)=>b.value-a.value).slice(0,10);},[sitePannes]);
 
  return <div className={"statsMaster "+(compact?"sm-compact":"")} data-stats-palette={palette}>
-  <section className="sm-hero sm-heroSlim">
-   <div className="sm-heroMain"><div className="sm-kicker"><span className="sm-liveDot"/> SOPHAL GMAO ANALYTICS <span className="sm-separator"/> COMMAND CENTER</div>
-    <h1>Intelligence <em>maintenance</em></h1>
-    <p>Fiabilité des machines critiques, pannes, préventif et équipes : comparez chaque période à la précédente.</p>
-    <div className="sm-heroPills"><span><Activity size={14}/> Données réelles</span><span><CalendarDays size={14}/> {dateLabel(today,language)}</span>
-     <span><ShieldCheck size={14}/> {data.scope.electricite?"Périmètre Électricité":"Périmètre autorisé"}</span></div></div>
-   <div className="sm-heroVisual" aria-hidden="true"><div className="sm-orbit sm-orbit1"/><div className="sm-orbit sm-orbit2"/><ChartNoAxesCombined size={84}/></div>
-  </section>
+  <ModuleHead module="stats" title="Statistiques" subtitle="Fiabilité des machines critiques, pannes, préventif et équipes : comparez chaque période à la précédente.">
+   <span className="modHead-tag"><ShieldCheck/> {data.scope.electricite?"Périmètre Électricité":"Périmètre autorisé"}</span></ModuleHead>
 
   <div className="sm-commandBar">
    <div className="sm-commandTitle"><span className="sm-commandIcon"><SlidersHorizontal size={19}/></span><div><strong>Configuration du rapport</strong><small>Filtres synchronisés pour tous les indicateurs</small></div></div>

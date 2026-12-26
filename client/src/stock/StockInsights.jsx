@@ -4,7 +4,7 @@ import {BellRing,FileSpreadsheet,Printer,Plus,Tags,Ruler,ScrollText,AlertTriangl
 import {fmt,dateTime,Badge,Notice,Field,download,critLabel} from "./stockShared.jsx";
 import {uiLocale} from "../projects/projectI18n.js";
 import {printStockReport} from "./stockReportPrint.js";
-import {useRowLimit,RowLimitBar} from "../table/RowLimit.jsx";
+import {Paged} from "../table/Pager.jsx";
 
 // Alertes : familles (urgent / à surveiller / optimisation), groupes par type repliables, 5 lignes puis « Afficher tout ».
 const ALERT_TYPES=[["rupture","Ruptures","urgent"],["minimum","Sous minimum","watch"],
@@ -43,15 +43,15 @@ export function Alerts({api,openPiece}){
         <button type="button" className="stk-alertGroupHead" aria-expanded={open} onClick={()=>flip(closed,setClosed,g.k)}>
           <span className="stk-famDot" aria-hidden="true"/><h4>{g.l}</h4><span className="stk-alertCount">{g.items.length}</span>
           <span className="stk-alertToggle">{open?<><ChevronUp/> Réduire</>:<><ChevronDown/> Afficher</>}</span></button>
-        {open&&<><div className="tableWrap stk-table stk-alertTable"><table>
+        {open&&<><Paged rows={shown} unit="alerte(s)">{pageRows=><div className="tableWrap stk-table stk-alertTable"><table>
           <thead><tr><th>Pièce</th><th>Détail</th><th className="num">Disponible</th><th className="num">Minimum</th><th>Criticité</th><th/></tr></thead>
-          <tbody>{shown.map((a,i)=><tr key={a.piece_id+"-"+i} className={"lvl"+a.niveau}>
+          <tbody>{pageRows.map((a,i)=><tr key={a.piece_id+"-"+i} className={"lvl"+a.niveau}>
             <td data-label="Pièce"><strong>{a.reference}</strong><small>{a.designation}</small></td>
             <td data-label="Détail">{a.label}</td>
             <td className="num" data-label="Disponible"><b className={Number(a.disponible)<=0?"bad":""}>{fmt(a.disponible)}</b></td>
             <td className="num" data-label="Minimum">{a.stock_min>0?fmt(a.stock_min):"—"}</td>
             <td data-label="Criticité"><span className={"stk-critTag crit-"+critLabel(a.criticite).toLowerCase()}>{critLabel(a.criticite)}</span></td>
-            <td className="stk-alertAct"><button type="button" className="stk-mini" onClick={()=>openPiece(a.piece_id)}>Ouvrir</button></td></tr>)}</tbody></table></div>
+            <td className="stk-alertAct"><button type="button" className="stk-mini" onClick={()=>openPiece(a.piece_id)}>Ouvrir</button></td></tr>)}</tbody></table></div>}</Paged>
           {g.items.length>GROUP_LIMIT&&<button type="button" className="stk-alertMore" onClick={()=>flip(full,setFull,g.k)}>
             {all?<><ChevronUp/> Réduire à {GROUP_LIMIT} lignes</>:<><ChevronDown/> Afficher tout ({g.items.length})</>}</button>}</>}
       </section>;})}</div>}
@@ -79,8 +79,8 @@ export function Reports({api}){
     {loading||!data?<div className="stk-skel tall"/>:<>
       <h3 className="stk-reportTitle">{data.titre}<small>SOPHAL GMAO · {new Date().toLocaleString(uiLocale())} · {data.lignes.length} ligne(s)</small></h3>
       {!data.lignes.length?<div className="stk-empty">Aucune donnée pour ce rapport.</div>:
-      <div className="tableWrap stk-table"><table><thead><tr>{data.colonnes.map(c=><th key={c}>{c}</th>)}</tr></thead>
-        <tbody>{data.lignes.slice(0,1500).map((r,i)=><tr key={i}>{r.map((c,j)=><td key={j} className={typeof c==="number"?"num":""}>{typeof c==="number"?fmt(c):c}</td>)}</tr>)}</tbody></table></div>}
+      <Paged rows={data.lignes} resetKey={type}>{pageRows=><div className="tableWrap stk-table"><table><thead><tr>{data.colonnes.map(c=><th key={c}>{c}</th>)}</tr></thead>
+        <tbody>{pageRows.map((r,i)=><tr key={i}>{r.map((c,j)=><td key={j} className={typeof c==="number"?"num":""}>{typeof c==="number"?fmt(c):c}</td>)}</tr>)}</tbody></table></div>}</Paged>}
     </>}
   </section>;
 }
@@ -107,7 +107,6 @@ export function StockSettings({api,ctx,reloadCtx,go}){
   const [cat,setCat]=useState(""),[unit,setUnit]=useState({code:"",libelle:""}),[msg,setMsg]=useState(null),[audit,setAudit]=useState(null),[aq,setAq]=useState(""),[af,setAf]=useState("");
   useEffect(()=>{if(ctx.droits.stock_magasins.edit)api("/api/stock/audit").then(setAudit).catch(()=>{});},[]);
   const auditRows=(audit||[]).filter(a=>(!af||auditFamille(a.action)===af)&&(!aq||(auditLabel(a.action)+" "+(a.utilisateur_nom||"")+" "+a.entite_id).toLowerCase().includes(aq.toLowerCase())));
-  const auditLimit=useRowLimit(auditRows);
   const post=async(path,body,ok,method="POST")=>{try{await api(path,{method,body:JSON.stringify(body)});setMsg({ok});reloadCtx();}catch(e){setMsg({err:e.message});}};
   const ok=t=>setMsg({ok:t}),ko=e=>setMsg({err:e});
   const tops=ctx.categories.filter(c=>!c.parent_id),subs=ctx.categories.filter(c=>c.parent_id);
@@ -147,11 +146,11 @@ export function StockSettings({api,ctx,reloadCtx,go}){
       {audit&&<article className="stk-setCard stk-journal"><div className="stk-setHead"><ScrollText/><div><h4>Journal des opérations sensibles</h4><small>{audit.length} opération(s) enregistrée(s)</small></div></div>
         <div className="stk-journalTools"><div className="stk-search"><Search/><input value={aq} onChange={e=>setAq(e.target.value)} placeholder="Action, utilisateur, n°…" aria-label="Chercher dans le journal"/></div>
           <select value={af} onChange={e=>setAf(e.target.value)} aria-label="Type d'opération"><option value="">Toutes les opérations</option>{["Catalogue","Demandes","Mouvements","Magasins","Fournisseurs","Paramètres"].map(f=><option key={f} value={f}>{f}</option>)}</select></div>
-        {!auditRows.length?<div className="stk-empty">Aucune opération.</div>:<><RowLimitBar state={auditLimit} unit="opération(s)"/>
-          <ol className={"stk-journalList"+(auditLimit.expanded?" rl-scroll":"")}>{auditLimit.visible.map(a=><li key={a.id}>
+        {!auditRows.length?<div className="stk-empty">Aucune opération.</div>:<Paged rows={auditRows} resetKey={aq+"|"+af} unit="opération(s)">{pageRows=>
+          <ol className="stk-journalList">{pageRows.map(a=><li key={a.id}>
             <span className={"stk-journalDot fam-"+auditFamille(a.action).toLowerCase()} aria-hidden="true"/>
             <div className="stk-journalMain"><strong>{auditLabel(a.action)}</strong><small>{(AUDIT_OBJETS[a.entite]||a.entite)+(a.entite_id?" n° "+a.entite_id:"")}</small></div>
-            <div className="stk-journalMeta"><span>{a.utilisateur_nom||"—"}</span><time>{dateTime(a.cree_le)}</time></div></li>)}</ol></>}
+            <div className="stk-journalMeta"><span>{a.utilisateur_nom||"—"}</span><time>{dateTime(a.cree_le)}</time></div></li>)}</ol>}</Paged>}
       </article>}
     </section>
   </section>;

@@ -1,4 +1,5 @@
 // Pièces du stock d'un work order, ouvert depuis la Liste des pannes : demandes, réservations, sorties et mouvements.
+import { Paged } from "../table/Pager.jsx";
 import React,{useEffect,useState} from "react";
 import {X,Boxes,Lock,PackageMinus,Undo2} from "lucide-react";
 import "./stock.css";
@@ -26,10 +27,10 @@ export default function WoStockPanel({api,panne,onClose}){
           <p className="stk-meta">L'approbation et la sortie se font dans Stock › Demandes de pièces.</p></>}
         {!ctx?<div className="stk-skel"/>:<Requests api={api} ctx={ctx} pieces={pieces} panneId={panne.id} locked={wo?.panne?.cloture} openPiece={()=>{}} onChange={()=>setKey(k=>k+1)}/>}
         {moves.length>0&&<><h4 className="stk-formTitle">Mouvements de stock du WO</h4>
-          <div className="tableWrap stk-table compact"><table><thead><tr><th>Date</th><th>Type</th><th>Pièce</th><th className="num">Quantité</th><th>Utilisateur</th></tr></thead>
-            <tbody>{moves.map(m=>{const r=m.type==="RESERVATION"||m.type==="LIBERATION";const q=r?Number(m.variation_reservee):Number(m.quantite);return <tr key={m.id}><td className="nowrap">{dateTime(m.cree_le)}</td>
+          <Paged rows={moves} unit="mouvement(s)">{pageRows=><div className="tableWrap stk-table compact"><table><thead><tr><th>Date</th><th>Type</th><th>Pièce</th><th className="num">Quantité</th><th>Utilisateur</th></tr></thead>
+            <tbody>{pageRows.map(m=>{const r=m.type==="RESERVATION"||m.type==="LIBERATION";const q=r?Number(m.variation_reservee):Number(m.quantite);return <tr key={m.id}><td className="nowrap">{dateTime(m.cree_le)}</td>
               <td><span className={"stk-type t-"+m.type}>{ctx?.types?.[m.type]||m.type}</span></td><td>{pm.get(m.piece_id)?.reference||m.piece_id}<small>{pm.get(m.piece_id)?.designation}</small></td>
-              <td className={"num strong "+(q>0?"pos":q<0?"neg":"")}>{q>0?"+":""}{fmt(q)}{r&&<small>réservé</small>}</td><td>{m.utilisateur_nom}</td></tr>;})}</tbody></table></div></>}
+              <td className={"num strong "+(q>0?"pos":q<0?"neg":"")}>{q>0?"+":""}{fmt(q)}{r&&<small>réservé</small>}</td><td>{m.utilisateur_nom}</td></tr>;})}</tbody></table></div>}</Paged></>}
         <p className="stk-meta"><Undo2/> Le WO n'est jamais clôturé par le stock. Les pièces sorties s'ajoutent à l'historique de la machine.</p>
       </div>
     </div>

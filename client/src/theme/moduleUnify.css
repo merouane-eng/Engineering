@@ -1,0 +1,128 @@
+/* ================================================================
+   Présentation commune de tous les modules (26 déc 2026)
+   Chargé en dernier. Même dessin partout pour : barre Gestion Excel,
+   cartes de chiffres, filtres, choix de localisation des statistiques.
+   Le bandeau est dans layout/moduleHead.css, la pagination dans
+   table/dataTable.css. Couleurs : jetons --apx-* seulement.
+   ================================================================ */
+
+/* ---------- Gestion Excel : une seule ligne sur ordinateur ---------- */
+:root[data-theme] .adminExcel{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-bottom:12px;padding:8px 10px 8px 14px;border-color:var(--apx-border);border-radius:12px;background:var(--apx-surface);box-shadow:none}
+:root[data-theme] .adminExcelTop{flex:1 1 auto;gap:8px 14px;min-width:0}
+:root[data-theme] .adminExcelTitle{flex:0 1 auto}
+:root[data-theme] .adminExcelTitle small{display:none}
+:root[data-theme] .adminExcelBadge{order:2;padding:4px 8px;font-size:10px;font-weight:750;letter-spacing:.04em}
+:root[data-theme] .adminExcelSelector{order:3}
+:root[data-theme] .adminExcelSelector label{font-size:12px;font-weight:600;color:var(--apx-muted)}
+:root[data-theme] .adminExcelSelector select{height:36px;font-size:13px;border-color:var(--apx-border);background:var(--apx-field);color:var(--apx-text)}
+:root[data-theme] .adminExcelActions{margin:0;padding:0;border:0;gap:8px}
+:root[data-theme] .adminExcelButton{min-height:36px;padding:0 12px;font-size:12.5px;font-weight:650}
+:root[data-theme] .adminExcelUpdateMode{order:9;font-size:12px!important;color:var(--apx-muted)}
+:root[data-theme] .adminExcelHint{order:5;flex:1 1 100%;margin:0;font-size:12px;color:var(--apx-muted)}
+:root[data-theme] .adminExcel>:is(.adminExcelPreview,.adminExcelErrors,.adminExcelReport){order:6;flex:1 1 100%;margin-top:4px}
+.adminExcelFold{display:none}
+@media(min-width:801px){
+  :root[data-theme] .adminExcelActions{display:contents}
+  :root[data-theme] .adminExcelUpdateMode{flex:1 1 100%;min-height:0;padding:0;margin:0 0 2px;line-height:1.3}
+  :root[data-theme] .adminExcelUpdateMode input{width:15px;height:15px;min-height:0;margin:0}
+}
+@media(max-width:800px){
+  /* Téléphone : repliée, un appui sur la flèche ouvre les outils */
+  :root[data-theme] .adminExcel{padding:4px 6px 4px 14px}
+  :root[data-theme] .adminExcelTop{flex:1 1 100%;flex-wrap:wrap}
+  :root[data-theme] .adminExcelTitle{flex:1 1 0}
+  .adminExcelFold{display:grid;place-items:center;order:2;width:44px;height:44px;border:0;border-radius:10px;background:transparent;color:var(--apx-muted);cursor:pointer}
+  .adminExcelFold:focus-visible{outline:2px solid var(--apx-focus,var(--apx-primary))}
+  .adminExcelFold svg{transition:transform .18s}
+  .adminExcel.open .adminExcelFold svg{transform:rotate(180deg)}
+  .adminExcel:not(.open) :is(.adminExcelSelector,.adminExcelHint,.adminExcelActions){display:none}
+  :root[data-theme] .adminExcel.open{padding-bottom:12px}
+  :root[data-theme] .adminExcelSelector{flex:1 1 100%;padding-right:8px}
+  :root[data-theme] .adminExcelSelector select{flex:1;max-width:none;height:44px}
+  :root[data-theme] .adminExcelActions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;padding-right:8px}
+  .adminExcel:not(.open) .adminExcelActions{display:none!important}
+  :root[data-theme] .adminExcelButton{min-height:44px;padding:0 6px}
+  :root[data-theme] .adminExcelActions>:is(.adminExcelUpdateMode,.adminExcelLoading){grid-column:1/-1}
+}
+
+/* ---------- Cartes de chiffres : icône à gauche, libellé, valeur, note ---------- */
+:root:root[data-theme][data-theme] :is(.bl-kpis,.mm-kpis,.ef-kpis,.cc-kpis){gap:12px}
+:root:root[data-theme][data-theme] :is(.bl-kpi,.mm-kpi,.ef-kpi,.cc-kpis article){
+  display:grid;grid-template-columns:36px minmax(0,1fr);column-gap:12px;row-gap:2px;align-content:start;align-items:start;
+  padding:14px 16px!important;border:1px solid var(--apx-border)!important;border-radius:14px;
+  background:var(--apx-surface)!important;box-shadow:var(--apx-shadow-sm);
+}
+:root:root[data-theme][data-theme] :is(.bl-kpiTop,.mm-kpiTop,.ef-kpiTop){display:contents}
+:root:root[data-theme][data-theme] :is(.bl-kpiIcon,.mm-kpiIcon,.ef-kpiIcon,.cc-kpiIcon){grid-column:1;grid-row:1/span 3;display:grid;place-items:center;width:36px;height:36px;margin:0;border-radius:10px}
+:root:root[data-theme][data-theme] :is(.bl-kpiTop>span:first-child,.mm-kpiLabel,.ef-kpiTag,.cc-kpis article>small){
+  grid-column:2;grid-row:1;margin:0;font-size:12.5px;font-weight:650;letter-spacing:0;text-transform:none;line-height:1.35;color:var(--apx-muted)!important;
+}
+:root:root[data-theme][data-theme] :is(.bl-kpi,.mm-kpi,.ef-kpi,.cc-kpis article)>strong{
+  grid-column:2;grid-row:2;margin:0;font-size:24px;line-height:1.2;font-weight:800;letter-spacing:-.3px;font-variant-numeric:tabular-nums;color:var(--apx-text)!important;
+}
+:root:root[data-theme][data-theme] :is(.bl-kpi>small,.ef-kpi>small,.mm-kpi>span:last-child,.cc-kpis article>em){
+  grid-column:2;grid-row:3;margin:0;font-size:12px;font-weight:500;font-style:normal;line-height:1.4;color:var(--apx-muted)!important;
+}
+:root[data-theme] .cc-kpiIcon.blue{color:var(--apx-primary);background:var(--apx-primary-soft)}
+:root[data-theme] .cc-kpiIcon.green{color:var(--apx-success-text);background:var(--apx-success-soft)}
+:root[data-theme] .cc-kpiIcon.red{color:var(--apx-danger-text);background:var(--apx-danger-soft)}
+@media(max-width:480px){
+  :root:root[data-theme][data-theme] :is(.bl-kpis,.mm-kpis,.ef-kpis,.cc-kpis){gap:9px}
+  :root:root[data-theme][data-theme] :is(.bl-kpi,.mm-kpi,.ef-kpi,.cc-kpis article){grid-template-columns:30px minmax(0,1fr);column-gap:9px;padding:12px!important}
+  :root:root[data-theme][data-theme] :is(.bl-kpiIcon,.mm-kpiIcon,.ef-kpiIcon,.cc-kpiIcon){width:30px;height:30px;border-radius:9px}
+  :root:root[data-theme][data-theme] :is(.bl-kpiIcon,.mm-kpiIcon,.ef-kpiIcon,.cc-kpiIcon) svg{width:16px;height:16px}
+  :root:root[data-theme][data-theme] :is(.bl-kpi,.mm-kpi,.ef-kpi,.cc-kpis article)>strong{font-size:20px}
+}
+
+/* ---------- Filtres : lignes remplies, recherche large ---------- */
+:root:root[data-theme][data-theme] :is(.bl-filters,.ef-toolbar,.mm-filters){
+  display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;
+  padding:14px;margin-bottom:0;border:1px solid var(--apx-border);border-radius:14px;background:var(--apx-surface);
+}
+:root[data-theme] .machineMaster .mm-filters{margin-bottom:14px!important}
+:root:root[data-theme][data-theme] :is(.bl-filter,.ef-filter,.mm-field){flex:1 1 175px}
+:root:root[data-theme][data-theme] :is(.bl-search,.ef-search,.mm-search){flex:2 1 260px;width:auto;min-width:0}
+:root:root[data-theme][data-theme] .bl-filterWide{flex-grow:1.6}
+:root:root[data-theme][data-theme] :is(.bl-filter,.ef-filter,.mm-field){min-width:0;gap:5px}
+:root:root[data-theme][data-theme] :is(.bl-filter,.ef-filter,.mm-field) label{font-size:12px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--apx-muted)!important}
+:root:root[data-theme][data-theme] :is(.bl-search,.ef-search){height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--apx-border)!important;background:var(--apx-field)!important}
+:root:root[data-theme][data-theme] :is(.bl-search,.ef-search):focus-within{border-color:var(--apx-primary)!important;box-shadow:0 0 0 3px var(--apx-primary-soft)}
+:root:root[data-theme][data-theme] :is(.bl-search,.ef-search) input{height:100%;min-height:0;padding:0;border:0;background:transparent;box-shadow:none;font-size:13.5px}
+:root:root[data-theme][data-theme] :is(.bl-filter,.ef-filter,.mm-field) :is(select,input){width:100%;height:40px;min-height:40px;border-radius:10px;font-size:13px;border:1px solid var(--apx-border)!important;background-color:var(--apx-field)!important;color:var(--apx-text)!important}
+:root:root[data-theme][data-theme] :is(.bl-reset,.ef-reset,.mm-reset){display:inline-flex;align-items:center;justify-content:center;gap:7px;height:40px;min-height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--apx-border)!important;background:var(--apx-surface-2)!important;color:var(--apx-text-2)!important;font-size:13px;font-weight:650}
+:root:root[data-theme][data-theme] :is(.bl-reset,.ef-reset,.mm-reset):hover{border-color:var(--apx-primary)!important;color:var(--apx-primary)!important}
+:root:root[data-theme][data-theme] .ef-add{height:40px;min-height:40px;border-radius:10px;justify-content:center}
+:root:root[data-theme][data-theme] :is(.bl-count,.ef-results){align-items:center;font-size:13px}
+@media(max-width:600px){
+  :root:root[data-theme][data-theme] :is(.bl-filters,.ef-toolbar,.mm-filters){display:grid;align-items:end;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:12px}
+  :root:root[data-theme][data-theme] :is(.bl-search,.ef-search,.mm-search,.bl-filterWide,.ef-add){grid-column:1/-1}
+  :root:root[data-theme][data-theme] :is(.bl-search,.ef-search,.bl-reset,.ef-reset,.mm-reset,.ef-add){height:44px;min-height:44px}
+  :root:root[data-theme][data-theme] :is(.bl-filter,.ef-filter,.mm-field) :is(select,input){height:44px;min-height:44px}
+}
+
+/* ---------- Titres et espacements ---------- */
+:root[data-theme] .machineMaster .mm-machineFoot{flex-wrap:wrap}
+:root:root[data-theme][data-theme] :is(.breakdownListMaster,.effectifMaster,.panneForm,.statsMaster,.skm)>.modHead{margin-bottom:0}
+:root[data-theme] .breakdownListMaster :is(.pm-validateBanner,.pm-viewSwitch){margin:0}
+:root[data-theme] .breakdownListMaster .pm-viewSwitch{align-self:flex-start}
+:root[data-theme] :is(.operationsActions,.mm-toolbar,.ef-toolbar) .primary{min-height:40px;font-size:13.5px;font-weight:700;border-radius:10px}
+:root[data-theme] .pmcal-overview small{font-size:12px}
+:root[data-theme] .breakdownListMaster .pg-bar{margin:-5px 0 0}
+:root[data-theme] .hm-hero{min-height:0;padding-block:24px;border-radius:16px}
+
+/* ---------- Statistiques : localisations sur deux colonnes ---------- */
+:root[data-theme] .sf-sites{grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr));gap:8px 22px}
+:root[data-theme] .sf-site{align-items:flex-start}
+:root[data-theme] .sf-siteName{flex:0 0 112px;margin-top:3px;padding:4px 0;background:transparent;text-align:left;font-size:12px;font-weight:650;letter-spacing:0;text-transform:none;white-space:normal}
+:root[data-theme] .sf-chips{gap:6px}
+:root[data-theme] .sf-locRow{grid-template-columns:1fr;gap:8px}
+:root[data-theme] .sf-locRow>.sf-label{margin:0}
+:root[data-theme] .sf-site:has(.sf-chip:nth-child(6)){grid-column:1/-1}
+:root[data-theme] .sf-chip{height:30px;padding:0 11px;font-weight:650}
+@media(max-width:800px){
+  :root[data-theme] .sf-site{flex-direction:row;align-items:center;gap:8px}
+  :root[data-theme] .sf-siteName{flex:0 0 84px;align-self:center;margin:0;padding:0;font-size:11.5px;line-height:1.25}
+  :root[data-theme] .sf-chips{flex:1;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:2px 14px 2px 0;-webkit-mask-image:linear-gradient(90deg,#000 92%,transparent);mask-image:linear-gradient(90deg,#000 92%,transparent)}
+  :root[data-theme] .sf-chips::-webkit-scrollbar{display:none}
+  :root[data-theme] .sf-chip{flex:none;height:36px}
+}

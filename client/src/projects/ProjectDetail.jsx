@@ -1,4 +1,5 @@
 // Fiche projet : en-tête, workflow, indicateurs (SPI, CPI…), onglets.
+import { Paged } from "../table/Pager.jsx";
 import React, { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Pencil, FileSpreadsheet, Printer, Archive, ArchiveRestore, Trash2, AlertTriangle, LayoutDashboard, ListChecks, GanttChart, CalendarDays, Flag, Users,
   Wallet, Boxes, ShieldAlert, Bug, FileText, MessagesSquare, ClipboardCheck, History, Plus, Search, LayoutGrid, Table2, Link2, X, Send, Check, CornerDownRight, Target } from "lucide-react";
@@ -159,13 +160,13 @@ function TasksView({ api, ctx, p, tasks, deps, people, today, R, onNew, onOpen, 
       <Select list={assigned} value={who} onChange={x => setWho(x || "")} empty="Tous les responsables" /><Select list={TASK_STATUSES} value={st} onChange={x => setSt(x || "")} empty="Tous statuts" />
       <label className="prj-check"><input type="checkbox" checked={showCancelled} onChange={e => setShowCancelled(e.target.checked)} /> Annulées</label></div>
     {!tasks.length ? <Empty icon={ListChecks} title="Aucune tâche" action={R.create && <button type="button" className="prj-btn go" onClick={() => onNew({})}><Plus /> Créer la première tâche</button>}>Découpez le projet en tâches et sous-tâches : l'avancement du projet est calculé à partir d'elles.</Empty>
-      : mode === "table" ? <div className="prj-tableWrap"><table className="prj-table"><thead><tr><th>Réf.</th><th>Tâche</th><th>Responsable</th><th>Début</th><th>Échéance</th><th>Priorité</th><th>Statut</th><th style={{ width: 150 }}>Avancement</th><th className="num">Poids</th><th className="num">Dépend de</th></tr></thead>
-        <tbody>{ordered.map(t => { const late = taskOverdue(t, today), d = deps.filter(x => x.tache_id === t.id).map(x => tasks.find(y => y.id === x.depend_de_id)?.reference).filter(Boolean);
+      : mode === "table" ? <Paged rows={ordered} resetKey={[q,who,st,showCancelled].join("|")} unit="tâche(s)">{pageRows=><div className="prj-tableWrap"><table className="prj-table"><thead><tr><th>Réf.</th><th>Tâche</th><th>Responsable</th><th>Début</th><th>Échéance</th><th>Priorité</th><th>Statut</th><th style={{ width: 150 }}>Avancement</th><th className="num">Poids</th><th className="num">Dépend de</th></tr></thead>
+        <tbody>{pageRows.map(t => { const late = taskOverdue(t, today), d = deps.filter(x => x.tache_id === t.id).map(x => tasks.find(y => y.id === x.depend_de_id)?.reference).filter(Boolean);
           return <tr key={t.id} className={(late ? "late " : "") + (t.parent_id ? "sub" : "")} onClick={() => onOpen(t)} tabIndex={0} onKeyDown={e => e.key === "Enter" && onOpen(t)}>
             <td className="mono">{t.reference}</td><td>{t.parent_id && <CornerDownRight className="ico" />}<strong data-i18n-skip="">{t.titre}</strong>{t.sous_taches ? <small className="prj-sub">{t.sous_taches} sous-tâche(s)</small> : null}</td>
             <td>{personLabel(people, t.responsable_id)}</td><td>{fmtDay(t.debut)}</td><td className={late ? "prj-late" : ""}>{fmtDay(t.echeance)}</td><td><Badge list={PRIORITIES} value={t.priorite} /></td>
             <td>{R.edit ? <select className={"prj-inlineSelect " + (TASK_STATUSES.find(s => s[0] === t.statut)?.[2] || "")} value={t.statut} onClick={e => e.stopPropagation()} onChange={e => onMove(t, { statut: e.target.value })} aria-label="Statut">{TASK_STATUSES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select> : <Badge list={TASK_STATUSES} value={t.statut} />}</td>
-            <td><Progress value={t.avancement} slim /> <small>{Math.round(t.avancement)} %</small></td><td className="num">{t.poids}</td><td className="num">{d.join(", ") || "—"}</td></tr>; })}</tbody></table></div>
+            <td><Progress value={t.avancement} slim /> <small>{Math.round(t.avancement)} %</small></td><td className="num">{t.poids}</td><td className="num">{d.join(", ") || "—"}</td></tr>; })}</tbody></table></div>}</Paged>
       : <div className="prj-kanban">{KANBAN.map(s => { const col = filtered.filter(t => t.statut === s);
         return <div key={s} className={"col " + (TASK_STATUSES.find(x => x[0] === s)?.[2] || "")} onDragOver={e => R.edit && e.preventDefault()} onDrop={e => { e.preventDefault(); const t = drag.current; drag.current = null; if (t && t.statut !== s) onMove(t, { statut: s }); }}>
           <header><span>{labelOf(TASK_STATUSES, s)}</span><em>{col.length}</em></header>
