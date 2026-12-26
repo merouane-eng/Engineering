@@ -8,6 +8,7 @@ import {
   Filter, TrendingUp, Trash2, Pencil, ScanLine, BarChart3, PieChart, Layers, MapPin, Boxes, RotateCcw, Sun, Moon, ShieldAlert, GraduationCap, Printer, Sparkles,
   ShieldCheck, Database, RefreshCw, AlertTriangle, CircleCheck, CircleX, Server, UsersRound, Bug, FolderKanban
 } from "lucide-react";
+import { SupabaseHealthPanel } from "./controlCenter/SupabaseHealthPanel.jsx";
 import "./theme/apex.css";
 import "./styles.css";
 import Effectif from "./EffectifRH.jsx";
@@ -1240,7 +1241,7 @@ function ControlCenter({user}) {
   const [data,setData]=useState(null),[loading,setLoading]=useState(true),[error,setError]=useState("");
   const [updatedAt,setUpdatedAt]=useState(null);
   const load=async()=>{setLoading(true);setError("");try{const result=await api("/api/admin/control-center");setData(result);setUpdatedAt(new Date());}catch(e){setError(e.message||"Chargement impossible.");}finally{setLoading(false);}};
-  useEffect(()=>{load();const timer=setInterval(load,60000);return()=>clearInterval(timer);},[]);
+  useEffect(()=>{load();const timer=setInterval(()=>{if(document.visibilityState==="visible")load();},60000);return()=>clearInterval(timer);},[]);
   const stamp=value=>value?new Date(value).toLocaleString(languageForUI(),{dateStyle:"short",timeStyle:"medium"}):"—";
   const [busy,setBusy]=useState(false);
   const removeEvents=async id=>{
@@ -1268,6 +1269,7 @@ function ControlCenter({user}) {
       <article><span className={"cc-kpiIcon "+(data?.database?.healthy?"green":"red")}><Database/></span><small>Supabase</small><strong>{data?(data.database.healthy?"Opérationnel":"Dégradé"):"—"}</strong><em>{data?data.database.tables_ok+"/"+data.database.tables_total+" contrôles OK":"Connexion base"}</em></article>
       <article><span className={"cc-kpiIcon "+(data?.errors?.unresolved_count?"red":"green")}><Bug/></span><small>Erreurs récentes</small><strong>{data?.errors?.unresolved_count??"—"}</strong><em>{data?.errors?.recent_count??"—"} événements</em></article>
     </div>
+    <SupabaseHealthPanel health={data?.health} loaded={Boolean(data)} bytes={bytes} stamp={stamp}/>
     <section className="cc-panel"><div className="cc-panelHead"><div><h2><Server size={18}/> État des services & tables</h2><p>Contrôle direct de l’accès Data API Supabase.</p></div><span className={"cc-statusPill "+(data?.database?.healthy?"ok":"bad")}>{data?.database?.healthy?"Tous les contrôles sont OK":data?"Anomalie détectée":"En attente"}</span></div>
       <div className="cc-tableGrid">{(data?.database?.tables||[]).map(table=><div className="cc-tableState" key={table.name}><span className={table.ok?"cc-check":"cc-fail"}>{table.ok?<CircleCheck size={17}/>:<CircleX size={17}/>}</span><span><strong>{table.name}</strong><small>{table.ok?"Réponse OK":"Accès ou requête en échec"}</small></span><em>{table.latency_ms} ms</em></div>)}</div>
     </section>
@@ -1284,7 +1286,7 @@ function ControlCenter({user}) {
       </div>
       <div className="cc-userTable"><div className="cc-userRow cc-capRow cc-userHeader"><span>Plus grosses tables</span><span>Lignes</span><span>Taille</span><span>Part de la base</span></div>
       {(cap.tables||[]).map(t=><div className="cc-userRow cc-capRow" key={t.name}><span><strong>{t.name}</strong></span><span>{Number(t.rows||0).toLocaleString(languageForUI())}</span><span>{bytes(t.bytes)}</span><span>{pct(t.bytes,cap.database_bytes)} %</span></div>)}</div>
-      {plan.pause_after_days&&<p className="cc-note">Forfait Free : le projet Supabase est mis en pause après {plan.pause_after_days} jours sans activité. Le trafic sortant (quota {bytes(plan.egress_bytes)}/mois) n’est visible que dans le tableau de bord Supabase.</p>}
+      {plan.pause_after_days&&<p className="cc-note">Forfait Free : le projet Supabase est mis en pause après {plan.pause_after_days} jours sans activité.</p>}
       </>}
     </section>
     <section className="cc-panel"><div className="cc-panelHead"><div><h2><UsersRound size={18}/> Activité des utilisateurs</h2><p>Un compte est en ligne si l’application envoie un signal récent.</p></div><span className="cc-count">{data?.users?.online??0} en ligne</span></div>
