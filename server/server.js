@@ -30,6 +30,7 @@ import {pmVisibility} from "../client/src/pmVisibility.js";
 import { createSettingsHandlers } from "./desktopSettings.js";
 import { registerCompanyRoutes } from "./companySettings.js";
 import { machineAllowedForEntry, postgrestInList } from "./operatingCritical.js";
+import { parseLines, planEntries } from "../client/src/operating/entryModel.js";
 import { registerAiRoutes } from "./ai/routes.js";
 import { createNeonDatabase } from "./neonDatabase.js";
 import { copyToNeon } from "./neonCopy.js";
@@ -1464,19 +1465,53 @@ app.put("/api/operating/critiques", requireAuth, async (req, res) => {
   } catch (error) { res.status(502).json({ error: `Enregistrement des machines critiques impossible: ${error.message}` }); }
 });
 
+// Machine autorisée pour un ajout Operating Time : null, ou { status, error }.
+async function operatingEntryRefusal(user, unit, machine) {
+  const allowed = await allowedUnitsForUser(user);
+  if (!allowed.includes(unit)) return { status: 403, error: "Localisation non autorisée" };
+  const [machineRows, critical, unitMachines] = await Promise.all([
+    supabaseRequest("machines", { query: `?select=tag,unite,actif,departement&tag=eq.${encodeURIComponent(machine)}&limit=1` }),
+    readCriticalTags(),
+    supabaseReadAll("machines", `?select=tag,unite&actif=eq.1&unite=eq.${encodeURIComponent(unit)}&order=id.asc`)
+  ]);
+  if (!machineRows[0] || machineRows[0].unite !== unit || Number(machineRows[0].actif) !== 1 || !machineInDepartment(user, machineRows[0])) return { status: 403, error: "Machine ou département non autorisé" };
+  if (!machineAllowedForEntry(machineRows[0], unitMachines, critical)) return { status: 403, error: "Cette machine n'est pas une machine critique de la localisation" };
+  return null;
+}
+
+// Plusieurs jours pour une même machine, enregistrés en une seule écriture (tout ou rien).
+app.post("/api/operating/lot", requireAuth, requirePermission("operating","create"), async (req, res) => {
+  try {
+    const unit = String(req.body?.unite || ""), machine = String(req.body?.machine || "");
+    if (!unit || !machine) return res.status(400).json({ error: "Localisation, machine et date sont obligatoires" });
+    const { lines, error } = parseLines(req.body.lignes);
+    if (error) return res.status(400).json({ error });
+    const refusal = await operatingEntryRefusal(req.user, unit, machine);
+    if (refusal) return res.status(refusal.status).json({ error: refusal.error });
+    const dates = lines.map(line => line.date_jour).sort(), tag = encodeURIComponent(machine);
+    const [existing, pannes] = await Promise.all([
+      supabaseRequest("operating_time", { query: `?select=uuid,date_jour,commentaire,date_creation&machine=eq.${tag}&date_jour=in.${encodeURIComponent(postgrestInList(dates))}` }),
+      supabaseReadAll("pannes", `?select=id,date_panne,downtime&machine=eq.${tag}&date_panne=gte.${dates[0]}&date_panne=lte.${dates.at(-1)}T99&order=id.asc`)
+    ]);
+    const plan = planEntries({
+      machine, lines, existing, pannes, now: localTimestamp(), uuid: () => crypto.randomUUID(),
+      operator: [req.user.nom, req.user.prenom].filter(Boolean).join(" ")
+    });
+    if (plan.error) return res.status(plan.status).json({ error: plan.error });
+    const saved = await supabaseRequest("operating_time", {
+      method: "POST", query: "?on_conflict=machine,date_jour&select=*",
+      prefer: "resolution=merge-duplicates,return=representation", body: plan.rows
+    });
+    return res.status(201).json({ lignes: saved });
+  } catch (error) { return res.status(502).json({ error: `Enregistrement Operating Time impossible: ${error.message}` }); }
+});
+
 app.post("/api/operating", requireAuth, requirePermission("operating","create"), async (req, res) => {
   try {
     const unit = String(req.body.unite || ""), machine = String(req.body.machine || ""), date = String(req.body.date_jour || "");
     if (!unit || !machine || !date) return res.status(400).json({ error: "Localisation, machine et date sont obligatoires" });
-    const allowed = await allowedUnitsForUser(req.user);
-    if (!allowed.includes(unit)) return res.status(403).json({ error: "Localisation non autorisée" });
-    const machineRows = await supabaseRequest("machines", { query: `?select=tag,unite,actif,departement&tag=eq.${encodeURIComponent(machine)}&limit=1` });
-    if (!machineRows[0] || machineRows[0].unite !== unit || Number(machineRows[0].actif) !== 1 || !machineInDepartment(req.user,machineRows[0])) return res.status(403).json({ error: "Machine ou département non autorisé" });
-    const [critical, unitMachines] = await Promise.all([
-      readCriticalTags(),
-      supabaseReadAll("machines", `?select=tag,unite&actif=eq.1&unite=eq.${encodeURIComponent(unit)}&order=id.asc`)
-    ]);
-    if (!machineAllowedForEntry(machineRows[0], unitMachines, critical)) return res.status(403).json({ error: "Cette machine n'est pas une machine critique de la localisation" });
+    const refusal = await operatingEntryRefusal(req.user, unit, machine);
+    if (refusal) return res.status(refusal.status).json({ error: refusal.error });
     const hours = Number(req.body.heures_marche);
     if (!Number.isFinite(hours) || hours < 0 || hours > 24) return res.status(400).json({ error: "Heures de marche invalides" });
     const failures = await supabaseRequest("pannes", { query: `?select=downtime&machine=eq.${encodeURIComponent(machine)}&date_panne=eq.${encodeURIComponent(date)}` });

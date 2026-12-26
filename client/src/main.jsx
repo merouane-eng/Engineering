@@ -27,6 +27,7 @@ import { installSaveConfirmation } from "./saveConfirm/saveConfirm.js";
 const MachineScan = React.lazy(() => import("./qr/MachineScan.jsx"));
 const QrScanner = React.lazy(() => import("./qr/QrScanner.jsx"));
 import MachineCombo from "./failure/MachineCombo.jsx";
+import OperatingEntry from "./operating/OperatingEntry.jsx";
 import CriticalMachines, { CriticalMachinesButton } from "./operating/CriticalMachines.jsx";
 import MachinePartsPanel from "./parts/MachinePartsPanel.jsx";
 import PmStockConsumption from "./stock/PmStockConsumption.jsx";
@@ -1120,18 +1121,16 @@ function OperatingTime({ user }) {
   const [filterMachine, setFilterMachine] = useState("");
   const [filterMonth, setFilterMonth] = useState("");
   const [editing, setEditing] = useState(null);
+  const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState({ unite: "", machine: "", date_jour: "", hours: 0, minutes: 0, commentaire: "" });
   const [error, setError] = useState("");
 
   const [criticalOpen, setCriticalOpen] = useState(false);
   const load = () => api("/api/modules/operating").then(setRows).catch(() => setRows([]));
-  const loadContext = (initial = false) => api("/api/operating/context").then(data => {
-    setContext(data);
-    if (initial) setDraft(current => ({ ...current, unite: data.units[0] || "" }));
-  }).catch(() => setContext({ units: [], machines: [], operator: "" }));
+  const loadContext = () => api("/api/operating/context").then(setContext).catch(() => setContext({ units: [], machines: [], operator: "" }));
   useEffect(() => {
     load();
-    loadContext(true);
+    loadContext();
   }, []);
 
   const machineUnits = new Map(context.machines.map(m => [m.tag, m.unite]));
@@ -1156,8 +1155,6 @@ function OperatingTime({ user }) {
   const availability = running + stopped > 0 ? (Math.round(running / (running + stopped) * 1000) / 10).toLocaleString(languageForUI()) + " %" : "—";
   const hours = n => n.toLocaleString(languageForUI(),{maximumFractionDigits:1})+" h";
   const resetFilters = () => {setQuery("");setFilterUnit("");setFilterMachine("");setFilterMonth("");};
-  const entryMachines = editing?.id ? context.machines : (context.entryMachines || context.machines);
-  const unitMachines = entryMachines.filter(machine => !draft.unite || machine.unite === draft.unite);
   const save = async event => {
     event.preventEvent?.();
     event.preventDefault();
@@ -1165,28 +1162,18 @@ function OperatingTime({ user }) {
     try {
       const hours = Number(draft.hours || 0);
       const minutes = Number(draft.minutes || 0);
-      await api(editing?.id?"/api/operating/"+editing.id:"/api/operating", {
-        method: editing?.id?"PUT":"POST",
+      await api("/api/operating/"+editing.id, {
+        method: "PUT",
         body: JSON.stringify({
-          unite: draft.unite,
-          machine: draft.machine,
-          date_jour: draft.date_jour,
           heures_marche: hours + minutes / 60,
-          commentaire: draft.commentaire,
-          saisi_par: context.operator
+          commentaire: draft.commentaire
         })
       });
       setEditing(null);
-      setDraft({ unite: context.units[0] || "", machine: "", date_jour: "", hours: 0, minutes: 0, commentaire: "" });
       load();
     } catch (err) { setError(err.message); }
   };
 
-  const openEditor = () => {
-    setError("");
-    setDraft({ unite: context.units[0] || "", machine: "", date_jour: "", hours: 0, minutes: 0, commentaire: "" });
-    setEditing(true);
-  };
   const editEntry=row=>{
     const total=Math.max(0,Number(row.heures_marche||0));
     const hours=Math.floor(total),minutes=Math.round((total-hours)*60);
@@ -1212,7 +1199,7 @@ function OperatingTime({ user }) {
       <button className="bl-reset" onClick={resetFilters}><RotateCcw /> Réinitialiser</button>
     </section>
     <div className="bl-count"><span><strong>{filtered.length}</strong> saisie(s) sur {rows.length}</span><span>Indicateurs calculés sur la sélection</span></div>
-    <div className="operationsActions">{isAdmin(user)&&<CriticalMachinesButton count={criticalCount} onClick={()=>setCriticalOpen(true)} />}{permissionAllowed(user,"operating","create")&&<button className="primary" onClick={openEditor}><Plus /> Ajouter Operating Time</button>}</div>
+    <div className="operationsActions">{isAdmin(user)&&<CriticalMachinesButton count={criticalCount} onClick={()=>setCriticalOpen(true)} />}{permissionAllowed(user,"operating","create")&&<button className="primary" onClick={()=>{setError("");setAdding(true);}}><Plus /> Ajouter Operating Time</button>}</div>
     <RowLimitBar state={opLimit} unit="saisie(s)"/>
     <div className={"tableWrap"+(opLimit.expanded?" rl-scroll":"")}>
       <table><thead><tr><th>Date</th><th>Machine</th><th>Marche</th><th>Arrêt</th><th>Commentaire</th><th>Saisi par</th><th /></tr></thead>
@@ -1221,12 +1208,13 @@ function OperatingTime({ user }) {
       {!filtered.length && <div className="empty">Aucune saisie Operating Time</div>}
     </div>
     {criticalOpen && <CriticalMachines api={api} onClose={()=>setCriticalOpen(false)} onSaved={()=>loadContext()} />}
+    {adding && <OperatingEntry api={api} context={context} rows={rows} onClose={()=>setAdding(false)} onSaved={()=>{setAdding(false);load();}} onRefresh={load} />}
     {editing && <div className="modalBack"><form className="modal" onSubmit={save}>
-      <div className="modalHead"><h3>{editing?.id?"Modifier Operating Time":"Ajouter Operating Time"}</h3><button type="button" className="iconButton" onClick={() => setEditing(null)}><X /></button></div>
+      <div className="modalHead"><h3>Modifier Operating Time</h3><button type="button" className="iconButton" onClick={() => setEditing(null)}><X /></button></div>
       <div className="formGrid">
-        <label>Localisation<select required disabled={Boolean(editing?.id)} value={draft.unite} onChange={e => setDraft({ ...draft, unite: e.target.value, machine: "" })}><option value="">Sélectionner...</option><LocalisationOptions codes={context.units}/></select></label>
-        <label>Machine<select required disabled={Boolean(editing?.id)} value={draft.machine} onChange={e => setDraft({ ...draft, machine: e.target.value })}><option value="">Sélectionner...</option>{unitMachines.map(machine => <option key={machine.tag} value={machine.tag}>{machine.tag} — {machine.designation || ""}</option>)}</select>{!editing?.id&&draft.unite&&(context.criticalUnits||[]).includes(draft.unite)&&<small className="criticalFieldHint">Machines critiques uniquement</small>}</label>
-        <label>Date<input required type="date" disabled={Boolean(editing?.id)} value={draft.date_jour} onChange={e => setDraft({ ...draft, date_jour: e.target.value })} /></label>
+        <label>Localisation<select disabled value={draft.unite}><option value="">—</option><LocalisationOptions codes={[draft.unite].filter(Boolean)}/></select></label>
+        <label>Machine<input disabled data-i18n-skip="" value={machineLabel(draft.machine)} /></label>
+        <label>Date<input type="date" disabled value={draft.date_jour} /></label>
         <label>Heures<input required type="number" min="0" max="24" value={draft.hours} onChange={e => setDraft({ ...draft, hours: e.target.value })} /></label>
         <label>Minutes<input required type="number" min="0" max="59" value={draft.minutes} onChange={e => setDraft({ ...draft, minutes: e.target.value })} /></label>
         <label>Nom / Saisi par<input value={context.operator} disabled /></label>
