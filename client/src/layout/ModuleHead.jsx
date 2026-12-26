@@ -1,12 +1,12 @@
 import React from "react";
 import {
-  Activity, CalendarClock, ClipboardList, ClipboardPlus, Gauge, GraduationCap, Settings, ShieldCheck, Users, Wrench
+  Activity, CalendarClock, ClipboardList, ClipboardPlus, Factory, Gauge, GraduationCap, Settings, ShieldCheck, Users, Wrench
 } from "lucide-react";
 import "./moduleHead.css";
 
 // Même icône et même couleur que l'entrée du menu (jetons --apx-mod-hi-*).
 const ICONS = {
-  machines: Wrench, effectif: Users, saisie: ClipboardPlus, liste: ClipboardList, pm: CalendarClock, operating: Gauge,
+  machines: Wrench, effectif: Users, saisie: ClipboardPlus, liste: ClipboardList, pm: CalendarClock, operating: Gauge, production: Factory,
   stats: Activity, skills: GraduationCap, "control-center": ShieldCheck, parametres: Settings
 };
 

@@ -32,6 +32,7 @@ import { registerCompanyRoutes } from "./companySettings.js";
 import { machineAllowedForEntry, postgrestInList } from "./operatingCritical.js";
 import { parseLines, planEntries } from "../client/src/operating/entryModel.js";
 import { registerAiRoutes } from "./ai/routes.js";
+import { registerProductionRoutes, canUseProduction } from "./production.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -147,7 +148,11 @@ const remoteResources = new Map([
   ["prj_historique", "GET POST"],
   ["prj_checklist", "GET POST PATCH DELETE"],
   ["prj_etapes", "GET"],
-  ["prj_v_synthese", "GET"]
+  ["prj_v_synthese", "GET"],
+  // Production (TRS) : accès Admin/Admin2 vérifié dans server/production.js.
+  ["prd_saisies", "GET POST PATCH DELETE"],
+  ["prd_cadences", "GET POST PATCH DELETE"],
+  ["prd_parametres", "GET PATCH"]
 ]);
 
 // Stockage Supabase : buckets privés « projets » et « pieces », par URL signées de courte durée.
@@ -1261,7 +1266,7 @@ app.post("/api/auth/logout", requireAuth, (req, res) => {
   res.json({ ok: true });
 });
 
-app.get("/api/me", requireAuth, (req, res) => res.json(req.user));
+app.get("/api/me", requireAuth, (req, res) => res.json({...req.user,production:canUseProduction(req.user)}));
 
 app.get("/api/saisie/context", requireAuth, requireModule("saisie"), async (req, res) => {
   try {
@@ -2703,6 +2708,7 @@ const projects=registerProjectRoutes(app,{requireAuth,accessManager,supabaseRequ
     return [...byKey.values()];}});
 accessManager.register(app,requireAuth);
 registerAiRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll,scope:{allowedUnitsForUser,visibleMachineRows,panneInDepartment,permissionAllowed,isLead}});
+registerProductionRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll,readCriticalTags});
 const desktopSettings=createSettingsHandlers({supabaseRequest,remoteEffectifWithUnits});
 desktopSettings.register(app,requireAuth);
 registerCompanyRoutes(app,{requireAuth,requireModule,supabaseRequest,remoteModuleRows,userName:userFullName});

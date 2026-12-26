@@ -34,6 +34,7 @@ body { background: var(--apx-bg); color: var(--apx-text); -webkit-font-smoothing
 .sidebar nav button.module-liste      { --mc: #f58a8a; --mc2: #d24f55; }
 .sidebar nav button.module-pm         { --mc: #5fd49b; --mc2: #22a26a; }
 .sidebar nav button.module-operating  { --mc: #ecc95f; --mc2: #c79a1c; }
+.sidebar nav button.module-production { --mc: #b5d66b; --mc2: #7fa32e; }
 .sidebar nav button.module-stats      { --mc: #63c3f2; --mc2: #2a8fc7; }
 .sidebar nav button.module-stock      { --mc: #c29af5; --mc2: #8b5bd6; }
 .sidebar nav button.module-skills     { --mc: #f39bc0; --mc2: #cf5d8d; }
