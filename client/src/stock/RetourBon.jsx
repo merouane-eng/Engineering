@@ -56,7 +56,3 @@ export function RetourBon({api,pieceId,bon,qtes,onBon,onQtes}){
 export function MotifsRetour({onPick}){
   return <div className="stk-motifs" role="group" aria-label="Motifs courants">{MOTIFS.map(m=><button type="button" key={m} onClick={e=>onPick(e.currentTarget.textContent)}>{m}</button>)}</div>;
 }
-export function OrigineRetour({libre,onChange}){
-  return <div className="stk-origine" role="radiogroup" aria-label="Origine du retour">{[[false,"Avec un bon de sortie"],[true,"Sans bon de sortie"]].map(([v,t])=>
-    <button type="button" role="radio" key={t} aria-checked={libre===v} className={libre===v?"on":""} onClick={()=>onChange(v)}>{t}</button>)}</div>;
-}

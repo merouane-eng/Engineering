@@ -741,6 +741,7 @@ export const STOCK_EN = {
   "Sortir du stock": "Issue from stock",
   "Avec réservation": "With reservation",
   "Automatique": "Automatic",
+  "La demande est créée avec la réalisation de la PM et arrive dans Stock › Demandes de pièces.": "The request is created when the PM is completed and arrives in Inventory › Parts requests.",
   "La demande est créée avec le WO et arrive dans Stock › Demandes de pièces.": "The request is created with the WO and arrives in Inventory › Parts requests.",
   "L'approbation et la sortie se font dans Stock › Demandes de pièces.": "Approval and issue are done in Inventory › Parts requests.",
   "Pièces du stock utilisées": "Inventory parts used",

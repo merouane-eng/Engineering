@@ -11,6 +11,8 @@ const txt=(v,max=300)=>String(v??"").trim().slice(0,max);
 const ids=list=>[...new Set((list||[]).map(Number).filter(n=>Number.isInteger(n)&&n>0))];
 // Jour courant en Algérie (le serveur est en UTC).
 const aujourdhui=()=>new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Algiers"});
+// Work order ou PM du bon, repris sur ses mouvements de stock.
+const lien=b=>b.panne_id?{panne_id:Number(b.panne_id),wo:b.wo||null}:b.pm_programmee_id?{pm_programmee_id:Number(b.pm_programmee_id)}:{};
 const inList=list=>"in.("+list.join(",")+")";
 
 // Droits sur un bon pour un utilisateur (fonction pure, testée).
@@ -114,10 +116,11 @@ export function registerBonRoutes(app,h){
     if(!c.admin&&!c.magasinIds.has(magasin_id))throw bad(403,"Ce magasin n'est pas affecté à vos unités.");
     const objet=txt(b.objet,300);if(!objet)throw bad(400,"Indiquez l'objet de la demande (utilisation prévue).");
     let unite=txt(b.unite,40);
-    // Unité facultative sur une demande directe ; un WO garde toujours une unité.
-    if(!unite&&b.panne_id)unite=[...c.units].find(u=>mag.unites.includes(u))||[...c.units][0]||"";
+    // Unité et commentaire : facultatif / obligatoire sur une demande directe ; un WO ou une PM garde toujours une unité.
+    const lie=Boolean(b.panne_id||b.pm_programmee_id);
+    if(!unite&&lie)unite=[...c.units].find(u=>mag.unites.includes(u))||[...c.units][0]||"";
     const commentaire=txt(b.commentaire,500);
-    if(!b.panne_id&&!commentaire)throw bad(400,"Le commentaire est obligatoire.");
+    if(!lie&&!commentaire)throw bad(400,"Le commentaire est obligatoire.");
     const date_demande=/^\d{4}-\d{2}-\d{2}$/.test(String(b.date_demande||""))?b.date_demande:aujourdhui();
     if(date_demande>aujourdhui())throw bad(400,"La date de demande ne peut pas être dans le futur.");
     if(unite&&!c.admin&&!c.units.has(unite))throw bad(403,"Cette unité ne fait pas partie des vôtres.");
@@ -133,14 +136,14 @@ export function registerBonRoutes(app,h){
     const row=(await post("stk_bons",[{numero:numero("BS"),statut:"En attente",magasin_id,unite:unite||null,objet,machine_tag:txt(b.machine_tag,80)||null,
       priorite:["Urgente","Normale","Basse"].includes(b.priorite)?b.priorite:"Normale",date_demande,
       commentaire:commentaire||null,demandeur_id:me.id,demandeur_nom:me.nom,demandeur_fonction:txt(user.fonction||user.role,80)||null,
-      ...(b.panne_id?{origine:"WO",panne_id:Number(b.panne_id),wo:txt(b.wo,60)||null}:{})}]))[0];
+      ...(b.panne_id?{origine:"WO",panne_id:Number(b.panne_id),wo:txt(b.wo,60)||null}:b.pm_programmee_id?{origine:"PM",pm_programmee_id:Number(b.pm_programmee_id)}:{})}]))[0];
     await post("stk_bon_lignes",merged.map(l=>({...l,bon_id:row.id})),"id");
-    audit(user,"bon_cree","stk_bons",row.id,{numero:row.numero,lignes:merged.length,panne_id:b.panne_id||undefined});
+    audit(user,"bon_cree","stk_bons",row.id,{numero:row.numero,lignes:merged.length,panne_id:b.panne_id||undefined,pm_programmee_id:b.pm_programmee_id||undefined});
     notify?.();
     return row;
   }
-  // Saisie de panne : un bon par magasin (magasin choisi, sinon magasin dédié de la pièce, sinon le mieux fourni de vos magasins).
-  async function createBonsForPanne(user,panne,b){
+  // Saisie de panne ou réalisation de PM (source = {unite,machine,objet,panne_id,wo,pm_programmee_id}) : un bon par magasin (magasin choisi, sinon magasin dédié de la pièce, sinon le mieux fourni de vos magasins).
+  async function createBonsFor(user,source,b){
     const c=await context(user);
     const lignes=(Array.isArray(b.lignes)?b.lignes:[]).map(l=>({piece_id:Number(l.piece_id),magasin_id:Number(l.magasin_id)||null,quantite:num(l.quantite)})).filter(l=>l.piece_id&&l.quantite>0).slice(0,40);
     if(!lignes.length)throw bad(400,"Ajoutez au moins une pièce avec une quantité.");
@@ -154,14 +157,14 @@ export function registerBonRoutes(app,h){
       const p=pieces.find(x=>x.id===l.piece_id);
       let mag=ok(l.magasin_id)?l.magasin_id:ok(p?.magasin_id)?Number(p.magasin_id):null;
       if(!mag){const best=usable.map(m=>({id:m.id,dispo:soldes.filter(s=>s.piece_id===l.piece_id&&s.magasin_id===m.id).reduce((a,s)=>a+num(s.qte_physique)-num(s.qte_reservee),0),
-        unit:m.unites.includes(panne.unite)?1:0})).sort((a,b2)=>b2.dispo-a.dispo||b2.unit-a.unit)[0];mag=best.id;}
+        unit:m.unites.includes(source.unite)?1:0})).sort((a,b2)=>b2.dispo-a.dispo||b2.unit-a.unit)[0];mag=best.id;}
       if(!groups.has(mag))groups.set(mag,[]);groups.get(mag).push(l);
     }
-    const unite=c.admin||c.units.has(panne.unite)?panne.unite:"";
-    const objet=txt(b.objet,300)||("WO "+(panne.wo||panne.id)+(panne.machine?" — "+panne.machine:"")+(panne.probleme?" : "+txt(panne.probleme,200):""));
+    const unite=c.admin||c.units.has(source.unite)?source.unite:"";
+    const objet=txt(b.objet||source.objet,300);
     const bons=[];
-    for(const [magasin_id,ls] of groups)bons.push(await createBon(user,{magasin_id,unite,objet,machine_tag:panne.machine,priorite:b.priorite,commentaire:b.commentaire,
-      lignes:ls,panne_id:panne.id,wo:panne.wo},c));
+    for(const [magasin_id,ls] of groups)bons.push(await createBon(user,{magasin_id,unite,objet,machine_tag:source.machine,priorite:b.priorite,commentaire:b.commentaire,
+      lignes:ls,panne_id:source.panne_id,wo:source.wo,pm_programmee_id:source.pm_programmee_id},c));
     return bons;
   }
   app.post("/api/stock/bons",requireAuth,need("stock_bons","create"),async(req,res)=>{
@@ -200,13 +203,13 @@ export function registerBonRoutes(app,h){
         for(const l of plan){
           if(num(l.qte_reservee)>0)ops.push({type:"LIBERATION",piece_id:l.piece_id,magasin_id:Number(b.magasin_id),quantite:num(l.qte_reservee),motif:"Bon "+b.numero+" : sortie",cle:"bon:"+b.id+":lib:"+l.id});
           if(l.servir>0)ops.push({type:"SORTIE",piece_id:l.piece_id,magasin_id:Number(b.magasin_id),quantite:l.servir,machine_tag:b.machine_tag||null,
-            ...(b.panne_id?{panne_id:Number(b.panne_id),wo:b.wo||null}:{}),
+            ...lien(b),
             motif:"Bon de sortie "+b.numero+" — "+b.objet,cle:"bon:"+b.id+":sortie:"+l.id});
         }
         await apply(req.user,ops);
       }catch(e){await patch("stk_bons","?id=eq."+b.id,{statut:"Approuvée",magasinier_id:null,magasinier_nom:null,date_sortie:null});throw e;}
       for(const l of plan)await patch("stk_bon_lignes","?id=eq."+l.id,{qte_servie:l.servir,qte_reservee:0});
-      if(b.machine_tag)await recordHistory(req.user,plan.filter(l=>l.servir>0).map(l=>({piece_id:l.piece_id,quantite:l.servir})),{source:"Panne",machine:b.machine_tag,...(b.panne_id?{panne_id:Number(b.panne_id),wo:b.wo||null}:{}),commentaire:"Bon de sortie "+b.numero+" — "+b.objet});
+      if(b.machine_tag)await recordHistory(req.user,plan.filter(l=>l.servir>0).map(l=>({piece_id:l.piece_id,quantite:l.servir})),{source:b.pm_programmee_id?"PM":"Panne",machine:b.machine_tag,...(b.pm_programmee_id?{pm_programmee_id:Number(b.pm_programmee_id)}:{}),...(b.panne_id?{panne_id:Number(b.panne_id),wo:b.wo||null}:{}),commentaire:"Bon de sortie "+b.numero+" — "+b.objet});
       audit(req.user,"bon_servi","stk_bons",b.id,{numero:b.numero});notify?.();
       res.json(await load(b.id,req.user));
     }catch(e){reply(res,e,"Sortie impossible");}
@@ -235,7 +238,7 @@ export function registerBonRoutes(app,h){
       const trop=plan.find(l=>l.rendre>l.reste);
       if(trop)throw bad(400,"Pièce "+trop.reference+" : il reste "+Math.max(0,trop.reste)+" à retourner sur ce bon.");
       await apply(req.user,plan.map(l=>({type:"RETOUR",piece_id:l.piece_id,magasin_id:Number(b.magasin_id),emplacement_id:Number(req.body?.emplacement_id)||0,quantite:l.rendre,
-        machine_tag:b.machine_tag||null,...(b.panne_id?{panne_id:Number(b.panne_id),wo:b.wo||null}:{}),
+        machine_tag:b.machine_tag||null,...lien(b),
         motif:"Bon de sortie "+b.numero+" — retour : "+motif,cle:"bon:"+b.id+":retour:"+l.id+":"+envoi})));
       audit(req.user,"bon_retour","stk_bons",b.id,{numero:b.numero,lignes:plan.map(l=>({reference:l.reference,quantite:l.rendre}))});notify?.();
       res.status(201).json(await lire());
@@ -274,7 +277,11 @@ export function registerBonRoutes(app,h){
     }catch(e){reply(res,e,"Suppression impossible");}
   });
   return {
-    createBon,createBonsForPanne,
+    createBon,
+    createBonsForPanne:(user,panne,b)=>createBonsFor(user,{unite:panne.unite,machine:panne.machine,panne_id:panne.id,wo:panne.wo,
+      objet:"WO "+(panne.wo||panne.id)+(panne.machine?" — "+panne.machine:"")+(panne.probleme?" : "+txt(panne.probleme,200):"")},b),
+    createBonsForPM:(user,pm,b)=>createBonsFor(user,{unite:pm.unite,machine:pm.machine_tag,pm_programmee_id:pm.id,
+      objet:"PM "+(pm.frequence||"")+(pm.machine_tag?" — "+pm.machine_tag:"")+(pm.date_prevue?" ("+String(pm.date_prevue).slice(0,10)+")":"")},b),
     async forPanne(user,panneId){const c=await context(user);return enrich(await get("stk_bons","?select=*&panne_id=eq."+Number(panneId)+"&order=id.desc"),c);},
     // Notifications de la cloche : actions à faire (approuver, servir) et suivi de mes demandes (72 h).
     async notifications(user){

@@ -2,7 +2,7 @@
 // (la fonction SQL stk_appliquer est testée directement dans Supabase).
 import test from "node:test";
 import assert from "node:assert/strict";
-import {registerStockRoutes,computeCosts,STOCK_TABLES,stockMethods} from "../server/stock.js";
+import {consoOrigine,registerStockRoutes,computeCosts,STOCK_TABLES,stockMethods} from "../server/stock.js";
 import {permissionAllowed,isAdmin,resolvePermissions,stockDemandeSeule} from "../client/src/accessPolicy.js";
 import {makeXlsx,readXlsx} from "../server/excel.js";
 import {bonRights} from "../server/stockBons.js";
@@ -91,7 +91,7 @@ function legacyDemande(f,qte){
   return {status:201,body:{id:900}};
 }
 
-test("WO : demande, validation sans réservation, sortie déduite du stock, clôture", async()=>{
+test("WO, ancien circuit : validation sans réservation, pas de sortie sans bon, clôture", async()=>{
   const {call,f,stock}=harness(seed);
   const created=legacyDemande(f,8);
   assert.equal(created.status,201,JSON.stringify(created.body));
@@ -103,9 +103,8 @@ test("WO : demande, validation sans réservation, sortie déduite du stock, clô
   assert.equal(line.qte_reservee,0,"rien n'est mis de côté");
   assert.equal(f.db.stk_soldes[0].qte_reservee,0);assert.equal(f.db.stk_soldes[0].qte_physique,5);assert.equal(line.magasin_id,1);
   assert.equal((await call("post","/api/stock/demandes/:id/valider",sup,{params:{id}})).status,409,"pas de double validation");
-  const out=await call("post","/api/stock/demandes/:id/sortie",sup,{params:{id},body:{cle:"x",lignes:[{id:line.id,quantite:3}]}});
-  assert.equal(out.status,200,JSON.stringify(out.body));
-  assert.equal(f.db.stk_soldes[0].qte_physique,2);
+  assert.equal((await call("post","/api/stock/demandes/:id/sortie",sup,{params:{id},body:{cle:"x",lignes:[{id:line.id,quantite:3}]}})).status,409,"plus de sortie sans bon");
+  assert.equal(f.db.stk_soldes[0].qte_physique,5);
   await stock.releaseForPanne(sup,50);
   assert.equal(f.db.stk_soldes[0].qte_reservee,0);
   assert.equal(f.db.stk_demandes[0].statut,"Clôturée");
@@ -163,13 +162,21 @@ test("Inventaire : comptage, motif obligatoire pour un écart, validation = ajus
   assert.equal(mv.type,"AJUSTEMENT");assert.equal(mv.sens,"-");assert.equal(mv.quantite,1);
 });
 
-test("PM : vérification de la consommation réelle avant enregistrement", async()=>{
-  const {stock}=harness(seed);
-  assert.match(await stock.checkPMConsumption(tech,[{piece_id:1,magasin_id:1,quantite:1}]),/réservées/);
-  assert.match(await stock.checkPMConsumption(sup,[{piece_id:1,magasin_id:1,quantite:9}]),/insuffisant/);
-  assert.equal(await stock.checkPMConsumption(sup,[{piece_id:1,magasin_id:1,quantite:2}]),null);
-  const out=await stock.consumeForPM(sup,{id:7,machine_tag:"M1"},{id:70},[{piece_id:1,magasin_id:1,quantite:2}],"k");
-  assert.equal(out[0].type,"CONSO_PM");
+test("PM réalisée : les pièces partent en bon de sortie, le stock baisse à la sortie du magasinier", async()=>{
+  const {call,f,stock}=harness({...seed,stk_bons:[],stk_bon_lignes:[],pieces_historique:[]});
+  const pm={id:7,machine_tag:"M1",unite:"U1",frequence:"Mensuelle",date_prevue:"2026-12-20"};
+  assert.deepEqual(await stock.requestForPM(tech,pm,undefined),[]);
+  const [b]=await stock.requestForPM(tech,pm,{lignes:[{piece_id:1,quantite:2}],priorite:"Urgente"});
+  assert.equal(b.origine,"PM");assert.equal(b.pm_programmee_id,7);assert.equal(b.unite,"U1");assert.equal(b.priorite,"Urgente");assert.match(b.objet,/PM Mensuelle — M1/);
+  assert.equal(f.db.stk_soldes[0].qte_physique,5,"rien ne sort avant l'approbation");
+  // Ancien écran encore ouvert : liste simple avec magasin.
+  assert.equal((await stock.requestForPM(sup,pm,[{piece_id:1,magasin_id:1,quantite:1}])).length,1);
+  await call("post","/api/stock/bons/:id/approuver",sup,{params:{id:b.id}});
+  await call("post","/api/stock/bons/:id/servir",admin,{params:{id:b.id}});
+  const mv=f.db.stk_mouvements.at(-1);
+  assert.equal(mv.type,"SORTIE");assert.equal(mv.pm_programmee_id,7);assert.equal(consoOrigine(mv),"PM");
+  assert.equal(f.db.stk_soldes[0].qte_physique,3);assert.equal(f.db.pieces_historique[0].source,"PM");
+  assert.equal((await call("get","/api/stock/rapports/:type",admin,{params:{type:"pm"},query:{}})).status,200);
 });
 
 test("Vue d'ensemble de l'Accueil et rapports à partir des données réelles", async()=>{
@@ -184,9 +191,9 @@ test("Vue d'ensemble de l'Accueil et rapports à partir des données réelles", 
   }
 });
 
-test("PM : kit, réservation anticipée, réalisation = libération + consommation, historique machine", async()=>{
+test("PM : kit, réservation anticipée, réalisation = libération + bon de sortie", async()=>{
   const d=new Date(Date.now()+3*864e5).toISOString().slice(0,10);
-  const {call,f,stock}=harness({...seed,stk_kits_pm:[],pieces_historique:[],
+  const {call,f,stock}=harness({...seed,stk_kits_pm:[],pieces_historique:[],stk_bons:[],stk_bon_lignes:[],
     pm_programmees:[{id:7,machine_tag:"M1",machine_designation:"Machine 1",unite:"U1",frequence:"Mensuelle",date_prevue:d,statut:"Planifiée"}]});
   assert.equal((await call("post","/api/stock/kits",tech,{body:{machine_tag:"M1",piece_id:1,quantite:2}})).status,403,"un technicien ne gère pas les kits");
   const k=await call("post","/api/stock/kits",admin,{body:{machine_tag:"M1",piece_id:1,quantite:2}});
@@ -200,15 +207,10 @@ test("PM : kit, réservation anticipée, réalisation = libération + consommati
   assert.equal((await call("post","/api/stock/pm/:id/reserver",sup,{params:{id:7},body:{}})).status,409,"pas de double réservation");
   const info=await call("get","/api/stock/pm/:id",tech,{params:{id:7}});
   assert.equal(info.body.reservation.statut,"Validée");
-  // Disponible hors réservation = 3 ; avec la réservation de cette PM, 5 sont utilisables.
-  assert.equal(await stock.checkPMConsumption(sup,[{piece_id:1,magasin_id:1,quantite:5}],7),null);
-  assert.equal(await stock.checkPMConsumption(tech,[{piece_id:1,magasin_id:1,quantite:2}],7),null,"le technicien consomme le kit réservé");
-  assert.match(await stock.checkPMConsumption(tech,[{piece_id:1,magasin_id:1,quantite:3}],7),/réservées/);
-  await stock.consumeForPM(sup,{id:7,machine_tag:"M1"},{id:70,date_fin:"2026-12-16 10:00"},[{piece_id:1,magasin_id:1,quantite:1}],"k");
+  await stock.requestForPM(sup,{id:7,machine_tag:"M1",unite:"U1"},{lignes:[{piece_id:1,quantite:1}]});
   assert.equal(f.db.stk_soldes[0].qte_reservee,0,"la réservation est libérée");
-  assert.equal(f.db.stk_soldes[0].qte_physique,4,"seule la quantité réellement utilisée est déduite");
-  assert.equal(f.db.stk_demandes[0].statut,"Clôturée");
-  assert.equal(f.db.pieces_historique[0].source,"PM");assert.equal(f.db.pieces_historique[0].reference,"BRG-1");
+  assert.equal(f.db.stk_soldes[0].qte_physique,5,"le stock ne baisse qu'à la sortie du bon");
+  assert.equal(f.db.stk_demandes[0].statut,"Clôturée");assert.equal(f.db.stk_bons.length,1);
   const a=await call("get","/api/stock/analyse",sup);
   assert.equal(a.status,200,JSON.stringify(a.body));
   assert.equal(a.body.pieces[0].reference,"BRG-1");
@@ -216,30 +218,26 @@ test("PM : kit, réservation anticipée, réalisation = libération + consommati
   assert.equal(act.status,200,JSON.stringify(act.body));
 });
 
-test("WO : panneau stock du WO et historique machine à la sortie", async()=>{
-  const {call,f}=harness({...seed,pieces_historique:[]});
-  const c=legacyDemande(f,1);
-  await call("post","/api/stock/demandes/:id/valider",sup,{params:{id:c.body.id},body:{}});
-  const line=f.db.stk_demande_lignes[0];
-  await call("post","/api/stock/demandes/:id/sortie",sup,{params:{id:c.body.id},body:{cle:"z",lignes:[{id:line.id,quantite:1}]}});
+test("WO : panneau stock du WO et historique machine à la sortie du bon", async()=>{
+  const {call,f,stock}=harness({...seed,pieces_historique:[],stk_bons:[],stk_bon_lignes:[]});
+  await stock.createDemandeForPanne(tech,f.db.pannes[0],{lignes:[{piece_id:1,quantite:1}]});
+  const id=f.db.stk_bons[0].id;
+  await call("post","/api/stock/bons/:id/approuver",sup,{params:{id}});await call("post","/api/stock/bons/:id/servir",admin,{params:{id}});
   assert.equal(f.db.pieces_historique[0].source,"Panne");assert.equal(f.db.pieces_historique[0].wo,"WO-50");
   const w=await call("get","/api/stock/wo/:id",tech,{params:{id:50}});
   assert.equal(w.status,200,JSON.stringify(w.body));
-  assert.equal(w.body.demandes.length,1);assert.equal(w.body.mouvements.length,1);
+  assert.equal(w.body.bons.length,1);assert.equal(w.body.mouvements.length,1);
 });
 
-test("Saisie panne : demande directe et sortie directe selon les droits", async()=>{
-  const {f,stock}=harness({...seed,pieces_historique:[]});
-  const panne=f.db.pannes[0];
-  const t=await stock.createDemandeForPanne(tech,panne,{mode:"sortie",lignes:[{piece_id:1,quantite:2}]});
-  assert.equal(t.mode,"demande","un technicien ne peut que demander");
-  assert.equal(f.db.stk_soldes[0].qte_physique,5);
-  const s=await stock.createDemandeForPanne(sup,panne,{mode:"sortie",lignes:[{piece_id:1,quantite:2}]});
-  assert.equal(s.mode,"sortie");assert.equal(s.sorti,2);
-  assert.equal(f.db.stk_soldes[0].qte_physique,3);assert.equal(f.db.stk_soldes[0].qte_reservee,0);
-  assert.equal(f.db.pieces_historique.length,1);
-  const r=await stock.createDemandeForPanne(sup,panne,{mode:"reserver",lignes:[{piece_id:1,quantite:9}]});
-  assert.equal(r.mode,"demande","la réservation n'existe plus : la demande suit l'approbation");assert.equal(f.db.stk_soldes[0].qte_reservee,0);
+test("Saisie panne : toujours un bon, même si un responsable demande une sortie directe", async()=>{
+  const {call,f,stock}=harness({...seed,pieces_historique:[],stk_bons:[],stk_bon_lignes:[]});
+  for(const [u,mode] of [[tech,"sortie"],[sup,"sortie"],[admin,"sortie"],[sup,"reserver"]]){
+    const r=await stock.createDemandeForPanne(u,f.db.pannes[0],{mode,lignes:[{piece_id:1,quantite:2}]});
+    assert.equal(r.mode,"demande");assert.equal(r.bons.length,1);
+  }
+  assert.equal(f.db.stk_soldes[0].qte_physique,5);assert.equal(f.db.stk_mouvements.length,0);
+  const retour=await call("post","/api/stock/mouvements",admin,{body:{type:"RETOUR",piece_id:1,magasin_id:1,quantite:1,motif:"x"}});
+  assert.equal(retour.status,400,"un retour demande un bon");
 });
 
 test("Pièces dédiées : visibilité par unité et magasin, quantité initiale à la création, demande refusée hors périmètre", async()=>{

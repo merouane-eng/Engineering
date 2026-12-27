@@ -2,7 +2,7 @@
 // Les données saisies (noms de pièces, magasins, catégories, fournisseurs) ne sont pas traduites.
 export const STOCK_EN_MORE = {
   // Retour lié à un bon de sortie
-  "Origine du retour":"Return source","Avec un bon de sortie":"With an issue slip","Sans bon de sortie":"Without an issue slip","Choisir le bon de sortie":"Choose the issue slip","Choisissez le bon de sortie.":"Choose the issue slip.",
+  "Choisir le bon de sortie":"Choose the issue slip","Choisissez le bon de sortie.":"Choose the issue slip.",
   "N° de bon, pièce, machine…":"Slip no., part, machine…","Chercher un bon de sortie":"Search for an issue slip","Aucun bon ne correspond.":"No matching slip.","Aucun bon de sortie avec des pièces à retourner.":"No issue slip with parts to return.",
   "Changer de bon":"Change slip","Stock du magasin":"Warehouse stock","Reste":"Left","Rendue":"Returned","Pièces à retourner":"Parts to return","Tout":"All","Tout retourner":"Return all","Tout effacer":"Clear all","Afficher plus de bons":"Show more slips","Diminuer":"Decrease","Augmenter":"Increase","Motifs courants":"Common reasons","Pièce non utilisée":"Part not used","Quantité en trop":"Surplus quantity","Mauvaise référence":"Wrong reference","Valider le retour":"Confirm return","Retournée":"Returned","Gardée":"Kept","Retours au magasin":"Returns to warehouse",
   "Retour partiel":"Partial return","Retour complet":"Full return","Retour enregistré. Le bon de sortie est à jour, vous pouvez l'imprimer.":"Return saved. The issue slip is up to date, you can print it.",
