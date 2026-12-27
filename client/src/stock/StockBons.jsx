@@ -15,7 +15,7 @@ const aujourdhui=()=>{const n=new Date();return new Date(n-n.getTimezoneOffset()
 const TONE={"En attente":"warn","Approuvée":"info","Servie":"ok","Refusée":"bad","Annulée":"muted"};
 
 export async function printBon(b){
-  const title=L("Bon de sortie ","Issue slip ")+b.numero;
+  const title=L("Bon de sortie ","Issue order ")+b.numero;
   const w=openPrintWindow(title);if(!w)return;
   const company=await loadCompany();
   const served=b.statut==="Servie",rendu=Boolean(b.retours?.length);
@@ -23,7 +23,7 @@ export async function printBon(b){
   const when=(f,d)=>[f,d&&dateTime(d)].filter(Boolean).join(" · ");
   const tone={"Servie":"ok","Refusée":"bad","Annulée":"mut","Approuvée":"info"}[b.statut]||"warn";
   const step=(k,d,on)=>`<div class="${on?"hl":""}"><i>${esc(k)}</i><b>${d?esc(dateTime(d)):"—"}</b></div>`;
-  const body=`<section class="sheet">${companyHeader(company,{kind:L("Bon de sortie de pièces","Spare parts issue slip"),number:b.numero,badge:{text:T(b.statut)+(b.retour?" · "+T(b.retour):""),tone},meta:[[L("Émis le","Issued on"),dateTime(b.cree_le)],[L("Imprimé le","Printed on"),dateTime(new Date())]]})}
+  const body=`<section class="sheet">${companyHeader(company,{kind:L("Bon de sortie de pièces","Spare parts issue order"),number:b.numero,badge:{text:T(b.statut)+(b.retour?" · "+T(b.retour):""),tone},meta:[[L("Émis le","Issued on"),dateTime(b.cree_le)],[L("Imprimé le","Printed on"),dateTime(new Date())]]})}
     <div class="cards">${card(L("Objet","Purpose"),b.objet,"","wide")}${card(L("Machine","Machine"),b.machine_tag)}${card(L("Unité","Unit"),localisationName(b.unite,{withSite:true}))}
       ${card(L("Magasin","Warehouse"),b.magasin_code+" — "+b.magasin_nom,"","wide")}${card(L("Demandeur","Requested by"),b.demandeur_nom,b.demandeur_fonction||"")}${card(L("Priorité","Priority"),T(b.priorite),L("Demandé le ","Requested on ")+dateOnly(jourDemande(b)))}</div>
     <div class="sec"><h2>${L("Suivi de la demande","Request progress")}</h2><div class="tl" style="grid-template-columns:repeat(3,1fr)">${step(L("Demande","Request"),b.cree_le)}${step(L("Approbation","Approval"),b.date_approbation)}${step(L("Sortie du magasin","Issued from warehouse"),b.date_sortie,served)}</div></div>
