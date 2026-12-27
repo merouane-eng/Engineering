@@ -9,13 +9,13 @@ import {bonRights} from "../server/stockBons.js";
 
 function fakeDb(seed){
   const db=JSON.parse(JSON.stringify(seed)),seq={},rpcCalls=[];
-  const parse=v=>{v=decodeURIComponent(v);const m=v.match(/^(eq|gte|lt|in|cs)\.(.*)$/);if(!m)throw new Error("filtre invalide "+v);
+  const parse=v=>{v=decodeURIComponent(v);const m=v.match(/^(eq|gte|lt|in|cs|like)\.(.*)$/);if(!m)throw new Error("filtre invalide "+v);
     if(m[1]==="in"){if(!/^\(.*\)$/.test(m[2]))throw new Error("in invalide "+v);return {op:"in",val:m[2].slice(1,-1).split(",").map(x=>x.replace(/^"|"$/g,""))};}
     return {op:m[1],val:m[2]};};
   const match=(row,filters)=>filters.every(([k,f])=>{const x=row[k];
     if(f.op==="eq")return String(x)===f.val;if(f.op==="in")return f.val.includes(String(x));
     if(f.op==="cs")return JSON.parse(f.val).every(w=>(x||[]).some(d=>Object.entries(w).every(([a,b])=>d[a]===b)));
-    if(f.op==="gte")return String(x)>=f.val;if(f.op==="lt")return String(x)<f.val;return false;});
+    if(f.op==="like")return String(x).startsWith(f.val.replace("*",""));if(f.op==="gte")return String(x)>=f.val;if(f.op==="lt")return String(x)<f.val;return false;});
   async function request(table,{method="GET",query="",body}={}){
     if(table==="rpc/stk_appliquer"){rpcCalls.push(body);return applyOps(body);}
     if(!query.startsWith("?")&&query)throw new Error("query");
@@ -549,4 +549,19 @@ test("documents d'une pièce : import, ouverture, retrait effacé du stockage",a
   assert.equal(suppression.status??200,200,JSON.stringify(suppression.body));assert.equal(suppression.body.supprimees,1);
   assert.equal(piece(),undefined);assert.equal(f.db.stk_mouvements.some(m=>m.piece_id===Number(id)),false);
   assert.equal(removed.length,2);assert.ok(removed[1].endsWith("plan.pdf"));
+});
+
+test("Nouvelle réception : code ERP facultatif, numéro automatique remplaçable", async()=>{
+  const {call,f}=harness(structuredClone(seed));
+  const add=(body,u=sup)=>call("post","/api/stock/pieces",u,{body:{designation:"Joint",unites_affectees:["U1"],...body}});
+  const a=await add({}),b=await add({reference:"  "});
+  assert.equal(a.status,201,JSON.stringify(a.body));
+  assert.equal(a.body.reference,"PCE-0001");assert.equal(b.body.reference,"PCE-0002");
+  assert.equal((await add({reference:"brg-1"})).status,409,"un code saisi reste unique");
+  const put=(id,reference)=>call("put","/api/stock/pieces/:id",sup,{params:{id},body:{designation:"Joint",unites_affectees:["U1"],reference}});
+  const ref=id=>f.db.stk_pieces.find(p=>p.id===id).reference;
+  assert.equal((await put(a.body.id,"BRG-1")).status,409);
+  assert.equal((await put(a.body.id,"")).status,200);assert.equal(ref(a.body.id),"PCE-0001","vide : numéro gardé");
+  assert.equal((await put(a.body.id,"erp-77")).status,200);assert.equal(ref(a.body.id),"ERP-77");
+  await put(a.body.id,"ERP-78");assert.equal(ref(a.body.id),"ERP-77","un vrai code ne change plus");
 });

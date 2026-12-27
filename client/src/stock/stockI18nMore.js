@@ -179,7 +179,9 @@ export const STOCK_EN_MORE = {
   "Sélectionner pour imprimer le QR": "Select to print the QR code",
   "Magasin dédié": "Dedicated warehouse",
   // Formulaire pièce
-  "Référence interne (Code ERP)": "Internal reference (ERP code)",
+  "Référence interne (Code ERP, facultatif)": "Internal reference (ERP code, optional)",
+  "Vide : un numéro automatique est donné, remplaçable plus tard par le code ERP.": "Empty: an automatic number is given; you can replace it later with the ERP code.",
+  "Numéro automatique : remplacez-le par le code ERP, puis réimprimez l'étiquette QR.": "Automatic number: replace it with the ERP code, then reprint the QR label.",
   "Sous-catégorie": "Subcategory",
   "Référence fabricant": "Manufacturer reference",
   "N° de commande d'achat (CA)": "Purchase order no. (PO)",

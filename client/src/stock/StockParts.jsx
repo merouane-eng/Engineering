@@ -193,6 +193,7 @@ export function PartForm({api,ctx,initial,onClose,onDone}){
   const [d,setD]=useState({...initial,documents:initial.documents||[],unites_affectees:unitsOf(initial),origine:initial.origine||"",mode_achat:modeCourant(initial.mode_achat,initial.origine),devise:initial.devise||"DZD",
     machines_compatibles:(initial.machines||[]).map(m=>typeof m==="string"?m:m.machine_tag).filter(Boolean),
     prix_devise:initial.prix_devise??""}),[busy,setBusy]=useState(false),[err,setErr]=useState(""),[rates,setRates]=useState(null);
+  const autoRef=Boolean(initial.id)&&/^PCE-\d{4,}$/.test(initial.reference||"");
   const canPrice=Boolean(ctx.droits.stock_couts?.edit);
   useEffect(()=>{if(canPrice)api("/api/stock/taux").then(setRates).catch(()=>setRates({taux:{},erreur:"indisponible"}));},[]);
   const set=(k,v)=>setD(x=>({...x,[k]:v}));
@@ -225,13 +226,14 @@ export function PartForm({api,ctx,initial,onClose,onDone}){
     const payload=changed?{...rest,qte_physique:Number(d.qte_physique),qte_magasin_id:qMag}:rest;
     const out=await api(d.id?"/api/stock/pieces/"+d.id:"/api/stock/pieces",{method:d.id?"PUT":"POST",body:JSON.stringify(payload)});
     abandonDocuments(api,sent.current.filter(u=>!all.documents.some(x=>x.url===u)));
-    onDone(out?.avertissement?{err:out.avertissement}:{ok:d.id?"Pièce "+d.reference+" modifiée"+(changed?" : quantité disponible dans "+(qMagInfo?.code||"le magasin")+" passé de "+fmt(qCur)+" à "+fmt(d.qte_physique)+".":"."):"Pièce "+(d.reference||"")+" créée"+(Number(d.qte_initiale)>0?" avec "+d.qte_initiale+" en stock dans "+(mag?.code||"le magasin")+".":".")});}
+    onDone(out?.avertissement?{err:out.avertissement}:{ok:d.id?"Pièce "+d.reference+" modifiée"+(changed?" : quantité disponible dans "+(qMagInfo?.code||"le magasin")+" passé de "+fmt(qCur)+" à "+fmt(d.qte_physique)+".":"."):"Pièce "+(out?.reference||d.reference||"")+" créée"+(Number(d.qte_initiale)>0?" avec "+d.qte_initiale+" en stock dans "+(mag?.code||"le magasin")+".":".")});}
     catch(e){setErr(e.message);}finally{setBusy(false);}};
-  return <Modal title={d.id?"Modifier "+d.reference:"Nouvelle réception"} onClose={close} onSubmit={submit} busy={busy} wide>
+  return <Modal title={d.id?"Modifier "+initial.reference:"Nouvelle réception"} onClose={close} onSubmit={submit} busy={busy} wide>
     {err&&<Notice message={{err}}/>}
     <h4 className="stk-formTitle">Identification</h4>
     <div className="stk-form">
-      <Field label="Référence interne (Code ERP)"><input value={d.reference||""} disabled={Boolean(d.id)} onChange={e=>set("reference",e.target.value.toUpperCase())} required maxLength={60}/></Field>
+      <Field label="Référence interne (Code ERP, facultatif)" hint={!d.id?"Vide : un numéro automatique est donné, remplaçable plus tard par le code ERP.":autoRef?"Numéro automatique : remplacez-le par le code ERP, puis réimprimez l'étiquette QR.":undefined}>
+        <input value={d.reference||""} disabled={Boolean(d.id)&&!autoRef} onChange={e=>set("reference",e.target.value.toUpperCase())} maxLength={60}/></Field>
       <Field label="Désignation"><input value={d.designation||""} onChange={e=>set("designation",e.target.value)} required maxLength={200}/></Field>
       <Field label="Catégorie"><select value={d.categorie_id||""} onChange={e=>setD(x=>({...x,categorie_id:e.target.value,sous_categorie:""}))}><option value="">—</option>{tops.map(c=><option key={c.id} value={c.id}>{c.nom}</option>)}</select></Field>
       <Field label="Sous-catégorie" hint={d.categorie_id&&!subs.length?"Aucune sous-catégorie : créez-en dans Configuration › Catégories.":undefined}>
