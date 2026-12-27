@@ -29,6 +29,7 @@ export const MOVE_LABELS={INITIAL:"Stock initial",ENTREE:"Entrée autorisée",SO
 export const isRealMove=m=>m.type!=="RESERVATION"&&m.type!=="LIBERATION";
 const SHOWN_LABELS=Object.fromEntries(Object.entries(MOVE_LABELS).filter(([type])=>isRealMove({type})));
 // Origine d'une consommation : WO, PM ou autre (un bon de sortie porte le WO ou la PM de sa demande).
+export const refAuto=r=>/^PCE-\d{4,}$/.test(String(r||""));
 export const consoOrigine=m=>m.type==="CONSO_WO"||m.panne_id?"WO":m.type==="CONSO_PM"||m.pm_programmee_id?"PM":"Autre";
 export const CONSUMPTION_TYPES=new Set(["CONSO_WO","CONSO_PM","SORTIE"]);
 // Coût de maintenance (pièces) : quantité sortie × prix unitaire figé sur le mouvement (trigger SQL),
@@ -451,18 +452,30 @@ export function registerStockRoutes(app,deps){
     }
     return body;
   }
+  // Code ERP facultatif : sans code, la pièce reçoit un numéro automatique PCE-0001 (QR, bons et recherche en ont besoin).
+  // Ce numéro peut être remplacé plus tard par le vrai code ERP dans « Modifier la pièce ».
+  const refLibre=async()=>{
+    const rows=await all("stk_pieces","?select=id,reference&reference=like."+enc("PCE-*")+"&order=id.asc");
+    return "PCE-"+String(rows.reduce((m,r)=>refAuto(r.reference)?Math.max(m,Number(r.reference.slice(4))):m,0)+1).padStart(4,"0");
+  };
   app.post("/api/stock/pieces",requireAuth,need("stock","edit"),async(req,res)=>{
     try{
-      const reference=txt(req.body.reference,60).toUpperCase();
-      if(!reference)return res.status(400).json({error:"Référence interne obligatoire."});
-      const exists=await get("stk_pieces","?select=id&reference=eq."+enc(reference));
+      const saisie=txt(req.body.reference,60).toUpperCase();
+      let reference=saisie;
+      const exists=saisie?await get("stk_pieces","?select=id&reference=eq."+enc(saisie)):[];
       if(exists.length)return res.status(409).json({error:"Cette référence interne existe déjà."});
       const body=await pieceBody(req.body,req.user),initiale=Math.max(0,num(req.body.qte_initiale));
       if(initiale>0){
         if(!body.magasin_id)return res.status(400).json({error:"Choisissez le magasin de la pièce pour enregistrer la quantité en stock."});
         if(!can(req.user,"stock_mouvements","create"))return res.status(403).json({error:"Saisir une quantité en stock demande le droit de faire des mouvements."});
       }
-      const row=(await post("stk_pieces",[{...body,reference,cree_par:who(req.user).nom}]))[0];
+      let row;
+      for(let essai=1;;essai++){
+        if(!saisie)reference=await refLibre();
+        try{row=(await post("stk_pieces",[{...body,reference,cree_par:who(req.user).nom}]))[0];break;}
+        // Deux réceptions sans code au même instant : la seconde prend le numéro suivant.
+        catch(e){if(saisie||essai>=4||!/duplicate|23505|409/i.test(String(e.message)))throw e;}
+      }
       const tags=[...new Set((req.body.machines_compatibles||req.body.machines||[]).map(t=>txt(t,80)).filter(Boolean))];
       if(tags.length)await post("stk_piece_machines",tags.map(machine_tag=>({piece_id:row.id,machine_tag})),"id");
       let avertissement=null;
@@ -477,9 +490,14 @@ export function registerStockRoutes(app,deps){
   });
   app.put("/api/stock/pieces/:id",requireAuth,need("stock","edit"),async(req,res)=>{
     try{
-      const current=(await get("stk_pieces","?select=id,unite_affectee,unites_affectees,devise,prix_devise,taux_change,taux_date,en_commande,documents,origine&id=eq."+Number(req.params.id)))[0];
+      const current=(await get("stk_pieces","?select=id,reference,unite_affectee,unites_affectees,devise,prix_devise,taux_change,taux_date,en_commande,documents,origine&id=eq."+Number(req.params.id)))[0];
       if(!current)return res.status(404).json({error:"Pièce introuvable."});
       const body={...(await pieceBody(req.body,req.user,current)),modifie_le:new Date().toISOString()};
+      const nouvelleRef=txt(req.body.reference,60).toUpperCase();
+      if(nouvelleRef&&nouvelleRef!==current.reference&&refAuto(current.reference)){
+        if((await get("stk_pieces","?select=id&reference=eq."+enc(nouvelleRef))).length)return res.status(409).json({error:"Cette référence interne existe déjà."});
+        body.reference=nouvelleRef;
+      }
       // Stock physique corrigé directement dans le formulaire : on enregistre l'écart comme ajustement tracé.
       let ops=[],magasin_id=null;
       const q=req.body.qte_physique;
