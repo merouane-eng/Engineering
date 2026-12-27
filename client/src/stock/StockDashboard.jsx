@@ -70,7 +70,10 @@ export default function StockDashboard({api,ctx,go,openPiece}){
   const R4=[["maintenant","Commander maintenant","Sous le seuil ou en rupture",ShoppingCart,"red"],["bientot","Commander bientôt","Proche du seuil",Hourglass,"amber"],
     ["ok","OK","Stock suffisant",CheckCircle2,"green"]];
   const risks=x.pieces.filter(p=>["rupture","critique","attention"].includes(p.sante)).slice(0,8);
-  const reappro=x.pieces.filter(p=>p.etat_reappro==="maintenant").sort((p,q)=>(p.couverture_jours??-1)-(q.couverture_jours??-1)).slice(0,8);
+  const aCommander=k=>x.pieces.filter(p=>p.etat_reappro===k);
+  const reappro=aCommander("maintenant").sort((p,q)=>(p.couverture_jours??-1)-(q.couverture_jours??-1)).slice(0,8);
+  // Bientôt : du plus proche du seuil au plus éloigné.
+  const bientot=aCommander("bientot").sort((p,q)=>p.disponible/(p.seuil||1)-q.disponible/(q.seuil||1)).slice(0,8);
   const total=Object.values(s.sante).reduce((t,v)=>t+v,0)||1;
   // Criticité saisie sur la fiche pièce (A = Haute, B = Moyenne, C = Basse), comme dans le catalogue et l'Excel.
   const crit=Object.entries(CRITICITE_LABELS).map(([v,l])=>[v,l,x.pieces.filter(p=>(p.criticite||"Moyenne")===v).length]),critTot=crit.reduce((t,r)=>t+r[2],0)||1;
@@ -147,7 +150,7 @@ export default function StockDashboard({api,ctx,go,openPiece}){
         {o?<FlowArea data={o.historique}/>:<div className="stk-skel"/>}
       </article>
     </section>
-    <section className="stk-dashGrid">
+    <section className="stk-dashGrid trio">
       <article className="stk-card2">
         <header><div><h3>Rupture de stock</h3><span>Classés par urgence</span></div><button type="button" onClick={()=>go("alertes")}>Alertes <ArrowUpRight/></button></header>
         {risks.length?<ul className="stk-riskList">{risks.map(r=><li key={r.piece_id}><button type="button" onClick={()=>openPiece(r.piece_id)}><AlertTriangle className={SANTE[r.sante][1]}/>
@@ -155,15 +158,22 @@ export default function StockDashboard({api,ctx,go,openPiece}){
           <div className="r"><b>{fmt(r.disponible)}</b><small>{r.date_rupture?"rupture ~ "+dateOnly(r.date_rupture):r.besoins_pm?"besoin PM "+fmt(r.besoins_pm):SANTE[r.sante][0]}</small></div></button></li>)}</ul>
           :<p className="stk-meta">Aucun risque détecté.</p>}
       </article>
-      <article className="stk-card2">
-        <header><div><h3>Commander maintenant</h3><span>Quantité pour revenir au niveau cible</span></div><button type="button" onClick={()=>go("analyse")}>Tout voir <ArrowUpRight/></button></header>
-        {reappro.length?<ul className="stk-riskList">{reappro.map(r=><li key={r.piece_id}><button type="button" onClick={()=>openPiece(r.piece_id)}><Layers className="info"/>
-          <div><strong>{r.reference}</strong><small>{r.designation}</small></div><div className="r"><b>+{fmt(r.a_reapprovisionner)}</b><small>{r.unite||""} · dispo {fmt(r.disponible)}</small></div></button></li>)}</ul>
-          :<p className="stk-meta">Rien à commander maintenant.</p>}
-      </article>
+      <OrderCard title="Commander maintenant" sub="Quantité pour revenir au niveau cible" rows={reappro} empty="Rien à commander maintenant." go={go} openPiece={openPiece}/>
+      <OrderCard title="Commander bientôt" sub="Proche du seuil" rows={bientot} empty="Rien à commander bientôt." go={go} openPiece={openPiece}/>
     </section>
     <p className="stk-meta stk-method"><Gauge/> Méthode : disponible = quantité en magasin. Consommation journalière = sorties WO, PM et manuelles des 90 derniers jours (ou 12 mois). Couverture = (disponible − besoins PM) ÷ consommation journalière. Les filtres s'appliquent aux indicateurs, aux graphiques et aux listes ; « Demandes en attente » reste sur tous vos magasins.</p>
   </div>;
+}
+// Liste de pièces à commander. Une pièce encore au-dessus du seuil n'a pas de quantité calculée : on montre son disponible et son seuil.
+function OrderCard({title,sub,rows,empty,go,openPiece}){
+  return <article className="stk-card2">
+    <header><div><h3>{title}</h3><span>{sub}</span></div><button type="button" onClick={()=>go("analyse")}>Tout voir <ArrowUpRight/></button></header>
+    {rows.length?<ul className="stk-riskList">{rows.map(r=><li key={r.piece_id}><button type="button" onClick={()=>openPiece(r.piece_id)}><Layers className="info"/>
+      <div><strong>{r.reference}</strong><small>{r.designation}</small></div>
+      {r.a_reapprovisionner>0?<div className="r"><b>+{fmt(r.a_reapprovisionner)}</b><small>{r.unite||""} · dispo {fmt(r.disponible)}</small></div>
+        :<div className="r"><b>{fmt(r.disponible)}</b><small>{r.unite||""} · seuil {fmt(r.seuil)}</small></div>}</button></li>)}</ul>
+      :<p className="stk-meta">{empty}</p>}
+  </article>;
 }
 const sumConso=rows=>(rows||[]).reduce((t,r)=>t+Number(r.WO||0)+Number(r.PM||0)+Number(r.Autre||0),0);
 const Legend=({items})=><div className="stk-legend">{items.map(([l,c])=><span key={l}><i style={{background:c}}/>{l}</span>)}</div>;
