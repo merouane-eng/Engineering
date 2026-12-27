@@ -663,6 +663,8 @@ export const STOCK_EN = {
   "Coût de maintenance par unité": "Maintenance cost by unit",
   "Rupture de stock": "Stock out",
   "Rien à commander maintenant.": "Nothing to order now.",
+  "Rien à commander bientôt.": "Nothing to order soon.",
+  "· seuil": "· min.",
   "Pièce en stock ?": "Part in stock?",
   "Tapez une référence, une désignation ou un code ERP.": "Type a reference, a description or an ERP code.",
   "Aucune pièce trouvée.": "No part found.",

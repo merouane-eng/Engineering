@@ -839,3 +839,7 @@ button.stk-chip{cursor:pointer;font:inherit;font-size:11.5px;font-weight:700}
 .stk-retours small{color:var(--s-muted);flex-basis:100%}
 /* Bon de sortie sur téléphone : une fiche par pièce, trois quantités par rangée */
 @media(max-width:620px){.stk .stk-bonTable.stk-stackMobile tr{grid-template-columns:repeat(3,minmax(0,1fr))}.stk-bonTable td:first-child{min-width:0}}
+/* Tableau de bord : Rupture, Commander maintenant, Commander bientôt. */
+.stk-dashGrid.trio{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:1280px){.stk-dashGrid.trio{grid-template-columns:repeat(2,minmax(0,1fr))}.stk-dashGrid.trio>:first-child{grid-column:1/-1}}
+@media(max-width:760px){.stk-dashGrid.trio{grid-template-columns:minmax(0,1fr)}}
