@@ -2,11 +2,11 @@
 // Les données saisies (noms de pièces, magasins, catégories, fournisseurs) ne sont pas traduites.
 export const STOCK_EN_MORE = {
   // Retour lié à un bon de sortie
-  "Choisir le bon de sortie":"Choose the issue slip","Choisissez le bon de sortie.":"Choose the issue slip.",
-  "N° de bon, pièce, machine…":"Slip no., part, machine…","Chercher un bon de sortie":"Search for an issue slip","Aucun bon ne correspond.":"No matching slip.","Aucun bon de sortie avec des pièces à retourner.":"No issue slip with parts to return.",
-  "Changer de bon":"Change slip","Stock du magasin":"Warehouse stock","Reste":"Left","Rendue":"Returned","Pièces à retourner":"Parts to return","Tout":"All","Tout retourner":"Return all","Tout effacer":"Clear all","Afficher plus de bons":"Show more slips","Diminuer":"Decrease","Augmenter":"Increase","Motifs courants":"Common reasons","Pièce non utilisée":"Part not used","Quantité en trop":"Surplus quantity","Mauvaise référence":"Wrong reference","Valider le retour":"Confirm return","Retournée":"Returned","Gardée":"Kept","Retours au magasin":"Returns to warehouse",
-  "Retour partiel":"Partial return","Retour complet":"Full return","Retour enregistré. Le bon de sortie est à jour, vous pouvez l'imprimer.":"Return saved. The issue slip is up to date, you can print it.",
-  "Chargement des bons de sortie impossible":"Unable to load issue slips","Seul un bon de sortie déjà servi peut avoir un retour.":"Only an issued slip can have a return.","Envoi non identifié. Rouvrez le formulaire.":"Unidentified submission. Reopen the form.",
+  "Choisir le bon de sortie":"Choose the issue order","Choisissez le bon de sortie.":"Choose the issue order.",
+  "N° de bon, pièce, machine…":"Order no., part, machine…","Chercher un bon de sortie":"Search for an issue order","Aucun bon ne correspond.":"No matching order.","Aucun bon de sortie avec des pièces à retourner.":"No issue order with parts to return.",
+  "Changer de bon":"Change order","Stock du magasin":"Warehouse stock","Reste":"Left","Rendue":"Returned","Pièces à retourner":"Parts to return","Tout":"All","Tout retourner":"Return all","Tout effacer":"Clear all","Afficher plus de bons":"Show more orders","Diminuer":"Decrease","Augmenter":"Increase","Motifs courants":"Common reasons","Pièce non utilisée":"Part not used","Quantité en trop":"Surplus quantity","Mauvaise référence":"Wrong reference","Valider le retour":"Confirm return","Retournée":"Returned","Gardée":"Kept","Retours au magasin":"Returns to warehouse",
+  "Retour partiel":"Partial return","Retour complet":"Full return","Retour enregistré. Le bon de sortie est à jour, vous pouvez l'imprimer.":"Return saved. The issue order is up to date, you can print it.",
+  "Chargement des bons de sortie impossible":"Unable to load issue orders","Seul un bon de sortie déjà servi peut avoir un retour.":"Only an issued order can have a return.","Envoi non identifié. Rouvrez le formulaire.":"Unidentified submission. Reopen the form.",
   "Indiquez au moins une quantité à retourner.":"Enter at least one quantity to return.","Retour impossible":"Return failed",
   // Cloche : suivi des demandes de sortie
   "Demande de pièces à approuver":"Request to approve","Bon de sortie à servir":"Request to issue","Demande de pièces approuvée":"Request approved","Pièces prêtes / sorties du magasin":"Request issued","Demande de pièces refusée":"Request refused",
@@ -261,7 +261,7 @@ export const STOCK_EN_MORE = {
   "Demandes de pièces": "Parts requests",
   "Approbation du responsable (magasin ou unité)": "Approval by the manager (warehouse or unit)",
   "Validation et sortie par le magasinier": "Validation and issue by the storekeeper",
-  "Bon de sortie": "Issue slip",
+  "Bon de sortie": "Issue order",
   "À traiter": "To handle",
   "Rien à approuver ni à servir pour le moment.": "Nothing to approve or issue for now.",
   "N°, objet, demandeur, pièce…": "No., subject, requester, part…",
@@ -507,8 +507,8 @@ const MONTHS = { "janv.":"Jan","févr.":"Feb","mars":"Mar","avr.":"Apr","mai":"M
 const SIZES = { "Mini":"Mini", "Petite":"Small", "Moyenne":"Medium", "Grande":"Large", "Très grande":"Extra large" };
 
 export const STOCK_PATTERNS_MORE = [
-  [/^Retour enregistré : bon (\S+) mis à jour\.$/, n => "Return saved: slip " + n + " updated."],
-  [/^Pièce (.+) : il reste ([\d.,]+) à retourner sur ce bon\.$/, (r, n) => "Part " + r + ": " + n + " left to return on this slip."],
+  [/^Retour enregistré : bon (\S+) mis à jour\.$/, n => "Return saved: order " + n + " updated."],
+  [/^Pièce (.+) : il reste ([\d.,]+) à retourner sur ce bon\.$/, (r, n) => "Part " + r + ": " + n + " left to return on this order."],
   [/^URGENT — Demande de pièces à approuver$/, () => "URGENT — Request to approve"],
   [/^URGENT — Bon de sortie à servir$/, () => "URGENT — Request to issue"],
   [/^(BS-\S+) approuvée par (.*) : en attente du magasinier$/, (n, p) => n + " approved by " + p + ": waiting for the storekeeper"],

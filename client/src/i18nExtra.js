@@ -892,7 +892,7 @@ export const EXTRA_EN = {
   "Work orders sélectionnés": "Selected work orders",
   "PM sélectionnées": "Selected PMs",
   "Informations de la société": "Company information",
-  "Logo et coordonnées imprimés en en-tête de tous les documents : work orders, PM, rapports et bons de sortie.": "Logo and details printed in the header of every document: work orders, PMs, reports and issue slips.",
+  "Logo et coordonnées imprimés en en-tête de tous les documents : work orders, PM, rapports et bons de sortie.": "Logo and details printed in the header of every document: work orders, PMs, reports and issue orders.",
   "Nom de la société": "Company name",
   "Activité / slogan": "Business / tagline",
   "Adresse": "Address",

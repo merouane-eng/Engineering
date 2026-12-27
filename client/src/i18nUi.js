@@ -56,13 +56,13 @@ const SCREENS_EN = {
   "Enregistrer les droits":"Save permissions",
   "Effectif RH":"HR staff", "Déclaration de panne":"Breakdown report", "Stock — pièces et demandes":"Stock — parts and requests", "Stock — entrées et sorties":"Stock — receipts and issues",
   "Stock — magasins et paramètres":"Stock — warehouses and settings", "Stock — transferts":"Stock — transfers", "Stock — inventaire physique":"Stock — physical inventory",
-  "Stock — demandes de pièces (bons de sortie)":"Stock — parts requests (issue slips)", "Stock — prix des pièces et coûts de maintenance":"Stock — part prices and maintenance costs",
+  "Stock — demandes de pièces (bons de sortie)":"Stock — parts requests (issue orders)", "Stock — prix des pièces et coûts de maintenance":"Stock — part prices and maintenance costs",
   "AI Copilot technicien":"AI Technician Copilot", "Voir les pièces et le stock":"View parts and stock", "Demander des pièces (WO)":"Request parts (WO)",
   "Gérer le catalogue, les catégories et la compatibilité":"Manage the catalog, categories and compatibility", "Voir les mouvements":"View movements",
   "Enregistrer entrées, sorties, retours, consommations PM":"Record receipts, issues, returns and PM consumption", "Valider les demandes WO et les sorties":"Validate WO requests and issues",
   "Voir les magasins":"View warehouses", "Créer des magasins et emplacements":"Create warehouses and locations", "Voir les transferts":"View transfers", "Demander un transfert":"Request a transfer",
   "Approuver, expédier, réceptionner":"Approve, ship, receive", "Voir les inventaires":"View inventories", "Réaliser les comptages":"Perform counts", "Voir ses demandes de pièces":"View own parts requests",
-  "Demander des pièces (bon de sortie)":"Request parts (issue slip)", "Magasinier : valider et sortir les bons approuvés":"Storekeeper: validate and issue approved requests",
+  "Demander des pièces (bon de sortie)":"Request parts (issue order)", "Magasinier : valider et sortir les bons approuvés":"Storekeeper: validate and issue approved requests",
   "Voir les prix des pièces et les coûts de maintenance":"View part prices and maintenance costs", "Saisir et modifier les prix unitaires":"Enter and edit unit prices",
 
   // Import / export Excel et paramètres
@@ -185,7 +185,7 @@ const SCREENS_EN = {
 
   // Scan machine et étiquettes QR
   "Génération…":"Generating…", "introuvable":"not found", "Elle n'existe pas ou n'est pas dans votre périmètre (localisation / département).":"It does not exist or is outside your scope (location / department).", "Ouvrir l'application":"Open the application", "Action requise":"Action required", "Aucune alerte":"No alerts",
-  "Pièces compatibles":"Compatible parts", "SCAN MACHINE · QR CODE":"MACHINE SCAN · QR CODE", "Fermer la fiche":"Close record", "Demander une pièce":"Request a part", "Bon de sortie pour cette machine":"Issue slip for this machine", "prévue(s)":"planned", "Rapport machine":"Machine report", "Historique imprimable ou PDF":"Printable history or PDF",
+  "Pièces compatibles":"Compatible parts", "SCAN MACHINE · QR CODE":"MACHINE SCAN · QR CODE", "Fermer la fiche":"Close record", "Demander une pièce":"Request a part", "Bon de sortie pour cette machine":"Issue order for this machine", "prévue(s)":"planned", "Rapport machine":"Machine report", "Historique imprimable ou PDF":"Printable history or PDF",
   "Indicateurs — 12 derniers mois":"Indicators — last 12 months", "Calculés sur les pannes et PM enregistrées pour":"Calculated from the breakdowns and PM recorded for", "Aucune panne":"No breakdown", "Temps moyen entre pannes":"Mean time between failures", "WO ouverts":"Open WOs", "À clôturer":"To be closed", "Tous clôturés":"All closed", "Conformité PM":"PM compliance", "Prochaine PM":"Next PM",
   "Aucune planifiée":"None scheduled", "Pannes par mois sur 12 mois":"Breakdowns per month over 12 months", "Pièces du stock qui se montent sur":"Stock parts that fit", ", avec la disponibilité en temps réel.":", with real-time availability.", "Ajouter une pièce compatible":"Add a compatible part", "Déjà utilisées sur cette machine":"Already used on this machine",
   "Aucune pièce compatible déclarée pour cette machine.":"No compatible part declared for this machine.", "Ajoutez-en avec le bouton ci-dessus.":"Add some with the button above.", "Prévues":"Planned", "Ouvrir dans le module PM":"Open in the PM module", "Aucune PM planifiée.":"No PM scheduled.", "Aucune PM réalisée.":"No PM completed.", "WO ouvert(s) en haut de la liste.":"open WO(s) at the top of the list.",
