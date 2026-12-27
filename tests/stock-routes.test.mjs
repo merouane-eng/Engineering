@@ -124,7 +124,7 @@ test("Magasins : création libre, unités hors périmètre ignorées, droits", a
 test("Mouvements : magasin hors des unités refusé, motif obligatoire pour une sortie", async()=>{
   const {call}=harness(seed);
   assert.equal((await call("post","/api/stock/mouvements",sup,{body:{type:"ENTREE",piece_id:1,magasin_id:2,quantite:1}})).status,403);
-  assert.equal((await call("post","/api/stock/mouvements",sup,{body:{type:"SORTIE",piece_id:1,magasin_id:1,quantite:1}})).status,400);
+  assert.equal((await call("post","/api/stock/mouvements",sup,{body:{type:"SORTIE",piece_id:1,magasin_id:1,quantite:1,motif:"x"}})).status,400,"sortie seulement par une demande");
   assert.equal((await call("post","/api/stock/mouvements",sup,{body:{type:"CONSO_WO",piece_id:1,magasin_id:1,quantite:1}})).status,400,"types internes interdits");
   assert.equal((await call("post","/api/stock/mouvements",sup,{body:{type:"AJUSTEMENT",piece_id:1,magasin_id:1,quantite:1,motif:"x"}})).status,403,"ajustement réservé");
   const ok=await call("post","/api/stock/mouvements",sup,{body:{type:"ENTREE",piece_id:1,magasin_id:1,quantite:4}});
@@ -298,7 +298,7 @@ test("Plan 2D : emplacements placés, contenu, localisation d'une pièce, catég
 test("Bon de sortie : demande, approbation hiérarchique sans réservation, sortie par le magasinier", async()=>{
   const {call,f}=harness({...seed,stk_bons:[],stk_bon_lignes:[]});
   const mag={id:"mag",role:"technicien",fonction:"Magasinier",nom:"Mag",permissions:{stock_bons:{view:true,create:true,edit:true}}};
-  const c=await call("post","/api/stock/bons",tech,{body:{magasin_id:1,objet:"Remplacement roulement",lignes:[{piece_id:1,quantite:2},{piece_id:1,quantite:1}]}});
+  const c=await call("post","/api/stock/bons",tech,{body:{magasin_id:1,unite:"U1",commentaire:"Usage",objet:"Remplacement roulement",lignes:[{piece_id:1,quantite:2},{piece_id:1,quantite:1}]}});
   assert.equal(c.status,201,JSON.stringify(c.body));
   assert.equal(c.body.statut,"En attente");assert.equal(c.body.unite,"U1");assert.equal(c.body.lignes.length,1);assert.equal(Number(c.body.lignes[0].qte_demandee),3);
   assert.equal(c.body.droits.approuver,false,"le demandeur ne s'approuve pas");
@@ -319,7 +319,7 @@ test("Bon de sortie : demande, approbation hiérarchique sans réservation, sort
 test("Bon de sortie : retour lié au bon, limité au servi, bon mis à jour", async()=>{
   const {call,f}=harness({...seed,stk_bons:[],stk_bon_lignes:[]});
   const mag={id:"mag",role:"technicien",fonction:"Magasinier",nom:"Mag",permissions:{stock_bons:{view:true,create:true,edit:true},stock_mouvements:{view:true,create:true}}};
-  const c=await call("post","/api/stock/bons",tech,{body:{magasin_id:1,objet:"Roulement",lignes:[{piece_id:1,quantite:3}]}}),id=c.body.id,ligne=c.body.lignes[0].id;
+  const c=await call("post","/api/stock/bons",tech,{body:{magasin_id:1,commentaire:"Usage",objet:"Roulement",lignes:[{piece_id:1,quantite:3}]}}),id=c.body.id,ligne=c.body.lignes[0].id;
   const retour=(user,q,cle,motif="Non utilisée")=>call("post","/api/stock/bons/:id/retour",user,{params:{id},body:{cle,motif,lignes:[{id:ligne,quantite:q}]}});
   assert.equal((await retour(mag,1,"a")).status,409,"pas de retour avant la sortie");
   await call("post","/api/stock/bons/:id/approuver",sup,{params:{id}});await call("post","/api/stock/bons/:id/servir",mag,{params:{id}});
@@ -343,7 +343,7 @@ test("Quantités : virgule pour un litre, refusée pour une pièce, sur tout le 
   const s=structuredClone(seed);s.stk_pieces.push({...s.stk_pieces[0],id:2,reference:"HUILE",unite:"Litre"});
   s.stk_soldes.push({piece_id:2,magasin_id:1,emplacement_id:0,qte_physique:10,qte_reservee:0});
   const {call,f}=harness({...s,stk_bons:[],stk_bon_lignes:[]});
-  const bon=(piece_id,quantite)=>call("post","/api/stock/bons",tech,{body:{magasin_id:1,objet:"Vidange",lignes:[{piece_id,quantite}]}});
+  const bon=(piece_id,quantite)=>call("post","/api/stock/bons",tech,{body:{magasin_id:1,commentaire:"Usage",objet:"Vidange",lignes:[{piece_id,quantite}]}});
   assert.equal((await bon(1,1.5)).status,400);assert.equal((await bon(2,1.255)).status,400);
   const c=await bon(2,2.5);assert.equal(c.status,201,JSON.stringify(c.body));
   const id=c.body.id,ligne=c.body.lignes[0].id;
@@ -357,15 +357,28 @@ test("Quantités : virgule pour un litre, refusée pour une pièce, sur tout le 
 
 test("Bon de sortie : refus avec motif et annulation par le demandeur", async()=>{
   const {call,f}=harness({...seed,stk_bons:[],stk_bon_lignes:[]});
-  const c=await call("post","/api/stock/bons",tech,{body:{magasin_id:1,objet:"Essai",lignes:[{piece_id:1,quantite:1}]}});
+  const c=await call("post","/api/stock/bons",tech,{body:{magasin_id:1,commentaire:"Usage",objet:"Essai",lignes:[{piece_id:1,quantite:1}]}});
   assert.equal((await call("post","/api/stock/bons/:id/refuser",sup,{params:{id:c.body.id},body:{}})).status,400,"motif obligatoire");
   const r=await call("post","/api/stock/bons/:id/refuser",sup,{params:{id:c.body.id},body:{motif:"Pièce déjà en atelier"}});
   assert.equal(r.status,200,JSON.stringify(r.body));assert.equal(r.body.statut,"Refusée");
-  const d=await call("post","/api/stock/bons",tech,{body:{magasin_id:1,objet:"Essai 2",lignes:[{piece_id:1,quantite:1}]}});
+  const d=await call("post","/api/stock/bons",tech,{body:{magasin_id:1,commentaire:"Usage",objet:"Essai 2",lignes:[{piece_id:1,quantite:1}]}});
   assert.equal((await call("post","/api/stock/bons/:id/annuler",sup,{params:{id:d.body.id}})).status,403);
   assert.equal((await call("post","/api/stock/bons/:id/annuler",tech,{params:{id:d.body.id}})).body.statut,"Annulée");
-  assert.equal((await call("post","/api/stock/bons",tech,{body:{magasin_id:2,objet:"Autre unité",lignes:[{piece_id:1,quantite:1}]}})).status,403,"magasin d'une autre unité");
+  assert.equal((await call("post","/api/stock/bons",tech,{body:{magasin_id:2,commentaire:"Usage",objet:"Autre unité",lignes:[{piece_id:1,quantite:1}]}})).status,403,"magasin d'une autre unité");
   assert.equal(f.db.stk_soldes[0].qte_reservee,0);
+});
+
+test("Demande de pièces : unité facultative, commentaire obligatoire, date de demande", async()=>{
+  const {call}=harness({...seed,stk_bons:[],stk_bon_lignes:[]});
+  const base={magasin_id:1,objet:"Essai",lignes:[{piece_id:1,quantite:1}]};
+  const jour=new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Algiers"});
+  assert.equal((await call("post","/api/stock/bons",tech,{body:{...base,commentaire:"  "}})).status,400);
+  assert.equal((await call("post","/api/stock/bons",tech,{body:{...base,commentaire:"x",date_demande:"2999-01-01"}})).status,400);
+  const sans=await call("post","/api/stock/bons",tech,{body:{...base,commentaire:"Usure"}});
+  assert.equal(sans.status,201);assert.equal(sans.body.unite,null);assert.equal(sans.body.date_demande,jour);assert.equal(sans.body.commentaire,"Usure");
+  assert.equal((await call("post","/api/stock/bons",tech,{body:{...base,commentaire:"x",date_demande:"2026-12-01"}})).body.date_demande,"2026-12-01");
+  // Sans unité : le responsable d'une unité du magasin peut toujours approuver.
+  assert.equal((await call("post","/api/stock/bons/:id/approuver",sup,{params:{id:sans.body.id}})).status,200);
 });
 
 test("bonRights : approbateur = lead de l'unité, magasinier = droit Modifier sur le magasin ou responsable", ()=>{

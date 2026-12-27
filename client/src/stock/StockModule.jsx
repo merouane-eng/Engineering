@@ -79,7 +79,7 @@ export default function StockModule({api,user,preset,onNavigate,tools}){
       <div className="stk-topStats"><span><b>{fmt(active.length)}</b> pièces</span><span><b>{fmt(ctx.magasins.filter(m=>(ctx.admin||ctx.mes_magasins.includes(m.id))&&m.statut==="Actif").length)}</b> magasins</span><span><b>{fmt(active.reduce((a,p)=>a+Number(p.disponible||0),0))}</b> disponible</span></div></>}
       <div className="stk-topActions">
         {ctx.droits.stock_bons?.create&&<button type="button" className="stk-ghost" onClick={()=>{setReqPreset({nouvelle:true});setReqKey(k=>k+1);pick("bons");}}><ClipboardList/> Demander des pièces</button>}
-        {ctx.droits.stock_mouvements.create&&<button type="button" className="primary" onClick={()=>setMoving({type:"SORTIE"})}><PackagePlus/> Mouvement de matériel</button>}
+        {ctx.droits.stock_mouvements.create&&<button type="button" className="primary" onClick={()=>setMoving({type:"RETOUR"})}><PackagePlus/> Mouvement de matériel</button>}
       </div>
     </header>
     {/* Hors du bandeau : le panneau de la cloche garde les couleurs normales du thème et n'est pas rogné. */}
@@ -138,7 +138,7 @@ function Balances({api,ctx,openPiece,pieces}){
       <MagasinSelect magasins={ctx.magasins} only={ctx.admin?undefined:ctx.mes_magasins} value={mag} onChange={setMag} placeholder="Tous les magasins"/>
       <select value={only} onChange={e=>setOnly(e.target.value)}><option value="">Toutes les lignes</option><option value="dispo">Disponible</option><option value="vide">Sans disponible</option></select>
       <ExcelTools api={api} sheet="stock" canImport={ctx.droits.stock_mouvements.create} onImported={load}/>
-      {ctx.droits.stock_mouvements.create&&<button className="primary" type="button" onClick={()=>setMoving({type:"SORTIE"})}><Plus/> Mouvement de matériel</button>}
+      {ctx.droits.stock_mouvements.create&&<button className="primary" type="button" onClick={()=>setMoving({type:"RETOUR"})}><Plus/> Mouvement de matériel</button>}
     </div>
     <Notice message={msg} onClose={()=>setMsg(null)}/>
     <div className="stk-kpiRow"><div><span>Disponible</span><strong>{fmt(list.reduce((a,r)=>a+Number(r.disponible||0),0))}</strong></div><div><span>Lignes</span><strong>{list.length}</strong></div></div>
@@ -148,16 +148,16 @@ function Balances({api,ctx,openPiece,pieces}){
         <td className="sm-head"><button type="button" className="stk-link" onClick={()=>openPiece(r.piece_id)}>{r.reference}</button></td><td className="sm-head2">{r.designation}<small>{r.categorie}</small></td><td data-label="Magasin">{magName(r.magasin_id)}</td>
         <td data-label="Emplacements" className={r.emplacements.length?"":"sm-hide"}>{r.emplacements.map(e=><span className="stk-chip" key={e.emplacement_id}><MapPin/>{empName(r.magasin_id,e.emplacement_id)} · {fmt(e.qte)}</span>)}</td>
         <td className="num strong" data-label="Disponible">{fmt(r.disponible)} <small>{r.unite}</small></td><td data-label="Criticité"><span className={"stk-crit c-"+(r.criticite||"Moyenne")}>{critLabel(r.criticite)}</span></td>
-        <td className="sm-actions">{ctx.droits.stock_mouvements.create&&ctx.mes_magasins.includes(r.magasin_id)&&<button type="button" className="stk-mini" onClick={()=>setMoving({type:"SORTIE",piece_id:r.piece_id,magasin_id:r.magasin_id})}>Mouvement</button>}</td>
+        <td className="sm-actions">{ctx.droits.stock_mouvements.create&&ctx.mes_magasins.includes(r.magasin_id)&&<button type="button" className="stk-mini" onClick={()=>setMoving({type:"RETOUR",piece_id:r.piece_id,magasin_id:r.magasin_id})}>Mouvement</button>}</td>
       </tr>)}</tbody></table></div>}</Paged>}
     {moving&&<MovementForm api={api} ctx={ctx} pieces={pieces} initial={moving} onClose={()=>setMoving(null)} onDone={m=>{setMoving(null);setMsg({ok:m});load();}}/>}
   </section>;
 }
 
-// Mouvement de matériel (demande de Merouane, 22 déc) : sortie, retour, ajustement du stock d'ouverture. Les réceptions passent par « Nouvelle réception ».
-const MANUAL=[["SORTIE","Sortie"],["RETOUR","Retour"],["AJUSTEMENT","Ajustement du stock d'ouverture"]];
+// Mouvement de matériel : retour ou ajustement du stock d'ouverture. Les sorties passent par une demande de pièces approuvée (27 déc). Les réceptions passent par « Nouvelle réception ».
+const MANUAL=[["RETOUR","Retour"],["AJUSTEMENT","Ajustement du stock d'ouverture"]];
 export function MovementForm({api,ctx,pieces,initial,onClose,onDone}){
-  const [d,setD]=useState({type:"SORTIE",sens:"+",quantite:"",motif:"",emplacement_id:"",machine_tag:"",...initial,type:MANUAL.some(t=>t[0]===initial?.type)?initial.type:"SORTIE"}),[busy,setBusy]=useState(false),[err,setErr]=useState("");
+  const [d,setD]=useState({type:"RETOUR",sens:"+",quantite:"",motif:"",emplacement_id:"",machine_tag:"",...initial,type:MANUAL.some(t=>t[0]===initial?.type)?initial.type:"RETOUR"}),[busy,setBusy]=useState(false),[err,setErr]=useState("");
   const [cle]=useState(()=>crypto.randomUUID?crypto.randomUUID():String(Date.now()));
   const mags=ctx.magasins.filter(m=>ctx.mes_magasins.includes(m.id));
   const emps=ctx.magasins.find(m=>String(m.id)===String(d.magasin_id))?.emplacements.filter(e=>e.actif!==false)||[];
@@ -192,12 +192,12 @@ export function MovementForm({api,ctx,pieces,initial,onClose,onDone}){
       <Field label="Pièce" full><PieceSelect pieces={pieces} value={d.piece_id} onChange={v=>setD({...d,piece_id:v})} required/></Field>
       <Field label="Magasin"><MagasinSelect magasins={mags} value={d.magasin_id} onChange={v=>setD({...d,magasin_id:v,emplacement_id:""})} required/></Field>
       <Field label="Emplacement"><select value={d.emplacement_id} onChange={e=>setD({...d,emplacement_id:e.target.value})}><option value="">{["INITIAL","ENTREE","RETOUR"].includes(d.type)||d.sens==="+"?"Sans emplacement":"Automatique"}</option>{emps.map(e=><option key={e.id} value={e.id}>{e.code}{e.nom?" — "+e.nom:""}</option>)}</select></Field>
-      <Field label={d.type==="SORTIE"?"Quantité sortie":d.type==="RETOUR"?"Quantité retournée":"Quantité"}><input type="number" {...champQuantite(pieces.find(p=>String(p.id)===String(d.piece_id))?.unite)} value={d.quantite} onChange={e=>setD({...d,quantite:e.target.value})} required/></Field>
+      <Field label={d.type==="RETOUR"?"Quantité retournée":"Quantité"}><input type="number" {...champQuantite(pieces.find(p=>String(p.id)===String(d.piece_id))?.unite)} value={d.quantite} onChange={e=>setD({...d,quantite:e.target.value})} required/></Field>
       <Field label="Machine concernée" hint="Facultatif : sert à l'historique de consommation par équipement."><input list="stk-machines" value={d.machine_tag} onChange={e=>setD({...d,machine_tag:e.target.value})} placeholder="TAG machine"/>
         <datalist id="stk-machines">{ctx.machines.map(m=><option key={m.tag} value={m.tag}>{m.designation}</option>)}</datalist></Field>
       </>}
       {(!surBon||bon)&&<>
-      <Field label={"Motif"+(["SORTIE","RETOUR","AJUSTEMENT"].includes(d.type)?" (obligatoire)":"")} full><input value={d.motif} onChange={e=>setD({...d,motif:e.target.value})} maxLength={300} required={["SORTIE","RETOUR","AJUSTEMENT"].includes(d.type)}/></Field>
+      <Field label={"Motif (obligatoire)"} full><input value={d.motif} onChange={e=>setD({...d,motif:e.target.value})} maxLength={300} required/></Field>
       {d.type==="RETOUR"&&<MotifsRetour onPick={m=>setD({...d,motif:m})}/>}</>}
     </div>
   </Modal>;

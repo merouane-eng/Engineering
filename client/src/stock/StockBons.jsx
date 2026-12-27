@@ -8,6 +8,10 @@ import {localisationName} from "../locationModel.js";
 import {openPrintWindow,writeDocument,loadCompany,companyHeader,companyFooter,esc,L,card,sig} from "../print/printDocs.js";
 import {translateText as T} from "../i18n.jsx";
 
+// Bons créés avant ce champ : la date de création sert de date de demande.
+const jourDemande=b=>b.date_demande||b.cree_le;
+const aujourdhui=()=>{const n=new Date();return new Date(n-n.getTimezoneOffset()*6e4).toISOString().slice(0,10);};
+
 const TONE={"En attente":"warn","Approuvée":"info","Servie":"ok","Refusée":"bad","Annulée":"muted"};
 
 export async function printBon(b){
@@ -21,7 +25,7 @@ export async function printBon(b){
   const step=(k,d,on)=>`<div class="${on?"hl":""}"><i>${esc(k)}</i><b>${d?esc(dateTime(d)):"—"}</b></div>`;
   const body=`<section class="sheet">${companyHeader(company,{kind:L("Bon de sortie de pièces","Spare parts issue slip"),number:b.numero,badge:{text:T(b.statut)+(b.retour?" · "+T(b.retour):""),tone},meta:[[L("Émis le","Issued on"),dateTime(b.cree_le)],[L("Imprimé le","Printed on"),dateTime(new Date())]]})}
     <div class="cards">${card(L("Objet","Purpose"),b.objet,"","wide")}${card(L("Machine","Machine"),b.machine_tag)}${card(L("Unité","Unit"),localisationName(b.unite,{withSite:true}))}
-      ${card(L("Magasin","Warehouse"),b.magasin_code+" — "+b.magasin_nom,"","wide")}${card(L("Demandeur","Requested by"),b.demandeur_nom,b.demandeur_fonction||"")}${card(L("Priorité","Priority"),T(b.priorite),b.date_besoin?L("Besoin le ","Needed by ")+dateOnly(b.date_besoin):"")}</div>
+      ${card(L("Magasin","Warehouse"),b.magasin_code+" — "+b.magasin_nom,"","wide")}${card(L("Demandeur","Requested by"),b.demandeur_nom,b.demandeur_fonction||"")}${card(L("Priorité","Priority"),T(b.priorite),L("Demandé le ","Requested on ")+dateOnly(jourDemande(b)))}</div>
     <div class="sec"><h2>${L("Suivi de la demande","Request progress")}</h2><div class="tl" style="grid-template-columns:repeat(3,1fr)">${step(L("Demande","Request"),b.cree_le)}${step(L("Approbation","Approval"),b.date_approbation)}${step(L("Sortie du magasin","Issued from warehouse"),b.date_sortie,served)}</div></div>
     <div class="sec"><h2>${L("Pièces","Parts")} <em>${b.lignes.length}</em></h2><table><thead><tr><th>#</th><th>${L("Référence","Reference")}</th><th>${L("Désignation","Description")}</th><th>${L("Emplacement","Location")}</th><th class="n">${L("Demandée","Requested")}</th><th class="n">${L("Approuvée","Approved")}</th><th class="n">${L("Servie","Issued")}</th>${rendu?`<th class="n">${L("Retournée","Returned")}</th><th class="n">${L("Gardée","Kept")}</th>`:""}<th>${L("Unité","Unit")}</th></tr></thead><tbody>${rows}</tbody></table></div>
     ${rendu?`<div class="sec"><h2>${L("Retours au magasin","Returns to warehouse")} <em>${b.retours.length}</em></h2><table><thead><tr><th>${L("Date","Date")}</th><th>${L("Référence","Reference")}</th><th class="n">${L("Quantité","Quantity")}</th><th>${L("Reçu par","Received by")}</th><th>${L("Motif","Reason")}</th></tr></thead><tbody>${b.retours.map(r=>`<tr><td class="nw">${esc(dateTime(r.date))}</td><td class="nw"><b>${esc(r.reference)}</b></td><td class="n"><b>${fmt(r.quantite)}</b></td><td>${esc(r.par)}</td><td>${esc(r.motif)}</td></tr>`).join("")}</tbody></table></div>`:""}
@@ -99,7 +103,7 @@ export function BonDetail({api,bon,onClose,onDone,notice}){
     <Steps b={b}/>
     <dl className="stk-bonInfo"><dt>Objet</dt><dd>{b.objet}</dd><dt>Demandeur</dt><dd>{b.demandeur_nom}{b.demandeur_fonction?" · "+b.demandeur_fonction:""}</dd>
       <dt>Unité</dt><dd>{localisationName(b.unite,{withSite:true})}</dd><dt>Magasin</dt><dd>{b.magasin_code} — {b.magasin_nom}</dd>
-      {b.machine_tag&&<><dt>Machine</dt><dd>{b.machine_tag}</dd></>}<dt>Priorité</dt><dd>{b.priorite}{b.date_besoin?" · besoin le "+dateOnly(b.date_besoin):""}</dd>
+      {b.machine_tag&&<><dt>Machine</dt><dd>{b.machine_tag}</dd></>}<dt>Date de demande</dt><dd>{dateOnly(jourDemande(b))}</dd><dt>Priorité</dt><dd>{b.priorite}</dd>
       {b.commentaire&&<><dt>Commentaire</dt><dd>{b.commentaire}</dd></>}{b.commentaire_approbation&&<><dt>Note d'approbation</dt><dd>{b.commentaire_approbation}</dd></>}
       {b.motif_refus&&<><dt>Motif du refus</dt><dd className="neg">{b.motif_refus}</dd></>}</dl>
     <div className="tableWrap stk-table compact stk-bonTable stk-stackMobile"><table><thead><tr><th>Pièce</th><th>Empl.</th><th className="num">Dem.</th><th className="num">Appr.</th><th className="num" title="Disponible dans le magasin">Dispo</th><th className="num">Servie</th>{b.retours?.length>0&&<><th className="num">Retournée</th><th className="num">Gardée</th></>}
@@ -119,12 +123,12 @@ export function BonDetail({api,bon,onClose,onDone,notice}){
 export function BonForm({api,ctx,pieces,initial,onClose,onDone}){
   const mags=ctx.magasins.filter(m=>m.statut==="Actif"&&(ctx.admin||ctx.mes_magasins.includes(m.id)));
   const first=initial.piece_id&&pieces.find(p=>p.id===Number(initial.piece_id));
-  const [d,setD]=useState({magasin_id:first?.magasin_id&&mags.some(m=>m.id===Number(first.magasin_id))?first.magasin_id:(mags.length===1?mags[0].id:""),unite:initial.unite||"",objet:initial.objet||"",machine_tag:initial.machine_tag||"",priorite:"Normale",date_besoin:"",commentaire:"",
+  const [d,setD]=useState({magasin_id:first?.magasin_id&&mags.some(m=>m.id===Number(first.magasin_id))?first.magasin_id:(mags.length===1?mags[0].id:""),unite:initial.unite||"",objet:initial.objet||"",machine_tag:initial.machine_tag||"",priorite:"Normale",date_demande:aujourdhui(),commentaire:"",
     lignes:first?[{piece_id:first.id,quantite:1}]:[]});
   const [q,setQ]=useState(""),[busy,setBusy]=useState(false),[err,setErr]=useState("");
   const mag=mags.find(m=>m.id===Number(d.magasin_id));
   const units=ctx.unites.filter(u=>!mag||!mag.unites.length||mag.unites.includes(u)||ctx.admin);
-  useEffect(()=>{if(!d.unite||!units.includes(d.unite))setD(x=>({...x,unite:units.length===1?units[0]:(mag?.unites.find(u=>ctx.unites.includes(u))||"")}));},[d.magasin_id]);
+  useEffect(()=>{if(!d.unite||!units.includes(d.unite))setD(x=>({...x,unite:mag&&units.length===1?units[0]:""}));},[d.magasin_id]);
   const machineTag=String(d.machine_tag||"").toLowerCase(),compatible=p=>machineTag&&(p.machines||[]).some(t=>String(t).toLowerCase()===machineTag);
   const active=pieces.filter(p=>p.actif!==false);
   // Sans recherche : les pièces compatibles avec la machine choisie sont proposées d'office.
@@ -136,13 +140,13 @@ export function BonForm({api,ctx,pieces,initial,onClose,onDone}){
     {err&&<Notice message={{err}}/>}
     <div className="stk-form">
       <Field label="Magasin"><select value={d.magasin_id} onChange={e=>setD({...d,magasin_id:e.target.value})} required><option value="">Choisir…</option>{mags.map(m=><option key={m.id} value={m.id}>{m.code} — {m.nom}</option>)}</select></Field>
-      <Field label="Unité"><select value={d.unite} onChange={e=>setD({...d,unite:e.target.value})} required><option value="">Choisir…</option>{units.map(u=><option key={u} value={u}>{localisationName(u,{withSite:true})}</option>)}</select></Field>
+      <Field label="Unité (facultatif)"><select value={d.unite} onChange={e=>setD({...d,unite:e.target.value})}><option value="">Non précisée</option>{units.map(u=><option key={u} value={u}>{localisationName(u,{withSite:true})}</option>)}</select></Field>
       <Field label="Objet (utilisation prévue)" full><input value={d.objet} onChange={e=>setD({...d,objet:e.target.value})} required maxLength={300} placeholder="ex. Remplacement préventif des roulements du convoyeur"/></Field>
       <Field label="Machine (facultatif)"><input list="stk-bon-machines" value={d.machine_tag} onChange={e=>setD({...d,machine_tag:e.target.value})} placeholder="TAG"/>
         <datalist id="stk-bon-machines">{ctx.machines.map(m=><option key={m.tag} value={m.tag}>{m.designation}</option>)}</datalist></Field>
       <Field label="Priorité"><select value={d.priorite} onChange={e=>setD({...d,priorite:e.target.value})}><option value="Urgente">Urgente</option><option value="Normale">Normale</option><option value="Basse">Basse</option></select></Field>
-      <Field label="Besoin le (facultatif)"><input type="date" value={d.date_besoin} onChange={e=>setD({...d,date_besoin:e.target.value})}/></Field>
-      <Field label="Commentaire (facultatif)"><input value={d.commentaire} onChange={e=>setD({...d,commentaire:e.target.value})} maxLength={500}/></Field>
+      <Field label="Date de demande"><input type="date" value={d.date_demande} max={aujourdhui()} onChange={e=>setD({...d,date_demande:e.target.value})} required/></Field>
+      <Field label="Commentaire (obligatoire)"><input value={d.commentaire} onChange={e=>setD({...d,commentaire:e.target.value})} maxLength={500} required/></Field>
     </div>
     <h4 className="stk-formTitle">Pièces demandées</h4>
     <div className="stk-machinePick"><div className="stk-search"><Search/><input placeholder="Chercher une pièce : référence, désignation, machine…" value={q} onChange={e=>setQ(e.target.value)}/></div>

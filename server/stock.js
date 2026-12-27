@@ -59,7 +59,7 @@ export function computeCosts(pieces,moves,now=new Date(),nbMois=6,unitOf=null){
     pieces_sans_prix:missing.size,quantite_sans_prix:sansPrix,
     prix_renseignes:pieces.filter(p=>p.actif!==false&&p.prix_unitaire!=null).length,pieces_actives:pieces.filter(p=>p.actif!==false).length};
 }
-const MANUAL_TYPES=new Set(["INITIAL","ENTREE","SORTIE","RETOUR","AJUSTEMENT"]);
+const MANUAL_TYPES=new Set(["INITIAL","ENTREE","RETOUR","AJUSTEMENT"]);
 const CRITICITES=["Haute","Moyenne","Basse"];
 
 const num=v=>{const n=Number(v);return Number.isFinite(n)?n:0;};
@@ -822,13 +822,14 @@ export function registerStockRoutes(app,deps){
   app.post("/api/stock/mouvements",requireAuth,need("stock_mouvements","create"),async(req,res)=>{
     try{
       const b=req.body||{},type=String(b.type||"");
+      if(type==="SORTIE")return res.status(400).json({error:"Les sorties passent par une demande de pièces approuvée."});
       if(!MANUAL_TYPES.has(type))return res.status(400).json({error:"Type de mouvement non autorisé ici."});
       const piece_id=Number(b.piece_id),magasin_id=Number(b.magasin_id),quantite=num(b.quantite);
       if(!piece_id||!magasin_id||!(quantite>0))return res.status(400).json({error:"Pièce, magasin et quantité positive obligatoires."});
       if(!await inScope(req.user,magasin_id))return res.status(403).json({error:"Ce magasin n'est pas affecté à vos unités."});
       if(type==="AJUSTEMENT"&&!can(req.user,"stock_inventaire","edit"))return res.status(403).json({error:"Les ajustements demandent le droit de valider les ajustements d'inventaire."});
       const motif=txt(b.motif,300);
-      if(["AJUSTEMENT","SORTIE","RETOUR"].includes(type)&&!motif)return res.status(400).json({error:"Motif obligatoire pour ce mouvement."});
+      if(["AJUSTEMENT","RETOUR"].includes(type)&&!motif)return res.status(400).json({error:"Motif obligatoire pour ce mouvement."});
       const piece=(await get("stk_pieces","?select=id,actif,origine&id=eq."+piece_id))[0];
       if(!piece||piece.actif===false)return res.status(400).json({error:"Pièce inconnue ou inactive."});
       const op={type,piece_id,magasin_id,emplacement_id:Number(b.emplacement_id)||0,quantite,sens:b.sens==="-"?"-":"+",motif,

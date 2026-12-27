@@ -9,17 +9,20 @@ export const BON_STATUTS=["En attente","Approuvée","Servie","Refusée","Annulé
 const num=v=>{const n=Number(v);return Number.isFinite(n)?n:0;};
 const txt=(v,max=300)=>String(v??"").trim().slice(0,max);
 const ids=list=>[...new Set((list||[]).map(Number).filter(n=>Number.isInteger(n)&&n>0))];
+// Jour courant en Algérie (le serveur est en UTC).
+const aujourdhui=()=>new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Algiers"});
 const inList=list=>"in.("+list.join(",")+")";
 
 // Droits sur un bon pour un utilisateur (fonction pure, testée).
-// Approbation : lead de l'unité ou responsable du magasin (jamais son propre bon). Sortie : magasinier désigné du magasin,
+// Approbation : lead de l'unité (sans unité indiquée : lead d'une unité du magasin) ou responsable du magasin (jamais son propre bon). Sortie : magasinier désigné du magasin,
 // responsable du magasin, ou détenteur du droit magasinier sur un de ses magasins.
-export function bonRights(bon,{me,admin,lead,units,magasinier,magasinIds,responsableDe,magasinierDe=new Set()}){
+export function bonRights(bon,{me,admin,lead,units,magasinier,magasinIds,responsableDe,magasinierDe=new Set(),mags=[]}){
   const mine=bon.demandeur_id===me,mag=Number(bon.magasin_id);
-  const approver=admin||(!mine&&((lead&&units.has(bon.unite))||responsableDe.has(mag)));
+  const monUnite=bon.unite?units.has(bon.unite):(mags.find(m=>Number(m.id)===mag)?.unites||[]).some(u=>units.has(u));
+  const approver=admin||(!mine&&((lead&&monUnite)||responsableDe.has(mag)));
   const storekeeper=admin||responsableDe.has(mag)||magasinierDe.has(mag)||(magasinier&&magasinIds.has(mag));
   return {
-    voir:admin||mine||(lead&&units.has(bon.unite))||storekeeper,
+    voir:admin||mine||(lead&&monUnite)||storekeeper,
     approuver:bon.statut==="En attente"&&approver,
     servir:bon.statut==="Approuvée"&&storekeeper,
     refuser:(bon.statut==="En attente"&&approver)||(bon.statut==="Approuvée"&&storekeeper),
@@ -111,9 +114,13 @@ export function registerBonRoutes(app,h){
     if(!c.admin&&!c.magasinIds.has(magasin_id))throw bad(403,"Ce magasin n'est pas affecté à vos unités.");
     const objet=txt(b.objet,300);if(!objet)throw bad(400,"Indiquez l'objet de la demande (utilisation prévue).");
     let unite=txt(b.unite,40);
-    if(!unite)unite=[...c.units].find(u=>mag.unites.includes(u))||[...c.units][0]||"";
-    if(!unite)throw bad(400,"Choisissez l'unité concernée.");
-    if(!c.admin&&!c.units.has(unite))throw bad(403,"Cette unité ne fait pas partie des vôtres.");
+    // Unité facultative sur une demande directe ; un WO garde toujours une unité.
+    if(!unite&&b.panne_id)unite=[...c.units].find(u=>mag.unites.includes(u))||[...c.units][0]||"";
+    const commentaire=txt(b.commentaire,500);
+    if(!b.panne_id&&!commentaire)throw bad(400,"Le commentaire est obligatoire.");
+    const date_demande=/^\d{4}-\d{2}-\d{2}$/.test(String(b.date_demande||""))?b.date_demande:aujourdhui();
+    if(date_demande>aujourdhui())throw bad(400,"La date de demande ne peut pas être dans le futur.");
+    if(unite&&!c.admin&&!c.units.has(unite))throw bad(403,"Cette unité ne fait pas partie des vôtres.");
     const lignes=(Array.isArray(b.lignes)?b.lignes:[]).map(l=>({piece_id:Number(l.piece_id),qte_demandee:num(l.quantite)})).filter(l=>l.piece_id&&l.qte_demandee>0);
     const merged=[...lignes.reduce((m,l)=>m.set(l.piece_id,(m.get(l.piece_id)||0)+l.qte_demandee),new Map())].map(([piece_id,qte_demandee])=>({piece_id,qte_demandee})).slice(0,40);
     if(!merged.length)throw bad(400,"Ajoutez au moins une pièce avec une quantité.");
@@ -123,9 +130,9 @@ export function registerBonRoutes(app,h){
       if(!p||p.actif===false)throw bad(400,"Pièce inconnue ou inactive.");
       if(!visible(p))throw bad(403,"La pièce "+p.reference+" est dédiée à une autre unité ou à un autre magasin.");}
     const me=who(user);
-    const row=(await post("stk_bons",[{numero:numero("BS"),statut:"En attente",magasin_id,unite,objet,machine_tag:txt(b.machine_tag,80)||null,
-      priorite:["Urgente","Normale","Basse"].includes(b.priorite)?b.priorite:"Normale",date_besoin:/^\d{4}-\d{2}-\d{2}$/.test(String(b.date_besoin||""))?b.date_besoin:null,
-      commentaire:txt(b.commentaire,500)||null,demandeur_id:me.id,demandeur_nom:me.nom,demandeur_fonction:txt(user.fonction||user.role,80)||null,
+    const row=(await post("stk_bons",[{numero:numero("BS"),statut:"En attente",magasin_id,unite:unite||null,objet,machine_tag:txt(b.machine_tag,80)||null,
+      priorite:["Urgente","Normale","Basse"].includes(b.priorite)?b.priorite:"Normale",date_demande,
+      commentaire:commentaire||null,demandeur_id:me.id,demandeur_nom:me.nom,demandeur_fonction:txt(user.fonction||user.role,80)||null,
       ...(b.panne_id?{origine:"WO",panne_id:Number(b.panne_id),wo:txt(b.wo,60)||null}:{})}]))[0];
     await post("stk_bon_lignes",merged.map(l=>({...l,bon_id:row.id})),"id");
     audit(user,"bon_cree","stk_bons",row.id,{numero:row.numero,lignes:merged.length,panne_id:b.panne_id||undefined});
@@ -165,7 +172,7 @@ export function registerBonRoutes(app,h){
   app.post("/api/stock/bons/:id/approuver",requireAuth,need("stock_bons","view"),async(req,res)=>{
     try{
       const b=await load(req.params.id,req.user);
-      if(!b.droits.approuver)throw bad(403,"Seul un responsable du magasin, ou un superviseur, shift leader ou manager de l'unité "+b.unite+" (autre que le demandeur), peut approuver cette demande.");
+      if(!b.droits.approuver)throw bad(403,"Seul un responsable du magasin, ou un superviseur, shift leader ou manager de l'unité "+(b.unite||"du magasin")+" (autre que le demandeur), peut approuver cette demande.");
       const want=new Map((req.body?.lignes||[]).map(l=>[Number(l.id),num(l.qte_approuvee)]));
       const me=who(req.user);
       const approved=b.lignes.map(l=>({...l,qte_approuvee:Math.max(0,Math.min(num(l.qte_demandee),want.has(l.id)?want.get(l.id):num(l.qte_demandee)))}));
