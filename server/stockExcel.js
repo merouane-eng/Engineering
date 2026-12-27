@@ -88,7 +88,7 @@ export const SHEETS={
     ["quantite","Quantité"],["mode","Mode d'achat"],["solde","Solde après"],["machine","Machine"],["wo","WO"],["pm","PM"],["utilisateur","Utilisateur"],["motif","Motif"]]},
   bons:{nom:"Demandes de pièces",fichier:"Demandes_pieces",exportOnly:true,cols:[["numero","N° bon"],["date","Date"],["statut","Statut"],["demandeur","Demandeur"],["unite","Unité"],["magasin","Magasin"],
     ["objet","Objet"],["machine","Machine"],["reference","Référence"],["designation","Désignation"],["demandee","Qté demandée"],["approuvee","Qté approuvée"],["servie","Qté servie"],
-    ["approbateur","Approuvé par"],["magasinier","Servi par"]]},
+    ["approbateur","Approuvé par"],["magasinier","Servi par"],["date_demande","Date de demande"],["commentaire","Commentaire"]]},
   transferts:{nom:"Transferts",fichier:"Transferts",exportOnly:true,cols:[["numero","N°"],["date","Date"],["statut","Statut"],["source","Magasin source"],["destination","Magasin destination"],
     ["reference","Référence"],["designation","Désignation"],["demandee","Qté demandée"],["expediee","Qté expédiée"],["recue","Qté reçue"]]},
   inventaires:{nom:"Inventaires",fichier:"Inventaires",exportOnly:true,cols:[["numero","N°"],["date","Date"],["statut","Statut"],["magasin","Magasin"],["reference","Référence"],["designation","Désignation"],
@@ -137,10 +137,10 @@ export function registerStockExcel(app,h){
         magasin:mag.get(x.magasin_id)?.code,quantite:x.quantite,mode:modeAchat(x.mode_achat,pById.get(x.piece_id)?.origine)||"",solde:x.solde_apres,machine:x.machine_tag,wo:x.wo,pm:x.pm_programmee_id,utilisateur:x.utilisateur_nom,motif:x.motif}));}
     if(key==="bons"){const bons=await get("stk_bons","?select=*&order=cree_le.desc&limit=2000");const me=who(user).id,lead=isLead(user);
       const units=new Set(await allowedUnitsForUser(user));
-      const mine=bons.filter(b=>isAdmin(user)||b.demandeur_id===me||units.has(b.unite)&&lead||s.ids.has(Number(b.magasin_id))&&can(user,"stock_bons","edit"));
+      const mine=bons.filter(b=>isAdmin(user)||b.demandeur_id===me||lead&&(b.unite?units.has(b.unite):(s.mags.find(m=>m.id===Number(b.magasin_id))?.unites||[]).some(u=>units.has(u)))||s.ids.has(Number(b.magasin_id))&&can(user,"stock_bons","edit"));
       const lines=mine.length?await get("stk_bon_lignes","?select=*&bon_id="+inList(mine.map(b=>b.id))):[];
       return mine.flatMap(b=>lines.filter(l=>l.bon_id===b.id).map(l=>({numero:b.numero,date:day(b.cree_le),statut:b.statut,demandeur:b.demandeur_nom,unite:b.unite,magasin:mag.get(Number(b.magasin_id))?.code,
-        objet:b.objet,machine:b.machine_tag,reference:ref(l.piece_id),designation:des(l.piece_id),demandee:l.qte_demandee,approuvee:l.qte_approuvee??"",servie:l.qte_servie,approbateur:b.approbateur_nom,magasinier:b.magasinier_nom})));}
+        objet:b.objet,machine:b.machine_tag,reference:ref(l.piece_id),designation:des(l.piece_id),demandee:l.qte_demandee,approuvee:l.qte_approuvee??"",servie:l.qte_servie,approbateur:b.approbateur_nom,magasinier:b.magasinier_nom,date_demande:day(b.date_demande||b.cree_le),commentaire:b.commentaire||""})));}
     if(key==="transferts"){const t=await get("stk_transferts","?select=*&order=cree_le.desc&limit=1000");const l=t.length?await get("stk_transfert_lignes","?select=*&transfert_id="+inList(t.map(x=>x.id))):[];
       return t.filter(x=>isAdmin(user)||s.ids.has(x.source_magasin_id)||s.ids.has(x.dest_magasin_id)).flatMap(x=>l.filter(y=>y.transfert_id===x.id).map(y=>({numero:x.numero,date:day(x.cree_le),statut:x.statut,
         source:mag.get(x.source_magasin_id)?.code,destination:mag.get(x.dest_magasin_id)?.code,reference:ref(y.piece_id),designation:des(y.piece_id),demandee:y.qte_demandee,expediee:y.qte_expediee,recue:y.qte_recue})));}
