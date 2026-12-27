@@ -16,7 +16,7 @@ export function Requests({api,ctx,pieces,preset,openPiece,panneId=null,locked=fa
   useEffect(load,[statut,origine]);
   const list=rows.filter(d=>matches(q,d.numero,d.wo,d.machine_tag,d.demandeur_nom,d.lignes.map(l=>pm.get(l.piece_id)?.reference).join(" ")));
   const run=async(path,body,ok)=>{try{await api(path,{method:"POST",body:JSON.stringify(body||{})});setMsg({ok});setAction(null);load();onChange?.();}catch(e){setMsg({err:e.message});}};
-  const canValidate=ctx.droits.stock_mouvements.edit,canIssue=ctx.droits.stock_mouvements.create;
+  const canValidate=ctx.droits.stock_mouvements.edit;
   return <section className="stk-panel">
     <div className="stk-toolbar">
       {!panneId&&<div className="stk-search"><Search/><input placeholder="N°, WO, machine, pièce, demandeur…" value={q} onChange={e=>setQ(e.target.value)}/></div>}
@@ -38,14 +38,12 @@ export function Requests({api,ctx,pieces,preset,openPiece,panneId=null,locked=fa
       <footer>
         {d.statut==="En attente"&&canValidate&&<><button type="button" className="primary" onClick={()=>setAction({kind:"valider",d})}><Check/> Valider</button>
           <button type="button" className="stk-ghost" onClick={()=>setAction({kind:"rejeter",d})}><X/> Rejeter</button></>}
-        {d.statut==="Validée"&&canIssue&&d.origine!=="PM"&&<button type="button" className="primary" onClick={()=>setAction({kind:"sortie",d})}><PackageMinus/> Sortie réelle</button>}
         {["Validée","En attente"].includes(d.statut)&&canValidate&&<button type="button" className="stk-ghost" onClick={()=>window.confirm("Clôturer cette demande ? Le WO n'est pas modifié.")&&run("/api/stock/demandes/"+d.id+"/cloturer",{},"Demande clôturée.")}><Lock/> Clôturer</button>}
       </footer>
     </article>)}</div>}</Paged>}
     {creating&&<RequestForm api={api} ctx={ctx} pieces={pieces} initial={creating} onClose={()=>setCreating(null)} onDone={t=>{setCreating(null);setMsg({ok:t});load();onChange?.();}}/>}
     {action?.kind==="valider"&&<ValidateForm ctx={ctx} d={action.d} pm={pm} api={api} onClose={()=>setAction(null)} onRun={(body)=>run("/api/stock/demandes/"+action.d.id+"/valider",body,"Demande validée.")}/>}
     {action?.kind==="rejeter"&&<RejectForm onClose={()=>setAction(null)} onRun={motif=>run("/api/stock/demandes/"+action.d.id+"/rejeter",{motif},"Demande rejetée.")}/>}
-    {action?.kind==="sortie"&&<IssueForm ctx={ctx} d={action.d} pm={pm} onClose={()=>setAction(null)} onRun={body=>run("/api/stock/demandes/"+action.d.id+"/sortie",body,"Sortie enregistrée.")}/>}
   </section>;
 }
 
@@ -91,18 +89,6 @@ function RejectForm({onClose,onRun}){
   const [motif,setMotif]=useState("");
   return <Modal title="Rejeter la demande" onClose={onClose} onSubmit={()=>onRun(motif)} submitLabel="Rejeter"><Field label="Motif du rejet" full><textarea rows={3} value={motif} onChange={e=>setMotif(e.target.value)} required/></Field></Modal>;
 }
-function IssueForm({ctx,d,pm,onClose,onRun}){
-  const [cle]=useState(()=>crypto.randomUUID?crypto.randomUUID():String(Date.now()));
-  const [q,setQ]=useState(Object.fromEntries(d.lignes.map(l=>[l.id,Math.max(0,arrondi(l.qte_demandee-l.qte_sortie))||""]))),[mag,setMag]=useState({}),[busy,setBusy]=useState(false);
-  const submit=async()=>{setBusy(true);await onRun({cle,lignes:d.lignes.map(l=>({id:l.id,quantite:q[l.id],magasin_id:mag[l.id]||l.magasin_id})).filter(x=>Number(x.quantite)>0)});setBusy(false);};
-  return <Modal title={"Sortie réelle — "+d.numero} onClose={onClose} onSubmit={submit} busy={busy} submitLabel="Enregistrer la sortie">
-    <p className="stk-meta">Indiquez les quantités réellement sorties du magasin.</p>
-    <div className="stk-lines">{d.lignes.map(l=><div className="stk-line" key={l.id}><span className="stk-lineName">{lineLabel(pm,l.piece_id)}<small>demandé {fmt(l.qte_demandee)} · déjà sorti {fmt(l.qte_sortie)}</small></span>
-      {!l.magasin_id&&<MagasinSelect magasins={ctx.magasins} only={ctx.mes_magasins} value={mag[l.id]} onChange={v=>setMag({...mag,[l.id]:v})}/>}
-      <input type="number" {...champQuantite(pm.get(l.piece_id)?.unite,true)} value={q[l.id]} onChange={e=>setQ({...q,[l.id]:e.target.value})} aria-label="Quantité sortie"/></div>)}</div>
-  </Modal>;
-}
-
 // ---------- Transferts ----------
 export function Transfers({api,ctx,pieces}){
   const [rows,setRows]=useState([]),[loading,setLoading]=useState(true),[msg,setMsg]=useState(null),[creating,setCreating]=useState(false),[step,setStep]=useState(null),[statut,setStatut]=useState("");

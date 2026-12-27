@@ -1852,8 +1852,6 @@ app.post("/api/pm/:id/realiser", requireAuth, requirePermission("pm","edit"), as
     }
     const technician = String(req.body.technicien || "").trim();
     if (!technician) return res.status(400).json({ error: "Technicien obligatoire" });
-    const stockProblem=await stock.checkPMConsumption(req.user,req.body.stock_conso,pm.id);
-    if(stockProblem)return res.status(409).json({error:stockProblem});
     if (isAdmin(req.user)) {
       const staff = await supabaseRequest("effectif",{query:"?select=nom,prenom,actif&actif=eq.true"});
       if (!staff.some(row => [row.nom,row.prenom].filter(Boolean).join(" ").trim() === technician))
@@ -1887,10 +1885,11 @@ app.post("/api/pm/:id/realiser", requireAuth, requirePermission("pm","edit"), as
         })));
       }catch(error){piecesWarning="PM enregistrée, mais les pièces n'ont pas pu être historisées : "+error.message;}
     }
-    try{await stock.consumeForPM(req.user,pm,realized?.[0],req.body.stock_conso,String(req.body.stock_cle||"").slice(0,60));}
-    catch(error){piecesWarning=(piecesWarning?piecesWarning+" ":"")+"PM enregistrée, mais la consommation de stock a échoué : "+error.message;}
+    let stockBons=[];
+    try{stockBons=await stock.requestForPM(req.user,pm,req.body.stock_conso);}
+    catch(error){piecesWarning=(piecesWarning?piecesWarning+" ":"")+"PM enregistrée, mais la demande de pièces du stock a échoué : "+error.message;}
     await notifications.sweep({force:true}).catch(()=>{});
-    return res.status(201).json({...(realized?.[0] || payload),...(piecesWarning?{avertissement:piecesWarning}:{})});
+    return res.status(201).json({...(realized?.[0] || payload),...(stockBons.length?{bons:stockBons.map(b=>b.numero)}:{}),...(piecesWarning?{avertissement:piecesWarning}:{})});
   } catch (error) { return res.status(502).json({ error: `Réalisation PM Supabase impossible: ${error.message}` }); }
 });
 
@@ -2433,7 +2432,7 @@ app.post("/api/pannes", requireAuth, requirePermission("saisie","create"), async
             wo:row.wo,reference:row.reference,nom:row.nom,quantite:row.quantite,date_utilisation:row.date_utilisation,technicien:row.technicien,commentaire:null,cree_par:row.technicien}))});
       }catch(error){console.warn("Copie historique pièces impossible :",error.message);}
     }
-    // Demande de pièces du stock faite directement depuis la saisie (demande, réservation ou sortie directe).
+    // Demande de pièces du stock faite directement depuis la saisie (toujours un bon de sortie à approuver).
     let stockResult=null,stockWarning="";
     const stockLines=Array.isArray(body.stock_demande?.lignes)?body.stock_demande.lignes:[];
     if(stockLines.length&&permissionAllowed(req.user,"stock","create")){

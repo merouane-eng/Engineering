@@ -28,6 +28,8 @@ export const MOVE_LABELS={INITIAL:"Stock initial",ENTREE:"Entrée autorisée",SO
 // Les anciennes lignes de réservation ne changent pas la quantité : elles ne sont plus montrées.
 export const isRealMove=m=>m.type!=="RESERVATION"&&m.type!=="LIBERATION";
 const SHOWN_LABELS=Object.fromEntries(Object.entries(MOVE_LABELS).filter(([type])=>isRealMove({type})));
+// Origine d'une consommation : WO, PM ou autre (un bon de sortie porte le WO ou la PM de sa demande).
+export const consoOrigine=m=>m.type==="CONSO_WO"||m.panne_id?"WO":m.type==="CONSO_PM"||m.pm_programmee_id?"PM":"Autre";
 export const CONSUMPTION_TYPES=new Set(["CONSO_WO","CONSO_PM","SORTIE"]);
 // Coût de maintenance (pièces) : quantité sortie × prix unitaire figé sur le mouvement (trigger SQL),
 // à défaut le prix actuel de la pièce. Les sorties sans prix connu sont comptées à part.
@@ -44,7 +46,7 @@ export function computeCosts(pieces,moves,now=new Date(),nbMois=6,unitOf=null){
     const c=q*price,k=String(m.cree_le).slice(0,7);
     if(k===cur)mois+=c;if(k===prev)precedent+=c;if(k.startsWith(year))annee+=c;
     const row=byMonth.get(k);
-    if(row){six+=c;row[m.type==="CONSO_WO"||m.panne_id?"WO":m.type==="CONSO_PM"?"PM":"Autre"]+=c;
+    if(row){six+=c;row[consoOrigine(m)]+=c;
       if(m.machine_tag)byMachine.set(m.machine_tag,(byMachine.get(m.machine_tag)||0)+c);
       if(unitOf){const u=unitOf(m)||"Non affectée";byUnit.set(u,(byUnit.get(u)||0)+c);}
       const b=byPiece.get(m.piece_id)||{reference:p?.reference||"?",designation:p?.designation||"",quantite:0,cout:0};b.quantite+=q;b.cout+=c;byPiece.set(m.piece_id,b);}
@@ -59,7 +61,7 @@ export function computeCosts(pieces,moves,now=new Date(),nbMois=6,unitOf=null){
     pieces_sans_prix:missing.size,quantite_sans_prix:sansPrix,
     prix_renseignes:pieces.filter(p=>p.actif!==false&&p.prix_unitaire!=null).length,pieces_actives:pieces.filter(p=>p.actif!==false).length};
 }
-const MANUAL_TYPES=new Set(["INITIAL","ENTREE","RETOUR","AJUSTEMENT"]);
+const MANUAL_TYPES=new Set(["INITIAL","ENTREE","AJUSTEMENT"]);
 const CRITICITES=["Haute","Moyenne","Basse"];
 
 const num=v=>{const n=Number(v);return Number.isFinite(n)?n:0;};
@@ -130,14 +132,6 @@ export function stockErrorMessage(message,pieces=new Map(),magasins=new Map()){
   }
   if(/transition_refusee/.test(message))return "Cette opération a déjà été faite ou le statut a changé. Actualisez la page.";
   return null;
-}
-
-// Les quantités demandées (clé "pièce:magasin") sont-elles toutes couvertes par les lignes réservées ?
-export function coveredByReservation(need,lines){
-  for(const [k,q] of need){const [p,m]=k.split(":").map(Number);
-    const r=lines.filter(l=>Number(l.piece_id)===p&&Number(l.magasin_id)===m).reduce((a,l)=>a+num(l.qte_reservee),0);
-    if(q>r)return false;}
-  return need.size>0;
 }
 
 // Unités dédiées d'une pièce : liste unites_affectees, ou ancienne colonne unite_affectee.
@@ -823,13 +817,14 @@ export function registerStockRoutes(app,deps){
     try{
       const b=req.body||{},type=String(b.type||"");
       if(type==="SORTIE")return res.status(400).json({error:"Les sorties passent par une demande de pièces approuvée."});
+      if(type==="RETOUR")return res.status(400).json({error:"Un retour se fait toujours sur un bon de sortie."});
       if(!MANUAL_TYPES.has(type))return res.status(400).json({error:"Type de mouvement non autorisé ici."});
       const piece_id=Number(b.piece_id),magasin_id=Number(b.magasin_id),quantite=num(b.quantite);
       if(!piece_id||!magasin_id||!(quantite>0))return res.status(400).json({error:"Pièce, magasin et quantité positive obligatoires."});
       if(!await inScope(req.user,magasin_id))return res.status(403).json({error:"Ce magasin n'est pas affecté à vos unités."});
       if(type==="AJUSTEMENT"&&!can(req.user,"stock_inventaire","edit"))return res.status(403).json({error:"Les ajustements demandent le droit de valider les ajustements d'inventaire."});
       const motif=txt(b.motif,300);
-      if(["AJUSTEMENT","RETOUR"].includes(type)&&!motif)return res.status(400).json({error:"Motif obligatoire pour ce mouvement."});
+      if(type==="AJUSTEMENT"&&!motif)return res.status(400).json({error:"Motif obligatoire pour ce mouvement."});
       const piece=(await get("stk_pieces","?select=id,actif,origine&id=eq."+piece_id))[0];
       if(!piece||piece.actif===false)return res.status(400).json({error:"Pièce inconnue ou inactive."});
       const op={type,piece_id,magasin_id,emplacement_id:Number(b.emplacement_id)||0,quantite,sens:b.sens==="-"?"-":"+",motif,
@@ -863,7 +858,6 @@ export function registerStockRoutes(app,deps){
     }catch(e){fail(res,e,"Chargement des demandes impossible");}
   });
   // Création d'une demande de pièces pour un WO (module Stock, panneau du WO, ou directement depuis la Saisie panne).
-  // mode "demande" : bon en attente du responsable puis du magasinier ; "sortie" : sortie immédiate (droits de validation et de sortie).
   async function createDemandeForPanne(user,panne,b){
     const lignes=(Array.isArray(b.lignes)?b.lignes:[]).map(l=>({piece_id:Number(l.piece_id),magasin_id:Number(l.magasin_id)||null,qte_demandee:num(l.quantite)}))
       .filter(l=>l.piece_id&&l.qte_demandee>0).slice(0,40);
@@ -874,34 +868,9 @@ export function registerStockRoutes(app,deps){
       const bad=ps.find(p=>!visible(p));
       if(bad)throw Object.assign(new Error("La pièce "+bad.reference+" est dédiée à une autre unité ou à un autre magasin."),{status:403});
     }
-    // La réservation n'existe plus : demande (responsable puis magasinier) ou sortie immédiate.
-    let mode=b.mode==="sortie"?"sortie":"demande";
-    if(mode!=="demande"&&!can(user,"stock_mouvements","edit"))mode="demande";
-    if(mode==="sortie"&&!can(user,"stock_mouvements","create"))mode="demande";
-    // Simple demande : un bon de sortie dans « Demandes de pièces » (approbation responsable puis magasinier).
-    if(mode==="demande"){
-      const bons=await bonsApi.createBonsForPanne(user,panne,b);
-      return {mode,statut:"En attente",bons:bons.map(x=>({id:x.id,numero:x.numero})),demande:{numero:bons.map(x=>x.numero).join(", ")}};
-    }
-    const me=who(user);
-    const d=(await post("stk_demandes",[{numero:numero("DEM"),statut:"En attente",panne_id:panne.id,wo:panne.wo||null,machine_tag:panne.machine||null,demandeur_id:me.id,demandeur_nom:me.nom,commentaire:txt(b.commentaire,500)||null,
-      origine:"WO",priorite:["Urgente","Normale","Basse"].includes(b.priorite)?b.priorite:"Normale"}]))[0];
-    const rows=await post("stk_demande_lignes",lignes.map(l=>({...l,demande_id:d.id,qte_reservee:0,qte_sortie:0,qte_liberee:0})));
-    audit(user,"demande_creee","stk_demandes",d.id,{panne_id:panne.id,lignes:lignes.length,mode});
-    const out={demande:d,mode,statut:"En attente"};
-    if(mode==="demande")return out;
-    await reserveDemande(user,{...d,lignes:rows});out.statut="Validée";
-    const [fresh]=await demandesWithLines("&id=eq."+d.id);
-    out.reserve=fresh.lignes.reduce((a,l)=>a+num(l.qte_reservee),0);
-    out.demande_qte=fresh.lignes.reduce((a,l)=>a+num(l.qte_demandee),0);
-    if(mode==="sortie"){
-      const ops=fresh.lignes.filter(l=>num(l.qte_reservee)>0&&l.magasin_id).map(l=>({type:"CONSO_WO",piece_id:l.piece_id,magasin_id:l.magasin_id,quantite:num(l.qte_reservee),
-        demande_id:d.id,demande_ligne_id:l.id,panne_id:panne.id,wo:panne.wo||null,machine_tag:panne.machine||null,motif:"Sortie directe à la saisie du WO",cle:"dem:"+d.id+":sortie:"+l.id+":direct"}));
-      if(ops.length){await apply(user,ops);await recordHistory(user,ops,{source:"Panne",panne_id:panne.id,wo:panne.wo||null,machine:panne.machine,commentaire:"Sortie stock "+d.numero});}
-      out.sorti=ops.reduce((a,o)=>a+o.quantite,0);
-      if(isClosedPanne(panne.statut)){const [again]=await demandesWithLines("&id=eq."+d.id);await closeDemande(user,again,"WO clôturé : quantités non consommées libérées");out.statut="Clôturée";}
-    }
-    return out;
+    // Toujours un bon de sortie : approbation du responsable, puis sortie par le magasinier (aucune sortie directe).
+    const bons=await bonsApi.createBonsForPanne(user,panne,b);
+    return {mode:"demande",statut:"En attente",bons:bons.map(x=>({id:x.id,numero:x.numero})),demande:{numero:bons.map(x=>x.numero).join(", ")}};
   }
   app.post("/api/stock/demandes",requireAuth,need("stock","create"),async(req,res)=>{
     try{
@@ -955,30 +924,9 @@ export function registerStockRoutes(app,deps){
       audit(req.user,"demande_rejetee","stk_demandes",req.params.id,{motif});res.json(rows[0]);
     }catch(e){fail(res,e,"Rejet impossible");}
   });
-  // Sortie réelle des pièces (consomme d'abord la réservation).
-  app.post("/api/stock/demandes/:id/sortie",requireAuth,need("stock_mouvements","create"),async(req,res)=>{
-    try{
-      const [d]=await demandesWithLines("&id=eq."+Number(req.params.id));
-      if(!d)return res.status(404).json({error:"Demande introuvable."});
-      if(d.statut!=="Validée")return res.status(409).json({error:"Seule une demande validée peut être servie."});
-      if(d.origine==="PM")return res.status(409).json({error:"Les pièces réservées pour une PM sont déduites à la réalisation de la PM."});
-      const s=await scope(req.user),token=txt(req.body?.cle,60)||crypto.randomUUID();
-      const ops=[];
-      for(const x of req.body?.lignes||[]){
-        const l=d.lignes.find(l=>l.id===Number(x.id)),q=num(x.quantite),mag=Number(x.magasin_id)||l?.magasin_id;
-        if(!l||!(q>0))continue;
-        if(!mag)return res.status(400).json({error:"Choisissez le magasin de sortie."});
-        if(!s.ids.has(Number(mag)))return res.status(403).json({error:"Ce magasin n'est pas affecté à vos unités."});
-        if(l.magasin_id&&Number(mag)!==l.magasin_id&&l.qte_reservee>0)return res.status(400).json({error:"La pièce est réservée dans un autre magasin."});
-        ops.push({type:"CONSO_WO",piece_id:l.piece_id,magasin_id:Number(mag),quantite:q,demande_id:d.id,demande_ligne_id:l.id,panne_id:d.panne_id,wo:d.wo,machine_tag:d.machine_tag,
-          motif:txt(x.motif,200)||null,cle:"dem:"+d.id+":sortie:"+l.id+":"+token});
-      }
-      if(!ops.length)return res.status(400).json({error:"Indiquez au moins une quantité sortie."});
-      const out=await apply(req.user,ops);
-      await recordHistory(req.user,ops.map(o=>({piece_id:o.piece_id,quantite:o.quantite})),{source:"Panne",panne_id:d.panne_id,wo:d.wo,machine:d.machine_tag,commentaire:"Sortie stock "+d.numero});
-      res.json({ok:true,mouvements:out});
-    }catch(e){sendError(res,e,"Sortie impossible");}
-  });
+  // Ancien circuit : plus de sortie sans bon.
+  app.post("/api/stock/demandes/:id/sortie",requireAuth,need("stock_mouvements","create"),(_req,res)=>
+    res.status(409).json({error:"Les sorties passent par une demande de pièces approuvée."}));
   async function closeDemande(user,d,reason){
     const ops=d.lignes.filter(l=>num(l.qte_reservee)>0&&l.magasin_id).map(l=>({type:"LIBERATION",piece_id:l.piece_id,magasin_id:l.magasin_id,quantite:num(l.qte_reservee),
       demande_id:d.id,demande_ligne_id:l.id,panne_id:d.panne_id,wo:d.wo,machine_tag:d.machine_tag,motif:reason,cle:"dem:"+d.id+":liberation:"+l.id}));
@@ -1181,7 +1129,7 @@ export function registerStockRoutes(app,deps){
   // ---------- Alertes, vue d'ensemble (Accueil), rapports ----------
   async function overview(user){
     const [{pieces,soldes,cats,totals,ids:scopeIds},mags,moves,links]=await Promise.all([snapshot(user),get("stk_magasins","?select=id,code,nom,statut"),
-      all("stk_mouvements","?select=id,reference,type,piece_id,magasin_id,quantite,variation_reservee,machine_tag,panne_id,cree_le,utilisateur_nom,prix_unitaire&cree_le=gte."+since(400)+"&order=id.asc"),
+      all("stk_mouvements","?select=id,reference,type,piece_id,magasin_id,quantite,variation_reservee,machine_tag,panne_id,pm_programmee_id,cree_le,utilisateur_nom,prix_unitaire&cree_le=gte."+since(400)+"&order=id.asc"),
       all("stk_piece_machines","?select=piece_id,machine_tag,critique&order=id.asc")]);
     if(!scopeIds)return {pieces,soldes,cats,totals,mags,moves,links};
     const vis=new Set(pieces.map(p=>p.id));
@@ -1201,7 +1149,7 @@ export function registerStockRoutes(app,deps){
     for(let i=29;i>=0;i--){const d=new Date(Date.now()-i*864e5).toISOString().slice(0,10);daily.set(d,{jour:d,entrees:0,sorties:0});}
     for(const m of moves){
       const q=Math.abs(num(m.quantite)),k=String(m.cree_le).slice(0,7),d=day(m.cree_le);
-      if(CONSUMPTION_TYPES.has(m.type)&&conso.has(k)){const c=conso.get(k);c[m.type==="CONSO_WO"?"WO":m.type==="CONSO_PM"?"PM":"Autre"]+=q;
+      if(CONSUMPTION_TYPES.has(m.type)&&conso.has(k)){const c=conso.get(k);c[consoOrigine(m)]+=q;
         if(m.machine_tag)byMachine.set(m.machine_tag,(byMachine.get(m.machine_tag)||0)+q);}
       const dd=daily.get(d);if(dd&&num(m.quantite)){num(m.quantite)>0?dd.entrees+=q:dd.sorties+=q;}
     }
@@ -1284,7 +1232,7 @@ export function registerStockRoutes(app,deps){
     }
     if(["consommation","wo","pm","mouvements"].includes(type)){
       const moves=await all("stk_mouvements","?select=*&cree_le=gte."+fromD+"&cree_le=lt."+new Date(new Date(toD).getTime()+864e5).toISOString().slice(0,10)+"&order=id.asc");
-      const keep=type==="wo"?m=>m.type==="CONSO_WO":type==="pm"?m=>m.type==="CONSO_PM":type==="consommation"?m=>CONSUMPTION_TYPES.has(m.type):isRealMove;
+      const keep=type==="wo"||type==="pm"?m=>CONSUMPTION_TYPES.has(m.type)&&consoOrigine(m)===type.toUpperCase():type==="consommation"?m=>CONSUMPTION_TYPES.has(m.type):isRealMove;
       return {titre:{consommation:"Consommation de pièces",wo:"Consommation WO",pm:"Consommation PM",mouvements:"Mouvements de stock"}[type]+" du "+fromD+" au "+toD,
         colonnes:["Date","Type","Référence mvt","Pièce","Désignation","Magasin","Quantité","Prix unitaire (DA)","Coût (DA)","Machine","WO","PM","Utilisateur","Motif"],
         lignes:moves.filter(keep).map(m=>{const pu=m.prix_unitaire!=null?num(m.prix_unitaire):P(m.piece_id).prix_unitaire!=null?num(P(m.piece_id).prix_unitaire):null;
@@ -1524,47 +1472,15 @@ export function registerStockRoutes(app,deps){
     }catch(e){fail(res,e,"Stock du WO indisponible");}
   });
 
-  // ---------- Consommation réelle d'une PM ----------
-  // Si le kit de la PM était réservé, la réservation est libérée et la consommation réelle déduite
-  // dans la même transaction ; la demande de réservation est clôturée.
-  async function consumeForPM(user,pm,realisee,items,token){
-    const s=await scope(user);
-    const res=(await pmReservations([pm.id])).get(pm.id)||null;
-    const conso=(Array.isArray(items)?items:[]).slice(0,30).map((x,i)=>({type:"CONSO_PM",piece_id:Number(x.piece_id),magasin_id:Number(x.magasin_id),quantite:num(x.quantite),
-      pm_programmee_id:pm.id,pm_realisee_id:realisee?.id||null,machine_tag:pm.machine_tag,motif:"PM "+(pm.code_pm||pm.id),cle:"pm:"+pm.id+":"+(token||realisee?.id||"x")+":"+i}))
-      .filter(o=>o.piece_id&&o.magasin_id&&o.quantite>0);
-    const needMap=new Map();for(const o of conso){const k=o.piece_id+":"+o.magasin_id;needMap.set(k,(needMap.get(k)||0)+o.quantite);}
-    if(!coveredByReservation(needMap,res?.lignes||[])&&conso.some(o=>!s.ids.has(o.magasin_id)))throw Object.assign(new Error("Un magasin choisi n'est pas affecté à vos unités."),{stock:true});
-    const release=res?res.lignes.filter(l=>num(l.qte_reservee)>0&&l.magasin_id).map(l=>({type:"LIBERATION",piece_id:l.piece_id,magasin_id:l.magasin_id,quantite:num(l.qte_reservee),
-      demande_id:res.id,demande_ligne_id:l.id,pm_programmee_id:pm.id,machine_tag:pm.machine_tag,motif:"PM réalisée : réservation convertie en consommation",cle:"dem:"+res.id+":liberation:"+l.id})):[];
-    if(!conso.length&&!res)return [];
-    const out=await apply(user,[...release,...conso],res?{table:"stk_demandes",id:res.id,de:["Validée","En attente"],vers:"Clôturée"}:null);
-    if(res){
-      await patch("stk_demandes","?id=eq."+res.id,{cloture_le:new Date().toISOString()}).catch(()=>{});
-      for(const l of res.lignes){const used=conso.filter(o=>o.piece_id===l.piece_id).reduce((a,o)=>a+o.quantite,0);
-        if(used)await patch("stk_demande_lignes","?id=eq."+l.id,{qte_sortie:num(l.qte_sortie)+used}).catch(()=>{});}
-    }
-    if(conso.length)await recordHistory(user,conso,{source:"PM",machine:pm.machine_tag,pm_programmee_id:pm.id,pm_realisee_id:realisee?.id||null,commentaire:"Sortie stock PM",date:realisee?.date_fin?String(realisee.date_fin).slice(0,10):null});
-    return out;
-  }
-  // Vérification préalable (avant d'enregistrer la PM) : disponibilité et périmètre.
-  // Les quantités réservées pour cette PM comptent comme disponibles pour elle.
-  async function checkPMConsumption(user,items,pmId=null){
-    const list=(Array.isArray(items)?items:[]).filter(x=>Number(x.piece_id)&&Number(x.magasin_id)&&num(x.quantite)>0);
-    if(!list.length)return null;
-    const [soldes,res]=await Promise.all([get("stk_soldes","?select=*&piece_id="+inList(ids(list.map(x=>x.piece_id)))),pmId?pmReservations([Number(pmId)]):new Map()]);
-    const mine=res.get(Number(pmId))?.lignes||[];
-    const need=new Map();for(const x of list){const k=x.piece_id+":"+x.magasin_id;need.set(k,(need.get(k)||0)+num(x.quantite));}
-    // Un technicien peut consommer le kit réservé pour sa PM ; au-delà, le droit de sortie est nécessaire.
-    if(!coveredByReservation(need,mine)){
-      if(!can(user,"stock_mouvements","create"))return "Vous pouvez consommer uniquement les pièces réservées pour cette PM. Pour d'autres pièces, demandez à votre responsable.";
-      const s=await scope(user);if(list.some(x=>!s.ids.has(Number(x.magasin_id))))return "Un magasin choisi n'est pas affecté à vos unités.";
-    }
-    for(const [k,q] of need){const [p,m]=k.split(":").map(Number);
-      const d=soldes.filter(s=>s.piece_id===p&&s.magasin_id===m).reduce((a,s)=>a+num(s.qte_physique)-num(s.qte_reservee),0)
-        +mine.filter(l=>l.piece_id===p&&l.magasin_id===m).reduce((a,l)=>a+num(l.qte_reservee),0);
-      if(q>d)return "Stock insuffisant pour une pièce consommée (disponible : "+d+").";}
-    return null;
+  // ---------- Pièces d'une PM réalisée ----------
+  // Les pièces indiquées à la réalisation partent en bon de sortie : le stock ne baisse qu'à la sortie par le magasinier.
+  // Un ancien kit réservé pour cette PM est libéré.
+  async function requestForPM(user,pm,b){
+    const lignes=(Array.isArray(b)?b:Array.isArray(b?.lignes)?b.lignes:[]).filter(l=>Number(l.piece_id)&&num(l.quantite)>0);
+    const res=(await pmReservations([pm.id])).get(pm.id);
+    if(res)await closeDemande(user,res,"PM réalisée : réservation libérée");
+    if(!lignes.length||!can(user,"stock","create"))return [];
+    return bonsApi.createBonsForPM(user,pm,{lignes,priorite:b.priorite});
   }
   const bonsApi=registerBonRoutes(app,{requireAuth,supabaseRequest,need,can,get,post,patch,apply,scope,pieceVisibility,who,audit,isAdmin,allowedUnitsForUser,fail,sendError,numero,recordHistory,notify:()=>{try{deps.notify?.();}catch{}}});
   registerStockExcel(app,{requireAuth,need,consult,can,get,all,post,patch,apply,scope,pieceVisibility,who,audit,isAdmin,allowedUnitsForUser,fail,supabaseRequest,rates});
@@ -1581,5 +1497,5 @@ export function registerStockRoutes(app,deps){
     }
     return items;
   }
-  return {createDemandeForPanne,releaseForPanne,releaseForPM,consumeForPM,checkPMConsumption,notificationsFor,actionCounts:async user=>bonsApi.counts(user),overview:async()=>buildOverview(await overview())};
+  return {createDemandeForPanne,releaseForPanne,releaseForPM,requestForPM,notificationsFor,actionCounts:async user=>bonsApi.counts(user),overview:async()=>buildOverview(await overview())};
 }

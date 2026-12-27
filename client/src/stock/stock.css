@@ -132,8 +132,6 @@ p.stk-count{width:auto;text-align:left}
 .stk-alert.lvl3{border-left-color:var(--apx-danger)}.stk-alert.lvl3>svg{color:var(--apx-danger-text)}.stk-alert.lvl2{border-left-color:var(--apx-warning)}.stk-alert.lvl2>svg{color:var(--apx-warning-text)}.stk-alert.lvl1{border-left-color:var(--apx-primary)}.stk-alert.lvl1>svg{color:var(--apx-primary)}
 .stk-alertNums{display:flex;gap:9px;font-size:11.5px;color:var(--s-muted)}.stk-alertNums b{color:var(--s-text)}
 .stk-reportTitle{margin:4px 0 0;font-size:17px}.stk-reportTitle small{display:block;font-size:11px;color:var(--s-muted);font-weight:500}
-.stk-pmConso{display:grid;gap:7px;padding:11px;border:1px dashed var(--skin-line,#cbd5e1);border-radius:12px}
-.stk-pmConso .stk-line>select{height:38px}
 /* Accueil */
 .stk-home{display:grid;gap:14px}
 .stk-homeTiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
@@ -351,8 +349,6 @@ p.stk-count{width:auto;text-align:left}
 .pf-outStock>summary::before{content:"▸";color:var(--skin-muted,#637991);transition:transform .15s}
 .pf-outStock[open]>summary::before{transform:rotate(90deg)}
 .pf-outStock>summary h4,.pf-outStock>summary .pmPartsTitle{margin:0}
-.stk-pmConso .pmPartsTitle{display:inline-flex;align-items:center;gap:6px}
-.stk-pmConso .pmPartsTitle svg{width:15px;height:15px}
 @media(max-width:980px){
   .stk-layout,.stk-layout.collapsed{grid-template-columns:1fr;gap:10px}
   .stk-navToggle{display:flex;align-items:center;gap:10px;height:44px;padding:0 14px;border:1px solid var(--s-line);border-radius:12px;background:var(--s-card);color:var(--s-text);font:inherit;font-size:14px;font-weight:800;cursor:pointer}
@@ -377,12 +373,7 @@ p.stk-count{width:auto;text-align:left}
 .stk-pmCard footer .primary{height:36px;padding:0 14px;border-radius:10px}
 @media(min-width:1401px) and (max-width:1699px){.stk-health{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:560px){.stk-flow{display:none}}
-.stk-pmConso{border:1px solid color-mix(in srgb,var(--apx-primary) 40%,var(--skin-line,#cbd5e1));background:color-mix(in srgb,var(--apx-primary-solid) 4%,transparent);font-weight:500}
-.stk-pmConso .stk-line{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) 90px auto;gap:7px}
-.stk-pmConso .stk-line>input{width:auto}
-.stk-pmConso .stk-meta{font-weight:500}
 .stk-kitBanner span{font-weight:600;color:var(--skin-text,#203953)}
-@media(max-width:620px){.stk-pmConso .stk-line{grid-template-columns:minmax(0,1fr) 80px auto}.stk-pmConso .stk-line>select:first-child{grid-column:1/-1}}
 .stk-table table{width:100%}
 .stk-modal .stk-toolbar>select,.stk-modal .stk-toolbar>input{width:auto}
 
@@ -787,14 +778,11 @@ button.stk-chip{cursor:pointer;font:inherit;font-size:11.5px;font-weight:700}
 .stk-dashGrid.solo{grid-template-columns:1fr}
 /* Retour sur un bon de sortie */
 .stk-retour{grid-column:1/-1;display:grid;gap:10px;min-width:0;container:retour/inline-size}
-.stk-retour button,.stk-origine button,.stk-motifs button{font:inherit;cursor:pointer;box-shadow:none}
-.stk-retour button:focus-visible,.stk-origine button:focus-visible,.stk-motifs button:focus-visible{outline:2px solid var(--apx-primary);outline-offset:2px}
+.stk-retour button,.stk-motifs button{font:inherit;cursor:pointer;box-shadow:none}
+.stk-retour button:focus-visible,.stk-motifs button:focus-visible{outline:2px solid var(--apx-primary);outline-offset:2px}
 .stk-retour button:disabled{opacity:.4;cursor:default}
 .stk-retour svg{width:18px;height:18px;flex:none}
 .stk-retour small,.stk-retour dt{color:var(--s-muted);font-size:12px;font-weight:500}
-.stk-origine{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:12px;background:var(--apx-surface-2,var(--s-soft));border:1px solid var(--s-line)}
-.stk-origine button{min-height:44px;height:auto;padding:6px 8px;border:0;border-radius:9px;background:transparent;color:var(--s-muted);font-size:13.5px;font-weight:650;line-height:1.25}
-.stk-origine button.on{background:var(--apx-primary);color:var(--apx-surface)}
 .stk-retourBarre{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:32px;font-size:14px;color:var(--s-text)}
 .stk-retourBarre button{display:inline-flex;align-items:center;gap:6px;min-height:40px;height:auto;padding:0 12px;border:1px solid var(--s-line);border-radius:10px;background:var(--s-card);color:var(--apx-primary);font-size:13px;font-weight:650}
 .stk-retourNb{min-width:26px;padding:2px 8px;border-radius:999px;background:var(--apx-primary-soft);color:var(--apx-primary);font-size:12.5px;font-weight:700;text-align:center}

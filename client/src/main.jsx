@@ -30,7 +30,6 @@ import MachineCombo from "./failure/MachineCombo.jsx";
 import OperatingEntry from "./operating/OperatingEntry.jsx";
 import CriticalMachines, { CriticalMachinesButton } from "./operating/CriticalMachines.jsx";
 import MachinePartsPanel from "./parts/MachinePartsPanel.jsx";
-import PmStockConsumption from "./stock/PmStockConsumption.jsx";
 import StockRequestPicker from "./stock/StockRequestPicker.jsx";
 // Module Stock chargé à la demande.
 const StockModule = React.lazy(() => import("./stock/StockModule.jsx"));
@@ -511,7 +510,7 @@ function FailureEntry({ user, preset }) {
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState("");
-  const [stockReq, setStockReq] = useState({ mode: "demande", priorite: "Normale", lignes: [] });
+  const [stockReq, setStockReq] = useState({ priorite: "Normale", lignes: [] });
   const [savedInfo, setSavedInfo] = useState("");
   useEffect(() => {
     api("/api/saisie/context").then(data => {
@@ -601,10 +600,10 @@ function FailureEntry({ user, preset }) {
         })
       });
       const st = created?.stock;
-      setSavedInfo(created?.avertissement || (st ? (st.mode === "sortie" ? `Pièces sorties du stock : ${st.sorti}.` : st.mode === "reserver" ? `Pièces réservées : ${st.reserve} sur ${st.demande_qte}.` : `Demande de pièces ${st.demande?.numero} envoyée : elle apparaît dans Stock › Demandes de pièces pour approbation puis sortie par le magasinier.`) : ""));
+      setSavedInfo(created?.avertissement || (st ? `Demande de pièces ${st.demande?.numero} envoyée : elle apparaît dans Stock › Demandes de pièces pour approbation puis sortie par le magasinier.` : ""));
       setSaved(true);
       setPieces([]);
-      setStockReq({ mode: stockReq.mode, priorite: "Normale", lignes: [] });
+      setStockReq({ priorite: "Normale", lignes: [] });
       setPieceDraft({ selected: "", nom_piece: "", reference_piece: "", quantite: 1 });
       setDraft({ ...empty, unite: context.units[0] || "", technicien: context.technician, service: context.service });
     } catch (err) { setError(err.message); }
@@ -987,12 +986,9 @@ function PreventiveMaintenance({ user, preset }) {
       return;
     }
     try {
-      // Clé d'idempotence : un double envoi ne déduit jamais deux fois le stock.
-      const stock_cle = realizationDraft.stock_cle || (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()));
-      if (!realizationDraft.stock_cle) setRealizationDraft(current => ({ ...current, stock_cle }));
       const done = await api(`/api/pm/${realization.id}/realiser`, {
         method: "POST",
-        body: JSON.stringify({ ...realizationDraft, stock_cle })
+        body: JSON.stringify(realizationDraft)
       });
       if (done?.avertissement) setError(done.avertissement);
       setRealization(null);
@@ -1100,7 +1096,7 @@ function PreventiveMaintenance({ user, preset }) {
         <label>Date début<input required type="datetime-local" value={realizationDraft.date_debut} onChange={e => setRealizationDraft({ ...realizationDraft, date_debut: e.target.value })} /></label>
         <label>Date fin<input required type="datetime-local" value={realizationDraft.date_fin} onChange={e => setRealizationDraft({ ...realizationDraft, date_fin: e.target.value })} /></label>
         <label className="fullField">Commentaire<textarea value={realizationDraft.commentaire} onChange={e => setRealizationDraft({ ...realizationDraft, commentaire: e.target.value })} /></label>
-        {!realization.editing&&permissionAllowed(user,"stock","view")&&<div className="fullField"><PmStockConsumption api={api} pmId={realization.id} machine={realization.machine_tag} value={realizationDraft.stock_conso || []} onChange={stock_conso => setRealizationDraft(current => ({ ...current, stock_conso }))} /></div>}
+        {!realization.editing&&permissionAllowed(user,"stock","view")&&<div className="fullField"><span className="pmPartsTitle"><Boxes size={16}/> Pièces du stock</span><StockRequestPicker pourPM api={api} machine={realization.machine_tag} value={realizationDraft.stock_conso} onChange={stock_conso => setRealizationDraft(current => ({ ...current, stock_conso }))} /></div>}
         {!realization.editing&&<details className="fullField pmPartsField pf-outStock" open={(realizationDraft.pieces||[]).length>0||!permissionAllowed(user,"stock","view")}><summary><span className="pmPartsTitle">Pièces hors stock (historique et référentiel machine)</span></summary>
           <PartsPicker api={api} machine={realization.machine_tag} compact value={realizationDraft.pieces || []} onChange={pieces => setRealizationDraft(current => ({ ...current, pieces }))} /></details>}
       </div>

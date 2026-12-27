@@ -16,7 +16,7 @@ import {StockPlan} from "./StockPlan.jsx";
 import {StockCategories} from "./StockCategories.jsx";
 import {UnitPicker,PeoplePicker} from "./UnitPicker.jsx";
 import {StockBons,BonDetail} from "./StockBons.jsx";
-import {RetourBon,MotifsRetour,OrigineRetour} from "./RetourBon.jsx";
+import {RetourBon,MotifsRetour} from "./RetourBon.jsx";
 import {StockSuppliers} from "./StockSuppliers.jsx";
 import {localisationName} from "../locationModel.js";
 import {stockDemandeSeule} from "../accessPolicy.js";
@@ -162,9 +162,9 @@ export function MovementForm({api,ctx,pieces,initial,onClose,onDone}){
   const mags=ctx.magasins.filter(m=>ctx.mes_magasins.includes(m.id));
   const emps=ctx.magasins.find(m=>String(m.id)===String(d.magasin_id))?.emplacements.filter(e=>e.actif!==false)||[];
   const types=MANUAL.filter(([t])=>t!=="AJUSTEMENT"||ctx.droits.stock_inventaire.edit);
-  // Retour : lié à un bon de sortie, sauf choix « Sans bon de sortie ».
-  const [bon,setBon]=useState(null),[qtes,setQtes]=useState({}),[libre,setLibre]=useState(false),[fait,setFait]=useState(null);
-  const surBon=d.type==="RETOUR"&&!libre;
+  // Retour : toujours lié à un bon de sortie.
+  const [bon,setBon]=useState(null),[qtes,setQtes]=useState({}),[fait,setFait]=useState(null);
+  const surBon=d.type==="RETOUR";
   const submit=async()=>{setErr("");
     if(surBon){
       if(!bon)return setErr("Choisissez le bon de sortie.");
@@ -185,19 +185,18 @@ export function MovementForm({api,ctx,pieces,initial,onClose,onDone}){
     <div className="stk-form">
       <Field label="Mouvement"><select value={d.type} onChange={e=>setD({...d,type:e.target.value})}>{types.map(([v,l])=>v==="RETOUR"?<option key={v} value={v} data-i18n-skip="">{document.documentElement.lang==="en"?"Return":l}</option>:<option key={v} value={v}>{l}</option>)}</select></Field>
       {d.type==="AJUSTEMENT"&&<Field label="Sens"><select value={d.sens} onChange={e=>setD({...d,sens:e.target.value})}><option value="+">Augmenter (+)</option><option value="-">Diminuer (−)</option></select></Field>}
-      {d.type==="RETOUR"&&<OrigineRetour libre={libre} onChange={v=>{setLibre(v);setErr("");}}/>}
       {surBon&&<RetourBon api={api} pieceId={initial?.piece_id} bon={bon} qtes={qtes} onQtes={setQtes} onBon={b=>{setBon(b);setQtes({});setErr("");setD(x=>({...x,emplacement_id:""}));}}/>}
       {surBon&&bon&&empsBon.length>0&&<Field label="Emplacement"><select value={d.emplacement_id} onChange={e=>setD({...d,emplacement_id:e.target.value})}><option value="">Sans emplacement</option>{empsBon.map(e=><option key={e.id} value={e.id}>{e.code}{e.nom?" — "+e.nom:""}</option>)}</select></Field>}
       {!surBon&&<>
       <Field label="Pièce" full><PieceSelect pieces={pieces} value={d.piece_id} onChange={v=>setD({...d,piece_id:v})} required/></Field>
       <Field label="Magasin"><MagasinSelect magasins={mags} value={d.magasin_id} onChange={v=>setD({...d,magasin_id:v,emplacement_id:""})} required/></Field>
-      <Field label="Emplacement"><select value={d.emplacement_id} onChange={e=>setD({...d,emplacement_id:e.target.value})}><option value="">{["INITIAL","ENTREE","RETOUR"].includes(d.type)||d.sens==="+"?"Sans emplacement":"Automatique"}</option>{emps.map(e=><option key={e.id} value={e.id}>{e.code}{e.nom?" — "+e.nom:""}</option>)}</select></Field>
-      <Field label={d.type==="RETOUR"?"Quantité retournée":"Quantité"}><input type="number" {...champQuantite(pieces.find(p=>String(p.id)===String(d.piece_id))?.unite)} value={d.quantite} onChange={e=>setD({...d,quantite:e.target.value})} required/></Field>
+      <Field label="Emplacement"><select value={d.emplacement_id} onChange={e=>setD({...d,emplacement_id:e.target.value})}><option value="">{d.sens==="+"?"Sans emplacement":"Automatique"}</option>{emps.map(e=><option key={e.id} value={e.id}>{e.code}{e.nom?" — "+e.nom:""}</option>)}</select></Field>
+      <Field label="Quantité"><input type="number" {...champQuantite(pieces.find(p=>String(p.id)===String(d.piece_id))?.unite)} value={d.quantite} onChange={e=>setD({...d,quantite:e.target.value})} required/></Field>
       <Field label="Machine concernée" hint="Facultatif : sert à l'historique de consommation par équipement."><input list="stk-machines" value={d.machine_tag} onChange={e=>setD({...d,machine_tag:e.target.value})} placeholder="TAG machine"/>
         <datalist id="stk-machines">{ctx.machines.map(m=><option key={m.tag} value={m.tag}>{m.designation}</option>)}</datalist></Field>
       </>}
       {(!surBon||bon)&&<>
-      <Field label={"Motif (obligatoire)"} full><input value={d.motif} onChange={e=>setD({...d,motif:e.target.value})} maxLength={300} required/></Field>
+      <Field label="Motif (obligatoire)" full><input value={d.motif} onChange={e=>setD({...d,motif:e.target.value})} maxLength={300} required/></Field>
       {d.type==="RETOUR"&&<MotifsRetour onPick={m=>setD({...d,motif:m})}/>}</>}
     </div>
   </Modal>;

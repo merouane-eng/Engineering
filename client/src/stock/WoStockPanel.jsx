@@ -12,7 +12,7 @@ export default function WoStockPanel({api,panne,onClose}){
   useEffect(()=>{api("/api/stock/wo/"+panne.id).then(setWo).catch(e=>setErr(e.message));},[key]);
   const pm=new Map(pieces.map(p=>[p.id,p]));
   const moves=(wo?.mouvements||[]).filter(m=>m.type!=="RESERVATION"&&m.type!=="LIBERATION"||Number(m.variation_reservee));
-  const sorti=(wo?.mouvements||[]).filter(m=>m.type==="CONSO_WO").reduce((a,m)=>a+Math.abs(Number(m.quantite||0)),0);
+  const sorti=(wo?.mouvements||[]).filter(m=>m.type==="CONSO_WO"||m.type==="SORTIE").reduce((a,m)=>a+Math.abs(Number(m.quantite||0)),0);
   return <div className="stk stk-portal"><div className="modalBack" role="dialog" aria-modal="true" aria-label={"Pièces du stock — WO "+(panne.wo||panne.id)}>
     <div className="modal stk-modal wide">
       <div className="modalHead"><h3><Boxes/> Pièces du stock — WO {panne.wo||panne.id}</h3><button type="button" className="iconButton" aria-label="Fermer" onClick={onClose}><X/></button></div>
