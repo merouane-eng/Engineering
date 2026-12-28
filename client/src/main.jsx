@@ -13,6 +13,7 @@ import "./theme/apex.css";
 import "./styles.css";
 import Effectif from "./EffectifRH.jsx";
 import {isClosedPanne,isOpenPanne,panneStatusLabel,canonicalPanneStatus} from "./panneStatus.js";
+import { interventionMinutes, endsBeforeStart, isLongIntervention, durationLabel } from "./failure/interventionDuration.js";
 import HomeDashboard from "./home/HomeDashboard.jsx";
 import LocalisationOptions from "./LocalisationOptions.jsx";
 import QrPrintPanel from "./qr/QrPrintPanel.jsx";
@@ -510,6 +511,7 @@ function FailureEntry({ user, preset }) {
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState("");
+  const [confirmLong, setConfirmLong] = useState(false);
   const [stockReq, setStockReq] = useState({ priorite: "Normale", lignes: [] });
   const [savedInfo, setSavedInfo] = useState("");
   useEffect(() => {
@@ -533,6 +535,7 @@ function FailureEntry({ user, preset }) {
     return Math.round((end - start) / 60000);
   };
   const downtime = calculatedDowntime();
+  const datesReversed = endsBeforeStart(draft.date_debut, draft.date_fin);
   // Afficher d'abord les pièces de la machine dans le sélecteur principal.
   // Les autres références du catalogue restent accessibles sans doublons.
   const machineCatalog= draft.machine ? pieceContext.machineParts : [];
@@ -568,9 +571,13 @@ function FailureEntry({ user, preset }) {
     setDraft(current => ({ ...current, technicien: name, service: selected?.service || current.service }));
   };
   const submit = async event => {
-    event.preventEvent?.();
     event.preventDefault();
     setError(""); setSaved(false);
+    if (datesReversed) { setError("La fin de l'intervention est avant le début. Corrigez les dates."); return; }
+    if (isLongIntervention(draft.date_debut, draft.date_fin)) { setConfirmLong(true); return; }
+    await saveFailure();
+  };
+  const saveFailure = async () => {
     try {
       const splitDateTime = value => {
         if (!value) return { date: "", time: "" };
@@ -639,7 +646,7 @@ function FailureEntry({ user, preset }) {
         <label>Service de maintenance<select required value={user.role==="admin"?draft.service:context.service} disabled={user.role!=="admin"} onChange={e=>setDraft({...draft,service:e.target.value})}><option value="">Sélectionner...</option>{context.services.map(service=><option key={service} value={service}>{service}</option>)}</select></label>
         <label>Technicien{user.role==="admin"?<select required value={draft.technicien} onChange={e=>selectTechnician(e.target.value)}><option value="">Sélectionner...</option>{context.technicians.map(item=><option key={item.name} value={item.name}>{item.name}</option>)}</select>:<input value={context.technician} disabled/>}</label>
         <label>Début de l'intervention<input required type="datetime-local" value={draft.date_debut||""} onChange={e=>setDraft({...draft,date_debut:e.target.value})}/></label>
-        <label>Fin de l'intervention<input required type="datetime-local" value={draft.date_fin||""} onChange={e=>{const value=e.target.value;setDraft(current=>({...current,date_fin:value,statut:value?"Close":(current.date_fin?"Open":current.statut)}));}}/></label>
+        <label>Fin de l'intervention<input required type="datetime-local" value={draft.date_fin||""} onChange={e=>{const value=e.target.value;setDraft(current=>({...current,date_fin:value,statut:value?"Close":(current.date_fin?"Open":current.statut)}));}}/>{datesReversed&&<span className="pf-dateError" role="alert">La fin de l'intervention est avant le début. Corrigez les dates.</span>}</label>
         <label>Downtime <span className="pf-hint">Calcul automatique en minutes</span><input type="number" min="0" readOnly value={draft.downtime||downtime} placeholder="Calcul automatique"/></label>
         <label>Statut {draft.date_fin&&<span className="pf-hint">Clôturé automatiquement avec la date de fin</span>}<select value={canonicalPanneStatus(draft.statut)} onChange={e=>{const value=e.target.value;if(draft.date_fin&&!isClosedPanne(value))setConfirmOpen(value);else setDraft({...draft,statut:value});}}>{panneStatusChoices(context.statuses,draft.statut).map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select></label>
       </div></section>
@@ -669,6 +676,7 @@ function FailureEntry({ user, preset }) {
         <button className="pf-submit" type="submit"><Save/> Enregistrer la panne</button>
       </div></aside>
     </form>
+    {confirmLong&&<div className="modalBack" role="dialog" aria-modal="true"><div className="modal pf-confirm"><div className="pf-confirmIcon"><CircleAlert/></div><h3>Intervention de plus de 24 heures ?</h3><p>{`Durée calculée : ${durationLabel(interventionMinutes(draft.date_debut, draft.date_fin))}.`}</p><p>Vérifiez la date de fin : une erreur fausse le MTTR et la disponibilité.</p><div className="modalActions"><button type="button" className="primary" onClick={()=>setConfirmLong(false)}>Corriger les dates</button><button type="button" onClick={()=>{setConfirmLong(false);saveFailure();}}>Oui, enregistrer cette durée</button></div></div></div>}
     {confirmOpen&&<div className="modalBack" role="dialog" aria-modal="true"><div className="modal pf-confirm"><div className="pf-confirmIcon"><CircleAlert/></div><h3>Laisser ce work order ouvert ?</h3><p>La date de fin d'intervention est renseignée : le work order est normalement clôturé. Voulez-vous vraiment le laisser ouvert ?</p><div className="modalActions"><button type="button" onClick={()=>setConfirmOpen("")}>Non, le clôturer</button><button type="button" className="primary" onClick={()=>{const value=confirmOpen;setConfirmOpen("");setDraft(current=>({...current,statut:value}));}}>Oui, le laisser ouvert</button></div></div></div>}
     {pieceFormOpen&&<div className="modalBack"><form className="modal" onSubmit={createPiece}><div className="modalHead"><h3>Nouvelle pièce de rechange</h3><button className="iconButton" type="button" onClick={()=>setPieceFormOpen(false)}><X/></button></div><div className="formGrid"><label>Nom<input required value={newPiece.nom} onChange={e=>setNewPiece({...newPiece,nom:e.target.value})}/></label><label>Référence<input value={newPiece.reference} onChange={e=>setNewPiece({...newPiece,reference:e.target.value})}/></label><label>Description<input value={newPiece.description} onChange={e=>setNewPiece({...newPiece,description:e.target.value})}/></label></div><div className="modalActions"><button type="button" onClick={()=>setPieceFormOpen(false)}>Annuler</button><button className="primary" type="submit"><Save/> Ajouter la pièce</button></div></form></div>}
   </div>;
