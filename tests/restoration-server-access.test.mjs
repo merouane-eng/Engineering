@@ -59,14 +59,13 @@ test("la restauration utilise la clé serveur et préserve la confidentialité E
       body: JSON.stringify({ username, password })
     })).json();
     const countBeforeSearch = calls.length;
-    for (const query of ["", "?prefix=%25", "?prefix=te&prefix=xx", "?prefix=a%20b"]) {
+    for (const query of ["", "?prefix=%25", "?prefix=te&prefix=xx", "?prefix=a%20b", "?prefix=te"]) {
       assert.deepEqual(await (await request("/api/auth/usernames" + query)).json(), []);
     }
     assert.equal(calls.length, countBeforeSearch);
-    const suggestion = await request("/api/auth/usernames?prefix=TE");
+    const suggestion = await request("/api/auth/usernames?prefix=TES");
     assert.equal(suggestion.headers.get("cache-control"), "no-store");
     assert.deepEqual(await suggestion.json(), ["test-admin","test-tech"]);
-    assert.deepEqual(await (await request("/api/auth/usernames?prefix=t")).json(), ["test-admin","test-tech"]);
     assert.deepEqual(await (await request("/api/auth/usernames?prefix=tech")).json(), ["test-tech"]);
     assert.equal((await request("/api/modules/effectif")).status, 401);
     const admin = await login("test-admin");

@@ -7,6 +7,7 @@ const SCREENS_EN = {
   "par jour":"per day", "par semaine":"per week", "par mois":"per month", "par trimestre":"per quarter", "par an":"per year",
   "En attente pièce":"Waiting for part",
   "pièces et demandes":"parts and requests", "entrées et sorties":"receipts and issues", "magasins et paramètres":"warehouses and settings", "demandes de pièces (bons de sortie)":"parts requests (issue vouchers)", "prix des pièces et coûts de maintenance":"part prices and maintenance costs",
+  "Sauvegardes automatiques":"Automatic backups", "Une copie complète chaque nuit, conservée 30 jours. Mots de passe exclus.":"A full copy every night, kept for 30 days. Passwords excluded.", "Aucune sauvegarde automatique pour le moment.":"No automatic backup yet.", "Télécharger la sauvegarde":"Download backup",
   "Activer la connexion": "Enable login",
   "Désélectionner le filtre": "Clear the filter",
   "Sélectionner le filtre": "Select the filter",

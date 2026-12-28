@@ -191,7 +191,7 @@ const EN = {
   "Utilisateur":"Username",
   "Rôle":"Role",
   "Mot de passe":"Password",
-  "Nouveau mot de passe (4 caractères minimum)":"New password (at least 4 characters)",
+  "Nouveau mot de passe (10 caractères minimum), ou le matricule pour le réinitialiser":"New password (at least 10 characters), or the employee ID to reset it",
   "Mot de passe mis à jour.":"Password updated.",
   "Technicien":"Technician",
   "Superviseur":"Supervisor",

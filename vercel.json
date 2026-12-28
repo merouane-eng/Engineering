@@ -52,5 +52,11 @@
     "api/index.js": {
       "includeFiles": "node_modules/sql.js/dist/sql-wasm.wasm"
     }
-  }
+  },
+  "crons": [
+    {
+      "path": "/api/cron/sauvegarde",
+      "schedule": "0 1 * * *"
+    }
+  ]
 }

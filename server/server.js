@@ -20,6 +20,8 @@ import {registerSkillRoutes} from "./skills.js";
 import {PIECES_BUCKET} from "./stockDocuments.js";
 import {registerStockAccessRoutes} from "./stockAccess.js";
 import {registerProjectRoutes} from "./projects.js";
+import {createLoginGuard,createRateLimit,clientIp,waitMessage} from "./loginSecurity.js";
+import {createBackups,registerBackupRoutes} from "./sauvegarde.js";
 import { readAllSupabase } from "./paginatedSupabase.js";
 import {isClosedPanne,canonicalPanneStatus} from "../client/src/panneStatus.js";
 import {endsBeforeStart} from "../client/src/failure/interventionDuration.js";
@@ -94,6 +96,9 @@ const remoteResources = new Map([
   ["rpc/engineering_db_capacity", "POST"],
   ["rpc/engineering_db_health", "POST"],
   ["rpc/engineering_sortie_ajouter", "POST"],
+  ["rpc/engineering_login_essai", "POST"],
+  ["rpc/engineering_login_liberer", "POST"],
+  ["rpc/engineering_sauvegarde_complete", "POST"],
   ["effectif_unites", "GET POST DELETE"],
   ["machines", "GET POST PATCH DELETE"],
   ["pannes", "GET POST PATCH DELETE"],
@@ -1236,10 +1241,15 @@ app.get("/api/supabase/status", async (_req, res) => {
   }
 });
 
+const loginGuard=createLoginGuard({supabaseRequest,secret:sessionSecret,
+  onError:error=>console.error("[auth] compteur d'essais indisponible :",error?.message||error)});
+const allowSuggestion=createRateLimit({max:120,windowMs:60000});
+
 app.get("/api/auth/usernames", async (req, res) => {
   res.set("Cache-Control", "no-store");
   const prefix = typeof req.query.prefix === "string" ? req.query.prefix.trim().toLowerCase() : "";
-  if (!/^[a-z0-9.-]{1,64}$/.test(prefix)) return res.json([]);
+  // Trois caractères minimum : la liste des comptes ne se parcourt plus lettre par lettre.
+  if (!/^[a-z0-9.-]{3,64}$/.test(prefix) || !allowSuggestion(clientIp(req))) return res.json([]);
   try {
     const rows = hasRemoteDatabase
       ? await supabaseRequest("effectif", {
@@ -1262,11 +1272,22 @@ app.post("/api/auth/login", async (req, res) => {
     const password = String(req.body.password || "");
     if (!username || !password) return res.status(400).json({ error: "Identifiants requis" });
     if (hasRemoteDatabase) {
+      // Refuse les jokers (* % _) de la recherche ilike, qui contourneraient la limite d'essais par compte.
+      if (!/^[a-z0-9.-]{1,64}$/.test(username) || password.length > 128) return res.status(401).json({ error: "Identifiants incorrects" });
+      const attempt = loginGuard.start(username, clientIp(req));
+      const tooMany = seconds => res.set("Retry-After", String(seconds)).status(429).json({ error: waitMessage(seconds) });
+      const wait = await attempt.check();
+      if (wait) return tooMany(wait);
       const rows = await supabaseRequest("effectif", {
         query: `?select=*&username=ilike.${encodeURIComponent(username)}&actif=eq.true&limit=1`
       });
       const user = rows[0];
       const [passwordOk, matriculeOk] = await passwordMatches(user?.password_hash, [password, String(user?.matricule || "")]);
+      const initial = Boolean(user?.matricule && matriculeOk);
+      if (initial) {
+        const dayWait = await attempt.checkMatricule();
+        if (dayWait) return tooMany(dayWait);
+      }
       if (!user?.password_hash || !passwordOk) {
         return res.status(401).json({ error: "Identifiants incorrects" });
       }
@@ -1276,7 +1297,8 @@ app.post("/api/auth/login", async (req, res) => {
         toutes_unites: Boolean(user.toutes_unites)
       };
       delete publicUser.password_hash;
-      publicUser.must_change_password=Boolean(user.matricule&&matriculeOk);
+      publicUser.must_change_password=initial;
+      await attempt.success();
       publicUser.permissions=await accessManager.resolve(publicUser);
       const token = issueSessionToken(publicUser);
       res.json({ token, user: publicUser });
@@ -2156,14 +2178,19 @@ app.post("/api/users/:id/activate-login",requireAuth,requireModule("parametres")
 
 app.put("/api/users/:id/password", requireAuth, requireModule("parametres"), async (req, res) => {
   const password = String(req.body.password || "");
-  if (password.length < 4) return res.status(400).json({ error: "Mot de passe trop court" });
   try {
+    const account = (await supabaseRequest("effectif", { query: `?select=matricule,username&id=eq.${encodeURIComponent(req.params.id)}&limit=1` }))[0];
+    if (!account) return res.status(404).json({ error: "Collaborateur introuvable." });
+    // Le matricule reste accepté : il force le changement de mot de passe à la connexion suivante.
+    if (password !== String(account.matricule || "") && (password.length < 10 || password.length > 128))
+      return res.status(400).json({ error: "Mot de passe trop court : 10 caractères minimum, ou le matricule pour le réinitialiser." });
     const updated = await supabaseRequest("effectif", {
       method: "PATCH",
       query: `?id=eq.${encodeURIComponent(req.params.id)}`,
       prefer: "return=minimal",
       body: { password_hash: await hashPassword(password, 10), updated_at: new Date().toISOString() }
     });
+    await loginGuard.unlock(account.username);
     return res.json({ ok: true });
   } catch (error) {
     return res.status(502).json({ error: `Mise à jour du mot de passe impossible: ${error.message}` });
@@ -2781,6 +2808,9 @@ const stock=registerStockRoutes(app,{requireAuth,accessManager,supabaseRequest,s
 registerMachineDossierRoutes(app,{requireAuth,supabaseRequest,visibleMachineRows,allowedUnitsForUser,panneInDepartment,pmLocationsForUser,pmVisibility,isInstrumentation,permittedModule,
   todayLocal:()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Algiers",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())});
 registerSkillRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll,permissionAllowed,isAdmin,sameDepartment,allowedUnitsForUser});
+registerBackupRoutes(app,{requireAuth,admin:requireModule("parametres"),
+  backups:createBackups({supabaseRequest,supabaseUrl:SUPABASE_URL,key:SUPABASE_KEY,today:algiersDay}),
+  onError:error=>recordControlEvent("error","sauvegarde","Sauvegarde automatique impossible",{error:String(error?.message||error).slice(0,300)})});
 const projects=registerProjectRoutes(app,{requireAuth,accessManager,supabaseRequest,supabaseReadAll,permissionAllowed,storage:bucketStorage("projets"),supabaseUrl:SUPABASE_URL,
   localisations:()=>{const byKey=new Map();
     for(const code of sortLocalisations([...new Set(LOCALISATION_GROUPS.flatMap(g=>g.codes).map(canonicalLocalisationCode))])){
