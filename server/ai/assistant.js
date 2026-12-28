@@ -59,11 +59,12 @@ export function buildContext(data,index,question,{today,lang,maxSources=40,setti
     const rel=reliabilityByMachine(data,sel.pannes,sel.operating);
     const label=scope.machine||scope.unite||"global";
     const tot={pannes:sel.pannes.length,arret_heures:Math.round(sel.pannes.reduce((a,p)=>a+p.downtime,0)/6)/10,machines:new Set(sel.pannes.map(p=>p.machine)).size};
-    const run=sel.operating.reduce((a,o)=>a+o.run,0),planned=sel.operating.reduce((a,o)=>a+o.planned,0);
-    const critPannes=sel.pannes.filter(p=>data.critical.has(p.machine));const critClosed=critPannes.filter(p=>p.closed);
-    const dispo=availabilityOf({run,pannes:critPannes.length,closed:critClosed.length,closedMinutes:critClosed.reduce((a,p)=>a+p.downtime,0),readings:planned>0||run>0});
+    const critOps=sel.operating.filter(o=>data.critical.has(o.machine));
+    const run=critOps.reduce((a,o)=>a+o.run,0),planned=critOps.reduce((a,o)=>a+o.planned,0);
+    const critPannes=sel.pannes.filter(p=>data.critical.has(p.machine));const critClosed=critPannes.filter(p=>p.closed),critMtbf=critPannes.filter(p=>p.mtbf).length;
+    const dispo=availabilityOf({run,pannes:critMtbf,closed:critClosed.length,closedMinutes:critClosed.reduce((a,p)=>a+p.downtime,0),readings:planned>0||run>0});
     ctx.calculs[label]={...tot,
-      mtbf_heures_machines_critiques:run>0&&critPannes.length?Math.round(run/critPannes.length*10)/10:null,
+      mtbf_heures_machines_critiques:run>0&&critMtbf?Math.round(run/critMtbf*10)/10:null,
       mttr_minutes_machines_critiques:critClosed.length?Math.round(critClosed.reduce((a,p)=>a+p.downtime,0)/critClosed.length*10)/10:null,
       disponibilite_pct:dispo===null?null:Math.round(dispo*10)/10,
       top_machines:rel.sort((a,b)=>b.pannes-a.pannes).slice(0,10).map(r=>({machine:r.machine,designation:r.designation,unite:r.unite,pannes:r.pannes,arret_h:Math.round(r.downtime/6)/10,mtbf_h:r.mtbf,mttr_min:r.mttr}))};

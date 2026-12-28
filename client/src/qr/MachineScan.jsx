@@ -130,7 +130,7 @@ export default function MachineScan({ tag, user, api, onClose, onNavigate }) {
       <div className="ms-kpis">
         {droits.pannes && <><Kpi icon={Activity} label="Pannes" value={k.pannes} sub={k.derniere_panne ? "Dernière le " + dfr(k.derniere_panne.date) : "Aucune panne"} />
           <Kpi icon={Timer} label="Arrêt cumulé" value={minutes(k.arret_minutes)} sub={"MTTR " + minutes(k.mttr_minutes)} />
-          <Kpi icon={History} label="MTBF" value={hours(k.mtbf_heures)} sub="Temps moyen entre pannes" />
+          <Kpi icon={History} label="MTBF" value={hours(k.mtbf_heures)} sub={k.mtbf_base === "marche" ? "Heures de marche ÷ pannes" : "Temps calendaire entre pannes"} />
           <Kpi icon={ClipboardList} label="WO ouverts" value={k.wo_ouverts} tone={k.wo_ouverts ? "crit" : ""} sub={k.wo_ouverts ? "À clôturer" : "Tous clôturés"} /></>}
         {droits.pm && <><Kpi icon={CalendarCheck} label="Conformité PM" value={k.conformite_pm == null ? "—" : k.conformite_pm + " %"} tone={k.conformite_pm != null && k.conformite_pm < 80 ? "warn" : ""} sub={k.pm_faites + " / " + k.pm_dues + " PM dues"} />
           <Kpi icon={CalendarClock} label="Prochaine PM" value={k.prochaine_pm ? dfr(k.prochaine_pm.date) : "—"} subTone={k.pm_en_retard ? "crit" : ""} sub={k.pm_en_retard ? k.pm_en_retard + " PM en retard" : k.prochaine_pm?.frequence || "Aucune planifiée"} /></>}

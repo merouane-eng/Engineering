@@ -68,10 +68,13 @@ export function analyzePieces({pieces,totals,moves,needsByPiece=new Map(),settin
     const s=stats.get(m.piece_id)||{c90:0,c365:0,n:0,lastOut:0,lastMove:0};
     const q=Math.abs(num(m.quantite));
     if(CONSUMPTION.has(m.type)){if(t>=d90)s.c90+=q;if(t>=d365){s.c365+=q;s.n++;}}
+    // Retour sur un bon de sortie : la pièce n'a pas été consommée.
+    else if(m.type==="RETOUR"){if(t>=d90)s.c90-=q;if(t>=d365)s.c365-=q;}
     if(OUTGOING.has(m.type))s.lastOut=Math.max(s.lastOut,t);
     if(num(m.quantite))s.lastMove=Math.max(s.lastMove,t);
     stats.set(m.piece_id,s);
   }
+  for(const s of stats.values()){s.c90=Math.max(0,s.c90);s.c365=Math.max(0,s.c365);}
   const active=pieces.filter(p=>p.actif!==false);
   // Classes ABC sur la consommation des 12 derniers mois (80 % / 15 % / 5 %).
   const ranked=active.map(p=>[p.id,stats.get(p.id)?.c365||0]).filter(([,c])=>c>0).sort((a,b)=>b[1]-a[1]);

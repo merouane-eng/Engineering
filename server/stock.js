@@ -32,6 +32,9 @@ const SHOWN_LABELS=Object.fromEntries(Object.entries(MOVE_LABELS).filter(([type]
 export const refAuto=r=>/^PCE-\d{4,}$/.test(String(r||""));
 export const consoOrigine=m=>m.type==="CONSO_WO"||m.panne_id?"WO":m.type==="CONSO_PM"||m.pm_programmee_id?"PM":"Autre";
 export const CONSUMPTION_TYPES=new Set(["CONSO_WO","CONSO_PM","SORTIE"]);
+// Quantité consommée par un mouvement : une sortie compte en plus, un retour sur bon en moins.
+export const isConsumption=m=>CONSUMPTION_TYPES.has(m.type)||m.type==="RETOUR";
+export const consumedQty=m=>(m.type==="RETOUR"?-1:1)*Math.abs(Number(m.quantite)||0);
 // Coût de maintenance (pièces) : quantité sortie × prix unitaire figé sur le mouvement (trigger SQL),
 // à défaut le prix actuel de la pièce. Les sorties sans prix connu sont comptées à part.
 export function computeCosts(pieces,moves,now=new Date(),nbMois=6,unitOf=null){
@@ -41,8 +44,8 @@ export function computeCosts(pieces,moves,now=new Date(),nbMois=6,unitOf=null){
   const byMonth=new Map(months.map(m=>[m,{mois:m,WO:0,PM:0,Autre:0}])),byMachine=new Map(),byPiece=new Map(),byUnit=new Map();
   let mois=0,precedent=0,annee=0,six=0,sansPrix=0;const missing=new Set();
   for(const m of moves){
-    if(!CONSUMPTION_TYPES.has(m.type))continue;
-    const q=Math.abs(n(m.quantite)),p=pm.get(m.piece_id),price=m.prix_unitaire!=null?n(m.prix_unitaire):p?.prix_unitaire!=null?n(p.prix_unitaire):null;
+    if(!isConsumption(m))continue;
+    const q=consumedQty(m),p=pm.get(m.piece_id),price=m.prix_unitaire!=null?n(m.prix_unitaire):p?.prix_unitaire!=null?n(p.prix_unitaire):null;
     if(price==null){sansPrix+=q;missing.add(m.piece_id);continue;}
     const c=q*price,k=String(m.cree_le).slice(0,7);
     if(k===cur)mois+=c;if(k===prev)precedent+=c;if(k.startsWith(year))annee+=c;
@@ -56,9 +59,9 @@ export function computeCosts(pieces,moves,now=new Date(),nbMois=6,unitOf=null){
   return {mois:r2(mois),precedent:r2(precedent),annee:r2(annee),six_mois:r2(six),
     evolution:precedent>0?Math.round((mois-precedent)/precedent*100):null,
     par_mois:[...byMonth.values()].map(r=>({...r,WO:r2(r.WO),PM:r2(r.PM),Autre:r2(r.Autre)})),
-    par_machine:[...byMachine].map(([machine,cout])=>({machine,cout:r2(cout)})).sort((a,b)=>b.cout-a.cout).slice(0,10),
-    par_unite:[...byUnit].map(([unite,cout])=>({unite,cout:r2(cout)})).sort((a,b)=>b.cout-a.cout),
-    par_piece:[...byPiece.values()].map(b=>({...b,cout:r2(b.cout)})).sort((a,b)=>b.cout-a.cout).slice(0,10),
+    par_machine:[...byMachine].map(([machine,cout])=>({machine,cout:r2(cout)})).filter(r=>r.cout>0).sort((a,b)=>b.cout-a.cout).slice(0,10),
+    par_unite:[...byUnit].map(([unite,cout])=>({unite,cout:r2(cout)})).filter(r=>r.cout>0).sort((a,b)=>b.cout-a.cout),
+    par_piece:[...byPiece.values()].map(b=>({...b,cout:r2(b.cout)})).filter(b=>b.quantite>0).sort((a,b)=>b.cout-a.cout).slice(0,10),
     pieces_sans_prix:missing.size,quantite_sans_prix:sansPrix,
     prix_renseignes:pieces.filter(p=>p.actif!==false&&p.prix_unitaire!=null).length,pieces_actives:pieces.filter(p=>p.actif!==false).length};
 }
@@ -105,13 +108,13 @@ export function computeAlerts(pieces,totals,consumption,today=new Date()){
 export function consumptionByPiece(moves,today=new Date()){
   const now=today.getTime(),d30=now-30*864e5,d210=now-210*864e5,map=new Map();
   for(const m of moves){
-    if(!CONSUMPTION_TYPES.has(m.type))continue;
-    const t=new Date(m.cree_le).getTime(),q=Math.abs(num(m.quantite));
+    if(!isConsumption(m))continue;
+    const t=new Date(m.cree_le).getTime(),q=consumedQty(m);
     const c=map.get(m.piece_id)||{last30:0,prev:0,avgMonth:0};
     if(t>=d30)c.last30+=q;else if(t>=d210)c.prev+=q;
     map.set(m.piece_id,c);
   }
-  for(const c of map.values())c.avgMonth=c.prev/6;
+  for(const c of map.values()){c.last30=Math.max(0,c.last30);c.prev=Math.max(0,c.prev);c.avgMonth=c.prev/6;}
   return map;
 }
 
@@ -1167,8 +1170,8 @@ export function registerStockRoutes(app,deps){
     for(let i=29;i>=0;i--){const d=new Date(Date.now()-i*864e5).toISOString().slice(0,10);daily.set(d,{jour:d,entrees:0,sorties:0});}
     for(const m of moves){
       const q=Math.abs(num(m.quantite)),k=String(m.cree_le).slice(0,7),d=day(m.cree_le);
-      if(CONSUMPTION_TYPES.has(m.type)&&conso.has(k)){const c=conso.get(k);c[consoOrigine(m)]+=q;
-        if(m.machine_tag)byMachine.set(m.machine_tag,(byMachine.get(m.machine_tag)||0)+q);}
+      if(isConsumption(m)&&conso.has(k)){const c=conso.get(k),net=consumedQty(m);c[consoOrigine(m)]+=net;
+        if(m.machine_tag)byMachine.set(m.machine_tag,(byMachine.get(m.machine_tag)||0)+net);}
       const dd=daily.get(d);if(dd&&num(m.quantite)){num(m.quantite)>0?dd.entrees+=q:dd.sorties+=q;}
     }
     const crit=["Haute","Moyenne","Basse"].map(c=>{const list=active.filter(p=>p.criticite===c);const out=list.filter(p=>(totals.get(p.id)?.disponible||0)<=0).length;
@@ -1182,7 +1185,7 @@ export function registerStockRoutes(app,deps){
       par_categorie:[...byCat].map(([categorie,quantite])=>({categorie,quantite})).sort((a,b)=>b.quantite-a.quantite),
       par_magasin:[...byMag].map(([id,quantite])=>({magasin:mags.find(m=>m.id===id)?.code||"?",quantite})).sort((a,b)=>b.quantite-a.quantite),
       consommation:[...conso.values()],
-      par_machine:[...byMachine].map(([machine,quantite])=>({machine,quantite})).sort((a,b)=>b.quantite-a.quantite).slice(0,10),
+      par_machine:[...byMachine].map(([machine,quantite])=>({machine,quantite})).filter(r=>r.quantite>0).sort((a,b)=>b.quantite-a.quantite).slice(0,10),
       historique:[...daily.values()],
       criticite:crit,
       alertes:alerts.slice(0,8),
@@ -1240,7 +1243,7 @@ export function registerStockRoutes(app,deps){
     }
     if(type==="equipement"){
       const rows=o.links.map(l=>{const p=P(l.piece_id),t=o.totals.get(l.piece_id)||{disponible:0};return [l.machine_tag,p.reference,p.designation,l.critique||p.criticite==="Haute"?"Oui":"Non",t.disponible,
-        o.moves.filter(m=>m.piece_id===l.piece_id&&m.machine_tag===l.machine_tag&&CONSUMPTION_TYPES.has(m.type)&&inRange(m)).reduce((a,m)=>a+Math.abs(num(m.quantite)),0)];});
+        o.moves.filter(m=>m.piece_id===l.piece_id&&m.machine_tag===l.machine_tag&&isConsumption(m)&&inRange(m)).reduce((a,m)=>a+consumedQty(m),0)];});
       return {titre:"Stock par équipement",colonnes:["Machine","Référence","Désignation","Critique","Disponible","Consommé sur la période"],lignes:rows.sort((a,b)=>String(a[0]).localeCompare(b[0]))};
     }
     if(type==="unite"){
@@ -1250,13 +1253,13 @@ export function registerStockRoutes(app,deps){
     }
     if(["consommation","wo","pm","mouvements"].includes(type)){
       const moves=await all("stk_mouvements","?select=*&cree_le=gte."+fromD+"&cree_le=lt."+new Date(new Date(toD).getTime()+864e5).toISOString().slice(0,10)+"&order=id.asc");
-      const keep=type==="wo"||type==="pm"?m=>CONSUMPTION_TYPES.has(m.type)&&consoOrigine(m)===type.toUpperCase():type==="consommation"?m=>CONSUMPTION_TYPES.has(m.type):isRealMove;
+      const keep=type==="wo"||type==="pm"?m=>isConsumption(m)&&consoOrigine(m)===type.toUpperCase():type==="consommation"?isConsumption:isRealMove;
       return {titre:{consommation:"Consommation de pièces",wo:"Consommation WO",pm:"Consommation PM",mouvements:"Mouvements de stock"}[type]+" du "+fromD+" au "+toD,
         colonnes:["Date","Type","Référence mvt","Pièce","Désignation","Magasin","Quantité","Prix unitaire (DA)","Coût (DA)","Machine","WO","PM","Utilisateur","Motif"],
         lignes:moves.filter(keep).map(m=>{const pu=m.prix_unitaire!=null?num(m.prix_unitaire):P(m.piece_id).prix_unitaire!=null?num(P(m.piece_id).prix_unitaire):null;
           const q=m.type==="RESERVATION"||m.type==="LIBERATION"?num(m.variation_reservee):num(m.quantite);
           return [String(m.cree_le).slice(0,16).replace("T"," "),MOVE_LABELS[m.type],m.reference,P(m.piece_id).reference,P(m.piece_id).designation,mag.get(m.magasin_id)?.code,
-          q,pu??"",pu!=null&&CONSUMPTION_TYPES.has(m.type)?Math.round(Math.abs(q)*pu*100)/100:"",m.machine_tag||"",m.wo||"",m.pm_programmee_id||"",m.utilisateur_nom||"",m.motif||""];})};
+          q,pu??"",pu!=null&&isConsumption(m)?Math.round(consumedQty(m)*pu*100)/100:"",m.machine_tag||"",m.wo||"",m.pm_programmee_id||"",m.utilisateur_nom||"",m.motif||""];})};
     }
     if(type==="critiques"||type==="stock_bas"){
       const alerts=computeAlerts(o.pieces,o.totals,consumptionByPiece(o.moves)).filter(a=>type==="critiques"?a.critique:a.code!=="consommation");
