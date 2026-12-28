@@ -78,6 +78,16 @@ export default function DesktopSettings(){
    setNotice(global?"Sauvegarde Excel globale de tous les modules téléchargée.":"Sauvegarde Excel des références téléchargée.");
   }catch(e){setError(e.message);}finally{setBusy(false);}
  };
+ const [backups,setBackups]=useState([]);
+ useEffect(()=>{request("/api/settings/sauvegardes").then(list=>setBackups(Array.isArray(list)?list:[])).catch(()=>setBackups([]));},[]);
+ const downloadBackup=async name=>{
+  setBusy(true);setError("");setNotice("");
+  try{
+   const res=await fetch("/api/settings/sauvegardes/"+encodeURIComponent(name),{headers:header()});
+   if(!res.ok){const d=await res.json().catch(()=>({}));throw new Error(d.error||"Téléchargement de la sauvegarde impossible.");}
+   saveFile(await res.blob(),name);
+  }catch(e){setError(e.message);}finally{setBusy(false);}
+ };
  const pick=async e=>{
   const file=e.target.files?.[0];e.target.value="";
   if(!file)return;
@@ -149,6 +159,9 @@ export default function DesktopSettings(){
     <button type="button" onClick={()=>fileRef.current?.click()} disabled={busy}><Upload size={18}/><span><strong>Importer (fusion)</strong><small>Aperçu et confirmation avant ajout</small></span></button>
     <input ref={fileRef} hidden type="file" accept=".xlsx" onChange={pick}/>
    </div>
+   <div className="ds-heading"><div><strong>Sauvegardes automatiques</strong><p>Une copie complète chaque nuit, conservée 30 jours. Mots de passe exclus.</p></div></div>
+   {backups.length?<div className="ds-backupActions">{backups.slice(0,6).map(b=><button type="button" key={b.nom} onClick={()=>downloadBackup(b.nom)} disabled={busy}><Download size={18}/><span><strong data-i18n-skip>{b.nom.slice(11,21).split("-").reverse().join("/")} · {Math.max(1,Math.round(b.taille/1024))} Ko</strong><small>Télécharger la sauvegarde</small></span></button>)}</div>
+    :<p className="ds-empty">Aucune sauvegarde automatique pour le moment.</p>}
    <div className="ds-safety"><AlertTriangle size={17}/><p>Pour protéger Supabase, le remplacement total destructeur et la restauration directe d’une base SQLite ne sont pas proposés. Les imports Excel des données métier restent disponibles par module dans la barre admin, avec aperçu et confirmation.</p></div>
    {preview&&<div className="ds-preview">
     <div className="ds-heading"><div><strong>{preview.name}</strong><p>Aucune donnée modifiée avant confirmation.</p></div><button onClick={()=>setPreview(null)} aria-label="Fermer"><X size={17}/></button></div>

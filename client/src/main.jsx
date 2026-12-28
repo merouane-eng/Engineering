@@ -159,7 +159,7 @@ function Login({ onLogin, language, setLanguage }) {
   const suggestions = matches.prefix === prefix ? matches.usernames.filter(value => value.toLowerCase() !== prefix) : [];
 
   useEffect(() => {
-    if (!showSuggestions || prefix.length < 1) return;
+    if (!showSuggestions || prefix.length < 3) return;
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       try {
@@ -711,10 +711,12 @@ function AccessSettings({ user }) {
   useEffect(() => { load().catch(() => setUsers([])); }, []);
   const changeRole = async (id, role) => { await api(`/api/users/${id}/role`, { method: "PUT", body: JSON.stringify({ role }) }); load(); };
   const changePassword = async id => {
-    const password = window.prompt("Nouveau mot de passe (4 caractères minimum)");
+    const password = window.prompt("Nouveau mot de passe (10 caractères minimum), ou le matricule pour le réinitialiser");
     if (!password) return;
-    await api(`/api/users/${id}/password`, { method: "PUT", body: JSON.stringify({ password }) });
-    alert("Mot de passe mis à jour.");
+    try {
+      await api(`/api/users/${id}/password`, { method: "PUT", body: JSON.stringify({ password }) });
+      alert("Mot de passe mis à jour.");
+    } catch (error) { alert(error.message); }
   };
   return <div>
     <ModuleHead module="parametres" title="Paramètres & accès" subtitle="Gestion des rôles et comptes" />
