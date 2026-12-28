@@ -126,5 +126,6 @@ export const PRODUCTION_EN = {
   "Accès invalide.": "Invalid access.",
   "Les administrateurs du module ont déjà accès.": "Module administrators already have access.",
   "Unité invalide.": "Invalid unit.",
-  "Heure de début du poste invalide.": "Invalid shift start time."
+  "Heure de début du poste invalide.": "Invalid shift start time.",
+  "L’export Excel a échoué. Réessayez.": "The Excel export failed. Please try again."
 };

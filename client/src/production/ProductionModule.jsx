@@ -1,18 +1,21 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BarChart3, ClipboardList, Gauge, Info, Pencil, Plus, RotateCcw, SearchCheck, Settings, Timer, Trash2 } from "lucide-react";
+import { BarChart3, ClipboardList, FileSpreadsheet, Gauge, Info, Pencil, Plus, RotateCcw, SearchCheck, Settings, Timer, Trash2 } from "lucide-react";
 import ModuleHead from "../layout/ModuleHead.jsx";
 import LocalisationOptions from "../LocalisationOptions.jsx";
 import { localisationName, sortLocalisations } from "../locationModel.js";
 import { usePager, Pager } from "../table/Pager.jsx";
 import { translateText } from "../i18nLookup.js";
 import { EQUIPES, calculer, cumuler, decaler, equipeLabel, grouper, isoLocal, nbJours, periode, pertesParMotif } from "./trsModel.js";
-import { cadenceTexte, dateCourte, duree, nombre, pct } from "./format.js";
+import { cadenceTexte, dateCourte, duree, langueCourte, maintenant, nombre, pct } from "./format.js";
 import { Cascade, Courbe, Equation, Motifs } from "./charts.jsx";
 import EntryForm from "./EntryForm.jsx";
 import { constats, controles } from "./analyse.js";
 import { Constats, Controles } from "./AnalyseTRS.jsx";
 import Parametres from "./Parametres.jsx";
 import { CadenceForm, ObjectifForm } from "./SettingsForms.jsx";
+import { trsSheets } from "./trsExcel.js";
+import { downloadXlsx } from "../excel/workbook.js";
+import { excelText } from "../excel/excelI18n.js";
 import "./production.css";
 
 const ONGLETS = [["tableau", "Tableau de bord", BarChart3], ["saisies", "Saisies", ClipboardList], ["controles", "À vérifier", SearchCheck], ["cadences", "Cadences", Gauge], ["parametres", "Paramètres", Settings]];
@@ -76,9 +79,19 @@ export default function ProductionModule({ api }) {
   };
   const reglage = tab === "cadences" || tab === "parametres";
   const pret = context && (!plage || charge === du + au);
+  // Rapport complet de la période, avec les filtres affichés.
+  const exporter = () => {
+    try {
+      setError("");
+      const t = excelText(langueCourte());
+      const perimetre = [filtres.unite ? localisationName(filtres.unite) : "Toutes les localisations", filtres.machine || "Toutes les machines", filtres.equipe ? equipeLabel(filtres.equipe) : "Toutes les équipes"].map(t).join(" / ");
+      downloadXlsx("SOPHAL_GMAO_TRS_" + du + "_" + au + ".xlsx", trsSheets({ rows: actuelles, avant, plage, objectif: context.objectif, nomMachine, filtres: perimetre, exportedAt: maintenant(), t }));
+    } catch (e) { console.error("[production] export Excel :", e); setError("L’export Excel a échoué. Réessayez."); }
+  };
 
   return <div className="trs">
     <ModuleHead module="production" title="Production" subtitle="Taux de rendement synthétique (TRS) des machines, par équipe et par produit.">
+      {!reglage && <button type="button" disabled={!pret || !actuelles.length} onClick={exporter}><FileSpreadsheet size={16} /> Exporter Excel</button>}
       {(!context || peutSaisir) && <button type="button" disabled={!context} onClick={() => setForm({ type: "saisie" })}><Plus size={16} /> Nouvelle saisie</button>}
     </ModuleHead>
     <div className="trs-tabs" role="tablist" aria-label="Production">
