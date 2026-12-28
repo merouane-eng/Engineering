@@ -4,7 +4,7 @@ import ModuleHead from "./layout/ModuleHead.jsx";
 import React,{useEffect,useMemo,useState} from "react";
 import {
  Activity,AlertCircle,BarChart3,CalendarClock,CalendarDays,Check,CheckCircle2,ChevronDown,ChartNoAxesCombined,
- ClipboardList,Clock3,Download,Filter,Gauge,Moon,Palette,RefreshCw,RotateCcw,ShieldCheck,SlidersHorizontal,
+ ClipboardList,Clock3,Download,FileSpreadsheet,Filter,Gauge,Moon,Palette,RefreshCw,RotateCcw,ShieldCheck,SlidersHorizontal,
  Sun,Target,Timer,TrendingUp,Users,Wrench,Waves,Info,Star,PieChart as PieIcon,MapPin,ChevronLeft,ChevronRight,Cpu
 } from "lucide-react";
 import "./statsMaster.css";
@@ -17,6 +17,9 @@ import {
 } from "./stats/statsModel.js";
 import {KpiCard,Panel,GroupedBars,RankBars,Donut,ParetoChart,MtbfMttrScatter,Heatmap,COLORS,fmt} from "./stats/charts.jsx";
 import DataTable,{downloadCSV} from "./stats/DataTable.jsx";
+import {statsSheets} from "./stats/statsExcel.js";
+import {downloadXlsx} from "./excel/workbook.js";
+import {excelText} from "./excel/excelI18n.js";
 
 const empty={pannes:[],pm:[],operating:[],machines:[],realisations:[],units:[],scope:{}};
 const unique=xs=>[...new Set(xs.filter(Boolean))].sort((a,b)=>String(a).localeCompare(String(b),"fr"));
@@ -161,6 +164,16 @@ const scopeText=[selectedUnits.length?selectedUnits.map(u=>localisationName(u,{w
  ];
  const pannesRows=useMemo(()=>cur.pannes.map(p=>({...p,heure:heureLabel(p.heure_panne),dateHeure:(iso(p.date_panne)+" "+heureLabel(p.heure_panne)).trim(),loc:localisationName(p.unite,{withSite:true}),etat:isClosedPanne(p.statut)?"Clôturée":"Ouverte",downtime:Number(p.downtime)||0})),[cur.pannes]);
  const realByPm=useMemo(()=>new Map(scoped.realisations.filter(r=>r.id_pm_prog!=null).map(r=>[String(r.id_pm_prog),r])),[scoped.realisations]);
+ // Rapport complet : toutes les vues, avec les filtres affichés.
+ const exportExcel=()=>{
+  try{
+   setError("");
+   const t=excelText(language);
+   const scope=[selectedUnits.length?selectedUnits.map(u=>t(localisationName(u,{withSite:true}))).join(" + "):t("Aucune localisation"),machine||t("Toutes les machines")].join(" / ");
+   downloadXlsx("SOPHAL_GMAO_Statistiques_"+ranges.current.start+"_"+ranges.current.end+".xlsx",
+    statsSheets({ranges,cur,prev,monthly,machines:machinesT,techs:canTeam?techs:null,overdue,realByPm,scopeText:scope,exportedAt:new Date().toLocaleString(language==="en"?"en-GB":"fr-FR"),t}));
+  }catch(e){console.error("[stats] export Excel :",e);setError("L’export Excel a échoué. Réessayez.");}
+ };
  const pmColumns=[
   {key:"machine_tag",label:"Machine"},{key:"loc",label:"Localisation"},{key:"date_prevue",label:"Date prévue",render:r=>dateLabel(r.date_prevue,language),csv:r=>iso(r.date_prevue)},
   {key:"frequence",label:"Fréquence"},{key:"service_intervenant",label:"Service"},{key:"statut",label:"Statut"},{key:"ponct",label:"Ponctualité"}
@@ -225,7 +238,8 @@ const scopeText=[selectedUnits.length?selectedUnits.map(u=>localisationName(u,{w
   {error&&<div className="sm-alert" role="alert"><AlertCircle size={19}/><span>{error}</span><button type="button" onClick={load}>Réessayer</button></div>}
   <div className="sm-statusLine"><span className="sm-scopeBadge"><Filter size={13}/>{scopeText}</span>
    <span>{periodText} · {GRAN_LABEL[gran]}</span><span className="sm-statusSpacer"/>
-   <button type="button" className="sm-export" onClick={exportReport} disabled={!machinesT.length}><Download size={14}/> Export synthèse machines</button></div>
+   <button type="button" className="sm-export" onClick={exportReport} disabled={!machinesT.length}><Download size={14}/> Export synthèse machines</button>
+   <button type="button" className="sm-export" onClick={exportExcel} disabled={loading||!scoped.assets.length}><FileSpreadsheet size={14}/> Exporter Excel</button></div>
 
   <div className="sm-viewTabs" role="tablist" aria-label="Vues statistiques">{views.map(([key,label,Icon])=>
    <button type="button" role="tab" id={"sm-tab-"+key} aria-controls="sm-tabpanel" aria-selected={tab===key} key={key} onClick={()=>setTab(key)} className={tab===key?"active":""}><Icon size={17}/>{label}</button>)}</div>
