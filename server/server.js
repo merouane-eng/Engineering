@@ -104,9 +104,6 @@ const remoteResources = new Map([
   ["sop", "GET POST PATCH DELETE"],
   ["ref_listes", "GET"],
   ["app_societe", "GET POST"],
-  ["pieces_rechange", "GET"],
-  ["pieces_machines", "GET"],
-  ["pieces_utilisees", "GET"],
   ["rpc/engineering_permissions_rpc", "POST"],
   ["rpc/engineering_permissions_rpc_v2", "POST"],
   ["rpc/engineering_references_rpc", "POST"],
@@ -268,6 +265,8 @@ const readSupabaseMetrics=createMetricsReader({url:SUPABASE_URL,key:SUPABASE_KEY
 const supabaseReadAll=(table,query,options)=>readAllSupabase(supabaseRequest,table,query,options);
 const accessManager=createAccessManager({supabaseRequest});
 
+// Tables contrôlées par l'Accueil (/api/supabase/status) et le Centre de contrôle : elles doivent
+// exister dans Supabase, sinon chaque contrôle échoue et ajoute une erreur au journal.
 const SUPABASE_TABLES = {
   machines: "machines",
   techniciens: "effectif",
@@ -275,9 +274,10 @@ const SUPABASE_TABLES = {
   pm_programmees: "pm_programmees",
   pm_realisees: "pm_realisees",
   operating_time: "operating_time",
-  pieces_rechange: "pieces_rechange",
-  pieces_machines: "pieces_machines",
-  pieces_utilisees: "pieces_utilisees"
+  pieces: "pieces",
+  machine_pieces: "machine_pieces",
+  panne_pieces: "panne_pieces",
+  pieces_historique: "pieces_historique"
 };
 
 app.use(express.json({ limit: "10mb" }));
@@ -726,9 +726,6 @@ async function loadSupabaseDatabase() {
       pm_programmees: "pm_programmees",
       pm_realisees: "pm_realisees",
       operating_time: "operating_time",
-      pieces_rechange: "pieces_rechange",
-      pieces_machines: "pieces_machines",
-      pieces_utilisees: "pieces_utilisees",
       ref_listes: "ref_listes"
     };
     for (const [remoteTable, localTable] of Object.entries(remoteTables)) {
@@ -1086,7 +1083,7 @@ app.post("/api/control-center/presence", requireAuth, async (req,res) => {
 app.get("/api/admin/control-center", requireAuth, requireModule("parametres"), async (req,res) => {
   if(!isAdmin(req.user))return res.status(403).json({error:"Centre de contrôle réservé aux administrateurs."});
   const now=Date.now();
-  const tableNames=[...Object.values(SUPABASE_TABLES),"effectif_unites","pm_realisees","notifications_etat","engineering_presence","engineering_control_events"];
+  const tableNames=[...Object.values(SUPABASE_TABLES),"effectif_unites","notifications_etat","engineering_presence","engineering_control_events"];
   const checks=await Promise.all(tableNames.map(async table=>{
     const started=Date.now();
     try {
