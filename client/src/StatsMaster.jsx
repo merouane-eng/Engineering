@@ -151,7 +151,7 @@ const scopeText=[selectedUnits.length?selectedUnits.map(u=>localisationName(u,{w
 
  // KPI de fiabilité (machines critiques)
  const kAvail=<KpiCard key="a" label="Disponibilité" value={cur.rel.availability} unit="%" delta={variation(cur.rel.availability,prev.rel.availability)} spark={spark("availability")} icon={Gauge} tone="green" badge={CritBadge} hint="MTBF / (MTBF + MTTR)" loading={L}/>;
- const kMtbf=<KpiCard key="b" label="MTBF" value={cur.rel.mtbf} unit="h" delta={variation(cur.rel.mtbf,prev.rel.mtbf)} spark={spark("mtbf")} icon={Target} tone="violet" badge={CritBadge} hint="Heures de marche / nombre de pannes" loading={L}/>;
+ const kMtbf=<KpiCard key="b" label="MTBF" value={cur.rel.mtbf} unit="h" delta={variation(cur.rel.mtbf,prev.rel.mtbf)} spark={spark("mtbf")} icon={Target} tone="violet" badge={CritBadge} hint="Heures de marche / pannes des mois avec relevés" loading={L}/>;
  const kMttr=<KpiCard key="c" label="MTTR" value={cur.rel.mttr} unit="min" delta={variation(cur.rel.mttr,prev.rel.mttr)} goodWhenUp={false} spark={spark("mttr")} icon={Timer} tone="blue" badge={CritBadge} hint="Durée moyenne d'intervention" loading={L}/>;
 
  const pannesColumns=[
@@ -305,7 +305,7 @@ const scopeText=[selectedUnits.length?selectedUnits.map(u=>localisationName(u,{w
      <Donut parts={punctParts} loading={L} center={cur.punctRate===null?"—":fmt(cur.punctRate,0)+"%"} centerLabel="PONCTUELLES" empty="Aucune réalisation PM sur la période."/></Panel>
     <Panel eyebrow="PAR MOIS" title="Ponctualité des réalisations" icon={CalendarDays} className="sm-span2">
      <GroupedBars stacked data={monthly} loading={L} bars={[{key:"ontime",name:PUNCT_LABEL.ontime,color:COLORS.green},{key:"early",name:PUNCT_LABEL.early,color:COLORS.blue},{key:"late",name:PUNCT_LABEL.late,color:COLORS.orange}]} empty="Aucune réalisation PM sur la période."/></Panel>
-    <Panel eyebrow="À SURVEILLER" title="PM en retard" subtitle="Échéances passées non réalisées" icon={AlertCircle}>
+    <Panel eyebrow="À SURVEILLER" title="PM en retard" subtitle="Tolérance dépassée, non réalisées" icon={AlertCircle}>
      <div className="sm-overdueList">{L?<div className="sm-skel" style={{height:200}}/>:overdue.length?overdue.slice(0,12).map(p=><div key={p.id}>
       <span className="sm-overdueTag">RETARD</span><strong>{p.machine_tag||"Machine non renseignée"}</strong><span>{localisationName(p.unite,{withSite:true})}</span><time>{dateLabel(p.date_prevue,language)}</time></div>):
       <div className="sm-noData"><CheckCircle2 size={20}/>Aucune PM en retard dans ce périmètre.</div>}</div></Panel>

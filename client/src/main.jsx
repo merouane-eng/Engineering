@@ -444,7 +444,7 @@ function DataPage({ module, user, preset, onNavigate }) {
   const [presetLabel,setPresetLabel]=useState(module==="liste"?(preset?.label||""):"");
   const [rows,setRows]=useState(()=>cachedApi("/api/modules/"+module)||[]), [query,setQuery]=useState(module==="liste"?(preset?.query||""):""), [editing,setEditing]=useState(null);
   const [context,setContext]=useState(()=>(module==="liste"&&cachedApi("/api/saisie/context"))||{units:[],services:[],zones:[],technicians:[]});
-  const [unitFilter,setUnitFilter]=useState(""), [departmentFilter,setDepartmentFilter]=useState(""), [areaFilter,setAreaFilter]=useState(""), [technicianFilter,setTechnicianFilter]=useState(""), [machineFilter,setMachineFilter]=useState(""), [monthFilter,setMonthFilter]=useState(module==="liste"?(preset?.month||""):"");
+  const [unitFilter,setUnitFilter]=useState(""), [departmentFilter,setDepartmentFilter]=useState(""), [areaFilter,setAreaFilter]=useState(""), [technicianFilter,setTechnicianFilter]=useState(""), [machineFilter,setMachineFilter]=useState(""), [monthFilter,setMonthFilter]=useState(module==="liste"?(preset?.month||""):""), [dayFilter,setDayFilter]=useState(module==="liste"?(preset?.day||""):"");
   const load=()=>api("/api/modules/"+module).then(setRows);
   const [woStock,setWoStock]=useState(null);
   const [printAsk,setPrintAsk]=useState(null);
@@ -454,8 +454,8 @@ function DataPage({ module, user, preset, onNavigate }) {
   const canSelectPannes=module==="liste";
   const toggleSelected=id=>setSelected(current=>{const next=new Set(current);next.has(id)?next.delete(id):next.add(id);return next;});
   const confirmDelete=async()=>{const ids=deleteAsk||[];setDeleteBusy(true);try{const result=await api("/api/pannes/supprimer",{method:"POST",body:JSON.stringify({ids})});setSelected(new Set());setDeleteAsk(null);setListMessage({ok:result?.supprimees??ids.length});await load();}catch(err){setDeleteAsk(null);setListMessage({err:err.message});}finally{setDeleteBusy(false);}};
-  const filtered=rows.filter(row=>{if(!JSON.stringify(row).toLowerCase().includes(query.toLowerCase()))return false;if(module!=="liste")return true;const date=String(row.date_panne||"").slice(0,10);return(!unitFilter||row.unite===unitFilter)&&(!departmentFilter||row.service===departmentFilter)&&(!areaFilter||(row.area||row.zone)===areaFilter)&&(!technicianFilter||row.technicien===technicianFilter)&&(!machineFilter||String(row.machine||"").trim()===machineFilter)&&(!monthFilter||date.startsWith(monthFilter))&&(!statusFilter||(statusFilter==="open"?isOpenPanne(row.statut):isClosedPanne(row.statut)));});
-  const rowPage=usePager(filtered,{resetKey:[module,query,unitFilter,departmentFilter,areaFilter,technicianFilter,machineFilter,monthFilter,statusFilter].join("|")});
+  const filtered=rows.filter(row=>{if(!JSON.stringify(row).toLowerCase().includes(query.toLowerCase()))return false;if(module!=="liste")return true;const date=String(row.date_panne||"").slice(0,10);return(!unitFilter||row.unite===unitFilter)&&(!departmentFilter||row.service===departmentFilter)&&(!areaFilter||(row.area||row.zone)===areaFilter)&&(!technicianFilter||row.technicien===technicianFilter)&&(!machineFilter||String(row.machine||"").trim()===machineFilter)&&(!monthFilter||date.startsWith(monthFilter))&&(!dayFilter||date===dayFilter)&&(!statusFilter||(statusFilter==="open"?isOpenPanne(row.statut):isClosedPanne(row.statut)));});
+  const rowPage=usePager(filtered,{resetKey:[module,query,unitFilter,departmentFilter,areaFilter,technicianFilter,machineFilter,monthFilter,dayFilter,statusFilter].join("|")});
   const save=async values=>{const table=tables[module];await api(editing?.id?"/api/tables/"+table+"/"+editing.id:"/api/tables/"+table,{method:editing?.id?"PUT":"POST",body:JSON.stringify(values)});setEditing(null);load();};
   const [statusBusy,setStatusBusy]=useState(null);
   const changeStatus=async(row,value)=>{if(canonicalPanneStatus(row.statut)===value)return;setStatusBusy(row.id);setListMessage(null);try{const updated=await api("/api/tables/pannes/"+row.id,{method:"PUT",body:JSON.stringify({statut:value})});setRows(current=>current.map(r=>r.id===row.id?{...r,...updated}:r));if(updated?.avertissement)setListMessage({err:updated.avertissement,kind:"status"});else setListMessage({info:"WO "+(row.wo??row.id)+" : statut « "+(value==="Open"||value==="Close"?panneStatusLabel(value,languageForUI()):value)+" » enregistré."});}catch(err){setListMessage({err:err.message,kind:"status"});}finally{setStatusBusy(null);}};
@@ -466,7 +466,7 @@ function DataPage({ module, user, preset, onNavigate }) {
   // Machines ayant au moins une panne, limitées à la localisation choisie.
   const machineChoices=unique(rows.filter(r=>!unitFilter||r.unite===unitFilter).map(r=>r.machine));
   const openCount=rows.filter(r=>isOpenPanne(r.statut)).length, closedCount=rows.length-openCount, currentMonth=new Date().toISOString().slice(0,7), monthCount=rows.filter(r=>String(r.date_panne||"").slice(0,7)===currentMonth).length;
-  const reset=()=>{setQuery("");setUnitFilter("");setDepartmentFilter("");setAreaFilter("");setTechnicianFilter("");setMachineFilter("");setMonthFilter("");setStatusFilter("");setPresetLabel("");};
+  const reset=()=>{setQuery("");setUnitFilter("");setDepartmentFilter("");setAreaFilter("");setTechnicianFilter("");setMachineFilter("");setMonthFilter("");setDayFilter("");setStatusFilter("");setPresetLabel("");};
   return <div className={module==="liste"?"breakdownListMaster":""}>
     <ModuleHead module={module} title={title} subtitle={filtered.length+" / "+rows.length+" enregistrement(s)"} />
     {module==="liste"&&<>
@@ -872,7 +872,8 @@ function PreventiveMaintenance({ user, preset }) {
   const filteredMachines = context.machines.filter(machine => !form?.unite || machine.unite === form.unite);
   const units = [...new Set([...(context.units || []), ...rows.map(r => r.unite)].filter(Boolean))].sort((a,b) => a.localeCompare(b,"fr"));
   const done = r => ["réalisée","realisee","réalisé","realise","done","completed"].includes(String(r.statut || "").trim().toLowerCase());
-  const filtered = rows.filter(r => JSON.stringify(r).toLowerCase().includes(query.toLowerCase()) && (!filterUnit || r.unite === filterUnit) && (!filterMonth || String(r.date_prevue || "").slice(0,7) === filterMonth) && (!dueBy || String(r.date_prevue || "").slice(0,10) <= dueBy) && (!filterStatus || (filterStatus === "done" ? done(r) : filterStatus === "to_validate" ? pmNeedsValidation(r) : filterStatus === "validated" ? (Boolean(r.date_validation) || pmValidatedBeforeRule(r)) : !done(r))));
+  const isPMCancelledRow = r => ["annulée","annulé","annulee","annule"].includes(String(r.statut || "").trim().toLowerCase());
+  const filtered = rows.filter(r => JSON.stringify(r).toLowerCase().includes(query.toLowerCase()) && (!filterUnit || r.unite === filterUnit) && (!filterMonth || String(r.date_prevue || "").slice(0,7) === filterMonth) && (!dueBy || String(r.date_prevue || "").slice(0,10) <= dueBy) && (!filterStatus || (filterStatus === "done" ? done(r) : filterStatus === "to_validate" ? pmNeedsValidation(r) : filterStatus === "validated" ? (Boolean(r.date_validation) || pmValidatedBeforeRule(r)) : !done(r) && !isPMCancelledRow(r))));
   const pmPage = usePager(filtered, { resetKey: [query, filterUnit, filterStatus, filterMonth].join("|") });
   const realizedCount = filtered.filter(done).length;
   const plannedCount = filtered.length - realizedCount;

@@ -631,16 +631,23 @@ export function registerProjectRoutes(app,{requireAuth,accessManager,supabaseReq
   });
 
   // ---------- Coûts de pièces repris du Stock (sans doublon) ----------
+  // Quantité réellement gardée : la sortie d'un bon moins les retours faits sur la même ligne du bon.
+  async function netOfReturns(moves){
+    const retours=await db("stk_mouvements","?select=quantite,cle&type=eq.RETOUR&order=id.desc&limit=1000"),rendu=new Map();
+    for(const r of retours){const m=String(r.cle||"").match(/^bon:(\d+):retour:(\d+):/);if(m)rendu.set(m[1]+":"+m[2],(rendu.get(m[1]+":"+m[2])||0)+Math.abs(Number(r.quantite)||0));}
+    return moves.map(m=>{const k=String(m.cle||"").match(/^bon:(\d+):sortie:(\d+)$/);
+      return {...m,quantite:Math.max(0,Math.abs(Number(m.quantite)||0)-(k?rendu.get(k[1]+":"+k[2])||0:0))};}).filter(m=>m.quantite>0);
+  }
   app.get("/api/projets/:id(\\d+)/stock-sorties",requireAuth,need("create"),async(req,res)=>{
     try{
       if(!rights(req.user).costs)throw bad("Les prix des pièces sont réservés aux comptes autorisés (Stock — prix et coûts).",403);
       await loadProject(req.params.id);
       const [moves,used]=await Promise.all([
-        db("stk_mouvements","?select=id,reference,type,quantite,prix_unitaire,machine_tag,wo,cree_le,stk_pieces(reference,designation)&type=in.(SORTIE,CONSO_WO,CONSO_PM)&prix_unitaire=not.is.null&cree_le=gte."+addDays(today(),-365)+"&order=cree_le.desc&limit=300"),
+        db("stk_mouvements","?select=id,cle,reference,type,quantite,prix_unitaire,machine_tag,wo,cree_le,stk_pieces(reference,designation)&type=in.(SORTIE,CONSO_WO,CONSO_PM)&prix_unitaire=not.is.null&cree_le=gte."+addDays(today(),-365)+"&order=cree_le.desc&limit=300"),
         db("prj_depenses","?select=stk_mouvement_id&stk_mouvement_id=not.is.null")
       ]);
       const taken=new Set(used.map(u=>u.stk_mouvement_id));
-      res.json(moves.filter(m=>!taken.has(m.id)).map(m=>({id:m.id,reference:m.reference,type:m.type,date:m.cree_le,machine:m.machine_tag,wo:m.wo,
+      res.json((await netOfReturns(moves.filter(m=>!taken.has(m.id)))).map(m=>({id:m.id,reference:m.reference,type:m.type,date:m.cree_le,machine:m.machine_tag,wo:m.wo,
         piece:[m.stk_pieces?.reference,m.stk_pieces?.designation].filter(Boolean).join(" — "),quantite:Math.abs(Number(m.quantite)||0),prix:Number(m.prix_unitaire)||0,
         montant:Math.round(Math.abs(Number(m.quantite)||0)*(Number(m.prix_unitaire)||0)*100)/100})));
     }catch(e){fail(res,e);}
@@ -651,7 +658,7 @@ export function registerProjectRoutes(app,{requireAuth,accessManager,supabaseReq
       const projet=await loadProject(req.params.id);
       const wanted=(Array.isArray(req.body?.ids)?req.body.ids:[]).map(Number).filter(Number.isInteger).slice(0,100);
       if(!wanted.length)throw bad("Aucune sortie sélectionnée.");
-      const moves=await db("stk_mouvements","?select=id,reference,quantite,prix_unitaire,machine_tag,wo,cree_le,stk_pieces(reference,designation)&id=in.("+ids(wanted)+")&type=in.(SORTIE,CONSO_WO,CONSO_PM)&prix_unitaire=not.is.null");
+      const moves=await netOfReturns(await db("stk_mouvements","?select=id,cle,reference,quantite,prix_unitaire,machine_tag,wo,cree_le,stk_pieces(reference,designation)&id=in.("+ids(wanted)+")&type=in.(SORTIE,CONSO_WO,CONSO_PM)&prix_unitaire=not.is.null"));
       const rows=moves.map(m=>({projet_id:projet.id,categorie:"pieces",libelle:("Stock "+m.reference+" · "+[m.stk_pieces?.reference,m.stk_pieces?.designation].filter(Boolean).join(" — ")).slice(0,200),
         montant:Math.round(Math.abs(Number(m.quantite)||0)*(Number(m.prix_unitaire)||0)*100)/100,date_depense:String(m.cree_le).slice(0,10),statut:"engage",
         stk_mouvement_id:m.id,commentaire:[m.machine_tag&&"Machine "+m.machine_tag,m.wo&&"WO "+m.wo].filter(Boolean).join(" · ")||null,cree_par:author(req.user)}));

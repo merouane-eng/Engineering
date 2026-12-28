@@ -1,7 +1,7 @@
 // AI Maintenance Intelligence : moteurs d'analyse déterministes sur les données réelles Engineering.
 // Aucune donnée n'est inventée : chaque résultat renvoie aux WO (pannes) qui le justifient.
 // Unités : downtime des pannes en minutes (temps d'intervention), heures de marche Operating Time en heures.
-import {availabilityOf} from "../../client/src/stats/statsModel.js";
+import {availabilityOf,coveredMonths,isCovered} from "../../client/src/stats/statsModel.js";
 import {isClosedPanne} from "../../client/src/panneStatus.js";
 import {localisationSite} from "../../client/src/locationModel.js";
 import {analysePanne,conceptLabel,CONCEPT_BY_ID,jaccard,keywords,conceptsOf,norm} from "./text.js";
@@ -39,6 +39,9 @@ export function prepare(raw){
   const pm=(raw.pm||[]).map(p=>({id:p.id,machine:p.machine_tag,unite:p.unite,date:iso(p.date_prevue),statut:p.statut||"",frequence:p.frequence||"",tolerance:num(p.tolerance_jours),done:isPMDone(p),cancelled:isPMCancelled(p)}));
   const pmReal=(raw.pmReal||[]).map(r=>({id:r.id,pm:r.id_pm_prog,machine:r.machine_tag,unite:r.unite,date:iso(r.date_fin||r.date_debut||r.date_prevue),technicien:r.technicien||"",commentaire:r.commentaire||"",downtime:num(r.downtime)}));
   const parts=(raw.parts||[]).map(r=>({machine:r.machine,date:iso(r.date_utilisation||r.created_at),reference:r.reference||"",nom:r.nom||"",quantite:num(r.quantite)||1,wo:r.wo||"",source:r.source||""}));
+  // MTBF : seules les pannes des mois avec relevés comptent (même règle que le module Statistiques).
+  const covered=coveredMonths(operating.map(o=>({machine:o.machine,date_jour:o.date})));
+  for(const p of pannes)p.mtbf=isCovered(covered,p.machine,p.date);
   return {machines,critical,pannes,operating,pm,pmReal,parts};
 }
 
@@ -57,11 +60,11 @@ const rate=x=>{const v=availabilityOf(x);return v===null?null:round(v);};
 /** Fiabilité par machine sur une sélection (MTBF h = heures de marche / pannes ; MTTR min = arrêt des WO clôturés / WO clôturés). */
 export function reliabilityByMachine(data,pannes,operating){
   const rows=new Map();
-  const get=tag=>{if(!rows.has(tag)){const m=data.machines.get(tag);rows.set(tag,{machine:tag,designation:m?.designation||"",unite:m?.unite||"",critique:data.critical.has(tag),pannes:0,downtime:0,closed:0,closedDowntime:0,run:0,planned:0});}return rows.get(tag);};
-  for(const p of pannes){if(!p.machine)continue;const r=get(p.machine);r.pannes++;r.downtime+=p.downtime;if(p.closed){r.closed++;r.closedDowntime+=p.downtime;}}
+  const get=tag=>{if(!rows.has(tag)){const m=data.machines.get(tag);rows.set(tag,{machine:tag,designation:m?.designation||"",unite:m?.unite||"",critique:data.critical.has(tag),pannes:0,pannesMtbf:0,downtime:0,closed:0,closedDowntime:0,run:0,planned:0});}return rows.get(tag);};
+  for(const p of pannes){if(!p.machine)continue;const r=get(p.machine);r.pannes++;if(p.mtbf)r.pannesMtbf++;r.downtime+=p.downtime;if(p.closed){r.closed++;r.closedDowntime+=p.downtime;}}
   for(const o of operating){if(!rows.has(o.machine)&&!data.critical.has(o.machine))continue;const r=get(o.machine);r.run+=o.run;r.planned+=o.planned;}
-  return [...rows.values()].map(r=>({...r,mttr:r.closed?round(r.closedDowntime/r.closed):null,mtbf:r.run>0&&r.pannes?round(r.run/r.pannes):null,
-    availability:rate({run:r.run,pannes:r.pannes,closed:r.closed,closedMinutes:r.closedDowntime,readings:r.planned>0||r.run>0})}));
+  return [...rows.values()].map(r=>({...r,mttr:r.closed?round(r.closedDowntime/r.closed):null,mtbf:r.run>0&&r.pannesMtbf?round(r.run/r.pannesMtbf):null,
+    availability:rate({run:r.run,pannes:r.pannesMtbf,closed:r.closed,closedMinutes:r.closedDowntime,readings:r.planned>0||r.run>0})}));
 }
 
 // --------------------------------------------------------------------------------------------
@@ -237,7 +240,7 @@ export function riskAssessment(data,opts={}){
       const dt90=hist.filter(p=>p.date>addDays(asOf,-90)).reduce((a,p)=>a+p.downtime,0)/60;
       const recentCats=countBy(hist.filter(p=>p.date>addDays(asOf,-180)),p=>p.a.category).filter(([k,v])=>v>=3);
       const ops=(opByMachine.get(tag)||[]).filter(o=>o.date>addDays(asOf,-180)&&o.date<=asOf);
-      const run=ops.reduce((a,o)=>a+o.run,0),n180=hist.filter(p=>p.date>addDays(asOf,-180)).length;
+      const run=ops.reduce((a,o)=>a+o.run,0),n180=hist.filter(p=>p.mtbf&&p.date>addDays(asOf,-180)).length;
       const mtbf=run>0&&n180?run/n180:null;
       const factors=[];
       const add=(key,label,value,points)=>{if(points>0)factors.push({key,label,value,points:round(points,0)});};

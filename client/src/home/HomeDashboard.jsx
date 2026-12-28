@@ -10,6 +10,7 @@ const PartLookup=React.lazy(()=>import("../stock/PartLookup.jsx"));
 import "./home.css";
 import {isClosedPanne} from "../panneStatus.js";
 import {localisationName} from "../locationModel.js";
+import {isPMOverdue} from "../pmCalendarModel.js";
 import {isAdmin,permittedModule,userStockDemandeSeule} from "../accessPolicy.js";
 
 const locale=()=>{try{return localStorage.getItem("engineering_language")==="en"?"en-GB":"fr-FR";}catch{return "fr-FR";}};
@@ -19,6 +20,7 @@ function monthInfo(now=new Date()){
  const last=new Date(now.getFullYear(),now.getMonth()+1,0);
  return {month,monthEnd:month+"-"+pad(last.getDate())};
 }
+const localDay=(d=new Date())=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
 const shortDate=v=>{if(!v)return "—";const d=new Date(String(v).slice(0,10)+"T12:00:00");return Number.isNaN(d.getTime())?v:new Intl.DateTimeFormat(locale(),{day:"2-digit",month:"short"}).format(d);};
 
 /** Carte KPI colorée et cliquable. */
@@ -66,7 +68,7 @@ export default function HomeDashboard({user,onNavigate,api}){
  const L=loading&&!data;
  const cards=[
   {label:"Machines en service",value:data?.machines,note:"Parc actif autorisé",icon:Wrench,tone:"blue",open:go("machines",{actifOnly:true})},
-  ...(can("effectif")?[{label:"Techniciens actifs",value:data?.techniciens,note:"Effectif de votre périmètre",icon:Users,tone:"violet",open:go("effectif")}]:[]),
+  ...(can("effectif")?[{label:"Personnel actif",value:data?.techniciens,note:"Effectif de votre périmètre",icon:Users,tone:"violet",open:go("effectif")}]:[]),
   {label:"Pannes ouvertes",value:data?.pannesOuvertes,note:"À traiter",icon:CircleAlert,tone:"orange",open:go("liste",{status:"open",label:"Pannes ouvertes"})},
   {label:"Pannes clôturées",value:data?.pannesFermees,note:"Ce mois-ci",icon:CheckCircle2,tone:"green",open:go("liste",{status:"closed",month,label:"Pannes clôturées ce mois"})},
   {label:"PM à réaliser",value:data?.pmProgrammee,note:(data?.pmRetard?data.pmRetard+" en retard · ":"")+"jusqu’à fin du mois",icon:CalendarClock,tone:"amber",open:go("pm",{status:"planned",dueBy:monthEnd,label:"PM à réaliser (en retard ou ce mois)"})},
@@ -102,7 +104,7 @@ export default function HomeDashboard({user,onNavigate,api}){
   <section className="hm-grid">
    <article className="hm-panel hm-panelTrend"><div className="hm-panelHead"><div><span className="hm-eyebrow2">TENDANCE</span><h3>Pannes des 14 derniers jours</h3></div>
     {can("stats")&&<button type="button" onClick={()=>onNavigate("stats")}>Statistiques <ArrowUpRight/></button>}</div>
-    {L?<div className="hm-skel hm-skelBlock"/>:<Trend points={data?.tendance||[]} onOpen={p=>can("liste")&&onNavigate("liste",{query:p.date,label:"Pannes du "+shortDate(p.date)})}/>}
+    {L?<div className="hm-skel hm-skelBlock"/>:<Trend points={data?.tendance||[]} onOpen={p=>can("liste")&&onNavigate("liste",{day:p.date,label:"Pannes du "+shortDate(p.date)})}/>}
    </article>
    <article className="hm-panel"><div className="hm-panelHead"><div><span className="hm-eyebrow2">SUIVI OPÉRATIONNEL</span><h3>Dernières pannes</h3></div>
     {can("liste")&&<button type="button" onClick={()=>onNavigate("liste")}>Tout voir <ArrowUpRight/></button>}</div>
@@ -115,7 +117,7 @@ export default function HomeDashboard({user,onNavigate,api}){
    </article>
    <article className="hm-panel"><div className="hm-panelHead"><div><span className="hm-eyebrow2">ANTICIPER LES ARRÊTS</span><h3>Maintenance préventive</h3></div>
     {can("pm")&&<button type="button" onClick={()=>onNavigate("pm")}>Planning <ArrowUpRight/></button>}</div>
-    {data?.upcomingPM?.length?<div className="hm-rows">{data.upcomingPM.map((row,i)=>{const d=new Date(String(row.date_prevue).slice(0,10)+"T12:00:00");const late=String(row.date_prevue).slice(0,10)<new Date().toISOString().slice(0,10);
+    {data?.upcomingPM?.length?<div className="hm-rows">{data.upcomingPM.map((row,i)=>{const d=new Date(String(row.date_prevue).slice(0,10)+"T12:00:00");const late=isPMOverdue(row,localDay());
      return <button type="button" className="hm-row" key={row.id||row.machine_tag||i} onClick={()=>can("pm")&&onNavigate("pm",{query:row.machine_tag||"",status:"planned",label:"PM "+(row.machine_tag||"")})}>
       <span className={"hm-pmDate"+(late?" late":"")}><strong>{Number.isNaN(d.getTime())?"—":d.getDate()}</strong><small>{Number.isNaN(d.getTime())?"":new Intl.DateTimeFormat(locale(),{month:"short"}).format(d)}</small></span>
       <span className="hm-rowMain"><strong>{row.machine_tag||"Machine"}</strong><span>{row.frequence||"Maintenance préventive"} · {localisationName(row.unite,{withSite:true})}</span></span>

@@ -52,6 +52,33 @@ export const addDays=(day,delta)=>{
 };
 export const pmTolerance=row=>{const n=Number(row?.tolerance_jours);return Number.isFinite(n)&&n>=0&&String(row?.tolerance_jours??"")!==""?Math.round(n):7;};
 export const pmToleranceEnd=row=>addDays(validDay(row?.date_prevue),pmTolerance(row));
+// Ponctualité d'une réalisation : à l'heure dans la fenêtre date prévue ± tolérance, sinon en retard ou en avance.
+export const pmPunctuality=(row,end)=>{
+  const due=validDay(row?.date_prevue),day=validDay(end);
+  if(!due||!day)return "";
+  const n=pmTolerance(row);
+  return day>addDays(due,n)?"En retard":day<addDays(due,-n)?"En avance":"À l'heure";
+};
+// Les réalisations saisies dans l'application étaient toutes enregistrées « À l'heure » (avant le 28 déc. 2026) :
+// leur ponctualité est recalculée à la lecture. Les autres sources gardent la valeur enregistrée.
+export const realizationPunctuality=(realization,pm)=>
+  (realization?.source==="web"&&pmPunctuality({date_prevue:pm?.date_prevue||realization.date_prevue,tolerance_jours:pm?.tolerance_jours},realization.date_fin))||realization?.ponctualite||"";
+// Une PM n'a qu'une réalisation : en cas de double envoi, seule la dernière est comptée.
+export const uniqueRealizations=items=>{
+  const last=new Map(),free=[];
+  const stamp=r=>String(r.date_fin||r.date_debut||"");
+  for(const r of items||[]){
+    const id=String(r?.id_pm_prog??"");if(!id){free.push(r);continue;}
+    const prev=last.get(id);
+    if(!prev||stamp(r)>stamp(prev)||(stamp(r)===stamp(prev)&&Number(r.id)>Number(prev.id)))last.set(id,r);
+  }
+  return [...last.values(),...free];
+};
+// PM en retard : tolérance dépassée, non réalisée et non annulée (même règle que le calendrier et les notifications).
+export const isPMOverdue=(row,today)=>{
+  if(isPMDone(row)||["non conforme","annulee","annule","cancelled","canceled"].includes(normalize(row?.statut)))return false;
+  return Boolean(validDay(row?.date_prevue))&&today>pmToleranceEnd(row);
+};
 export const isPMAlert=state=>state==="urgent"||state==="late";
 export const initials=value=>{
   const words=String(value||"").trim().split(/\s+/).filter(Boolean);

@@ -4,9 +4,12 @@
 // - Toute panne « Close / Clos / Clôturé… » est clôturée (voir panneStatus.js).
 // - La durée d'une panne (downtime, en minutes) est le temps d'intervention.
 // - Disponibilité = MTBF / (MTBF + MTTR) × 100 (demande du 23 déc 2026), MTTR converti en heures.
+// - MTBF : seules les pannes d'un mois où la machine a au moins un relevé Operating Time sont comptées (28 déc 2026),
+//   sinon on diviserait les heures de quelques mois par les pannes de toute l'année.
 // - Comparaison avec la période de même durée juste avant.
 import {isClosedPanne} from "../panneStatus.js";
 import {localisationSite} from "../locationModel.js";
+import {isPMOverdue} from "../pmCalendarModel.js";
 
 /** @typedef {{start:string,end:string}} Range  dates ISO incluses (AAAA-MM-JJ) */
 /** @typedef {{key:string,start:string,end:string,label:string}} Bucket */
@@ -83,6 +86,11 @@ export function bucketsFor(range,granularity,lang="fr"){
 const bucketIndex=(buckets,d)=>{const t=iso(d);if(!validDate(t))return -1;
  for(let i=0;i<buckets.length;i++)if(t>=buckets[i].start&&t<=buckets[i].end)return i;return -1;};
 
+/** Mois couverts par un relevé Operating Time, par machine : « TAG|AAAA-MM ». */
+const monthKeyOf=(tag,d)=>tag+"|"+String(d||"").slice(0,7);
+export const coveredMonths=operating=>new Set((operating||[]).map(o=>monthKeyOf(o.machine,o.date_jour)));
+export const isCovered=(covered,tag,d)=>covered.has(monthKeyOf(tag,d));
+
 /** Applique les filtres globaux (site, localisation, machine) une seule fois. */
 export function scopeData(data,{site="",unit="",units:unitList=[],machine=""}={}){
  const list=(unitList||[]).filter(Boolean);
@@ -91,12 +99,13 @@ export function scopeData(data,{site="",unit="",units:unitList=[],machine=""}={}
  const assets=(data.machines||[]).filter(m=>unitOK(m.unite)&&(!machine||m.tag===machine));
  const tags=new Set(assets.map(m=>m.tag));
  const critical=new Set(assets.filter(m=>m.critique).map(m=>m.tag));
+ const operating=(data.operating||[]).filter(o=>tags.has(o.machine));
  return {
-  assets,critical,
+  assets,critical,covered:coveredMonths(operating),
   pannes:(data.pannes||[]).filter(p=>units.has(p.unite)&&(!machine||p.machine===machine)),
   pm:(data.pm||[]).filter(p=>units.has(p.unite)&&(!machine||p.machine_tag===machine)),
   realisations:(data.realisations||[]).filter(r=>units.has(r.unite)&&(!machine||r.machine_tag===machine)),
-  operating:(data.operating||[]).filter(o=>tags.has(o.machine))
+  operating
  };
 }
 
@@ -105,7 +114,7 @@ const round1=v=>v===null?null:+v.toFixed(1);
 const ratio=(a,b)=>b>0?a/b:null;
 
 /**
- * Disponibilité (%) = MTBF / (MTBF + MTTR) × 100, avec MTBF = heures de marche / pannes
+ * Disponibilité (%) = MTBF / (MTBF + MTTR) × 100, avec MTBF = heures de marche / pannes (mois avec relevés)
  * et MTTR = minutes d'intervention des pannes clôturées / pannes clôturées.
  * Sans heure de marche ni panne, ou sans relevé : null. Marche sans panne : 100 %.
  */
@@ -118,15 +127,16 @@ export function availabilityOf({run,pannes,closed,closedMinutes,readings=run>0})
 }
 
 /** Indicateurs de fiabilité (machines critiques uniquement). */
-export function reliability(pannes,operating,critical){
+export function reliability(pannes,operating,critical,covered=coveredMonths(operating)){
  const ops=operating.filter(o=>critical.has(o.machine));
  const ps=pannes.filter(p=>critical.has(p.machine));
  const run=sum(ops,o=>o.heures_marche),planned=sum(ops,o=>o.heures_planifiees);
  const closed=ps.filter(p=>isClosedPanne(p.statut));
+ const counted=ps.filter(p=>isCovered(covered,p.machine,p.date_panne)).length;
  return {
-  run,planned,pannes:ps.length,
-  availability:availabilityOf({run,pannes:ps.length,closed:closed.length,closedMinutes:sum(closed,p=>p.downtime),readings:ops.length>0}),
-  mtbf:ps.length&&ops.length?run/ps.length:null,
+  run,planned,pannes:ps.length,pannesMtbf:counted,
+  availability:availabilityOf({run,pannes:counted,closed:closed.length,closedMinutes:sum(closed,p=>p.downtime),readings:ops.length>0}),
+  mtbf:counted&&ops.length?run/counted:null,
   mttr:closed.length?sum(closed,p=>p.downtime)/closed.length:null
  };
 }
@@ -147,7 +157,7 @@ export function periodMetrics(scoped,range){
   intervention:sum(pannes,p=>p.downtime),
   pmRate:pm.length?done.length/pm.length*100:null,
   punct,punctRate:punctTotal?(punct.ontime+punct.early)/punctTotal*100:null,
-  rel:reliability(pannes,ops,scoped.critical)
+  rel:reliability(pannes,ops,scoped.critical,scoped.covered)
  };
 }
 
@@ -155,11 +165,11 @@ export function periodMetrics(scoped,range){
 export function timeSeries(scoped,buckets){
  const n=buckets.length;
  const z=()=>Array.from({length:n},()=>0);
- const pannes=z(),minutes=z(),pmPlanned=z(),pmDone=z(),run=z(),planned=z(),critP=z(),critClosed=z(),critMin=z();
+ const pannes=z(),minutes=z(),pmPlanned=z(),pmDone=z(),run=z(),planned=z(),critMtbf=z(),critClosed=z(),critMin=z();
  const late=z(),ontime=z(),early=z();
  for(const p of scoped.pannes){const i=bucketIndex(buckets,p.date_panne);if(i<0)continue;
   pannes[i]++;minutes[i]+=num(p.downtime);
-  if(scoped.critical.has(p.machine)){critP[i]++;if(isClosedPanne(p.statut)){critClosed[i]++;critMin[i]+=num(p.downtime);}}}
+  if(scoped.critical.has(p.machine)){if(isCovered(scoped.covered,p.machine,p.date_panne))critMtbf[i]++;if(isClosedPanne(p.statut)){critClosed[i]++;critMin[i]+=num(p.downtime);}}}
  for(const p of scoped.pm){const i=bucketIndex(buckets,p.date_prevue);if(i<0)continue;pmPlanned[i]++;if(isPMDone(p))pmDone[i]++;}
  for(const o of scoped.operating){if(!scoped.critical.has(o.machine))continue;const i=bucketIndex(buckets,o.date_jour);if(i<0)continue;
   run[i]+=num(o.heures_marche);planned[i]+=num(o.heures_planifiees);}
@@ -169,8 +179,8 @@ export function timeSeries(scoped,buckets){
   key:b.key,label:b.label,start:b.start,end:b.end,
   pannes:pannes[i],interventionH:+(minutes[i]/60).toFixed(1),
   pmPlanned:pmPlanned[i],pmDone:pmDone[i],pmRate:pmPlanned[i]?+(pmDone[i]/pmPlanned[i]*100).toFixed(1):null,
-  availability:round1(availabilityOf({run:run[i],pannes:critP[i],closed:critClosed[i],closedMinutes:critMin[i],readings:planned[i]>0||run[i]>0})),
-  mtbf:critP[i]&&run[i]?+(run[i]/critP[i]).toFixed(1):null,
+  availability:round1(availabilityOf({run:run[i],pannes:critMtbf[i],closed:critClosed[i],closedMinutes:critMin[i],readings:planned[i]>0||run[i]>0})),
+  mtbf:critMtbf[i]&&run[i]?+(run[i]/critMtbf[i]).toFixed(1):null,
   mttr:critClosed[i]?+(critMin[i]/critClosed[i]).toFixed(1):null,
   ontime:ontime[i],late:late[i],early:early[i]
  }));
@@ -189,12 +199,12 @@ export const variation=(cur,prev)=>cur===null||prev===null||prev===undefined||!N
 export function machineTable(scoped,m){
  const byTag=new Map();
  const get=tag=>{if(!byTag.has(tag)){const a=scoped.assets.find(x=>x.tag===tag)||{};
-  byTag.set(tag,{tag,designation:a.designation||"",unite:a.unite||"",critique:Boolean(a.critique),pannes:0,minutes:0,closed:0,closedMin:0,run:0,planned:0});}return byTag.get(tag);};
- for(const p of m.pannes){if(!p.machine)continue;const r=get(p.machine);r.pannes++;r.minutes+=num(p.downtime);if(isClosedPanne(p.statut)){r.closed++;r.closedMin+=num(p.downtime);}}
+  byTag.set(tag,{tag,designation:a.designation||"",unite:a.unite||"",critique:Boolean(a.critique),pannes:0,pannesMtbf:0,minutes:0,closed:0,closedMin:0,run:0,planned:0});}return byTag.get(tag);};
+ for(const p of m.pannes){if(!p.machine)continue;const r=get(p.machine);r.pannes++;if(isCovered(scoped.covered,p.machine,p.date_panne))r.pannesMtbf++;r.minutes+=num(p.downtime);if(isClosedPanne(p.statut)){r.closed++;r.closedMin+=num(p.downtime);}}
  for(const o of m.ops){const r=get(o.machine);r.run+=num(o.heures_marche);r.planned+=num(o.heures_planifiees);}
  return [...byTag.values()].map(r=>({...r,
-  availability:availabilityOf({run:r.run,pannes:r.pannes,closed:r.closed,closedMinutes:r.closedMin,readings:r.planned>0||r.run>0}),
-  mtbf:r.pannes&&r.run?r.run/r.pannes:null,
+  availability:availabilityOf({run:r.run,pannes:r.pannesMtbf,closed:r.closed,closedMinutes:r.closedMin,readings:r.planned>0||r.run>0}),
+  mtbf:r.pannesMtbf&&r.run?r.run/r.pannesMtbf:null,
   mttr:r.closed?r.closedMin/r.closed:null}));
 }
 
@@ -207,8 +217,8 @@ export function technicianTable(m){
  return [...map.values()].map(r=>{const t=r.ontime+r.late+r.early;return {...r,avg:r.wo?r.minutes/r.wo:null,punctRate:t?(r.ontime+r.early)/t*100:null};});
 }
 
-/** PM échues non réalisées (indépendant de la période). */
-export const overduePM=(scoped,today)=>scoped.pm.filter(p=>!isPMDone(p)&&!isPMCancelled(p)&&validDate(iso(p.date_prevue))&&iso(p.date_prevue)<today)
+/** PM dont la tolérance est dépassée (indépendant de la période). */
+export const overduePM=(scoped,today)=>scoped.pm.filter(p=>isPMOverdue(p,today))
  .sort((a,b)=>iso(a.date_prevue).localeCompare(iso(b.date_prevue)));
 
 /** Pareto des machines par temps d'arrêt (heures) avec pourcentage cumulé. */

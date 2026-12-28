@@ -24,7 +24,7 @@ import { readAllSupabase } from "./paginatedSupabase.js";
 import {isClosedPanne,canonicalPanneStatus} from "../client/src/panneStatus.js";
 import {endsBeforeStart} from "../client/src/failure/interventionDuration.js";
 import { localisationSite, SITES, LOCALISATION_CODES, LOCALISATION_GROUPS, canonicalLocalisationCode, localisationName, sortLocalisations } from "../client/src/locationModel.js";
-import {pmNeedsValidation} from "../client/src/pmCalendarModel.js";
+import {pmNeedsValidation,isPMOverdue,pmPunctuality,realizationPunctuality,uniqueRealizations} from "../client/src/pmCalendarModel.js";
 import {isAdmin,isLead,isInstrumentation,pmLocationsForUser,permittedModule,permissionAllowed,sameDepartment,machineInDepartment,panneInDepartment,pmInDepartment,employeeOwnsPanne,panneEditable,nameAccess} from "../client/src/accessPolicy.js";
 import {createAccessManager} from "./accessSettings.js";
 import {pmVisibility} from "../client/src/pmVisibility.js";
@@ -185,6 +185,9 @@ const bucketStorage=bucket=>({
     return `${SUPABASE_URL}/storage/v1${r.signedURL||r.signedUrl}`+(name?`&download=${encodeURIComponent(name)}`:"");},
   remove:async paths=>storageCall(`object/${bucket}`,{method:"DELETE",body:{prefixes:paths}})
 });
+
+// Date du jour en Algérie : le serveur tourne en UTC, donc avec une heure de retard autour de minuit.
+const algiersDay=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Algiers",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 
 function localTimestamp() {
   const now = new Date();
@@ -1709,7 +1712,7 @@ app.get("/api/stats/overview", requireAuth, requireModule("stats"), async (req,r
       remoteModuleRows("operating",req.user),
       visibleMachineRows(req.user),
       readCriticalTags().catch(()=>new Set()),
-      supabaseReadAll("pm_realisees","?select=id,id_pm_prog,machine_tag,unite,date_prevue,date_fin,downtime,technicien,ponctualite,statut&order=id.desc").catch(()=>[])
+      supabaseReadAll("pm_realisees","?select=id,id_pm_prog,machine_tag,unite,date_prevue,date_fin,downtime,technicien,ponctualite,statut,source&order=id.desc").catch(()=>[])
     ]);
     const allowed=new Set(units);
     // Le périmètre d'un électricien s'applique aux WO/PM avant la consolidation.
@@ -1718,8 +1721,8 @@ app.get("/api/stats/overview", requireAuth, requireModule("stats"), async (req,r
     const tags=new Set(assets.map(m=>m.tag));
     const safeOperating=operating.filter(o=>tags.has(o.machine));
     // Réalisations PM limitées aux PM visibles (ou, à défaut de lien, aux localisations autorisées).
-    const pmIds=new Set(pm.map(p=>String(p.id)));
-    const safeRealisations=realisations.filter(r=>r.id_pm_prog!=null&&r.id_pm_prog!==""?pmIds.has(String(r.id_pm_prog)):allowed.has(r.unite));
+    const pmIds=new Map(pm.map(p=>[String(p.id),p]));
+    const safeRealisations=uniqueRealizations(realisations).filter(r=>r.id_pm_prog!=null&&r.id_pm_prog!==""?pmIds.has(String(r.id_pm_prog)):allowed.has(r.unite));
     // Classement individuel des techniciens : administrateurs et superviseurs uniquement.
     const teamAccess=isAdmin(req.user)||roleFor(req.user)==="superviseur";
     return res.json({
@@ -1730,7 +1733,7 @@ app.get("/api/stats/overview", requireAuth, requireModule("stats"), async (req,r
       })),
       pm:pm.map(p=>({
         id:p.id,machine_tag:p.machine_tag,unite:p.unite,date_prevue:p.date_prevue,
-        statut:p.statut,frequence:p.frequence,service_intervenant:p.service_intervenant
+        statut:p.statut,frequence:p.frequence,service_intervenant:p.service_intervenant,tolerance_jours:p.tolerance_jours
       })),
       operating:safeOperating.map(o=>({
         machine:o.machine,date_jour:o.date_jour,heures_marche:o.heures_marche,
@@ -1739,7 +1742,7 @@ app.get("/api/stats/overview", requireAuth, requireModule("stats"), async (req,r
       machines:assets.map(m=>({...m,critique:critical.has(m.tag)})),
       realisations:safeRealisations.map(r=>({
         id:r.id,id_pm_prog:r.id_pm_prog,machine_tag:r.machine_tag,unite:r.unite,
-        date_prevue:r.date_prevue,date_fin:r.date_fin,downtime:r.downtime,ponctualite:r.ponctualite,
+        date_prevue:r.date_prevue,date_fin:r.date_fin,downtime:r.downtime,ponctualite:realizationPunctuality(r,pmIds.get(String(r.id_pm_prog))),
         ...(teamAccess?{technicien:r.technicien}:{})
       })),
       units:[...allowed].sort((a,b)=>a.localeCompare(b,"fr")),
@@ -1792,21 +1795,22 @@ app.get("/api/dashboard",requireAuth,requireModule("accueil"),async(req,res)=>{
       allowedUnitsForUser(req.user),visibleMachineRows(req.user),remoteEffectifWithUnits(req.user),
       remoteModuleRows("liste",req.user),remoteModuleRows("pm",req.user)
     ]);
-    const month=localTimestamp().slice(0,7),realized=["Réalisée","Non conforme"];
+    const today=algiersDay(),month=today.slice(0,7),realized=["Réalisée","Non conforme"];
+    const aFaire=pm.filter(row=>!realized.includes(row.statut)&&!/^annul/i.test(String(row.statut||"")));
     const allowedMachines=machines.filter(row=>Number(row.actif)===1);
     return res.json({
       machines:allowedMachines.length,
       techniciens:employees.filter(row=>row.actif===true).length,
       pannesOuvertes:pannes.filter(row=>!isClosedPanne(row.statut)).length,
       pannesFermees:pannes.filter(row=>isClosedPanne(row.statut)&&String(row.date_panne||"").startsWith(month)).length,
-      pmProgrammee:pm.filter(row=>!realized.includes(row.statut)&&(String(row.date_prevue||"").startsWith(month)||String(row.date_prevue||"")<month+"-01")).length,
+      pmProgrammee:aFaire.filter(row=>(String(row.date_prevue||"").startsWith(month)||String(row.date_prevue||"")<month+"-01")).length,
       pmRealisees:pm.filter(row=>realized.includes(row.statut)&&String(row.date_prevue||"").startsWith(month)).length,
       // Tendance des 14 derniers jours (pannes déclarées par jour) et PM en retard.
-      tendance:Array.from({length:14},(_,i)=>{const d=new Date(Date.parse(localTimestamp().slice(0,10)+"T12:00:00Z")-(13-i)*86400000).toISOString().slice(0,10);
+      tendance:Array.from({length:14},(_,i)=>{const d=new Date(Date.parse(today+"T12:00:00Z")-(13-i)*86400000).toISOString().slice(0,10);
         return {date:d,count:pannes.filter(row=>String(row.date_panne||"").slice(0,10)===d).length};}),
-      pmRetard:pm.filter(row=>!realized.includes(row.statut)&&/^\d{4}-\d{2}-\d{2}/.test(String(row.date_prevue||""))&&String(row.date_prevue).slice(0,10)<localTimestamp().slice(0,10)).length,
+      pmRetard:aFaire.filter(row=>isPMOverdue(row,today)).length,
       recentPannes:pannes.slice().sort((a,b)=>String(b.date_panne||"").localeCompare(String(a.date_panne||""))).slice(0,6),
-      upcomingPM:pm.filter(row=>!realized.includes(row.statut)).slice().sort((a,b)=>String(a.date_prevue||"").localeCompare(String(b.date_prevue||""))).slice(0,5),
+      upcomingPM:aFaire.slice().sort((a,b)=>String(a.date_prevue||"").localeCompare(String(b.date_prevue||""))).slice(0,5),
       scope:{department:isAdmin(req.user)?"Tous les départements":req.user.service||"Non affecté",
              locations:units,lead:isLead(req.user),admin:isAdmin(req.user)},month
     });
@@ -1933,11 +1937,18 @@ app.post("/api/pm/:id/realiser", requireAuth, requirePermission("pm","edit"), as
       uuid: crypto.randomUUID(), id_pm_prog: pm.id, machine_tag: pm.machine_tag,
       machine_designation: pm.machine_designation || "", unite: pm.unite, date_prevue: pm.date_prevue,
       date_debut: startText, date_fin: endText, downtime: Math.max(0, Math.round((end-start)/60000)),
-      technicien: technician, ponctualite: "À l'heure", commentaire: req.body.commentaire || "",
+      technicien: technician, ponctualite: pmPunctuality(pm, endText) || "À l'heure", commentaire: req.body.commentaire || "",
       statut: "Réalisée", date_creation: now, source: "web"
     };
-    const realized = await supabaseRequest("pm_realisees", { method: "POST", query: "?select=*", prefer: "return=representation", body: [payload] });
-    await supabaseRequest("pm_programmees", { method: "PATCH", query: `?id=eq.${encodeURIComponent(pm.id)}`, prefer: "return=minimal", body: { statut: "Réalisée", date_modification: now, validation_requise: true } });
+    // Le statut change d'abord, et seulement si la PM est encore planifiée : un double clic ne crée plus deux réalisations.
+    const claimed = await supabaseRequest("pm_programmees", { method: "PATCH", query: `?id=eq.${encodeURIComponent(pm.id)}&statut=eq.${encodeURIComponent("Planifiée")}&select=id`, prefer: "return=representation", body: { statut: "Réalisée", date_modification: now, validation_requise: true } });
+    if (!claimed?.length) return res.status(409).json({ error: "Cette PM vient déjà d'être réalisée. Actualisez la page." });
+    let realized;
+    try { realized = await supabaseRequest("pm_realisees", { method: "POST", query: "?select=*", prefer: "return=representation", body: [payload] }); }
+    catch (error) {
+      await supabaseRequest("pm_programmees", { method: "PATCH", query: `?id=eq.${encodeURIComponent(pm.id)}`, prefer: "return=minimal", body: { statut: "Planifiée", date_modification: pm.date_modification || null, validation_requise: Boolean(pm.validation_requise) } }).catch(()=>{});
+      throw error;
+    }
     const usedParts=(Array.isArray(req.body.pieces)?req.body.pieces:[]).filter(part=>String(part.nom_piece||"").trim()).slice(0,50);
     let piecesWarning="";
     if(usedParts.length){
@@ -2046,6 +2057,7 @@ app.put("/api/pm/:id/realisation", requireAuth, async (req, res) => {
     const technician = isAdmin(req.user) ? String(req.body.technicien ?? last.technicien ?? "").trim() : String(last.technicien || "").trim();
     if (!technician) return res.status(400).json({ error: "Technicien obligatoire" });
     const body = { date_debut: startText, date_fin: endText, downtime: Math.max(0, Math.round((end-start)/60000)),
+      ponctualite: pmPunctuality(pm, endText) || last.ponctualite,
       technicien: technician, commentaire: String(req.body.commentaire ?? last.commentaire ?? ""), date_modification: localTimestamp() };
     const updated = await supabaseRequest("pm_realisees", { method: "PATCH", query: `?id=eq.${last.id}&select=*`, prefer: "return=representation", body });
     await supabaseRequest("pm_programmees", { method: "PATCH", query: `?id=eq.${pm.id}`, prefer: "return=minimal", body: { date_modification: localTimestamp() } }).catch(()=>{});

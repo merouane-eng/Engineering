@@ -62,7 +62,7 @@ test("filtres globaux et séries alignées",()=>{
 test("variation, retards PM et tables",()=>{
  assert.equal(variation(120,100),20);assert.equal(variation(5,0),null);assert.equal(variation(null,3),null);
  const s=scopeData(data);
- assert.deepEqual(overduePM(s,"2026-12-10").map(p=>p.id),[11]);
+ assert.deepEqual(overduePM(s,"2026-12-11").map(p=>p.id),[11]);
  const m=periodMetrics(s,{start:"2026-11-01",end:"2026-12-10"});
  const t=technicianTable(m);assert.equal(t.find(x=>x.name==="A").wo,2);
  assert.equal(machineTable(s,m).find(x=>x.tag==="M1").pannes,2);
