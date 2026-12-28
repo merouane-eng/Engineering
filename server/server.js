@@ -22,6 +22,7 @@ import {registerStockAccessRoutes} from "./stockAccess.js";
 import {registerProjectRoutes} from "./projects.js";
 import { readAllSupabase } from "./paginatedSupabase.js";
 import {isClosedPanne,canonicalPanneStatus} from "../client/src/panneStatus.js";
+import {endsBeforeStart} from "../client/src/failure/interventionDuration.js";
 import { localisationSite, SITES, LOCALISATION_CODES, LOCALISATION_GROUPS, canonicalLocalisationCode, localisationName, sortLocalisations } from "../client/src/locationModel.js";
 import {pmNeedsValidation} from "../client/src/pmCalendarModel.js";
 import {isAdmin,isLead,isInstrumentation,pmLocationsForUser,permittedModule,permissionAllowed,sameDepartment,machineInDepartment,panneInDepartment,pmInDepartment,employeeOwnsPanne,panneEditable,nameAccess} from "../client/src/accessPolicy.js";
@@ -2474,6 +2475,7 @@ app.post("/api/pannes", requireAuth, requirePermission("saisie","create"), async
     if (!payload.heure_panne || !payload.date_debut || !payload.date_fin || !payload.service || !payload.technicien) {
       return res.status(400).json({ error: "Date/heure, début, fin, service et technicien sont obligatoires" });
     }
+    if (endsBeforeStart(payload.date_debut, payload.date_fin)) return res.status(400).json({ error: "La fin de l'intervention est avant le début. Corrigez les dates." });
     const createdRows = await supabaseRequest("pannes", { method: "POST", query: "?select=*", prefer: "return=representation", body: [payload] });
     const created = createdRows?.[0];
     if (!created) throw new Error("La panne a été envoyée mais Supabase n'a retourné aucun enregistrement");
@@ -2550,6 +2552,9 @@ app.put("/api/tables/pannes/:id",requireAuth,requirePermission("liste","edit"),a
     const payload=Object.fromEntries(Object.entries(req.body).filter(([k])=>fields.includes(k)));
     if(!Object.keys(payload).length)return res.status(400).json({error:"Aucun champ modifiable fourni."});
     if(Object.prototype.hasOwnProperty.call(payload,"statut"))payload.statut=canonicalPanneStatus(payload.statut);
+    if(("date_debut" in payload||"date_fin" in payload)&&endsBeforeStart(payload.date_debut??panne.date_debut,payload.date_fin??panne.date_fin)
+      &&(String(payload.date_debut??panne.date_debut)!==String(panne.date_debut)||String(payload.date_fin??panne.date_fin)!==String(panne.date_fin)))
+      return res.status(400).json({error:"La fin de l'intervention est avant le début. Corrigez les dates."});
     payload.date_modification=localTimestamp();
     const rows=await supabaseRequest("pannes",{method:"PATCH",query:"?id=eq."+encodeURIComponent(req.params.id)+"&select=*",prefer:"return=representation",body:payload});
     // WO clôturé : les pièces réservées et non consommées retournent au stock disponible.

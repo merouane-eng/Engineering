@@ -273,6 +273,7 @@ const SCREEN_PATTERNS = [
   [/^(\d+) réalisée\(s\) \/ (\d+) planifiée\(s\)$/, (a, b) => a + " completed / " + b + " scheduled"],
   [/^Sur (.+) h planifiées$/, v => "Out of " + v + " planned h"],
   [/^Lignes pointillées : médianes \((.+) h · (.+) min\)\. Taille du point = nombre de pannes\. (\d+) machine\(s\) en zone prioritaire \(rouge\)\.$/, (a, b, n) => "Dotted lines: medians (" + a + " h · " + b + " min). Dot size = number of breakdowns. " + n + " machine(s) in the priority zone (red)."],
+  [/^Durée calculée : (.+)\.$/, v => "Calculated duration: " + v + "."],
   [/^(\d+) WO sur la période$/, n => n + " WO in the period"],
   [/^(\d+) panne\(s\) sans heure lisible non comptée\(s\)$/, n => n + " breakdown(s) without a readable time not counted"],
   [/^(\d+) PM en retard actuellement$/, n => n + " PM currently overdue"],
