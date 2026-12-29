@@ -57,8 +57,8 @@ function Trend({points,onOpen}){
 export default function HomeDashboard({user,onNavigate,api}){
  // Affiche tout de suite le dernier tableau de bord connu (cache mémoire de l'API), puis l'actualise.
  const [data,setData]=useState(()=>api.cached?.("/api/dashboard")||null),[cloud,setCloud]=useState(()=>api.cached?.("/api/supabase/status")||null),[loading,setLoading]=useState(()=>!api.cached?.("/api/dashboard")),[error,setError]=useState("");
- const load=async()=>{if(!api.cached?.("/api/dashboard"))setLoading(true);setError("");
-  try{const r=await Promise.all([api("/api/dashboard"),api("/api/supabase/status").catch(()=>({linked:false}))]);setData(r[0]);setCloud(r[1]);}
+ const load=async(fresh=false)=>{if(!api.cached?.("/api/dashboard"))setLoading(true);setError("");
+  try{const r=await Promise.all([api("/api/dashboard",{fresh}),api("/api/supabase/status").catch(()=>({linked:false}))]);setData(r[0]);setCloud(r[1]);}
   catch(e){setError(e.message||"Chargement impossible");}finally{setLoading(false);}};
  useEffect(()=>{load();},[]);
  const can=m=>m==="production"?Boolean(user.production):permittedModule(user,m);
@@ -97,8 +97,8 @@ export default function HomeDashboard({user,onNavigate,api}){
   </section>
 
   <div className="hm-sectionHead"><div><span className="hm-eyebrow2">VUE GÉNÉRALE</span><h2>Indicateurs clés</h2><p>Cliquez sur une carte pour ouvrir le détail, déjà filtré.</p></div>
-   <button type="button" className="hm-refresh" onClick={load} disabled={loading}><RefreshCw className={loading?"hm-spin":""}/> Actualiser</button></div>
-  {error&&<div className="dashboardError">{error}<button onClick={load}>Réessayer</button></div>}
+   <button type="button" className="hm-refresh" onClick={()=>load(true)} disabled={loading}><RefreshCw className={loading?"hm-spin":""}/> Actualiser</button></div>
+  {error&&<div className="dashboardError">{error}<button onClick={()=>load(true)}>Réessayer</button></div>}
   <section className="hm-cards">{cards.map(c=><HomeCard key={c.label} {...c} onOpen={c.open} loading={L}/>)}</section>
 
   <section className="hm-grid">

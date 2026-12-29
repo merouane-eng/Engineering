@@ -211,9 +211,13 @@ export function quantitesDecimales(v){
   if(!v||typeof v!=="object")return [];
   return Object.entries(v).flatMap(([k,x])=>CHAMPS_QUANTITE.has(k)?(x!=null&&x!==""&&!Number.isInteger(Number(String(x).replace(",",".")))?[{valeur:x,objet:v}]:[]):quantitesDecimales(x));
 }
+const CALC_TABLES=["stk_pieces","stk_soldes","stk_categories","stk_mouvements","stk_kits_pm","stk_magasins","stk_magasin_unites","stk_magasin_personnes","stk_piece_machines","stk_parametres","stk_demande_lignes","stk_fournisseurs","stk_taux_change","stk_bons","stk_demandes","pm_programmees","machines","effectif_unites"];
 export function registerStockRoutes(app,deps){
   const {requireAuth,supabaseRequest,supabaseReadAll,permissionAllowed,isAdmin,allowedUnitsForUser,visibleMachineRows,localTimestamp,accessManager}=deps;
   const get=(table,query)=>supabaseRequest(table,{query});
+  // Analyses du stock : calculées à l'ouverture du module, puis réutilisées tant qu'aucune de ces tables ne change.
+  const calc=(user,name,compute)=>deps.calc?deps.calc(user,name,CALC_TABLES,compute):compute();
+  const filterKey=q=>["magasin","categorie","criticite","mois"].map(k=>String(q?.[k]||"")).join(",");
   const all=(table,query)=>supabaseReadAll(table,query);
   const post=(table,body,select="*")=>supabaseRequest(table,{method:"POST",query:"?select="+select,prefer:"return=representation",body});
   const patch=(table,query,body)=>supabaseRequest(table,{method:"PATCH",query,prefer:"return=representation",body});
@@ -1199,13 +1203,14 @@ export function registerStockRoutes(app,deps){
     };
   }
   app.get("/api/stock/overview",requireAuth,consult,async(req,res)=>{
-    try{const mois=[3,6,12].includes(Number(req.query.mois))?Number(req.query.mois):6;
+    try{res.json(await calc(req.user,"overview|"+filterKey(req.query),async()=>{
+      const mois=[3,6,12].includes(Number(req.query.mois))?Number(req.query.mois):6;
       const data=narrow(await overview(req.user),req.query);
       const machUnit=new Map((await visibleMachineRows(req.user).catch(()=>[])).map(m=>[m.tag,m.unite]));
       const magUnit=new Map((await magasinsWithUnits().catch(()=>[])).map(m=>[m.id,(m.unites||[])[0]]));
       const unitOf=m=>machUnit.get(m.machine_tag)||magUnit.get(m.magasin_id)||null;
       const o=buildOverview(data,mois,unitOf);
-      if(!can(req.user,"stock_couts","view")){o.couts=null;o.origines=o.origines.map(({valeur,...r})=>r);}res.json(o);}catch(e){fail(res,e,"Vue d'ensemble du stock indisponible");}
+      if(!can(req.user,"stock_couts","view")){o.couts=null;o.origines=o.origines.map(({valeur,...r})=>r);}return o;}));}catch(e){fail(res,e,"Vue d'ensemble du stock indisponible");}
   });
   app.get("/api/stock/couts",requireAuth,need("stock_couts","view"),async(req,res)=>{
     try{const o=await overview(req.user);res.json(computeCosts(o.pieces,o.moves));}catch(e){fail(res,e,"Coûts indisponibles");}
@@ -1340,10 +1345,10 @@ export function registerStockRoutes(app,deps){
     return {settings,rows,needs,kits,pieces:pm,totals,soldes};
   }
   app.get("/api/stock/analyse",requireAuth,consult,async(req,res)=>{
-    try{const x=await intelligence(req.user,{filtre:req.query});
+    try{res.json(await calc(req.user,"analyse|"+filterKey(req.query),async()=>{const x=await intelligence(req.user,{filtre:req.query});
       // Avec un filtre, les besoins PM ne gardent que les pièces retenues.
       const keep=new Set(x.rows.map(r=>r.piece_id)),needs=(req.query.magasin||req.query.categorie||req.query.criticite)?x.needs.map(n=>({...n,lignes:n.lignes.filter(l=>keep.has(l.piece_id))})).filter(n=>n.lignes.length):x.needs;
-      res.json({parametres:x.settings,synthese:summarize(x.rows,needs),pieces:sortBySante(x.rows),besoins_pm:needs});}
+      return {parametres:x.settings,synthese:summarize(x.rows,needs),pieces:sortBySante(x.rows),besoins_pm:needs};}));}
     catch(e){fail(res,e,"Analyse du stock impossible");}
   });
   app.get("/api/stock/pm-besoins",requireAuth,consult,async(req,res)=>{
@@ -1376,7 +1381,7 @@ export function registerStockRoutes(app,deps){
   // ---------- Centre d'actions : ce qui attend l'utilisateur ----------
   // Compteur léger pour la pastille du menu : demandes de pièces à approuver ou à servir.
   app.get("/api/stock/compteurs",requireAuth,need("stock","view"),async(req,res)=>{
-    try{const c=can(req.user,"stock_bons","view")?await bonsApi.counts(req.user):{};res.setHeader("Cache-Control","no-store");
+    try{const c=can(req.user,"stock_bons","view")?await calc(req.user,"compteurs",()=>bonsApi.counts(req.user)):{};res.setHeader("Cache-Control","no-store");
       res.json({a_traiter:num(c.bons_a_approuver)+num(c.bons_a_servir),...c});}catch(e){fail(res,e,"Compteurs indisponibles");}
   });
   app.get("/api/stock/actions",requireAuth,need("stock","view"),async(req,res)=>{
@@ -1385,7 +1390,7 @@ export function registerStockRoutes(app,deps){
       const [dem,trf,inv,x,bons]=await Promise.all([demandesWithLines("&statut=in.("+enc('"En attente","Validée"')+")"),
         can(u,"stock_transferts","view")?get("stk_transferts","?select=id,statut,source_magasin_id,dest_magasin_id&statut=in.("+enc('"En attente de validation","Approuvé","En transit","Partiellement reçu"')+")"):[],
         can(u,"stock_inventaire","view")?get("stk_inventaires","?select=id,statut,magasin_id&statut=in.("+enc('"En cours","En attente de validation"')+")"):[],
-        intelligence(u),bonsApi.counts(u).catch(()=>({}))]);
+        calc(u,"actions",()=>intelligence(u)),bonsApi.counts(u).catch(()=>({}))]);
       const validator=can(u,"stock_mouvements","edit"),issuer=can(u,"stock_mouvements","create");
       const soon=x.needs.filter(n=>n.jours<=x.settings.reservation_pm_jours&&!n.statut.startsWith("Réservée"));
       res.json({
@@ -1509,10 +1514,11 @@ export function registerStockRoutes(app,deps){
   async function notificationsFor(user){
     // Notifications du stock réservées aux personnes qui ont le module Stock (admins + liste « Accès au module »).
     if(!can(user,"stock","view")||!stockModuleVisible(user))return [];
-    const items=can(user,"stock_bons","view")?await bonsApi.notifications(user).catch(()=>[]):[];
+    const items=can(user,"stock_bons","view")?[...await calc(user,"cloche",()=>bonsApi.notifications(user)).catch(()=>[])]:[];
     if(isAdmin(user)||can(user,"stock_mouvements","edit")){
-      try{const {pieces,totals}=await snapshot(user),visible=await pieceVisibility(user);
-        for(const p of pieces.filter(p=>p.actif!==false&&p.criticite==="Haute"&&visible(p)&&(totals.get(p.id)?.disponible||0)<=0).slice(0,8))
+      try{const ruptures=await calc(user,"ruptures",async()=>{const {pieces,totals}=await snapshot(user),visible=await pieceVisibility(user);
+          return pieces.filter(p=>p.actif!==false&&p.criticite==="Haute"&&visible(p)&&(totals.get(p.id)?.disponible||0)<=0).slice(0,8);});
+        for(const p of ruptures)
           items.push({cle:"stk-rupture:"+p.id+":"+day(new Date().toISOString()),type:"stock",niveau:"alert",titre:"Rupture d'une pièce critique",message:p.reference+" — "+p.designation+" (rappel quotidien tant que la pièce est en rupture)",date:new Date().toISOString(),link:{module:"stock",preset:{tab:"alertes"}}});
       }catch{}
     }

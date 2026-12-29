@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Bell, BellRing, Volume2, VolumeX, CheckCheck, AlertTriangle, ClipboardCheck, Clock3, Wrench, X, Smartphone, Package, Trash2 } from "lucide-react";
 import { playNotificationSound, unlockAudio } from "./sounds.js";
-import { BELL_INTERVAL_MS, shouldRefreshOnReturn } from "./refreshPolicy.js";
+import { BELL_INTERVAL_MS, bellInterval } from "./refreshPolicy.js";
+import { pollWhileActive } from "../activity.js";
 import "./notifications.css";
 
 const SOUND_KEY = "engineering_notif_son";
@@ -24,15 +25,15 @@ export default function NotificationBell({ api, onNavigate }) {
   const [pushMessage, setPushMessage] = useState("");
   const [ring, setRing] = useState(false);
   const first = useRef(true);
-  const lastLoad = useRef(0);
+  const interval = useRef(BELL_INTERVAL_MS);
   const box = useRef(null);
 
   const isRead = useCallback(item => item.lu || localRead.has(item.cle), [localRead]);
   const load = useCallback(async () => {
-    lastLoad.current = Date.now();
     try {
       const next = await api("/api/notifications");
       setData(next);
+      interval.current = bellInterval(next.intervalle);
       const seen = readLocal(SEEN_KEY);
       const fresh = (next.items || []).filter(item => !item.lu && !seen.has(item.cle));
       if (fresh.length) {
@@ -50,18 +51,13 @@ export default function NotificationBell({ api, onNavigate }) {
   useEffect(() => {
     const url = new URL(window.location.href);
     if (url.searchParams.has("notif")) { setOpen(true); url.searchParams.delete("notif"); window.history.replaceState(null, "", url.pathname + url.search + url.hash); }
-    load();
-    // Application cachée : aucune vérification. Au retour, mise à jour si la liste a plus d'une minute.
-    const visible = () => document.visibilityState === "visible";
-    const timer = setInterval(() => { if (visible()) load(); }, BELL_INTERVAL_MS);
-    const onReturn = () => { if (visible() && shouldRefreshOnReturn(lastLoad.current)) load(); };
-    window.addEventListener("focus", onReturn);
-    document.addEventListener("visibilitychange", onReturn);
+    // Rythme donné par le serveur selon le rôle ; rien n'est demandé si l'application est cachée ou inutilisée.
+    const stop = pollWhileActive(load, () => interval.current);
     const onMessage = event => { if (event.data?.type === "engineering-notification") { setOpen(true); load(); } };
     navigator.serviceWorker?.addEventListener?.("message", onMessage);
     const unlock = () => unlockAudio();
     window.addEventListener("pointerdown", unlock, { once: true });
-    return () => { clearInterval(timer); window.removeEventListener("focus", onReturn); document.removeEventListener("visibilitychange", onReturn); navigator.serviceWorker?.removeEventListener?.("message", onMessage); };
+    return () => { stop(); navigator.serviceWorker?.removeEventListener?.("message", onMessage); };
   }, [load]);
 
   useEffect(() => {

@@ -51,6 +51,9 @@ function ThemeControls({theme,onThemeChange,palette,setPalette,compact,setCompac
 const Section=({eyebrow,title,aside})=><div className="sm-sectionTitle"><div><span className="sm-eyebrow">{eyebrow}</span><h2>{title}</h2></div>{aside&&<span className="sm-sectionCount">{aside}</span>}</div>;
 const CritBadge="Critiques";
 
+// Dernières données chargées : réutilisées 5 min au retour dans le module (« Actualiser » les relit).
+let kept={at:0,token:"",json:null};
+if(typeof window!=="undefined")window.addEventListener("gmao:write",()=>{kept={at:0,token:"",json:null};});
 export default function StatsMaster({theme="dark",onThemeChange=()=>{},language="fr"}){
  const [data,setData]=useState(empty),[loading,setLoading]=useState(true),[error,setError]=useState("");
  const [period,setPeriod]=useState(()=>safeLocal("engineering_stats_period","365"));
@@ -62,13 +65,16 @@ export default function StatsMaster({theme="dark",onThemeChange=()=>{},language=
  const [compact,setCompact]=useState(()=>safeLocal("engineering_stats_compact","false")==="true");
  const today=useMemo(()=>localToday(),[]);
 
- const load=async()=>{
+ const load=async(fresh=false)=>{
   setLoading(true);setError("");
   try{
    const token=localStorage.getItem("engineering_token");
-   const response=await fetch("/api/stats/overview",{headers:{Authorization:"Bearer "+token}});
-   if(!response.ok){const json=await response.json().catch(()=>({}));throw new Error(json.error||"Statistiques indisponibles");}
-   const json=await response.json();
+   let json=!fresh&&kept.token===token&&Date.now()-kept.at<5*60000?kept.json:null;
+   if(!json){
+    const response=await fetch("/api/stats/overview",{headers:{Authorization:"Bearer "+token}});
+    if(!response.ok){const body=await response.json().catch(()=>({}));throw new Error(body.error||"Statistiques indisponibles");}
+    json=await response.json();kept={at:Date.now(),token,json};
+   }
    setData({pannes:json.pannes||[],pm:json.pm||[],operating:json.operating||[],machines:json.machines||[],
     realisations:json.realisations||[],units:json.units||[],scope:json.scope||{}});
   }catch(e){setError(String(e.message||"Chargement impossible"));}finally{setLoading(false);}
@@ -232,10 +238,10 @@ const scopeText=[selectedUnits.length?selectedUnits.map(u=>localisationName(u,{w
     <div className="sf-block sf-machine"><div className="sf-label"><Cpu size={14}/> MACHINE</div>
      <select value={machine} onChange={e=>setMachine(e.target.value)}><option value="">Toutes les machines</option>{machineOptions.map(m=><option value={m.tag} key={m.tag}>{m.tag}{m.critique?" ★":""} · {m.designation||""}</option>)}</select></div>
     <div className="sf-actions"><button type="button" className="sf-ghost" title="Réinitialiser les filtres" onClick={reset}><RotateCcw size={15}/> Effacer</button>
-     <button type="button" className="sf-primary" onClick={load} disabled={loading}><RefreshCw size={15} className={loading?"sm-spinning":""}/> {loading?"Chargement":"Actualiser"}</button></div>
+     <button type="button" className="sf-primary" onClick={()=>load(true)} disabled={loading}><RefreshCw size={15} className={loading?"sm-spinning":""}/> {loading?"Chargement":"Actualiser"}</button></div>
    </div>
   </div>
-  {error&&<div className="sm-alert" role="alert"><AlertCircle size={19}/><span>{error}</span><button type="button" onClick={load}>Réessayer</button></div>}
+  {error&&<div className="sm-alert" role="alert"><AlertCircle size={19}/><span>{error}</span><button type="button" onClick={()=>load(true)}>Réessayer</button></div>}
   <div className="sm-statusLine"><span className="sm-scopeBadge"><Filter size={13}/>{scopeText}</span>
    <span>{periodText} · {GRAN_LABEL[gran]}</span><span className="sm-statusSpacer"/>
    <button type="button" className="sm-export" onClick={exportReport} disabled={!machinesT.length}><Download size={14}/> Export synthèse machines</button>

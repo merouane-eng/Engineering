@@ -2,7 +2,7 @@
 import diagnostics from "node:diagnostics_channel";
 import {parseMetrics} from "../client/src/controlCenter/supabaseHealthModel.js";
 
-const FLUSH_BYTES=64*1024, FLUSH_MS=2*60*1000, METRICS_TTL_MS=50*1000;
+const FLUSH_BYTES=1024*1024, FLUSH_MS=5*60*1000, METRICS_TTL_MS=50*1000;
 
 // Compte les octets lus sur les connexions vers Supabase, donc le volume compressé tel qu'il est transféré.
 // Les téléchargements directs du navigateur (documents par URL signée) ne passent pas ici.

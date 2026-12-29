@@ -27,7 +27,7 @@ const txt=(v,max=500)=>String(v??"").replace(/[\u0000-\u0008\u000b\u000c\u000e-\
 const algiersToday=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Algiers",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 const author=u=>[u?.nom,u?.prenom].filter(Boolean).join(" ")||u?.username||"Admin";
 
-export function registerAiRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll,today=algiersToday,scope={}}){
+export function registerAiRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll,today=algiersToday,scope={},calc=null}){
   const ids=()=>aiAdminIds();
   // --- Protection : 404 pour tout compte non autorisé, limitation de fréquence par compte.
   const hits=new Map();
@@ -43,10 +43,24 @@ export function registerAiRoutes(app,{requireAuth,supabaseRequest,supabaseReadAl
   function llmBurst(user){const key=String(user.supabase_id||user.id),now=Date.now();const l=(llmHits.get(key)||[]).filter(t=>now-t<60000);if(l.length>=8)return false;l.push(now);llmHits.set(key,l);return true;}
   const base=[requireAuth,guard];
 
-  // --- Données (cache mémoire 2 min, rechargé à la demande).
+  // --- Données : lues à la première demande du module IA, puis gardées tant que les tables n'ont pas changé
+  // (calc = cache par version des tables, server/calcCache.js). Sans calc : cache mémoire de 2 min.
+  const TABLES=["pannes","machines","operating_time","pm_programmees","pm_realisees","pieces_historique","operating_machines_critiques"];
   let cache=null,loading=null;
   async function load(force=false){
+    if(calc&&!force)return calc("donnees",TABLES,()=>read());
     if(!force&&cache&&Date.now()-cache.at<120000)return cache;
+    return read();
+  }
+  // Résultat d'un moteur statistique : calculé une fois par jeu de données, filtres, langue, réglages et jour.
+  function memo(c,name,parts,compute){
+    c.memo??=new Map();
+    const key=name+JSON.stringify([today(),parts]);
+    if(!c.memo.has(key)){if(c.memo.size>=60)c.memo.delete(c.memo.keys().next().value);c.memo.set(key,compute());}
+    return c.memo.get(key);
+  }
+  const dashboardOf=(c,f,lang,settings)=>memo(c,"tableau",[f,lang,settings],()=>dashboard(c.data,f,{today:today(),lang,settings}));
+  function read(){
     if(loading)return loading;
     loading=(async()=>{
       const [pannes,machines,operating,pm,pmReal,parts,critical]=await Promise.all([
@@ -144,11 +158,11 @@ export function registerAiRoutes(app,{requireAuth,supabaseRequest,supabaseReadAl
 
   app.get("/api/ai/status",...base,async(req,res)=>{
     try{
-      const [{config,storedKey},c,last]=await Promise.all([readConfig(),load(req.query.refresh==="1"),
+      const [{config,storedKey},c,last]=await Promise.all([readConfig(),load(),
         supabaseRequest("ai_analyses",{query:"?select=id,cree_le,type,titre&archive=eq.false&order=cree_le.desc&limit=1"}).catch(()=>[])]);
       const creds=resolveCredentials(config,storedKey);
       const lang=langOf(req,config);
-      const d=dashboard(c.data,{},{today:today(),lang,settings:config.seuils});
+      const d=dashboardOf(c,{},lang,config.seuils);
       const notifications=[];
       for(const r of d.carteCriticite.filter(x=>x.niveau==="CRITICAL").slice(0,5))notifications.push({niveau:"critique",texte:(lang==="en"?"Critical risk: ":"Risque critique : ")+r.machine+" "+r.designation,machine:r.machine});
       for(const a of d.anomalies.slice(0,3))notifications.push({niveau:"alerte",texte:(lang==="en"?"Abnormal frequency increase: ":"Hausse anormale des pannes : ")+a.machine+" ("+a.dernier90+(lang==="en"?" in 90 d)":" en 90 j)"),machine:a.machine});
@@ -170,18 +184,17 @@ export function registerAiRoutes(app,{requireAuth,supabaseRequest,supabaseReadAl
 
   // ------------------------------------------------------------------ moteurs déterministes
   app.get("/api/ai/dashboard",...base,async(req,res)=>{
-    try{const [c,{config}]=await Promise.all([load(req.query.refresh==="1"),readConfig()]);
+    try{const [c,{config}]=await Promise.all([load(),readConfig()]);
       const [na,nr]=await Promise.all([supabaseRequest("ai_analyses",{query:"?select=id&archive=eq.false&limit=5000"}).catch(()=>[]),supabaseRequest("ai_recommandations",{query:"?select=id&limit=5000"}).catch(()=>[])]);
-      const d=dashboard(c.data,filtersFrom(req.query),{today:today(),lang:langOf(req,config),settings:config.seuils});
-      d.kpi.analyses=na.length;d.kpi.recommandations=nr.length;d.chargeLe=c.loadedAt;
-      res.json(d);
+      const d=dashboardOf(c,filtersFrom(req.query),langOf(req,config),config.seuils);
+      res.json({...d,kpi:{...d.kpi,analyses:na.length,recommandations:nr.length},chargeLe:c.loadedAt});
     }catch(e){res.status(502).json({error:aiErrorMessage(e)});}
   });
 
   app.get("/api/ai/repetitives",...base,async(req,res)=>{
     try{const [c,{config}]=await Promise.all([load(),readConfig()]);const f=filtersFrom(req.query);const sel=applyFilters(c.data,f);
       const min=Number(req.query.min)||config.seuils.minOccurrences;
-      const r=repeatedFailures(c.data,sel.pannes,{minOccurrences:min,similarity:config.seuils.similarity,lang:langOf(req,config),today:today()});
+      const lang=langOf(req,config),r=memo(c,"repetitives",[f,min,config.seuils.similarity,lang],()=>repeatedFailures(c.data,sel.pannes,{minOccurrences:min,similarity:config.seuils.similarity,lang,today:today()}));
       res.json({...r,clusters:f.criticite?r.clusters.filter(x=>x.criticite===f.criticite):r.clusters,interventions:sel.pannes.length,seuil:min});
     }catch(e){res.status(502).json({error:aiErrorMessage(e)});}
   });
@@ -190,7 +203,7 @@ export function registerAiRoutes(app,{requireAuth,supabaseRequest,supabaseReadAl
     const f=filtersFrom(q);const sel=applyFilters(c.data,{...f,type:undefined});
     let items,subject;
     if(f.cluster){
-      const rep=repeatedFailures(c.data,sel.pannes,{minOccurrences:2,similarity:config.seuils.similarity,lang,today:today()});
+      const rep=memo(c,"sujets",[{...f,type:undefined,cluster:undefined},config.seuils.similarity,lang],()=>repeatedFailures(c.data,sel.pannes,{minOccurrences:2,similarity:config.seuils.similarity,lang,today:today()}));
       const cl=rep.clusters.find(x=>x.id===f.cluster);if(!cl)return null;
       items=sel.pannes.filter(p=>cl.wos.some(w=>w.id===p.id));subject={type:"cluster",id:cl.id,machine:cl.machine,designation:cl.designation,unite:cl.unite,libelle:cl.type,criticite:cl.criticite,occurrences:cl.occurrences};
     }else if(f.machine){
@@ -240,7 +253,7 @@ export function registerAiRoutes(app,{requireAuth,supabaseRequest,supabaseReadAl
 
   app.get("/api/ai/risque",...base,async(req,res)=>{
     try{const [c,{config}]=await Promise.all([load(),readConfig()]);const f=filtersFrom(req.query);
-      const r=riskAssessment(c.data,{today:today(),lang:langOf(req,config),filters:f});
+      const lang=langOf(req,config),r=memo(c,"risque",[f,lang],()=>riskAssessment(c.data,{today:today(),lang,filters:f}));
       res.json({...r,machines:f.criticite?r.machines.filter(x=>x.niveau===f.criticite):r.machines});
     }catch(e){res.status(502).json({error:aiErrorMessage(e)});}
   });

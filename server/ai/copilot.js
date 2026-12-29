@@ -131,14 +131,15 @@ export function registerCopilotRoutes(app,{requireAuth,supabaseRequest,load,runA
     const all=await load();
     if(isAiAdmin(user))return {...all,scope:null};
     const key=uid(user),hit=scoped.get(key);
-    if(hit&&hit.signature===all.signature&&Date.now()-hit.at<120000)return hit;
+    // Même jeu de données : le périmètre est revérifié toutes les 10 min.
+    if(hit&&hit.source===all&&Date.now()-hit.at<600000)return hit;
     const [units,machines]=await Promise.all([allowedUnitsForUser(user),visibleMachineRows(user)]);
     const U=new Set(units),M=new Set(machines.map(m=>m.tag));
     const raw=all.raw;
     const r={pannes:raw.pannes.filter(p=>U.has(p.unite)&&panneInDepartment(user,p)),machines:raw.machines.filter(m=>M.has(m.tag)),
       operating:raw.operating.filter(o=>M.has(o.machine)),pm:raw.pm.filter(p=>M.has(p.machine_tag)),pmReal:raw.pmReal.filter(p=>M.has(p.machine_tag)),
       parts:raw.parts.filter(p=>M.has(p.machine)),critical:raw.critical};
-    const data=prepare(r);const out={data,index:buildIndex(data),signature:all.signature,at:Date.now(),scope:{unites:[...U]}};
+    const data=prepare(r);const out={data,index:buildIndex(data),signature:all.signature,source:all,at:Date.now(),scope:{unites:[...U]}};
     scoped.set(key,out);return out;
   }
   // Quota par compte (hors Admin / Admin2) pour partager l'IA gratuite.

@@ -13,6 +13,7 @@ import { samePmFrequency } from "./pmFrequency.js";
 import {availableUsername} from "./accountCredentials.js";
 import {referenceConsumedPiece} from "./partsReference.js";
 import {registerMachinePartsRoutes,HISTORY_TABLE} from "./machineParts.js";
+import {createCalcCache} from "./calcCache.js";
 import {registerNotificationRoutes,panneAlertFilter,pmAlertFilter,STATE_TABLE,SUB_TABLE} from "./notifications.js";
 import {registerStockRoutes,STOCK_TABLES,stockMethods} from "./stock.js";
 import {registerMachineDossierRoutes} from "./machineDossier.js";
@@ -96,6 +97,7 @@ const remoteResources = new Map([
   ["engineering_control_events", "GET POST DELETE"],
   ["rpc/engineering_db_capacity", "POST"],
   ["rpc/engineering_db_health", "POST"],
+  ["rpc/engineering_db_versions", "POST"],
   ["rpc/engineering_sortie_ajouter", "POST"],
   ["rpc/engineering_login_essai", "POST"],
   ["rpc/engineering_login_liberer", "POST"],
@@ -208,10 +210,20 @@ function localTimestamp() {
 // Petit cache mémoire des référentiels lus à chaque navigation (machines, affectations aux
 // localisations). Durée courte, vidé dès qu'une écriture touche la table sur cette instance :
 // une modification faite ailleurs apparaît au plus tard après READ_CACHE_TTL_MS.
-const READ_CACHE_TABLES=new Set(["machines","effectif_unites"]);
+const READ_CACHE_TABLES=new Set(["machines","effectif_unites","stk_magasins","stk_magasin_unites","stk_magasin_personnes","stk_emplacements","stk_categories"]);
 const READ_CACHE_TTL_MS=15000;
 const readCache=new Map();
+// Calculs (tableaux de bord, statistiques, IA, cloche) : refaits seulement si les données ont changé.
+const calcCache=createCalcCache({readVersions:tables=>supabaseRequest("rpc/engineering_db_versions",{method:"POST",body:{p_tables:tables}})});
+// Clé d'un calcul personnel : un changement de rôle, d'unité ou de droits donne une autre clé.
+const calcUserKey=user=>JSON.stringify([user.supabase_id||user.id,user.role,user.fonction,user.service,user.site,user.toutes_unites,user.permissions]);
+// Fonctions SQL qui ne touchent à aucune donnée affichée (connexion, mots de passe).
+const NEUTRAL_RPC=/^rpc\/(?:engineering_login_|engineering_sauvegarde_|gmao_)/;
+// Compte connecté relu au plus toutes les 15 s pour les lectures ; toujours relu avant une écriture.
+const personCache=new Map();
 function invalidateReadCache(table){
+  if(!NEUTRAL_RPC.test(table))calcCache.bump(String(table).startsWith("rpc/")?null:table);
+  if(table==="effectif"||String(table).startsWith("rpc/"))personCache.clear();
   if(String(table).startsWith("rpc/")){readCache.clear();return;}
   for(const key of readCache.keys())if(key.startsWith(table+"?")||key===table)readCache.delete(key);
 }
@@ -1016,7 +1028,9 @@ async function panneCanBeEdited(user,panne,legacyNames=null){
 
 // Lecture allégée pour la cloche : seules les lignes utiles aux alertes, une page à la fois.
 // Si le filtre est refusé par la base, on relit tout comme avant (aucune alerte perdue).
-async function readAlertRows(table,order,filter){
+// Lignes partagées entre les utilisateurs et le balayage push (chacun est ensuite filtré selon ses droits).
+const readAlertRows=(table,order,filter)=>calcCache.get("alertes|"+table+"|"+filter,[table],()=>readAlertRowsNow(table,order,filter));
+async function readAlertRowsNow(table,order,filter){
   try{return await supabaseReadAll(table,"?select=*&"+filter+"&order="+order,{parallel:1});}
   catch(error){
     console.error("[notifications] lecture filtrée impossible, lecture complète :",table,error?.message);
@@ -1085,8 +1099,14 @@ async function requireAuth(req,res,next){
     if(hasRemoteDatabase){
       const id=tokenUser.supabase_id||tokenUser.id;
       if(!id)return res.status(403).json({error:"Compte non identifié."});
-      const rows=await supabaseRequest("effectif",{query:"?select=id,matricule,nom,prenom,role,fonction,service,site,toutes_unites,actif&id=eq."+encodeURIComponent(id)+"&limit=1"});
-      const person=rows[0];
+      const hit=req.method==="GET"?personCache.get(String(id)):null;
+      let person=hit&&hit.expires>Date.now()?hit.person:null;
+      if(!person){
+        const rows=await supabaseRequest("effectif",{query:"?select=id,matricule,nom,prenom,role,fonction,service,site,toutes_unites,actif&id=eq."+encodeURIComponent(id)+"&limit=1"});
+        person=rows[0];
+        if(person?.actif===true)personCache.set(String(id),{person,expires:Date.now()+15000});else personCache.delete(String(id));
+        if(personCache.size>300)personCache.delete(personCache.keys().next().value);
+      }
       if(!person||person.actif!==true)return res.status(403).json({error:"Compte désactivé ou inconnu."});
       req.user={...tokenUser,...person,supabase_id:person.id,role:person.role||"technicien"};
     }else{
@@ -1126,6 +1146,8 @@ function requirePermission(module,action){
 }
 
 
+// Un signal toutes les 3 min (client/src/main.jsx) : en ligne si vu depuis moins de 7 min.
+const PRESENCE_ONLINE_MS=7*60000;
 // Présence utilisateur : heartbeat léger, aucune donnée de session ni secret stocké.
 app.post("/api/control-center/presence", requireAuth, async (req,res) => {
   try {
@@ -1179,7 +1201,7 @@ app.get("/api/admin/control-center", requireAuth, requireModule("parametres"), a
   // Alerte au journal, une fois par jour tant que le risque dure.
   if(risk.level==="bad"&&!events.some(e=>e.source==="quota-supabase"&&now-Date.parse(e.created_at)<86400000))
     await recordControlEvent("warning","quota-supabase",`Forfait ${SUPABASE_PLAN_LIMITS.name} : risque de blocage Supabase`,{quota:risk.worst,pourcentage:risk.percent});
-  const cutoff=now-90*1000;
+  const cutoff=now-PRESENCE_ONLINE_MS;
   const active=presence.filter(p=>Date.parse(p.last_seen_at||"")>=cutoff);
   const onlineIds=new Set(active.map(p=>String(p.effectif_id)));
   const tableOk=checks.filter(t=>t.ok).length;
@@ -1226,11 +1248,13 @@ app.get("/api/admin/neon/etat", requireAuth, requireModule("parametres"), (req,r
 
 app.get("/api/health", (_req, res) => res.json({ ok: true, database: DB_PATH }));
 
+let statusCache = { body: null, expires: 0 };
 app.get("/api/supabase/status", async (_req, res) => {
   if (!hasRemoteDatabase) {
     return res.status(503).json({ linked: false });
   }
   try {
+    if (statusCache.expires > Date.now()) return res.json(statusCache.body);
     const tables = {};
     await Promise.all(Object.values(SUPABASE_TABLES).map(async table => {
       try {
@@ -1240,7 +1264,10 @@ app.get("/api/supabase/status", async (_req, res) => {
         tables[table] = false;
       }
     }));
-    res.json({ linked: true, tables });
+    const body = { linked: true, tables };
+    // Contrôle des dix tables au plus toutes les 5 min (il était refait à chaque ouverture de l'Accueil).
+    if (Object.values(tables).every(Boolean)) statusCache = { body, expires: Date.now() + 5 * 60000 };
+    res.json(body);
   } catch (error) {
     res.status(502).json({ linked: false });
   }
@@ -1732,6 +1759,8 @@ app.post("/api/pieces/:id/machines", requireAuth, requirePermission("machines","
 // Aucun rôle ne peut élargir son périmètre via des paramètres de requête.
 app.get("/api/stats/overview", requireAuth, requireModule("stats"), async (req,res)=>{
   try{
+    // Calculé à l'ouverture du module, puis réutilisé tant que les données n'ont pas changé.
+    const text=await calcCache.get("stats|"+calcUserKey(req.user),["pannes","pm_programmees","pm_realisees","operating_time","operating_machines_critiques","machines","effectif_unites"],async()=>{
     const [units,pannes,pm,operating,machines,critical,realisations]=await Promise.all([
       allowedUnitsForUser(req.user),
       remoteModuleRows("liste",req.user),
@@ -1752,7 +1781,7 @@ app.get("/api/stats/overview", requireAuth, requireModule("stats"), async (req,r
     const safeRealisations=uniqueRealizations(realisations).filter(r=>r.id_pm_prog!=null&&r.id_pm_prog!==""?pmIds.has(String(r.id_pm_prog)):allowed.has(r.unite));
     // Classement individuel des techniciens : administrateurs et superviseurs uniquement.
     const teamAccess=isAdmin(req.user)||roleFor(req.user)==="superviseur";
-    return res.json({
+    return JSON.stringify({
       pannes:pannes.map(p=>({
         id:p.id,wo:p.wo,machine:p.machine,unite:p.unite,service:p.service,
         date_panne:p.date_panne,heure_panne:p.heure_panne,statut:p.statut,downtime:p.downtime,
@@ -1775,6 +1804,8 @@ app.get("/api/stats/overview", requireAuth, requireModule("stats"), async (req,r
       units:[...allowed].sort((a,b)=>a.localeCompare(b,"fr")),
       scope:{electricite:isElectrician(req.user),site:"Unités autorisées",equipe:teamAccess}
     });
+    });
+    return res.type("json").send(text);
   }catch(err){
     return res.status(502).json({error:"Statistiques : "+String(err.message||"Données indisponibles")});
   }
@@ -1818,6 +1849,7 @@ app.get("/api/perf/bench",async(req,res)=>{
 
 app.get("/api/dashboard",requireAuth,requireModule("accueil"),async(req,res)=>{
   try{
+    const text=await calcCache.get("accueil|"+algiersDay()+"|"+calcUserKey(req.user),["pannes","pm_programmees","machines","effectif","effectif_unites"],async()=>{
     const [units,machines,employees,pannes,pm]=await Promise.all([
       allowedUnitsForUser(req.user),visibleMachineRows(req.user),remoteEffectifWithUnits(req.user),
       remoteModuleRows("liste",req.user),remoteModuleRows("pm",req.user)
@@ -1825,7 +1857,7 @@ app.get("/api/dashboard",requireAuth,requireModule("accueil"),async(req,res)=>{
     const today=algiersDay(),month=today.slice(0,7),realized=["Réalisée","Non conforme"];
     const aFaire=pm.filter(row=>!realized.includes(row.statut)&&!/^annul/i.test(String(row.statut||"")));
     const allowedMachines=machines.filter(row=>Number(row.actif)===1);
-    return res.json({
+    return JSON.stringify({
       machines:allowedMachines.length,
       techniciens:employees.filter(row=>row.actif===true).length,
       pannesOuvertes:pannes.filter(row=>!isClosedPanne(row.statut)).length,
@@ -1841,6 +1873,8 @@ app.get("/api/dashboard",requireAuth,requireModule("accueil"),async(req,res)=>{
       scope:{department:isAdmin(req.user)?"Tous les départements":req.user.service||"Non affecté",
              locations:units,lead:isLead(req.user),admin:isAdmin(req.user)},month
     });
+    });
+    return res.type("json").send(text);
   }catch(error){return res.status(502).json({error:"Chargement du tableau de bord impossible : "+error.message});}
 });
 
@@ -1991,7 +2025,7 @@ app.post("/api/pm/:id/realiser", requireAuth, requirePermission("pm","edit"), as
     let stockBons=[];
     try{stockBons=await stock.requestForPM(req.user,pm,req.body.stock_conso);}
     catch(error){piecesWarning=(piecesWarning?piecesWarning+" ":"")+"PM enregistrée, mais la demande de pièces du stock a échoué : "+error.message;}
-    await notifications.sweep({force:true}).catch(()=>{});
+    await notifications.sweep({force:true,only:["pm"]}).catch(()=>{});
     return res.status(201).json({...(realized?.[0] || payload),...(stockBons.length?{bons:stockBons.map(b=>b.numero)}:{}),...(piecesWarning?{avertissement:piecesWarning}:{})});
   } catch (error) { return res.status(502).json({ error: `Réalisation PM Supabase impossible: ${error.message}` }); }
 });
@@ -2111,7 +2145,7 @@ app.post("/api/pm/:id/realisation/supprimer", requireAuth, async (req, res) => {
     }
     const updated = await supabaseRequest("pm_programmees", { method: "PATCH", query: `?id=eq.${pm.id}&select=*`, prefer: "return=representation",
       body: { statut: "Planifiée", validation_requise: false, valide_par: null, date_validation: null, date_modification: localTimestamp() } });
-    await notifications.sweep({force:true}).catch(()=>{});
+    await notifications.sweep({force:true,only:["pm"]}).catch(()=>{});
     return res.json({ ok: true, supprimees: ids.length, pm: updated?.[0] || null });
   } catch (error) { return res.status(502).json({ error: `Suppression de la réalisation impossible : ${error.message}` }); }
 });
@@ -2549,7 +2583,7 @@ app.post("/api/pannes", requireAuth, requirePermission("saisie","create"), async
       try{stockResult=await stock.createDemandeForPanne(req.user,created,body.stock_demande);}
       catch(error){stockWarning="Panne enregistrée, mais la demande de pièces du stock a échoué : "+error.message;}
     }
-    await notifications.sweep({force:true}).catch(()=>{});
+    await notifications.sweep({force:true,only:["wo"]}).catch(()=>{});
     return res.status(201).json({...created,...(stockResult?{stock:stockResult}:{}),...(stockWarning?{avertissement:stockWarning}:{})});
   } catch (error) {
     return res.status(502).json({ error: `Enregistrement panne Supabase impossible: ${error.message}` });
@@ -2803,12 +2837,13 @@ app.delete("/api/tables/:table/:id", requireAuth, async (req, res) => {
 registerExcelRoutes(app,{requireAuth,supabaseRequest,remoteEffectifWithUnits,localTimestamp,hashPassword});
 const machineParts=registerMachinePartsRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll,visibleMachineRows,remoteModuleRows,isAdmin,isLead,permittedModule,permissionAllowed,localTimestamp});
 const notifications=registerNotificationRoutes(app,{requireAuth,supabaseRequest,remoteModuleRows,canValidatePM,permittedModule,accessManager,localTimestamp,
-  extraItems:async user=>[...await stock.notificationsFor(user).catch(()=>[]),...await projects.notificationsFor(user).catch(()=>[])],
+  extraItems:async(user,kinds)=>(await Promise.all([kinds.has("stock")?stock.notificationsFor(user).catch(()=>[]):[],kinds.has("projet")?projects.notificationsFor(user).catch(()=>[]):[]])).flat(),
   todayLocal:()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Algiers",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())});
 registerStockAccessRoutes(app,{requireAuth,accessManager,supabaseRequest});
 const stock=registerStockRoutes(app,{requireAuth,accessManager,supabaseRequest,supabaseReadAll,permissionAllowed,isAdmin,allowedUnitsForUser,visibleMachineRows,localTimestamp,
   storage:bucketStorage(PIECES_BUCKET),supabaseUrl:SUPABASE_URL,
-  notify:()=>notifications.sweep({force:true}).catch(()=>{}),
+  notify:()=>notifications.sweep({force:true,only:["stock"]}).catch(()=>{}),
+  calc:(user,name,tables,compute)=>calcCache.get("stock|"+name+"|"+algiersDay()+"|"+calcUserKey(user),tables,compute),
   pmUnitsForUser:async user=>pmLocationsForUser(user,await allowedUnitsForUser(user))});
 registerMachineDossierRoutes(app,{requireAuth,supabaseRequest,visibleMachineRows,allowedUnitsForUser,panneInDepartment,pmLocationsForUser,pmVisibility,isInstrumentation,permittedModule,
   todayLocal:()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Algiers",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())});
@@ -2824,7 +2859,8 @@ const projects=registerProjectRoutes(app,{requireAuth,accessManager,supabaseRequ
     }
     return [...byKey.values()];}});
 accessManager.register(app,requireAuth);
-registerAiRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll,scope:{allowedUnitsForUser,visibleMachineRows,panneInDepartment,permissionAllowed,isLead,manualStorage:bucketStorage(MANUALS_BUCKET)}});
+registerAiRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll,scope:{allowedUnitsForUser,visibleMachineRows,panneInDepartment,permissionAllowed,isLead,manualStorage:bucketStorage(MANUALS_BUCKET)},
+  calc:(key,tables,compute)=>calcCache.get("ia|"+key,tables,compute)});
 const production=registerProductionRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll,readCriticalTags});
 const desktopSettings=createSettingsHandlers({supabaseRequest,remoteEffectifWithUnits});
 desktopSettings.register(app,requireAuth);

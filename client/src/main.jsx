@@ -24,6 +24,7 @@ import "./failure/panneForm.css";
 import "./theme/apexShell.css";
 import "./theme/moduleKit.css";
 import NotificationBell from "./notifications/NotificationBell.jsx";
+import { pollWhileActive } from "./activity.js";
 import { installSaveConfirmation } from "./saveConfirm/saveConfirm.js";
 const MachineScan = React.lazy(() => import("./qr/MachineScan.jsx"));
 const QrScanner = React.lazy(() => import("./qr/QrScanner.jsx"));
@@ -124,14 +125,19 @@ const tables = {
 // module, l'écran s'affiche tout de suite avec les données précédentes puis se met à jour.
 // Il est vidé après chaque enregistrement (POST/PUT/DELETE) pour ne jamais montrer d'ancienne donnée modifiée.
 const apiCache = new Map();
-const CACHED_GET = /^\/api\/(modules\/|dashboard$|tables\/pm_realisees$|saisie\/context$|pm\/context$|operating\/context$|effectif\/context$|references\/active$|supabase\/status$)/;
-function cachedApi(path) { return apiCache.get(path); }
+const CACHED_GET = /^\/api\/(modules\/|dashboard$|stock\/overview$|tables\/pm_realisees$|saisie\/context$|pm\/context$|operating\/context$|effectif\/context$|references\/active$|supabase\/status$)/;
+function cachedApi(path) { return apiCache.get(path)?.body; }
+// Tableau de bord : pas de nouveau calcul demandé au serveur si le dernier a moins de 2 minutes et que rien n'a été enregistré.
+const REUSED_GET = /^\/api\/(dashboard|stock\/overview|supabase\/status)$/, REUSED_MS = 2 * 60000;
 async function api(path, options = {}) {
   const method = String(options.method || "GET").toUpperCase();
   if (method !== "GET") apiCache.clear();
+  const { fresh, ...init } = options;
+  const known = method === "GET" && !fresh && REUSED_GET.test(path) ? apiCache.get(path) : null;
+  if (known && Date.now() - known.at < REUSED_MS) return known.body;
   const token = localStorage.getItem("engineering_token");
   const response = await fetch(path, {
-    ...options,
+    ...init,
     headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) }
   });
   const body = await response.json().catch(() => ({}));
@@ -141,8 +147,12 @@ async function api(path, options = {}) {
     window.location.reload();
   }
   if (!response.ok) throw new Error(body.error || "Erreur serveur");
-  if (method === "GET" && CACHED_GET.test(path)) apiCache.set(path, body);
-  else if (method !== "GET") apiCache.clear();
+  if (method === "GET" && CACHED_GET.test(path)) apiCache.set(path, { body, at: Date.now() });
+  else if (method !== "GET") {
+    apiCache.clear();
+    window.dispatchEvent(new Event("gmao:write"));
+    if (path.startsWith("/api/stock/")) window.dispatchEvent(new Event("gmao:stock"));
+  }
   return body;
 }
 api.cached = cachedApi;
@@ -1232,7 +1242,7 @@ function ControlCenter({user}) {
   const [data,setData]=useState(null),[loading,setLoading]=useState(true),[error,setError]=useState("");
   const [updatedAt,setUpdatedAt]=useState(null);
   const load=async()=>{setLoading(true);setError("");try{const result=await api("/api/admin/control-center");setData(result);setUpdatedAt(new Date());}catch(e){setError(e.message||"Chargement impossible.");}finally{setLoading(false);}};
-  useEffect(()=>{load();const timer=setInterval(()=>{if(document.visibilityState==="visible")load();},60000);return()=>clearInterval(timer);},[]);
+  useEffect(()=>{load();return pollWhileActive(load,5*60000,{immediate:false});},[]);
   const stamp=value=>value?new Date(value).toLocaleString(languageForUI(),{dateStyle:"short",timeStyle:"medium"}):"—";
   const [busy,setBusy]=useState(false);
   const removeEvents=async id=>{
@@ -1287,7 +1297,7 @@ function ControlCenter({user}) {
     <section className="cc-panel"><div className="cc-panelHead"><div><h2><Bug size={18}/> Journal des événements & erreurs</h2><p>Erreurs et alertes techniques remontées par le backend.</p></div><div className="cc-headActions"><span className="cc-count">{data?.errors?.recent_count??0} événements</span>{isAdmin(user)&&(data?.errors?.recent||[]).length>0&&<button type="button" className="cc-danger" onClick={()=>removeEvents()} disabled={busy}><Trash2 size={14}/> Vider le journal</button>}</div></div>
       {(data?.errors?.recent||[]).length===0?<div className="cc-empty"><CircleCheck size={19}/> Aucun événement enregistré.</div>:<Paged rows={data.errors.recent} unit="événement(s)">{pageRows=><div className="cc-eventList">{pageRows.map(event=><article key={event.id} className={"cc-event "+event.severity}><span className="cc-eventMark">{event.severity==="critical"||event.severity==="error"?<AlertTriangle size={17}/>:<Activity size={17}/>}</span><div><strong>{event.message}</strong><small>{event.source} · {stamp(event.created_at)}</small>{event.details?.error&&<code>{event.details.error}</code>}</div><em>{event.severity}</em>{isAdmin(user)&&<button type="button" className="cc-eventDelete" title="Supprimer cet événement" aria-label="Supprimer cet événement" onClick={()=>removeEvents(event.id)} disabled={busy}><Trash2 size={14}/></button>}</article>)}</div>}</Paged>}
     </section>
-    <div className="cc-foot"><span><RefreshCw size={13}/> Actualisation automatique · 60 s</span><span>Dernière mise à jour : {updatedAt?stamp(updatedAt):"—"}</span></div>
+    <div className="cc-foot"><span><RefreshCw size={13}/> Actualisation automatique · 5 min</span><span>Dernière mise à jour : {updatedAt?stamp(updatedAt):"—"}</span></div>
   </div>;
 }
 
@@ -1316,9 +1326,9 @@ function App() {
   useEffect(()=>{const open=e=>{if(e.detail){closePart();setScanTag(String(e.detail));window.scrollTo(0,0);}};window.addEventListener("engineering:open-machine",open);return()=>window.removeEventListener("engineering:open-machine",open);},[]);
   useEffect(()=>{
     if(!user?.id||user.must_change_password)return;
-    const heartbeat=()=>{if(document.visibilityState==="visible")api("/api/control-center/presence",{method:"POST"}).catch(()=>{});};
-    heartbeat();const timer=setInterval(heartbeat,30000);document.addEventListener("visibilitychange",heartbeat);
-    return()=>{clearInterval(timer);document.removeEventListener("visibilitychange",heartbeat);};
+    // Signal envoyé sans passer par api() : il ne doit pas vider le cache des tableaux de bord.
+    return pollWhileActive(()=>{const token=localStorage.getItem("engineering_token");
+      fetch("/api/control-center/presence",{method:"POST",headers:{"Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{})}}).catch(()=>{});},3*60000);
   },[user?.id,user?.must_change_password]);
   useEffect(()=>{
     if(!user?.id)return;
@@ -1331,13 +1341,15 @@ function App() {
       }
     }).catch(()=>{});
   },[user?.id]);
-  // Pastille du menu Stock : demandes de pièces non traitées (à approuver ou à servir), rafraîchie chaque minute.
+  // Pastille du menu Stock : demandes de pièces non traitées (à approuver ou à servir), rafraîchie après une action sur le stock,
+  // sinon toutes les 10 min. Rien n'est demandé pour les comptes qui n'ont jamais de demande à traiter.
   useEffect(()=>{
-    if(!user||!permittedModule(user,"stock"))return;
-    let alive=true;const tick=()=>api("/api/stock/compteurs").then(r=>{if(alive)setStockTodo(Number(r?.a_traiter)||0);}).catch(()=>{});
-    tick();const t=setInterval(tick,60000);window.addEventListener("focus",tick);
-    return ()=>{alive=false;clearInterval(t);window.removeEventListener("focus",tick);};
-  },[user?.id,module]);
+    if(!user?.id||!permittedModule(user,"stock")){setStockTodo(0);return;}
+    let alive=true,pending;const tick=()=>api("/api/stock/compteurs").then(r=>{if(alive)setStockTodo(Number(r?.a_traiter)||0);}).catch(()=>{});
+    const stop=pollWhileActive(tick,10*60000);
+    const changed=()=>{clearTimeout(pending);pending=setTimeout(tick,1500);};window.addEventListener("gmao:stock",changed);
+    return ()=>{alive=false;stop();clearTimeout(pending);window.removeEventListener("gmao:stock",changed);};
+  },[user?.id,user&&permittedModule(user,"stock")]);
   // AI Maintenance Intelligence : le serveur dit si ce compte y a accès (Admin / Admin2 : tout le module ;
   // comptes avec le droit « AI Copilot » donné dans Paramètres : Copilot technicien seulement).
   const [aiAccess,setAiAccess]=useState({allowed:false,copilot:false});

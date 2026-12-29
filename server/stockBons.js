@@ -293,7 +293,6 @@ export function registerBonRoutes(app,h){
         if(r.approuver)items.push({cle:"stk-bon-approuver:"+b.id,type:"stock",niveau:"action",titre:(b.priorite==="Urgente"?"URGENT — ":"")+"Demande de pièces à approuver",message:label,date:b.cree_le,link});
         else if(r.servir)items.push({cle:"stk-bon-servir:"+b.id,type:"stock",niveau:"action",titre:(b.priorite==="Urgente"?"URGENT — ":"")+"Bon de sortie à servir",message:label,date:b.date_approbation||b.cree_le,link});
         if(b.demandeur_id===c.me){
-          if(b.statut==="Approuvée"&&recent(b.date_approbation))items.push({cle:"stk-bon-ok:"+b.id,type:"stock",niveau:"info",titre:"Demande de pièces approuvée",message:b.numero+" approuvée par "+(b.approbateur_nom||"")+" : en attente du magasinier",date:b.date_approbation,link});
           if(b.statut==="Servie"&&recent(b.date_sortie))items.push({cle:"stk-bon-servie:"+b.id,type:"stock",niveau:"info",titre:"Pièces prêtes / sorties du magasin",message:b.numero+" servie par "+(b.magasinier_nom||"le magasinier"),date:b.date_sortie,link});
           if(b.statut==="Refusée"&&recent(b.date_refus))items.push({cle:"stk-bon-refus:"+b.id,type:"stock",niveau:"alert",titre:"Demande de pièces refusée",message:b.numero+" : "+(b.motif_refus||"")+" ("+(b.refuse_par||"")+")",date:b.date_refus,link});
         }

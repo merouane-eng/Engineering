@@ -462,8 +462,9 @@ test("Saisie de panne : une simple demande crée un bon dans Demandes de pièces
   await call("post","/api/stock/bons/:id/approuver",sup,{params:{id:bon.id}});
   const mag={id:"mag",role:"technicien",nom:"Mag",permissions:{stock_bons:{view:true,create:true,edit:true}}};
   assert.ok((await stock.notificationsFor(mag)).some(i=>i.cle==="stk-bon-servir:"+bon.id));
-  assert.ok((await stock.notificationsFor(tech)).some(i=>i.cle==="stk-bon-ok:"+bon.id));
+  assert.ok(!(await stock.notificationsFor(tech)).some(i=>i.cle==="stk-bon-ok:"+bon.id),"plus de notification à l'approbation");
   await call("post","/api/stock/bons/:id/servir",mag,{params:{id:bon.id}});
+  assert.ok((await stock.notificationsFor(tech)).some(i=>i.cle==="stk-bon-servie:"+bon.id));
   const out=f.db.stk_mouvements.find(m=>m.type==="SORTIE");assert.equal(out.panne_id,50);assert.equal(out.wo,"WO-50");
 });
 
