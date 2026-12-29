@@ -1,7 +1,7 @@
 import React, {useState} from "react";
 import {ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid} from "recharts";
-import {GitBranch, Sparkles, ListChecks, ExternalLink, AlertTriangle, HelpCircle} from "lucide-react";
-import {useT, useAi, useFetch, Card, Loading, ErrorBox, Confidence, SourceModal, fmtDate, qs, Empty, CHART} from "../aiShared.jsx";
+import {GitBranch, Sparkles, ListChecks, ExternalLink, AlertTriangle, HelpCircle, Wrench, BookOpen} from "lucide-react";
+import {useT, useAi, useFetch, Card, Loading, ErrorBox, Confidence, SourceModal, fmtDate, qs, Empty, CHART, ManualPages, WorkOrderSolutions, sourceOf, isDoc, docLabel} from "../aiShared.jsx";
 
 const AX={fontSize:11,fill:"#8d9ab3"};
 
@@ -50,6 +50,10 @@ export default function RootCause({options,focus,go}){
             <p className="aimi-sources">{h.sources.map(s=><button type="button" key={s.id} className="aimi-src" title={s.probleme} onClick={()=>setSrc({id:s.id,type:"WO",wo:s.wo})}><ExternalLink/>WO {s.wo||s.id} · {fmtDate(s.date)}</button>)}</p>
           </div></div>)}
       </Card>
+      <Card title={t("Solutions selon les work orders","Solutions from the work orders")} icon={Wrench} sub={t("Ce qui a été fait, et si la panne est revenue dans les 30 jours","What was done, and whether the failure came back within 30 days")}>
+        {data.solutions?.work_orders?.length?<WorkOrderSolutions rows={data.solutions.work_orders} onSource={setSrc}/>:<Empty>{t("Aucune action décrite dans ces work orders.","No action described in these work orders.")}</Empty>}</Card>
+      <Card title={t("Solutions selon le manuel technique","Solutions from the technical manual")} icon={BookOpen} sub={data.solutions?.documents?.map(d=>d.titre).join(" · ")}>
+        {data.solutions?.manuel?.length?<ManualPages pages={data.solutions.manuel} onSource={setSrc}/>:<div className="man-empty"><p className="aimi-note">{data.solutions?.documents?.length?t("Aucune page du manuel ne correspond à cette panne.","No page of the manual matches this failure."):t("Aucun manuel importé pour cette machine.","No manual imported for this machine.")}</p><button type="button" className="aimi-btn" onClick={()=>go("manuals",{machine:data.sujet.machine})}><BookOpen/>{t("Manuels de cette machine","Manuals of this machine")}</button></div>}</Card>
       <div className="aimi-grid2">
         <Card title={t("Pareto des composants","Component Pareto")}><ResponsiveContainer width="100%" height={240}><BarChart data={rca.pareto.composants.slice(0,8)} layout="vertical" margin={{left:10}}><CartesianGrid stroke="var(--aimi-grid)" horizontal={false}/><XAxis type="number" tick={AX}/><YAxis type="category" dataKey="label" width={150} tick={{...AX,fontSize:10}}/><Tooltip {...CHART.tooltip}/><Bar dataKey="n" fill={CHART.blue} isAnimationActive={false}/></BarChart></ResponsiveContainer></Card>
         <Card title={t("Diagramme d'Ishikawa (6M)","Ishikawa diagram (6M)")}><div className="aimi-ishikawa">{rca.ishikawa.map(b=><div key={b.m6} className={b.indices.length||b.hypotheses.length?"on":""}><h4>{b.m6}</h4>{b.indices.map(i=><span key={i.id}>{i.label}{i.pct!=null?" ("+i.pct+"%)":""}</span>)}{b.hypotheses.map(x=><em key={x}>{x}</em>)}{!b.indices.length&&!b.hypotheses.length&&<small>—</small>}</div>)}<div className="aimi-ishikawa-head">{t("Effet","Effect")} : {focus?.label||subject.machine}</div></div></Card>
@@ -72,6 +76,7 @@ export default function RootCause({options,focus,go}){
           <h4>{t("Causes probables (IA)","Probable causes (AI)")}</h4>
           {ia.data.hypotheses.map((h,i)=><div key={i} className="aimi-hyp compact"><div className="aimi-hyp-rank">{i+1}</div><div className="aimi-hyp-main"><div className="aimi-hyp-top"><b>{h.cause}</b><Confidence value={h.confiance}/><span className="aimi-chip muted">{t("Hypothèse","Hypothesis")}</span></div><p>{h.explication}</p>
             <p className="aimi-note">{h.elements_historiques.join(" · ")}</p><div className="aimi-grid2 tight"><div><h4>{t("Vérifications","Checks")}</h4><p>{h.verifications}</p></div><div><h4>{t("Confirmation","Confirmation")}</h4><p>{h.confirmation}</p></div></div></div></div>)}
+          {ia.data.solutions?.length>0&&<><h4>{t("Solutions proposées (work orders + manuel)","Proposed solutions (work orders + manual)")}</h4><ol className="cop-ol">{ia.data.solutions.map((x,i)=><li key={i}><b>{x.action}</b>{x.pourquoi&&<small className="aimi-note"> — {x.pourquoi}</small>} {x.sources.length?<span className="aimi-srcs">{x.sources.map(k=><button type="button" key={k} className="aimi-src" onClick={()=>setSrc(sourceOf(k,data.solutions?.manuel,false))}><ExternalLink/>{isDoc(k)?docLabel(k):k}</button>)}</span>:<small className="cop-tag">{t("Suggestion à vérifier","Suggestion to verify")}</small>}</li>)}</ol></>}
           <h4>Ishikawa (IA)</h4><div className="aimi-ishikawa">{ia.data.ishikawa.map(b=><div key={b.categorie} className={b.elements.length?"on":""}><h4>{b.categorie}</h4>{b.elements.map((e,i)=><span key={i}>{e}</span>)}</div>)}</div>
           {ia.usage&&<p className="aimi-note">{ia.usage.model} · {ia.usage.in} + {ia.usage.out} {t("jetons","tokens")}{ia.usage.cost!=null?` · ≈ ${ia.usage.cost.toFixed(4)} USD`:""}</p>}
         </div>}

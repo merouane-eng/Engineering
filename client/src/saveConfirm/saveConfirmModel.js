@@ -11,6 +11,8 @@ const IGNORED = [
   /^\/api\/ai\/assistant$/,                  // questions à l'IA (pas d'enregistrement)
   /^\/api\/ai\/ouverture$/,
   /^\/api\/ai\/copilot\/chat$/,
+  // Import d'un manuel : étapes intermédiaires, seule la fin (« terminer ») est une vraie confirmation.
+  /^\/api\/ai\/copilot\/manuels\/(preparer|\d+\/pages)$/,
   /^\/api\/ai\/causes\/ia$/,
   /^\/api\/projets\/\d+\/documents\/preparer$/, // préparation d'envoi d'un document (l'enregistrement suit)
   /^\/api\/stock\/documents\/(preparer|abandonner)$/, // envoi d'un document de pièce (l'enregistrement suit)

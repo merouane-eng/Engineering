@@ -1,8 +1,8 @@
 // AI Technician Copilot — diagnostic guidé : analyse, observations, checklist, vérification de réparation et rapport.
 // L'IA propose des hypothèses ; seul le technicien déclare le résultat, puis le superviseur valide.
 import React, {useEffect, useState} from "react";
-import {Stethoscope, Plus, ArrowLeft, ArrowRight, Printer, ShieldAlert, ListChecks, ClipboardCheck, FileText, Brain, HelpCircle, ExternalLink, Loader2, CheckCircle2, AlertTriangle, History, RotateCcw, Ban, UserCheck, Save} from "lucide-react";
-import {useT, useAi, Card, Kpi, Confidence, Loading, ErrorBox, Empty, SourceModal, fmtDate, qs} from "../aiShared.jsx";
+import {Stethoscope, Plus, ArrowLeft, ArrowRight, Printer, ShieldAlert, ListChecks, ClipboardCheck, FileText, Brain, HelpCircle, ExternalLink, Loader2, CheckCircle2, AlertTriangle, History, RotateCcw, Ban, UserCheck, Save, BookOpen} from "lucide-react";
+import {useT, useAi, Card, Kpi, Confidence, Loading, ErrorBox, Empty, SourceModal, fmtDate, qs, ManualPages, sourceOf, isDoc, docLabel} from "../aiShared.jsx";
 import {printInterventionReport} from "../aiPrint.js";
 
 const STEPS=[["analyse","Analyse",Brain],["checklist","Checklist",ListChecks],["verification","Vérification",ClipboardCheck],["rapport","Rapport",FileText]];
@@ -69,8 +69,10 @@ function AnalyseStep({d,readOnly,run,onSource}){
       {h.pourquoi&&<p dir="auto">{h.pourquoi}</p>}
       {h.verification&&<p className="cop-check" dir="auto"><b>{t("Comment vérifier","How to check")} :</b> {h.verification}</p>}
       {h.observation_attendue&&<p className="aimi-note" dir="auto">{t("Observation qui confirme / infirme","Observation confirming / rejecting")} : {h.observation_attendue}</p>}
-      {h.preuves?.length>0&&<span className="aimi-srcs">{h.preuves.map(k=><button type="button" key={k} className={"aimi-src"+(k.startsWith("KB-")?" kb":"")} onClick={()=>!k.startsWith("KB-")&&onSource({wo:k.replace(/^WO-/,""),copilot:true})}><ExternalLink/>{k}</button>)}</span>}
+      {h.preuves?.length>0&&<span className="aimi-srcs">{h.preuves.map(k=><button type="button" key={k} className={"aimi-src"+(k.startsWith("KB-")?" kb":"")} onClick={()=>!k.startsWith("KB-")&&onSource(sourceOf(k,shown.manuel))}><ExternalLink/>{isDoc(k)?docLabel(k):k}</button>)}</span>}
     </article>)}</div>
+    {(shown.solutions||[]).length>0&&<Card title={t("Solutions proposées","Proposed solutions")} icon={ListChecks} sub={t("D'abord ce qui a réussi dans les work orders, puis le manuel technique","First what worked in the work orders, then the technical manual")}><ol className="cop-ol">{shown.solutions.map((x,i)=><li key={i} dir="auto">{x.action} {x.sources?.length?<span className="aimi-srcs">{x.sources.map(k=><button type="button" key={k} className="aimi-src" disabled={!/^(WO|DOC)-/.test(k)} onClick={()=>onSource(sourceOf(k,shown.manuel))}><ExternalLink/>{isDoc(k)?docLabel(k):k}</button>)}</span>:<small className="cop-tag">{t("Suggestion à vérifier","Suggestion to verify")}</small>}</li>)}</ol></Card>}
+    {(shown.manuel||[]).length>0&&<Card title={t("Dans le manuel technique","In the technical manual")} icon={BookOpen}><ManualPages pages={shown.manuel} onSource={onSource}/></Card>}
     {(shown.verifications||[]).length>0&&<Card title={t("Vérifications dans l'ordre","Checks in order")} icon={ListChecks} span={12}><ol className="cop-ol">{shown.verifications.map((v,i)=><li key={i} dir="auto">{v.etape}{v.attendu&&<small className="aimi-note"> → {v.attendu}</small>}</li>)}</ol></Card>}
     {shown.securite&&<div className="cop-safety"><ShieldAlert/><span dir="auto">{shown.securite}</span></div>}
     {(d.etat?.observations||[]).length>0&&<Card title={t("Observations enregistrées","Recorded observations")} icon={History}><ul className="cop-obs">{d.etat.observations.map((o,i)=><li key={i}><small>{fmtDate(o.date)} · {o.par}</small>{o.question&&<i dir="auto">{o.question}</i>}<span dir="auto">{o.reponse}</span></li>)}</ul></Card>}

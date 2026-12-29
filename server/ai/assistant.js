@@ -136,19 +136,31 @@ export function sanitizeAnswer(answer,ctx){
   return {...answer,donnees_verifiees:fix(answer.donnees_verifiees),calculs:fix(answer.calculs),sources_utilisees:(answer.sources_utilisees||[]).filter(s=>valid.has(s))};
 }
 
-export const RCA_SCHEMA={type:"object",additionalProperties:false,required:["synthese","cinq_pourquoi","ishikawa","hypotheses","donnees_insuffisantes"],properties:{
+export const RCA_SCHEMA={type:"object",additionalProperties:false,required:["synthese","cinq_pourquoi","ishikawa","hypotheses","solutions","donnees_insuffisantes"],properties:{
   synthese:{type:"string"},
   cinq_pourquoi:{type:"array",items:{type:"object",additionalProperties:false,required:["pourquoi","reponse","etaye_par"],properties:{pourquoi:{type:"string"},reponse:{type:"string"},etaye_par:{type:"array",items:{type:"string"}}}}},
   ishikawa:{type:"array",items:{type:"object",additionalProperties:false,required:["categorie","elements"],properties:{categorie:{type:"string",enum:["Machine","Méthode","Main-d'œuvre","Matière","Milieu","Mesure"]},elements:{type:"array",items:{type:"string"}}}}},
   hypotheses:{type:"array",items:{type:"object",additionalProperties:false,required:["cause","explication","elements_historiques","confiance","verifications","confirmation"],properties:{cause:{type:"string"},explication:{type:"string"},elements_historiques:{type:"array",items:{type:"string"}},confiance:{type:"string",enum:["faible","moyenne","elevee"]},verifications:{type:"string"},confirmation:{type:"string"}}}},
+  solutions:{type:"array",items:{type:"object",additionalProperties:false,required:["action","pourquoi","sources"],properties:{action:{type:"string"},pourquoi:{type:"string"},sources:{type:"array",items:{type:"string"}}}}},
   donnees_insuffisantes:{type:"boolean"}
 }};
 
-export function rcaPrompt(subject,items,rca,lang){
+/** Sources réellement fournies à l'IA : tout ce qui cite une autre clé est nettoyé avant affichage. */
+export function sanitizeRca(json,keys){
+  const valid=new Set(keys),ok=a=>(a||[]).filter(k=>valid.has(k));
+  const clean=s=>String(s||"").replace(/\b(?:WO|DOC)-\d+(?:-p\d+)?\b/g,k=>valid.has(k)?k:"").replace(/\(\s*[,;]?\s*\)/g,"").replace(/ {2,}/g," ").trim();
+  return {...json,cinq_pourquoi:(json.cinq_pourquoi||[]).map(w=>({...w,reponse:clean(w.reponse),etaye_par:ok(w.etaye_par)})),
+    hypotheses:(json.hypotheses||[]).map(h=>({...h,explication:clean(h.explication),elements_historiques:(h.elements_historiques||[]).map(clean).filter(Boolean)})),
+    solutions:(json.solutions||[]).map(x=>({action:clean(x.action),pourquoi:clean(x.pourquoi),sources:ok(x.sources)})).filter(x=>x.action)};
+}
+export function rcaPrompt(subject,items,rca,lang,{pages=[],solutions=[],manual=""}={}){
   const data={sujet:subject,interventions:items.slice(-40).map(p=>({cle:"WO-"+(p.wo||p.id),date:p.date,heure:p.heure,probleme:short(p.probleme,200),action:short(p.commentaire,260),technicien:p.technicien,arret_min:p.downtime,pieces:short(p.pieces,120)})),
-    analyse_statistique:{pareto_composants:rca.pareto.composants.slice(0,8),pareto_symptomes:rca.pareto.symptomes.slice(0,8),efficacite_actions:rca.efficacite,correlations:rca.correlations,hypotheses_moteur:rca.hypotheses.map(h=>({cause:h.cause,score:h.score,m6:h.m6,indices:h.indices.map(i=>i.label+" "+i.pct+"%")}))}};
+    analyse_statistique:{pareto_composants:rca.pareto.composants.slice(0,8),pareto_symptomes:rca.pareto.symptomes.slice(0,8),efficacite_actions:rca.efficacite,correlations:rca.correlations,hypotheses_moteur:rca.hypotheses.map(h=>({cause:h.cause,score:h.score,m6:h.m6,indices:h.indices.map(i=>i.label+" "+i.pct+"%")}))},
+    actions_deja_faites:solutions.map(s=>({action:s.action,fois:s.fois,tenues_30j:s.tenues,recidives_30j:s.recidives,exemples:s.exemples.map(e=>e.cle)})),manuel_technique:pages.map(p=>({cle:p.cle,document:p.titre,page:p.page,extrait:p.extrait}))};
   return `Perform a root cause analysis (5 WHY, Ishikawa 6M, failure modes, correlation between incidents) for the maintenance subject below. Answer in ${lang==="en"?"English":"French"}.
 Rank probable causes. Every cause is a hypothesis: never state it as confirmed. Reference supporting interventions by their "cle" (e.g. WO-8549) in etaye_par and elements_historiques. If the data does not support a conclusion, say so.
+"solutions": how to fix the failure for good, in order: actions already done in the work orders that lasted (WO keys), then the remedies of the manual pages (DOC keys). Say why in "pourquoi". Never recommend bypassing a safety device.
+${manual}
 <donnees_engineering>
 ${JSON.stringify(data)}
 </donnees_engineering>`;

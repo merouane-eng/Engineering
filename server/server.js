@@ -35,6 +35,7 @@ import { registerCompanyRoutes } from "./companySettings.js";
 import { machineAllowedForEntry, postgrestInList } from "./operatingCritical.js";
 import { parseLines, planEntries } from "../client/src/operating/entryModel.js";
 import { registerAiRoutes } from "./ai/routes.js";
+import { MANUALS_BUCKET } from "./ai/manuals.js";
 import { createNeonDatabase } from "./neonDatabase.js";
 import { copyToNeon } from "./neonCopy.js";
 import { createR2Cache } from "./r2Cache.js";
@@ -144,6 +145,11 @@ const remoteResources = new Map([
   ["ai_messages", "GET POST"],
   ["ai_diagnostics", "GET POST PATCH"],
   ["ai_connaissances", "GET POST PATCH"],
+  // Manuels techniques : le texte des pages est dans le schéma privé, accessible par ces deux fonctions seulement.
+  ["ai_manuels", "GET POST PATCH"],
+  ["ai_manuels_machines", "GET POST DELETE"],
+  ["rpc/ai_manuels_ecrire_pages", "POST"],
+  ["rpc/ai_manuels_rechercher", "POST"],
   // Gestion de projets : suppression limitée aux éléments d'un projet (droit Modifier) et au projet entier (admins), voir server/projects.js.
   ["prj_projets", "GET POST PATCH DELETE"],
   ["prj_membres", "GET POST DELETE"],
@@ -185,6 +191,8 @@ const bucketStorage=bucket=>({
   signUpload:async p=>{const r=await storageCall(`object/upload/sign/${bucket}/${storagePath(p)}`,{body:{}});return `${SUPABASE_URL}/storage/v1${r.url}`;},
   signDownload:async(p,name)=>{const r=await storageCall(`object/sign/${bucket}/${storagePath(p)}`,{body:{expiresIn:600}});
     return `${SUPABASE_URL}/storage/v1${r.signedURL||r.signedUrl}`+(name?`&download=${encodeURIComponent(name)}`:"");},
+  // Taille du fichier réellement reçu (0 s'il n'existe pas).
+  size:async p=>{try{const r=await storageCall(`object/info/${bucket}/${storagePath(p)}`,{method:"GET"});return Number(r?.size??r?.metadata?.size)||0;}catch{return 0;}},
   remove:async paths=>storageCall(`object/${bucket}`,{method:"DELETE",body:{prefixes:paths}})
 });
 
@@ -207,7 +215,7 @@ function invalidateReadCache(table){
   if(String(table).startsWith("rpc/")){readCache.clear();return;}
   for(const key of readCache.keys())if(key.startsWith(table+"?")||key===table)readCache.delete(key);
 }
-const readOnlyRpc=(table,options)=>/^rpc\/engineering_(?:db_|sortie_)/.test(table)||
+const readOnlyRpc=(table,options)=>/^rpc\/(?:engineering_(?:db_|sortie_)|ai_manuels_rechercher$)/.test(table)||
   /^rpc\/engineering_permissions_rpc/.test(table)&&["resolve","list"].includes(options?.body?.p_action);
 
 async function supabaseRequest(table, options = {}) {
@@ -2816,7 +2824,7 @@ const projects=registerProjectRoutes(app,{requireAuth,accessManager,supabaseRequ
     }
     return [...byKey.values()];}});
 accessManager.register(app,requireAuth);
-registerAiRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll,scope:{allowedUnitsForUser,visibleMachineRows,panneInDepartment,permissionAllowed,isLead}});
+registerAiRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll,scope:{allowedUnitsForUser,visibleMachineRows,panneInDepartment,permissionAllowed,isLead,manualStorage:bucketStorage(MANUALS_BUCKET)}});
 const production=registerProductionRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll,readCriticalTags});
 const desktopSettings=createSettingsHandlers({supabaseRequest,remoteEffectifWithUnits});
 desktopSettings.register(app,requireAuth);

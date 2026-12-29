@@ -1,6 +1,6 @@
 // AI Maintenance Intelligence — éléments partagés (API, traduction, petits composants).
 import React, {createContext, useContext, useEffect, useState} from "react";
-import {X, ExternalLink, Loader2, AlertTriangle, SlidersHorizontal, ChevronDown} from "lucide-react";
+import {X, ExternalLink, Loader2, AlertTriangle, SlidersHorizontal, ChevronDown, BookOpen, Wrench} from "lucide-react";
 
 export const AiContext=createContext({lang:"fr",api:null});
 export const useAi=()=>useContext(AiContext);
@@ -48,8 +48,41 @@ export function chartDefs(){return <defs>
 </defs>;}
 export function Legend2({items}){return <div className="aimi-legend">{items.map(([label,color,kind])=><span key={label}><i className={kind||""} style={{background:color}}/>{label}</span>)}</div>;}
 
-/** Fenêtre « VIEW SOURCE » : l'intervention réelle lue dans la base. */
-export function SourceModal({source,onClose}){
+/** Page de manuel : extrait lu par l'analyse, puis ouverture du PDF à la bonne page (téléchargé seulement sur clic). */
+function ManualModal({manuel,onClose}){
+  const t=useT();const {data,error}=useFetch("/api/ai/copilot/manuels/"+manuel.manuel_id+"/lien");
+  return <div className="aimi-modal" role="dialog" aria-modal="true" onClick={e=>e.target===e.currentTarget&&onClose()}><div className="aimi-modal-box">
+    <header><BookOpen/><h3>{manuel.titre}{manuel.page?" — page "+manuel.page:""}</h3><button type="button" className="aimi-icon" onClick={onClose} aria-label={t("Fermer","Close")}><X/></button></header>
+    {manuel.extrait&&<blockquote className="man-quote" dir="auto">{manuel.extrait}</blockquote>}
+    {error?<ErrorBox error={error}/>:!data?<Loading label={t("Préparation du document…","Preparing document…")}/>:
+      <div className="aimi-actions-row"><a className="aimi-btn primary" href={data.url+(manuel.page?"#page="+manuel.page:"")} target="_blank" rel="noopener noreferrer"><ExternalLink/>{manuel.page?t("Ouvrir le PDF à la page ","Open the PDF at page ")+manuel.page:t("Ouvrir le PDF","Open the PDF")}</a><span className="aimi-note">{data.pages} pages · {(data.taille/1048576).toFixed(1)} Mo</span></div>}
+    <p className="aimi-note">{t("Sur téléphone, le PDF peut s'ouvrir à la première page : allez au numéro indiqué. C'est le numéro de page du fichier PDF, il peut différer du numéro imprimé.","On a phone the PDF may open at the first page: go to the number shown. It is the PDF file page number and may differ from the printed one.")}</p>
+  </div></div>;
+}
+export const isDoc=k=>String(k).startsWith("DOC-");
+/** « DOC-12-p45 » → « Manuel p. 45 ». */
+export const docLabel=k=>"Manuel p. "+String(k).split("-p")[1];
+/** Clé de source → source à ouvrir (work order ou page de manuel). */
+export function sourceOf(key,pages=[],copilot=true){
+  if(isDoc(key)){const m=String(key).match(/^DOC-(\d+)-p(\d+)$/);return {manuel:pages.find(p=>p.cle===key)||{manuel_id:Number(m?.[1]),page:Number(m?.[2]),titre:"Manuel technique"}};}
+  return {wo:String(key).replace(/^WO-/,""),copilot};
+}
+/** Pages de manuel trouvées pour la panne, avec document et numéro de page. */
+export function ManualPages({pages,onSource}){
+  const t=useT();
+  return <div className="man-pages">{pages.map(p=><article key={p.cle}><header><BookOpen/><b>{p.titre}</b><span className="aimi-chip ai">page {p.page}</span></header><p dir="auto">{p.extrait}</p><button type="button" className="aimi-btn xs" onClick={()=>onSource({manuel:p})}><ExternalLink/>{t("Voir la page","View page")}</button></article>)}</div>;
+}
+/** Solutions des work orders : ce qui a été fait et si la panne est revenue dans les 30 jours. */
+export function WorkOrderSolutions({rows,onSource}){
+  const t=useT();
+  return <div className="man-sols">{rows.map((s,i)=><article key={s.id}><header><span className="cop-rank">{i+1}</span><b>{s.action}</b>{s.taux_tenue!=null&&s.tenues+s.recidives>=2&&<span className={"aimi-chip "+(s.taux_tenue>=75?"ok":s.taux_tenue>=50?"warn":"crit")}>{t(`a tenu ${s.taux_tenue} %`,`held ${s.taux_tenue}%`)}</span>}</header>
+    <p className="aimi-note">{t(`Fait ${s.fois} fois · ${s.tenues} sans récidive à 30 jours · ${s.recidives} avec récidive`,`Done ${s.fois} times · ${s.tenues} without recurrence at 30 days · ${s.recidives} with recurrence`)}{s.arret_median_min?" · "+t("arrêt médian ","median downtime ")+s.arret_median_min+" min":""}</p>
+    <ul>{s.exemples.map(e=><li key={e.cle}><button type="button" className="aimi-src" onClick={()=>onSource({id:e.id,wo:e.wo,type:"WO"})}><Wrench/>{e.cle}</button><span dir="auto">{e.action}</span></li>)}</ul></article>)}</div>;
+}
+
+/** Fenêtre « VIEW SOURCE » : l'intervention réelle lue dans la base, ou la page de manuel. */
+export function SourceModal(props){return props.source.manuel?<ManualModal manuel={props.source.manuel} onClose={props.onClose}/>:<WoModal {...props}/>;}
+function WoModal({source,onClose}){
   const t=useT();const {api}=useAi();
   const [state,setState]=useState({loading:true});
   useEffect(()=>{let alive=true;

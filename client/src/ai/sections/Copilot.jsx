@@ -1,8 +1,8 @@
 // AI Technician Copilot — chat conversationnel multilingue (français, anglais, arabe, darija) avec mémoire,
 // historique des conversations et sources vérifiées. Les données sont limitées au périmètre du compte (serveur).
 import React, {useEffect, useRef, useState} from "react";
-import {Send, Bot, User, ExternalLink, Database, HelpCircle, ListChecks, ShieldAlert, AlertTriangle, Loader2, Plus, Archive, MessageSquareText, PanelLeftOpen, X, Languages, Wrench, MessageCircleQuestion, Sigma, Gauge, Eye, History, Activity, CircleHelp, ShieldCheck} from "lucide-react";
-import {useT, useAi, Confidence, SourceModal, fmtDate, ErrorBox} from "../aiShared.jsx";
+import {Send, Bot, User, ExternalLink, Database, HelpCircle, ListChecks, ShieldAlert, AlertTriangle, Loader2, Plus, Archive, MessageSquareText, PanelLeftOpen, X, Languages, Wrench, MessageCircleQuestion, Sigma, Gauge, Eye, History, Activity, CircleHelp, ShieldCheck, BookOpen} from "lucide-react";
+import {useT, useAi, Confidence, SourceModal, fmtDate, ErrorBox, ManualPages, sourceOf, isDoc, docLabel} from "../aiShared.jsx";
 
 export const LANG_LABEL={fr:"Français",en:"English",ar:"العربية",darija:"الدارجة",darija_latin:"Darija"};
 const RTL=new Set(["ar","darija"]);
@@ -18,15 +18,15 @@ const PROMPTS=[
 ];
 
 const LEVEL={suffisant:["Preuves suffisantes","Sufficient evidence","ok"],partiel:["Preuves partielles","Partial evidence","warn"],insuffisant:["Preuves insuffisantes","Insufficient evidence","crit"]};
-const ACTION_STATUS={historique:["Déjà réalisée (historique)","Done before (history)"],connaissance_validee:["Connaissance validée","Validated knowledge"],suggestion_a_verifier:["Suggestion à vérifier","Suggestion to verify"]};
+const ACTION_STATUS={manuel:["Manuel technique","Technical manual"],historique:["Déjà réalisée (historique)","Done before (history)"],connaissance_validee:["Connaissance validée","Validated knowledge"],suggestion_a_verifier:["Suggestion à vérifier","Suggestion to verify"]};
 
 function Answer({m,onSource}){
   const t=useT();const r=m.reponse||{};
   const bySrc=new Map((m.sources||[]).map(s=>[s.cle,s]));
-  const open=k=>{const s=bySrc.get(k);if(k.startsWith("KB-")||k.startsWith("CALC-"))return;onSource(s?{id:s.id,wo:s.wo,copilot:true}:{wo:k.replace(/^WO-/,""),copilot:true});};
+  const open=k=>{const s=bySrc.get(k);if(k.startsWith("KB-")||k.startsWith("CALC-"))return;if(isDoc(k)){onSource(sourceOf(k,r.manuel));return;}onSource(s?{id:s.id,wo:s.wo,copilot:true}:{wo:k.replace(/^WO-/,""),copilot:true});};
   const Src=({keys})=>keys?.length?<span className="aimi-srcs">{keys.map(k=>{const calc=k.startsWith("CALC-"),kb=k.startsWith("KB-");
     return <button type="button" key={k} className={"aimi-src"+(kb?" kb":"")+(calc?" calc":"")} onClick={()=>open(k)} disabled={calc}
-      title={kb?t("Connaissance validée par Admin / Admin2","Knowledge validated by Admin / Admin2"):calc?t("Calcul sur les WO réels","Computed from real work orders"):undefined}>{kb?<ListChecks/>:calc?<Sigma/>:<ExternalLink/>}{k}</button>;})}</span>:null;
+      title={kb?t("Connaissance validée par Admin / Admin2","Knowledge validated by Admin / Admin2"):calc?t("Calcul sur les WO réels","Computed from real work orders"):undefined}>{kb?<ListChecks/>:calc?<Sigma/>:isDoc(k)?<BookOpen/>:<ExternalLink/>}{isDoc(k)?docLabel(k):k}</button>;})}</span>:null;
   const dir=RTL.has(m.langue)?"rtl":"auto";
   const lv=LEVEL[r.niveau_preuve];
   // Anciennes réponses (avant la structure en 10 parties) : faits / hypothèses.
@@ -46,12 +46,13 @@ function Answer({m,onSource}){
     {r.analyse&&<section className="cop-analysis"><h4><Activity/>{t("Analyse technique","Technical analysis")}</h4><p>{r.analyse}</p></section>}
     {causes.length>0&&<section className="cop-hyps"><h4><HelpCircle/>{t("Causes possibles (hypothèses, non confirmées)","Possible causes (hypotheses, unconfirmed)")}</h4><ul>{causes.map((x,i)=><li key={i}><span className="cop-tag">{t("Hypothèse","Hypothesis")}</span> {x.cause} <Confidence value={x.confiance}/>{x.sans_preuve&&<span className="aimi-chip muted">{t("sans preuve dans l'historique","no evidence in history")}</span>}{x.pourquoi&&<small className="aimi-note"> — {x.pourquoi}</small>}{x.verification&&<small className="aimi-note"> · {t("Vérifier","Check")} : {x.verification}</small>} <Src keys={x.preuves}/></li>)}</ul></section>}
     {r.verifications?.length>0&&<section className="cop-steps"><h4><ListChecks/>{t("Vérifications de diagnostic","Diagnostic checks")}</h4><ol>{r.verifications.map((x,i)=><li key={i}>{x.etape}{x.attendu&&<small className="aimi-note"> → {x.attendu}</small>}</li>)}</ol></section>}
-    {r.actions_correctives?.length>0&&<section className="cop-actions"><h4><Wrench/>{t("Actions correctives","Corrective actions")}</h4><ul>{r.actions_correctives.map((x,i)=>{const st=ACTION_STATUS[x.statut];return <li key={i}>{st&&<span className={"cop-tag"+(x.statut==="historique"||x.statut==="connaissance_validee"?" ok":"")}>{t(st[0],st[1])}</span>} {x.action} <Src keys={x.sources}/></li>;})}</ul></section>}
+    {r.actions_correctives?.length>0&&<section className="cop-actions"><h4><Wrench/>{t("Actions correctives","Corrective actions")}</h4><ul>{r.actions_correctives.map((x,i)=>{const st=ACTION_STATUS[x.statut];return <li key={i}>{st&&<span className={"cop-tag"+(x.statut==="historique"||x.statut==="manuel"||x.statut==="connaissance_validee"?" ok":"")}>{t(st[0],st[1])}</span>} {x.action} <Src keys={x.sources}/></li>;})}</ul></section>}
+    {r.manuel?.length>0&&<section className="cop-manual"><h4><BookOpen/>{t("Dans le manuel technique","In the technical manual")}</h4><ManualPages pages={r.manuel} onSource={onSource}/></section>}
     {r.securite&&<div className="cop-safety"><ShieldAlert/><span>{r.securite}</span></div>}
     {r.informations_manquantes?.length>0&&<section className="cop-missing"><h4><CircleHelp/>{t("Informations manquantes et limites","Missing information and limitations")}</h4><ul>{r.informations_manquantes.map((x,i)=><li key={i}>{x}</li>)}</ul></section>}
     {r.questions?.length>0&&<section className="cop-questions"><h4><MessageCircleQuestion/>{t("Questions pour affiner","Questions to refine")}</h4><ul>{r.questions.map((x,i)=><li key={i}>{x}</li>)}</ul></section>}
     {r.controle?.retires>0&&<p className="aimi-note cop-check"><ShieldCheck/>{t(`Contrôle qualité : ${r.controle.retires} élément(s) non vérifiable(s) retiré(s) de la réponse.`,`Quality check: ${r.controle.retires} unverifiable item(s) removed from the answer.`)}</p>}
-    {m.sources?.length>0&&<details className="aimi-sources-all"><summary>{t("Sources","Sources")} ({m.sources.length})</summary><div>{m.sources.map(s=>{const calc=s.cle?.startsWith("CALC-"),kb=s.cle?.startsWith("KB-");return <button type="button" key={s.cle} className={"aimi-src"+(kb?" kb":"")+(calc?" calc":"")} disabled={calc} title={s.probleme||s.cause_confirmee} onClick={()=>!kb&&!calc&&onSource({id:s.id,wo:s.wo,copilot:true})}>{s.cle}{s.date?" · "+s.date:""}{s.machine?" · "+s.machine:""}</button>;})}</div></details>}
+    {m.sources?.length>0&&<details className="aimi-sources-all"><summary>{t("Sources","Sources")} ({m.sources.length})</summary><div>{m.sources.map(s=>{const calc=s.cle?.startsWith("CALC-"),kb=s.cle?.startsWith("KB-");return <button type="button" key={s.cle} className={"aimi-src"+(kb?" kb":"")+(calc?" calc":"")} disabled={calc} title={s.probleme||s.cause_confirmee} onClick={()=>!kb&&!calc&&onSource(isDoc(s.cle)?sourceOf(s.cle,r.manuel):{id:s.id,wo:s.wo,copilot:true})}>{isDoc(s.cle)?s.titre+" · p. "+s.page:s.cle}{s.date?" · "+s.date:""}{s.machine?" · "+s.machine:""}</button>;})}</div></details>}
   </div>;
 }
 

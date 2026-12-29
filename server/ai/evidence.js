@@ -316,6 +316,7 @@ export function relevantHypotheses(data,items,{query,cap,lang="fr"}){
 }
 
 /** Analyse complète avant réponse (aucune IA). */
+export const noManualText=lang=>pick(lang,{fr:"Aucun manuel constructeur ni procédure (SOP) n'est disponible pour cet équipement dans SOPHAL GMAO : aucune référence de manuel n'est citée.",en:"No OEM manual or SOP is available for this equipment in SOPHAL GMAO: no manual reference is cited.",ar:"لا يوجد دليل الصانع ولا إجراءات (SOP) لهذه المعدة في SOPHAL GMAO: لا يُذكر أي مرجع.",dl:"Ma kayench manuel constructeur wla SOP l had la machine f SOPHAL GMAO : ma nzidou hatta référence."});
 export function buildEvidence(data,index,{text,memory={},today,lang="fr",limit=8,machine}){
   const eq=machine&&data.machines.has(machine)?{statut:"choisi",machine,machines:[machine],candidats:[]}:resolveEquipment(text,data,memory);
   const searchText=[text,...(eq.machine&&eq.machine===memory.machine?(memory.symptomes||[]):[])].join(" ");
@@ -333,7 +334,7 @@ export function buildEvidence(data,index,{text,memory={},today,lang="fr",limit=8
   else if(!eq.machine&&!["plusieurs","ambigu"].includes(eq.statut))missing.push(pick(lang,{fr:"Équipement exact (TAG) non identifié.",en:"Exact equipment (TAG) not identified.",ar:"لم يتم تحديد المعدة بدقة (TAG).",dl:"L'équipement exact (TAG) ma t3arefch."}));
   if(!ev.query.components.length&&!ev.query.symptoms.length)missing.push(pick(lang,{fr:"Composant ou symptôme précis non décrit.",en:"No precise component or symptom described.",ar:"لم يتم وصف المكوّن أو العَرَض بدقة.",dl:"Ma 9oltch le composant wla le symptôme exact."}));
   if(!/\b(alarm|alarme|defaut|code|erreur|error|e\d{1,4})\b/.test(norm(text))&&!(memory.alarmes||[]).length)missing.push(pick(lang,{fr:"Code ou message d'alarme non indiqué.",en:"Alarm code or message not given.",ar:"لم يُذكر رمز أو رسالة الإنذار.",dl:"Ma 9oltch le code d'alarme."}));
-  missing.push(pick(lang,{fr:"Aucun manuel constructeur ni procédure (SOP) n'est disponible dans SOPHAL GMAO : aucune référence de manuel n'est citée.",en:"No OEM manual or SOP is available in SOPHAL GMAO: no manual reference is cited.",ar:"لا يوجد دليل الصانع ولا إجراءات (SOP) في Engineering: لا يُذكر أي مرجع.",dl:"Ma kayench manuel constructeur wla SOP f Engineering : ma nzidou hatta référence."}));
+  missing.push(noManualText(lang));
   return {contournement:isBypass(text),equipement:eq,query:ev.query,meme_equipement:ev.meme_equipement,autres_equipements:ev.autres_equipements,recents:ev.recents,
     pertinents:ev.pertinents,pertinentsAutres:ev.pertinentsAutres,total_equipement:ev.total_equipement,
     niveau_preuve:level,plafond_confiance:cap,faits:facts,contradictions,hypotheses,manquantes:missing};
@@ -352,11 +353,15 @@ export function validateAnswer(answer,ctx){
   const lang=ctx.lang||"fr";
   const valid=ctx.validKeys;const tagOk=t=>ctx.knownTags.has(t);
   const allowedTags=new Set([...(ctx.targets||[]),...(ctx.sourceTags||[])]);
+  const docPages=ctx.docPages||new Set();
   const allowedNums=new Set([...(ctx.numbers||[])].map(Number));
   const checkSentence=(s,{numbers=true}={})=>{
     for(const m of s.matchAll(/\b(?:WO|OT)[\s#:°-]*(\d{3,7})\b/gi))if(!valid.has("WO-"+m[1]))return "référence WO non vérifiée ("+m[0]+")";
+    for(const m of s.matchAll(/\bDOC-\d+(?:-p\d+)?\b/gi))if(!valid.has(m[0].replace(/^doc/i,"DOC").replace(/-P/,"-p")))return "page de manuel non vérifiée ("+m[0]+")";
+    for(const m of s.matchAll(/\bpages?\s*(?:n°\s*)?(\d{1,4})\b/gi))if(!docPages.has(Number(m[1])))return "page de manuel non vérifiée ("+m[0]+")";
+    if(!docPages.size&&/\b(selon|d.apr[eè]s|according to|as per)\b[^.]{0,40}\b(manuel|manual)\b/i.test(s))return "manuel cité sans source";
     for(const m of s.matchAll(/\b(?:KB|CALC)-\d+\b/g))if(!valid.has(m[0]))return "référence non vérifiée ("+m[0]+")";
-    for(const m of s.matchAll(/\b([A-Z]{2,4})\s?-\s?(\d{3,4})\b/g)){if(/^(WO|OT|KB|CALC|PM|DIAG|DEM)$/.test(m[1]))continue;const tag=m[1]+"-"+m[2];if(!tagOk(tag))return "équipement inconnu ("+tag+")";if(allowedTags.size&&!allowedTags.has(tag))return "équipement non concerné ("+tag+")";}
+    for(const m of s.matchAll(/\b([A-Z]{2,4})\s?-\s?(\d{3,4})\b/g)){if(/^(WO|OT|KB|CALC|DOC|PM|DIAG|DEM)$/.test(m[1]))continue;const tag=m[1]+"-"+m[2];if(!tagOk(tag))return "équipement inconnu ("+tag+")";if(allowedTags.size&&!allowedTags.has(tag))return "équipement non concerné ("+tag+")";}
     if(isBypass(s))return "consigne de contournement de sécurité";
     if(numbers)for(const m of s.matchAll(COUNT_RE)){const n=Number(m[1]);if(n>1&&!allowedNums.has(n))return "nombre non vérifié ("+m[0]+")";}
     return null;
@@ -374,12 +379,12 @@ export function validateAnswer(answer,ctx){
   a.causes_possibles=(Array.isArray(a.causes_possibles)?a.causes_possibles:[]).map(h=>{
     const why=checkSentence([h.cause,h.pourquoi,h.verification].join(". "),{numbers:false});if(why){retires++;motifs.push(why);return null;}
     const preuves=(h.preuves||[]).filter(s=>valid.has(s));
-    return {...h,preuves,confiance:preuves.length?capConfidence(h.confiance,ctx.cap):"faible",sans_preuve:!preuves.length};
+    return {...h,preuves,confiance:preuves.length?capConfidence(h.confiance,ctx.cap==="faible"&&preuves.some(s=>s.startsWith("DOC-"))?"moyenne":ctx.cap):"faible",sans_preuve:!preuves.length};
   }).filter(Boolean);
   a.actions_correctives=(Array.isArray(a.actions_correctives)?a.actions_correctives:[]).map(x=>{
     const why=checkSentence(String(x.action||""),{numbers:false});if(why){retires++;motifs.push(why);return null;}
     const sources=(x.sources||[]).filter(s=>valid.has(s));
-    const statut=sources.some(s=>s.startsWith("KB-"))?"connaissance_validee":sources.length?"historique":"suggestion_a_verifier";
+    const statut=sources.some(s=>s.startsWith("KB-"))?"connaissance_validee":sources.some(s=>s.startsWith("WO-")||s.startsWith("CALC-"))?"historique":sources.length?"manuel":"suggestion_a_verifier";
     return {...x,sources,statut};
   }).filter(Boolean);
   a.verifications=(Array.isArray(a.verifications)?a.verifications:[]).filter(v=>{const why=checkSentence([v.etape,v.attendu].join(". "),{numbers:false});if(why){retires++;motifs.push(why);return false;}return true;});
@@ -454,11 +459,12 @@ export function validationContext(data,ev,{kb=[],lang="fr",safety}){
   for(const c of ev.contradictions)for(const k of c.sources)keys.add(k);
   for(const f of ev.faits){keys.add(f.cle);for(const k of f.sources)keys.add(k);}
   for(const k of kb)keys.add(k.cle);
+  for(const d of ev.manuels||[])keys.add(d.cle);
   const nums=new Set([ev.pertinents.length,ev.pertinentsAutres.length,ev.total_equipement,ev.meme_equipement.length,ev.autres_equipements.length,
     ...ev.faits.map(f=>f.valeur).filter(Number.isFinite),...ev.equipement.candidats.map(c=>c.pannes)]);
   const sourceTags=new Set([...ev.meme_equipement,...ev.autres_equipements].map(s=>s.machine));
   for(const c of ev.equipement.candidats)sourceTags.add(c.tag);
   const m=ev.equipement.machine?data.machines.get(ev.equipement.machine):null;
-  return {validKeys:keys,knownTags:new Set(data.machines.keys()),targets:ev.equipement.machines,sourceTags,numbers:nums,cap:ev.plafond_confiance,level:ev.niveau_preuve,
+  return {validKeys:keys,knownTags:new Set(data.machines.keys()),targets:ev.equipement.machines,sourceTags,numbers:nums,docPages:new Set((ev.manuels||[]).map(d=>d.page)),cap:ev.plafond_confiance,level:ev.niveau_preuve,
     contradictions:ev.contradictions,manquantes:ev.manquantes,lang,safety,equipementLabel:m?`${m.tag} · ${m.designation} · ${m.unite}`:ev.equipement.machines.join(", ")};
 }
