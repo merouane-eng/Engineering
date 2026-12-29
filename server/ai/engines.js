@@ -6,6 +6,7 @@ import {isClosedPanne} from "../../client/src/panneStatus.js";
 import {localisationSite} from "../../client/src/locationModel.js";
 import {analysePanne,conceptLabel,CONCEPT_BY_ID,jaccard,keywords,conceptsOf,norm} from "./text.js";
 import {KNOWLEDGE,GENERIC} from "./knowledge.js";
+import {localized} from "./knowledgeEn.js";
 
 const DAY=86400000;
 export const iso=v=>String(v||"").slice(0,10);
@@ -26,7 +27,7 @@ const isPMCancelled=p=>["annulee","annule"].includes(normStatus(p.statut));
 /** Prépare les données brutes (une seule fois par chargement). */
 export function prepare(raw){
   const machines=new Map();
-  for(const m of raw.machines||[])if(m.tag)machines.set(m.tag,{tag:m.tag,designation:m.designation||"",unite:m.unite||"",site:m.site||localisationSite(m.unite)||"",
+  for(const m of raw.machines||[])if(m.tag)machines.set(m.tag,{tag:m.tag,designation:m.designation||"",unite:m.unite||"",site:m.site||localisationSite(m.unite)||"",marque:m.marque||"",modele:m.modele||"",
     date_mise_service:m.date_mise_service||"",actif:m.actif});
   const critical=new Set((raw.critical||[]).map(r=>r.machine_tag).filter(Boolean));
   const pannes=(raw.pannes||[]).filter(p=>validDate(iso(p.date_panne))).map(p=>{
@@ -154,7 +155,7 @@ export function rootCause(data,items,opts={}){
   const pareto=(rows)=>{let cum=0;const tot=rows.reduce((a,[,v])=>a+v,0)||1;return rows.map(([k,v])=>{cum+=v;return {id:k,label:conceptLabel(k,lang),n:v,pct:round(v/tot*100),cumul:round(cum/tot*100)};});};
   const hyps=[];
   for(const [cid,cn] of comps){
-    for(const h of KNOWLEDGE[cid]||[]){
+    for(const [rang,brut] of (KNOWLEDGE[cid]||[]).entries()){const h=localized(cid,rang,brut,lang);
       const support=cn/n;
       const boostHits=h.boost.map(b=>({b,f:frac(b)})).filter(x=>x.f>0);
       const boost=Math.min(35,boostHits.reduce((a,x)=>a+x.f*20,0));
@@ -162,6 +163,9 @@ export function rootCause(data,items,opts={}){
       const reglages=frac("a_reglage");
       if(h.m6==="Méthode"&&reglages>=0.4)score+=8; // réglages répétés : la méthode est en cause
       if(h.m6==="Machine"&&frac("casse_usure")>=0.3)score+=6;
+      // Symptômes décrits par le technicien : la cause qui les explique passe devant.
+      if(opts.asked?.includes(cid))score+=25;// organe nommé dans la question
+      if(opts.symptoms)score+=12*h.boost.filter(b=>opts.symptoms.includes(b)).length;
       const evidence=items.filter(p=>p.a.components.includes(cid)&&(h.boost.length===0||h.boost.some(b=>p.a.components.includes(b)||p.a.symptoms.includes(b)||p.a.actions.includes(b)))).slice(-8);
       hyps.push({composant:cid,composantLabel:conceptLabel(cid,lang),cause:h.cause,m6:h.m6,explication:h.explication,verifications:h.verifier,confirmation:h.confirmer,
         score:round(Math.min(100,score),0),indices:boostHits.map(x=>({id:x.b,label:conceptLabel(x.b,lang),pct:round(x.f*100,0)})),
@@ -169,7 +173,7 @@ export function rootCause(data,items,opts={}){
     }
   }
   if(!hyps.length||items.every(p=>!p.a.components.length)){
-    for(const h of GENERIC){const boost=h.boost.reduce((a,b)=>a+frac(b)*30,0);
+    for(const [rang,brut] of GENERIC.entries()){const h=localized("generique",rang,brut,lang);const boost=h.boost.reduce((a,b)=>a+frac(b)*30,0);
       hyps.push({composant:null,composantLabel:"—",cause:h.cause,m6:h.m6,explication:h.explication,verifications:h.verifier,confirmation:h.confirmer,score:round(Math.min(60,15+boost),0),
         indices:h.boost.filter(b=>frac(b)>0).map(b=>({id:b,label:conceptLabel(b,lang),pct:round(frac(b)*100,0)})),support:null,sources:items.slice(-6).map(p=>({id:p.id,wo:p.wo,date:p.date,probleme:p.probleme.slice(0,160)})),actions:h.actions});}
   }

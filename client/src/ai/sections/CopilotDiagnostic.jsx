@@ -3,6 +3,7 @@
 import React, {useEffect, useState} from "react";
 import {Stethoscope, Plus, ArrowLeft, ArrowRight, Printer, ShieldAlert, ListChecks, ClipboardCheck, FileText, Brain, HelpCircle, ExternalLink, Loader2, CheckCircle2, AlertTriangle, History, RotateCcw, Ban, UserCheck, Save, BookOpen} from "lucide-react";
 import {useT, useAi, Card, Kpi, Confidence, Loading, ErrorBox, Empty, SourceModal, fmtDate, qs, ManualPages, sourceOf, isDoc, docLabel} from "../aiShared.jsx";
+import {ActionPlan, Findings} from "../CopilotAnswer.jsx";
 import {printInterventionReport} from "../aiPrint.js";
 
 const STEPS=[["analyse","Analyse",Brain],["checklist","Checklist",ListChecks],["verification","Vérification",ClipboardCheck],["rapport","Rapport",FileText]];
@@ -10,9 +11,9 @@ const ITEM_STATUS=[["Non commencé","muted"],["Fait","ok"],["Échec","crit"],["N
 const RESULTS=[["Réussie","ok"],["Partiellement réussie","warn"],["Échec","crit"],["En attente de vérification","ai"]];
 const STATUS_TONE={"En cours":"ai","À vérifier":"warn","Vérifié":"ok","Clôturé":"ok","Abandonné":"muted"};
 
-function NewDiagnostic({onCreated,onCancel}){
+function NewDiagnostic({onCreated,onCancel,initial}){
   const t=useT();const {api}=useAi();
-  const [machines,setMachines]=useState(null);const [f,setF]=useState({machine_tag:"",panne_id:"",probleme:"",symptomes:"",alarmes:""});
+  const [machines,setMachines]=useState(null);const [f,setF]=useState({machine_tag:initial?.machine||"",panne_id:"",probleme:initial?.probleme||"",symptomes:"",alarmes:""});
   const [busy,setBusy]=useState(false);const [error,setError]=useState("");
   useEffect(()=>{api("/api/ai/copilot/machines").then(setMachines).catch(e=>setError(e.message));},[]);
   const set=(k,v)=>setF(x=>({...x,[k]:v}));
@@ -59,7 +60,7 @@ function AnalyseStep({d,readOnly,run,onSource}){
   const shown=showPrev&&prev?prev:a;
   const submit=()=>run("/continuer",{observations:Object.entries(answers).map(([question,reponse])=>({question,reponse})),texte:free},()=>{setAnswers({});setFree("");});
   return <div className="cop-step">
-    {shown.mode&&shown.mode!=="ia"&&<div className="aimi-banner muted"><AlertTriangle/><span>{shown.erreur_ia?t("IA indisponible : ","AI unavailable: ")+shown.erreur_ia:t("Moteur IA non configuré : hypothèses issues de l'historique et de la base de connaissances SOPHAL GMAO.","AI engine not configured: hypotheses from SOPHAL GMAO history and knowledge base.")}</span></div>}
+    {shown.mode&&shown.mode!=="ia"&&<div className="aimi-banner muted"><AlertTriangle/><span>{shown.erreur_ia?t("IA indisponible : ","AI unavailable: ")+shown.erreur_ia:t("Moteur IA non configuré : analyse faite avec les work orders et les manuels.","AI engine not configured: analysis built from work orders and manuals.")}</span></div>}
     {prev&&<div className="cop-versions"><History/><span>{t("Version","Version")} {(d.etat?.versions||[]).length} · {fmtDate(a.genere_le)}</span><button type="button" className="aimi-btn xs" onClick={()=>setShowPrev(v=>!v)}>{showPrev?t("Voir l'analyse actuelle","Show current analysis"):t("Voir l'analyse précédente","Show previous analysis")}</button></div>}
     {shown.resume&&<p className="aimi-lead" dir="auto">{shown.resume}</p>}
     {shown.donnees_insuffisantes&&<div className="aimi-banner muted"><AlertTriangle/>{t("Données insuffisantes : complétez avec vos observations.","Insufficient data: add your observations.")}</div>}
@@ -71,9 +72,10 @@ function AnalyseStep({d,readOnly,run,onSource}){
       {h.observation_attendue&&<p className="aimi-note" dir="auto">{t("Observation qui confirme / infirme","Observation confirming / rejecting")} : {h.observation_attendue}</p>}
       {h.preuves?.length>0&&<span className="aimi-srcs">{h.preuves.map(k=><button type="button" key={k} className={"aimi-src"+(k.startsWith("KB-")?" kb":"")} onClick={()=>!k.startsWith("KB-")&&onSource(sourceOf(k,shown.manuel))}><ExternalLink/>{isDoc(k)?docLabel(k):k}</button>)}</span>}
     </article>)}</div>
-    {(shown.solutions||[]).length>0&&<Card title={t("Solutions proposées","Proposed solutions")} icon={ListChecks} sub={t("D'abord ce qui a réussi dans les work orders, puis le manuel technique","First what worked in the work orders, then the technical manual")}><ol className="cop-ol">{shown.solutions.map((x,i)=><li key={i} dir="auto">{x.action} {x.sources?.length?<span className="aimi-srcs">{x.sources.map(k=><button type="button" key={k} className="aimi-src" disabled={!/^(WO|DOC)-/.test(k)} onClick={()=>onSource(sourceOf(k,shown.manuel))}><ExternalLink/>{isDoc(k)?docLabel(k):k}</button>)}</span>:<small className="cop-tag">{t("Suggestion à vérifier","Suggestion to verify")}</small>}</li>)}</ol></Card>}
+    {shown.plan&&<div className="cop-answer plan-host"><Findings rows={shown.plan.constats} pages={shown.manuel} onSource={onSource}/><ActionPlan key={shown.genere_le} plan={shown.plan} pages={shown.manuel} onSource={onSource}/></div>}
+    {!shown.plan&&(shown.solutions||[]).length>0&&<Card title={t("Solutions proposées","Proposed solutions")} icon={ListChecks} sub={t("D'abord ce qui a réussi dans les work orders, puis le manuel technique","First what worked in the work orders, then the technical manual")}><ol className="cop-ol">{shown.solutions.map((x,i)=><li key={i} dir="auto">{x.action} {x.sources?.length?<span className="aimi-srcs">{x.sources.map(k=><button type="button" key={k} className="aimi-src" disabled={!/^(WO|DOC)-/.test(k)} onClick={()=>onSource(sourceOf(k,shown.manuel))}><ExternalLink/>{isDoc(k)?docLabel(k):k}</button>)}</span>:<small className="cop-tag">{t("Suggestion à vérifier","Suggestion to verify")}</small>}</li>)}</ol></Card>}
     {(shown.manuel||[]).length>0&&<Card title={t("Dans le manuel technique","In the technical manual")} icon={BookOpen}><ManualPages pages={shown.manuel} onSource={onSource}/></Card>}
-    {(shown.verifications||[]).length>0&&<Card title={t("Vérifications dans l'ordre","Checks in order")} icon={ListChecks} span={12}><ol className="cop-ol">{shown.verifications.map((v,i)=><li key={i} dir="auto">{v.etape}{v.attendu&&<small className="aimi-note"> → {v.attendu}</small>}</li>)}</ol></Card>}
+    {!shown.plan&&(shown.verifications||[]).length>0&&<Card title={t("Vérifications dans l'ordre","Checks in order")} icon={ListChecks} span={12}><ol className="cop-ol">{shown.verifications.map((v,i)=><li key={i} dir="auto">{v.etape}{v.attendu&&<small className="aimi-note"> → {v.attendu}</small>}</li>)}</ol></Card>}
     {shown.securite&&<div className="cop-safety"><ShieldAlert/><span dir="auto">{shown.securite}</span></div>}
     {(d.etat?.observations||[]).length>0&&<Card title={t("Observations enregistrées","Recorded observations")} icon={History}><ul className="cop-obs">{d.etat.observations.map((o,i)=><li key={i}><small>{fmtDate(o.date)} · {o.par}</small>{o.question&&<i dir="auto">{o.question}</i>}<span dir="auto">{o.reponse}</span></li>)}</ul></Card>}
     {!readOnly&&!showPrev&&<Card title={t("Enregistrer une observation et continuer","Record an observation and continue")} icon={HelpCircle} sub={t("Répondez aux questions utiles ; le diagnostic est recalculé avec vos observations.","Answer the useful questions; the diagnosis is recomputed with your observations.")}>
@@ -195,7 +197,7 @@ function DiagnosticDetail({id,onBack,lead}){
 export default function CopilotDiagnostic({access,focus}){
   const t=useT();const {api}=useAi();
   const [list,setList]=useState(null);const [stats,setStats]=useState(null);const [error,setError]=useState("");
-  const [view,setView]=useState(focus?.diagnostic?{id:focus.diagnostic}:null);// null | "new" | {id}
+  const [view,setView]=useState(focus?.diagnostic?{id:focus.diagnostic}:focus?.nouveau?"new":null);// null | "new" | {id}
   const load=()=>{api("/api/ai/copilot/diagnostics").then(setList).catch(e=>setError(e.message));api("/api/ai/copilot/stats").then(setStats).catch(()=>{});};
   useEffect(()=>{if(!view)load();},[view]);
   if(view?.id)return <DiagnosticDetail id={view.id} lead={access?.lead} onBack={()=>setView(null)}/>;
@@ -212,7 +214,7 @@ export default function CopilotDiagnostic({access,focus}){
       <Kpi label={t("À vérifier","To verify")} value={s.a_verifier} tone={s.a_verifier?"warn":""} icon={ClipboardCheck}/>
       <Kpi label={t("Rapports générés","Reports generated")} value={s.rapports} icon={FileText}/>
     </div>}
-    {view==="new"&&<NewDiagnostic onCancel={()=>setView(null)} onCreated={d=>setView({id:d.id})}/>}
+    {view==="new"&&<NewDiagnostic initial={focus} onCancel={()=>setView(null)} onCreated={d=>setView({id:d.id})}/>}
     {error&&<ErrorBox error={error} onRetry={load}/>}
     {!list?(!error&&<Loading/>):<>
       {list.a_valider?.length>0&&<Card title={t("À valider (superviseur)","To validate (supervisor)")} icon={UserCheck} sub={t("Interventions validées par le technicien dans votre périmètre","Interventions validated by the technician in your scope")}><Table rows={list.a_valider}/></Card>}

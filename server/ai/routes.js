@@ -65,7 +65,7 @@ export function registerAiRoutes(app,{requireAuth,supabaseRequest,supabaseReadAl
     loading=(async()=>{
       const [pannes,machines,operating,pm,pmReal,parts,critical]=await Promise.all([
         supabaseReadAll("pannes","?select=id,wo,date_panne,heure_panne,unite,machine,probleme,area,service,technicien,downtime,statut,commentaire,pieces_consommees&order=id.asc"),
-        supabaseReadAll("machines","?select=id,tag,designation,unite,site,date_mise_service,actif&order=id.asc"),
+        supabaseReadAll("machines","?select=id,tag,designation,marque,modele,unite,site,date_mise_service,actif&order=id.asc"),
         supabaseReadAll("operating_time","?select=id,machine,date_jour,heures_planifiees,heures_marche,heures_arret&order=id.asc"),
         supabaseReadAll("pm_programmees","?select=id,machine_tag,unite,frequence,tolerance_jours,date_prevue,statut&order=id.asc"),
         supabaseReadAll("pm_realisees","?select=id,id_pm_prog,machine_tag,unite,date_prevue,date_debut,date_fin,downtime,technicien,commentaire&order=id.asc"),
@@ -82,10 +82,13 @@ export function registerAiRoutes(app,{requireAuth,supabaseRequest,supabaseReadAl
     return loading;
   }
 
+  // La clé est chiffrée avec le secret du site : la version test ne peut pas lire celle de la production.
+  // Chaque site garde donc sa propre clé, et enregistrer sur le test n'écrase jamais celle de la production.
+  const KEY=process.env.VERCEL_ENV==="preview"?"cle_api_test":"cle_api";
   async function readConfig(){
-    const rows=await supabaseRequest("ai_parametres",{query:"?select=cle,valeur,modifie_par,modifie_le&cle=in.(config,cle_api)"});
+    const rows=await supabaseRequest("ai_parametres",{query:"?select=cle,valeur,modifie_par,modifie_le&cle=in.(config,"+KEY+")"});
     const byKey=Object.fromEntries(rows.map(r=>[r.cle,r]));
-    return {config:mergeConfig(byKey.config?.valeur),storedKey:byKey.cle_api?.valeur||null,meta:byKey};
+    return {config:mergeConfig(byKey.config?.valeur),storedKey:byKey[KEY]?.valeur||null,meta:byKey};
   }
   async function writeParam(cle,valeur,user){
     await supabaseRequest("ai_parametres",{method:"POST",query:"?on_conflict=cle",prefer:"resolution=merge-duplicates,return=minimal",body:{cle,valeur,modifie_par:author(user),modifie_le:new Date().toISOString()}});
@@ -417,7 +420,7 @@ export function registerAiRoutes(app,{requireAuth,supabaseRequest,supabaseReadAl
   app.get("/api/ai/parametres",...base,async(req,res)=>{
     try{const {config,storedKey,meta}=await readConfig();const creds=resolveCredentials(config,storedKey);
       res.json({config,fournisseurs:Object.entries(PROVIDERS).map(([id,p])=>({id,label:p.label,modeleParDefaut:p.defaultModel,modeles:p.models})),prixParDefaut:DEFAULT_PRICES,
-        cle:{presente:Boolean(creds.key),source:creds.source||null,apercu:creds.source==="parametres"?storedKey?.apercu||"":creds.source==="environnement"?"variable d'environnement":"",fournisseur:storedKey?.fournisseur||null,modifieePar:meta.cle_api?.modifie_par||null,modifieeLe:meta.cle_api?.modifie_le||null},
+        cle:{presente:Boolean(creds.key),source:creds.source||null,apercu:creds.source==="parametres"?storedKey?.apercu||"":creds.source==="environnement"?"variable d'environnement":"",fournisseur:storedKey?.fournisseur||null,modifieePar:meta[KEY]?.modifie_par||null,modifieeLe:meta[KEY]?.modifie_le||null},
         moteur:{configure:creds.configured,fournisseur:creds.provider||null,modele:creds.model||null},modifiePar:meta.config?.modifie_par||null,modifieLe:meta.config?.modifie_le||null});
     }catch(e){res.status(502).json({error:aiErrorMessage(e)});}
   });
@@ -430,12 +433,12 @@ export function registerAiRoutes(app,{requireAuth,supabaseRequest,supabaseReadAl
     try{const fournisseur=req.body?.fournisseur,cle=String(req.body?.cle||"").trim();
       if(!PROVIDERS[fournisseur])return res.status(400).json({error:"Fournisseur invalide."});
       if(cle.length<20||cle.length>300||/\s/.test(cle))return res.status(400).json({error:"Clé API invalide."});
-      await writeParam("cle_api",{fournisseur,chiffre:encryptKey(cle),apercu:maskKey(cle)},req.user);
+      await writeParam(KEY,{fournisseur,chiffre:encryptKey(cle),apercu:maskKey(cle)},req.user);
       journal(req.user,"cle_api_enregistree",fournisseur);res.json({ok:true,apercu:maskKey(cle)});
     }catch(e){res.status(502).json({error:aiErrorMessage(e)});}
   });
   app.post("/api/ai/parametres/cle/supprimer",...base,async(req,res)=>{
-    try{await writeParam("cle_api",{},req.user);journal(req.user,"cle_api_supprimee","");res.json({ok:true});}catch(e){res.status(502).json({error:aiErrorMessage(e)});}
+    try{await writeParam(KEY,{},req.user);journal(req.user,"cle_api_supprimee","");res.json({ok:true});}catch(e){res.status(502).json({error:aiErrorMessage(e)});}
   });
   app.post("/api/ai/parametres/test",...base,async(req,res)=>{
     try{const {config,storedKey}=await readConfig();const creds=resolveCredentials(config,storedKey);

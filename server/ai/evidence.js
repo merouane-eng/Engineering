@@ -6,6 +6,9 @@
 // Rien n'est inventé : chaque fait renvoie à des WO réels ou à un calcul sur ces WO.
 import {norm,keywords,conceptsOf,CONCEPT_BY_ID,GENERIC_COMPONENTS,conceptLabel} from "./text.js";
 import {search,rootCause} from "./engines.js";
+import {KNOWLEDGE} from "./knowledge.js";
+import {localized} from "./knowledgeEn.js";
+import {buildPlan,headline,symptomChoices,frequentFailures} from "./plan.js";
 
 const DAY=86400000;
 const tt=d=>Date.parse(String(d).slice(0,10)+"T12:00:00Z");
@@ -86,6 +89,20 @@ function unitsIn(raw,data){
     const v=[u,u.replace("-","/"),u.replace("-"," "),u.replace(/-/,"")];if(v.some(x=>n.includes(" "+norm(x)+" ")))out.push(u);}
   return out;
 }
+// Marque et modèle de la fiche machine : « videojet », « GA11 », « MB25 »…
+const BRAND_STOP=new Set("machine machines china chine germany france italy italie india inde pharma pharmaceutical equipment equipement company group industrie industries technology technologies international systems systeme none inconnu unknown".split(" "));
+export function brandWords(m){
+  const brand=norm(m?.marque).split(/[ /.-]+/).filter(w=>w.length>=4&&!/\d/.test(w)&&!BRAND_STOP.has(w));
+  const model=norm(m?.modele).split(/[ /]+/).filter(w=>w.length>=3&&/\d/.test(w)&&w!=="n/a");
+  return {brand,model};
+}
+/** Machines dont la marque ou le modèle est écrit dans la question (modèle exact d'abord). */
+function byBrand(raw,data){
+  const words=new Set(norm(raw).split(/[ /.-]+/)),n=" "+norm(raw)+" ";
+  const list=[...data.machines.values()].map(m=>{const {brand,model}=brandWords(m);
+    return {tag:m.tag,b:brand.some(w=>words.has(w)),m:model.some(w=>n.includes(" "+w+" ")&&(/[a-z]/.test(w)||brand.some(x=>words.has(x))))};}).filter(x=>x.b||x.m);
+  const exact=list.filter(x=>x.m);return {tags:(exact.length?exact:list).map(x=>x.tag),exact:exact.length>0};
+}
 const cand=(data,tag,counts)=>{const m=data.machines.get(tag);return {tag,designation:m?.designation||"",unite:m?.unite||"",pannes:counts?.get(tag)||0};};
 
 /**
@@ -131,7 +148,13 @@ export function resolveEquipment(text,data,memory={}){
   // TAG écrit mais inconnu (ou hors du périmètre du compte) : on le dit, on ne le remplace pas par une autre machine.
   const unknown=[...String(raw).matchAll(/\b([A-Za-z]{2,4})\s?-\s?(\d{2,4})\b/g)].map(m=>m[1].toUpperCase()+"-"+m[2]).filter(t=>!/^(WO|OT|PM|KB|DIAG|DEM|U\d)$/.test(t.split("-")[0]));
   if(unknown.length)return {statut:"tag_inconnu",machine:null,machines:[],candidats:[],inconnus:[...new Set(unknown)]};
-  if(memory.machine&&data.machines.has(memory.machine))return {statut:"memoire",machine:memory.machine,machines:[memory.machine],candidats:[]};
+  const br=byBrand(raw,data);const mem=memory.machine&&data.machines.has(memory.machine);
+  if(br.tags.length&&br.tags.length<=12&&!(mem&&(br.tags.includes(memory.machine)||!br.exact))){
+    let tags=br.tags;if(units.length){const u=tags.filter(t=>units.includes(data.machines.get(t).unite));if(u.length)tags=u;}
+    if(tags.length===1)return {statut:"marque",machine:tags[0],machines:tags,candidats:[]};
+    return {statut:"ambigu",machine:null,machines:[],candidats:tags.map(t=>cand(data,t,counts)).sort((a,b)=>b.pannes-a.pannes||a.tag.localeCompare(b.tag)),total_candidats:tags.length};
+  }
+  if(mem)return {statut:"memoire",machine:memory.machine,machines:[memory.machine],candidats:[]};
   return {statut:"aucun",machine:null,machines:[],candidats:[]};
 }
 
@@ -185,7 +208,7 @@ function focus(list){for(const t of [3,2]){const l=list.filter(x=>x.rel>=t);if(l
 /** Texte de la question sans le nom de l'équipement (« détecteur de métaux » n'est pas un capteur en panne). */
 export function withoutEquipmentWords(text,data,machines){
   if(!machines?.length)return String(text||"");
-  const drop=new Set();for(const t of machines){const m=data.machines.get(t);if(m)for(const w of designationParts(m.designation).fam)drop.add(w);}
+  const drop=new Set();for(const t of machines){const m=data.machines.get(t);if(m){for(const w of designationParts(m.designation).fam)drop.add(w);const b=brandWords(m);for(const w of [...b.brand,...b.model])drop.add(w);}}
   return canon(String(text||"").replace(/(?<![a-z0-9])[a-z]{3}\s*[-_ ]?\s*\d{1,4}(?![0-9])/gi," ")).split(" ").filter(w=>!drop.has(w)&&!(w.length>=6&&[...drop].some(d=>d.length>=6&&w.startsWith(d.slice(0,6))))).join(" ");
 }
 
@@ -205,8 +228,16 @@ export function retrieveEvidence(data,index,{text,machines=[],today,limit=8}){
   const families=new Set([...targets].map(prefixOf));
   const res=search(index,text,{type:"WO"},{limit:200}).resultats.filter(r=>!targets.has(r.machine));
   const topO=res[0]?.score||0;const others=[];
+  // Même appareil monté ailleurs : même marque, ou machine dont un WO cite cette marque (« videojet » sur la ligne tubes).
+  // Ses pannes valent mieux que celles d'un autre type d'appareil qui partage seulement un mot.
+  const brands=[...new Set([...targets].flatMap(t=>brandWords(data.machines.get(t)).brand))];const related=new Set();
+  if(brands.length){for(const m of data.machines.values())if(!targets.has(m.tag)&&[...targets].some(t=>prefixOf(t)===prefixOf(m.tag))&&brandWords(m).brand.some(w=>brands.includes(w)))related.add(m.tag);
+    for(const p of data.pannes)if(!targets.has(p.machine)&&!related.has(p.machine)){const n=norm(p.probleme+" "+p.commentaire);if(brands.some(b=>n.includes(b)))related.add(p.machine);}}
+  const near=new Map();const wanted=[...q.specific,...(q.specific.length?[]:q.symptoms)];
+  if(related.size&&wanted.length)for(const p of data.pannes)if(related.has(p.machine)&&wanted.some(c=>p.a.category===c||problemConcepts(p).includes(c))){
+    const cite=brands.some(b=>norm(p.probleme+" "+p.commentaire).includes(b));near.set(p.id,{p,rel:3,score:(topO||5)*(cite?2:1.6),matched:q.specific.map(c=>lbl(c))});}
   for(const r of res){
-    const p=byId.get(r.id);if(!p)continue;
+    const p=byId.get(r.id);if(!p||near.has(p.id))continue;
     if(r.score<Math.max(2,0.35*topO))continue;
     // Autre équipement : il faut partager un composant précis (pas seulement « alarme », « casse » ou de la visserie).
     const shared=q.specific.filter(c=>p.a.category===c||problemConcepts(p).includes(c));
@@ -215,7 +246,8 @@ export function retrieveEvidence(data,index,{text,machines=[],today,limit=8}){
     const fam=families.has(prefixOf(p.machine));
     others.push({p,rel:shared.length?(namesPart(p,q)?3:2):1,score:r.score*(fam?1.5:1),matched:r.correspondances});
   }
-  others.sort((a,b)=>b.score-a.score);
+  if(near.size>=2)others.length=0;others.push(...near.values());
+  others.sort((a,b)=>b.score-a.score||(a.p.date<b.p.date?1:-1));
   const recent=[...targets].flatMap(m=>data.pannes.filter(p=>p.machine===m)).sort((a,b)=>a.date<b.date?1:-1).slice(0,3);
   return {query:q,
     meme_equipement:sameAll.slice(0,limit).map(x=>enrich(data,x.p,{today,...x})),
@@ -304,23 +336,32 @@ export function detectContradictions(data,items,{lang="fr"}={}){
 }
 
 // ------------------------------------------------------------------ 5. hypothèses limitées aux pannes pertinentes
-export function relevantHypotheses(data,items,{query,cap,lang="fr"}){
-  if(items.length<2)return [];
-  const rc=rootCause(data,items,{lang:lang==="en"?"en":"fr"});
-  let hyps=rc.hypotheses||[];
-  if(query?.specific?.length){const keep=hyps.filter(h=>!h.composant||query.specific.includes(h.composant));if(keep.length)hyps=keep;}
+export function relevantHypotheses(data,items,{query,cap,lang="fr",rejetees=[]}){
+  const L=lang==="en"?"en":"fr";
+  // Organe reconnu mais presque pas d'historique : causes de la règle de l'art, annoncées sans preuve et en confiance faible.
+  if(items.length<2)return (query?.components||[]).slice(0,2).flatMap(c=>(KNOWLEDGE[c]||[]).map((h,i)=>({h:localized(c,i,h,L),c,n:h.boost.filter(b=>query.symptoms.includes(b)).length})))
+    .filter(x=>!rejetees.includes(x.h.cause)).sort((a,b)=>b.n-a.n).slice(0,3).map(({h,c})=>({cause:h.cause,composant:c,pourquoi:h.explication,preuves:[],confiance:"faible",verification:h.verifier,observation_attendue:h.confirmer,actions:h.actions,m6:h.m6,origine:"regle_art"}));
+  const rc=rootCause(data,items,{lang:L,symptoms:query?.symptoms,asked:query?.generic});
+  let hyps=(rc.hypotheses||[]).filter(h=>!rejetees.includes(h.cause));
+  if(query?.specific?.length){const keep=hyps.filter(h=>!h.composant||query.components.includes(h.composant));if(keep.length)hyps=keep;}
   return hyps.slice(0,4).map(h=>({cause:h.cause,composant:h.composant,
     pourquoi:h.explication+(h.indices?.length?(lang==="en"?" Indicators: ":" Indices : ")+h.indices.map(i=>i.label+" "+i.pct+" %").join(", ")+".":""),
     preuves:(h.sources||[]).slice(-5).map(s=>"WO-"+(s.wo||s.id)),confiance:capConfidence(h.confiance,cap),
-    verification:h.verifications,observation_attendue:h.confirmation,m6:h.m6,origine:"statistique"}));
+    verification:h.verifications,observation_attendue:h.confirmation,actions:h.actions,m6:h.m6,origine:"statistique"}));
 }
 
 /** Analyse complète avant réponse (aucune IA). */
 export const noManualText=lang=>pick(lang,{fr:"Aucun manuel constructeur ni procédure (SOP) n'est disponible pour cet équipement dans SOPHAL GMAO : aucune référence de manuel n'est citée.",en:"No OEM manual or SOP is available for this equipment in SOPHAL GMAO: no manual reference is cited.",ar:"لا يوجد دليل الصانع ولا إجراءات (SOP) لهذه المعدة في SOPHAL GMAO: لا يُذكر أي مرجع.",dl:"Ma kayench manuel constructeur wla SOP l had la machine f SOPHAL GMAO : ma nzidou hatta référence."});
-export function buildEvidence(data,index,{text,memory={},today,lang="fr",limit=8,machine}){
+export function buildEvidence(data,index,{text,memory={},today,lang="fr",limit=8,machine,suivi=false}){
   const eq=machine&&data.machines.has(machine)?{statut:"choisi",machine,machines:[machine],candidats:[]}:resolveEquipment(text,data,memory);
-  const searchText=[text,...(eq.machine&&eq.machine===memory.machine?(memory.symptomes||[]):[])].join(" ");
-  const ev=retrieveEvidence(data,index,{text:withoutEquipmentWords(searchText,data,eq.machines),machines:eq.machines,today,limit});
+  const keep=eq.machine?eq.machine===memory.machine:suivi;
+  const searchText=[text,...(keep?(memory.symptomes||[]):[])].join(" ");
+  const clean=withoutEquipmentWords(searchText,data,eq.machines);
+  let ev=retrieveEvidence(data,index,{text:clean,machines:eq.machines,today,limit});
+  // La machine est connue mais le défaut n'est pas décrit : on part de ce qu'est la machine, et on demande le défaut.
+  const flou=Boolean(eq.machine)&&!ev.query.components.length&&!ev.query.symptoms.length&&!ev.pertinents.length&&!(memory.alarmes||[]).length;
+  const asked=ev.query;
+  if(flou){const m=data.machines.get(eq.machine);ev=retrieveEvidence(data,index,{text:[m.designation,m.marque].join(" "),machines:eq.machines,today,limit});}
   const nSame=ev.pertinents.length,nOther=ev.pertinentsAutres.length;
   const level=eq.statut==="ambigu"?"insuffisant":evidenceLevel(nSame,nOther,Boolean(eq.machine));
   const cap=eq.machine?confidenceCap(nSame):"faible";
@@ -328,14 +369,15 @@ export function buildEvidence(data,index,{text,memory={},today,lang="fr",limit=8
   const shown=[...ev.pertinents.slice(0,20),...ev.pertinentsAutres.slice(0,6)];
   const contradictions=detectContradictions(data,shown,{lang});
   const hypItems=nSame>=3?ev.pertinents:[...ev.pertinents,...ev.pertinentsAutres.slice(0,10)];
-  const hypotheses=relevantHypotheses(data,hypItems,{query:ev.query,cap,lang});
+  const hypotheses=relevantHypotheses(data,hypItems,{query:ev.query,cap,lang,rejetees:memory.rejetees||[]});
   const missing=[];
   if(eq.statut==="tag_inconnu")missing.push(pick(lang,{fr:`Équipement ${eq.inconnus.join(", ")} introuvable dans votre périmètre : vérifiez le TAG.`,en:`Equipment ${eq.inconnus.join(", ")} not found in your scope: check the TAG.`,ar:`المعدة ${eq.inconnus.join(", ")} غير موجودة في نطاقك: تحقق من TAG.`,dl:`La machine ${eq.inconnus.join(", ")} ma kaynach f le périmètre ta3ek : verifi le TAG.`}));
   else if(!eq.machine&&!["plusieurs","ambigu"].includes(eq.statut))missing.push(pick(lang,{fr:"Équipement exact (TAG) non identifié.",en:"Exact equipment (TAG) not identified.",ar:"لم يتم تحديد المعدة بدقة (TAG).",dl:"L'équipement exact (TAG) ma t3arefch."}));
-  if(!ev.query.components.length&&!ev.query.symptoms.length)missing.push(pick(lang,{fr:"Composant ou symptôme précis non décrit.",en:"No precise component or symptom described.",ar:"لم يتم وصف المكوّن أو العَرَض بدقة.",dl:"Ma 9oltch le composant wla le symptôme exact."}));
+  if(!asked.components.length&&!asked.symptoms.length)missing.push(pick(lang,{fr:"Composant ou symptôme précis non décrit.",en:"No precise component or symptom described.",ar:"لم يتم وصف المكوّن أو العَرَض بدقة.",dl:"Ma 9oltch le composant wla le symptôme exact."}));
   if(!/\b(alarm|alarme|defaut|code|erreur|error|e\d{1,4})\b/.test(norm(text))&&!(memory.alarmes||[]).length)missing.push(pick(lang,{fr:"Code ou message d'alarme non indiqué.",en:"Alarm code or message not given.",ar:"لم يُذكر رمز أو رسالة الإنذار.",dl:"Ma 9oltch le code d'alarme."}));
   missing.push(noManualText(lang));
-  return {contournement:isBypass(text),equipement:eq,query:ev.query,meme_equipement:ev.meme_equipement,autres_equipements:ev.autres_equipements,recents:ev.recents,
+  return {data,today,flou,terme:clean,choix:flou?symptomChoices(data,eq.machine,lang):eq.statut==="ambigu"?eq.candidats.slice(0,8).map(c=>({label:c.tag+" · "+c.designation+" · "+c.unite,texte:c.tag})):[],
+    frequentes:flou?frequentFailures(data,eq.machine,{today,lang}):[],contournement:isBypass(text),equipement:eq,query:ev.query,meme_equipement:ev.meme_equipement,autres_equipements:ev.autres_equipements,recents:ev.recents,
     pertinents:ev.pertinents,pertinentsAutres:ev.pertinentsAutres,total_equipement:ev.total_equipement,
     niveau_preuve:level,plafond_confiance:cap,faits:facts,contradictions,hypotheses,manquantes:missing};
 }
@@ -387,6 +429,16 @@ export function validateAnswer(answer,ctx){
     const statut=sources.some(s=>s.startsWith("KB-"))?"connaissance_validee":sources.some(s=>s.startsWith("WO-")||s.startsWith("CALC-"))?"historique":sources.length?"manuel":"suggestion_a_verifier";
     return {...x,sources,statut};
   }).filter(Boolean);
+  if(a.plan){const p={...a.plan};
+    p.etapes=(Array.isArray(p.etapes)?p.etapes:[]).map(e=>{
+      const why=checkSentence([e.action,e.detail,e.attendu].filter(Boolean).join(". "),{numbers:false});if(why||!String(e.action||"").trim()){if(why){retires++;motifs.push(why);}return null;}
+      const sources=(e.sources||[]).filter(s=>valid.has(s));
+      const statut=sources.some(s=>s.startsWith("KB-"))?"connaissance_validee":sources.some(s=>s.startsWith("WO-"))&&e.type==="reparation"?"historique":sources.some(s=>s.startsWith("DOC-"))?"manuel":"regle_art";
+      return {type:["controle","reparation","essai"].includes(e.type)?e.type:"controle",action:String(e.action).trim(),detail:e.detail||"",attendu:e.attendu||"",sources,statut};}).filter(Boolean).slice(0,9);
+    p.constats=(p.constats||[]).map(({nombres,geste,...c})=>({...c,sources:(c.sources||[]).filter(s=>valid.has(s))}));
+    p.pieces=(p.pieces||[]).map(x=>({...x,sources:(x.sources||[]).filter(s=>valid.has(s))}));
+    for(const k of ["si_echec","prevention"])p[k]=cleanText(p[k],{numbers:false});
+    a.plan=p.etapes.length?p:null;}
   a.verifications=(Array.isArray(a.verifications)?a.verifications:[]).filter(v=>{const why=checkSentence([v.etape,v.attendu].join(". "),{numbers:false});if(why){retires++;motifs.push(why);return false;}return true;});
   for(const k of ["reponse","comprehension","analyse"])a[k]=cleanText(a[k]);
   for(const k of ["informations_manquantes","questions"])a[k]=(Array.isArray(a[k])?a[k]:[]).filter(x=>{const why=checkSentence(String(x),{numbers:false});if(why){retires++;motifs.push(why);return false;}return true;});
@@ -397,7 +449,7 @@ export function validateAnswer(answer,ctx){
   a.niveau_preuve=ctx.level;a.equipement=ctx.equipementLabel||"";
   if(!a.securite||isBypass(a.securite))a.securite=ctx.safety;
   const manq=new Set(a.informations_manquantes);for(const m of ctx.manquantes||[])if(!manq.has(m))a.informations_manquantes.push(m);
-  if(ctx.level==="insuffisant"&&!norm(a.reponse).includes(norm(insufficient(lang)).slice(0,20)))a.reponse=(insufficient(lang)+" "+(a.reponse||"")).trim();
+  if(ctx.level==="insuffisant"&&!ctx.flou&&!norm(a.reponse).includes(norm(insufficient(lang)).slice(0,20)))a.reponse=(insufficient(lang)+" "+(a.reponse||"")).trim();
   if(!a.reponse)a.reponse=ctx.level==="insuffisant"?insufficient(lang):"";
   a.controle={retires,motifs:[...new Set(motifs)].slice(0,8)};
   return a;
@@ -420,10 +472,11 @@ const histLine=(s,lang,other)=>({texte:`${s.date} · ${s.cle}${other?" · "+s.ma
   (s.recidive?.statut==="recidive"?pick(lang,{fr:` (récidive ${s.recidive.jours} j après)`,en:` (recurred ${s.recidive.jours} d later)`,ar:` (تكرر بعد ${s.recidive.jours} يوم)`,dl:` (3awdet ${s.recidive.jours} j men ba3d)`}):""),sources:[s.cle]});
 
 export function deterministicAnswer(ev,{lang="fr",safety,kb=[]}){
+  const plan=ev.data?buildPlan(ev.data,ev,{today:ev.today,lang,kb}):null;
   const eq=ev.equipement;const tag=eq.machine;
   const comp=[...ev.query.components,...ev.query.symptoms].map(c=>lbl(c,lang)).join(", ");
   const compTxt=comp||pick(lang,{fr:"non précisé",en:"not specified",ar:"غير محدد",dl:"machi mhadded"});
-  const comprehension=tag?pick(lang,{fr:`Panne signalée sur ${tag} ; composant / symptôme reconnu : ${compTxt}.`,en:`Failure reported on ${tag}; recognised component / symptom: ${compTxt}.`,ar:`عطل على ${tag}؛ المكوّن / العَرَض: ${compTxt}.`,dl:`Panne 3la ${tag} ; le composant / symptôme : ${compTxt}.`}):
+  const comprehension=ev.flou?pick(lang,{fr:`Problème signalé sur ${tag}, sans défaut précis.`,en:`Problem reported on ${tag}, without a precise fault.`,ar:`مشكلة على ${tag} دون تحديد العطل.`,dl:`Mochkil 3la ${tag}, bla défaut précis.`}):tag?pick(lang,{fr:`Panne signalée sur ${tag} ; composant / symptôme reconnu : ${compTxt}.`,en:`Failure reported on ${tag}; recognised component / symptom: ${compTxt}.`,ar:`عطل على ${tag}؛ المكوّن / العَرَض: ${compTxt}.`,dl:`Panne 3la ${tag} ; le composant / symptôme : ${compTxt}.`}):
     eq.statut==="plusieurs"?pick(lang,{fr:`Question sur ${eq.machines.join(", ")} ; composant / symptôme reconnu : ${compTxt}.`,en:`Question about ${eq.machines.join(", ")}; recognised component / symptom: ${compTxt}.`,ar:`سؤال حول ${eq.machines.join(", ")}؛ المكوّن / العَرَض: ${compTxt}.`,dl:`Su2al 3la ${eq.machines.join(", ")} ; composant / symptôme : ${compTxt}.`}):
     pick(lang,{fr:`Équipement non identifié ; composant / symptôme reconnu : ${compTxt}.`,en:`Equipment not identified; recognised component / symptom: ${compTxt}.`,ar:`لم يتم تحديد المعدة؛ المكوّن / العَرَض: ${compTxt}.`,dl:`L'équipement ma t3arefch ; composant / symptôme : ${compTxt}.`});
   const hist=[...ev.meme_equipement.slice(0,6).map(s=>histLine(s,lang,false)),...ev.autres_equipements.slice(0,3).map(s=>histLine(s,lang,true))];
@@ -442,13 +495,17 @@ export function deterministicAnswer(ev,{lang="fr",safety,kb=[]}){
   for(const s of withAction)acts.push({action:pick(lang,{fr:`Action déjà réalisée (${s.date}) : ${s.action}`,en:`Action already performed (${s.date}): ${s.action}`,ar:`إجراء سبق تنفيذه (${s.date}): ${s.action}`,dl:`Action tdarat (${s.date}) : ${s.action}`}),sources:[s.cle]});
   const questions=[];
   if(!tag&&eq.statut!=="plusieurs")questions.push(pick(lang,{fr:"Quel est le TAG de l'équipement concerné ?",en:"What is the TAG of the equipment concerned?",ar:"ما هو رمز TAG للمعدة؟",dl:"Wach howa le TAG ta3 la machine ?"}));
-  if(!ev.query.components.length&&!ev.query.symptoms.length)questions.push(pick(lang,{fr:"Quel organe est en cause et que constatez-vous exactement (bruit, blocage, alarme, défaut produit) ?",en:"Which part is involved and what exactly do you observe (noise, jam, alarm, product defect)?",ar:"ما هو الجزء المعني وماذا تلاحظ بالضبط (صوت، انسداد، إنذار، عيب في المنتج)؟",dl:"Wachmen partie w wach rak tchouf bdebt (bruit, blocage, alarme, défaut produit) ?"}));
-  const level=ev.niveau_preuve;
-  const reponse=level==="insuffisant"?insufficient(lang)+" "+(ev.total_equipement?pick(lang,{fr:"Aucun cas comparable n'a été trouvé dans l'historique de votre périmètre.",en:"No comparable case was found in the history of your scope.",ar:"لم يتم العثور على حالة مماثلة في سجل نطاقك.",dl:"Ma l9ina hatta cas kima hada f l'historique ta3ek."}):""):
-    level==="partiel"?pick(lang,{fr:"Preuves partielles : voici ce que montre l'historique, sans conclusion ferme.",en:"Partial evidence: here is what the history shows, without a firm conclusion.",ar:"أدلة جزئية: هذا ما يُظهره السجل، دون استنتاج نهائي.",dl:"Preuves partielles : hada wach ybayen l'historique, bla conclusion."}):
-    pick(lang,{fr:"Historique suffisant pour orienter le diagnostic ; les causes restent à confirmer sur la machine.",en:"Enough history to guide the diagnosis; causes still need to be confirmed on the machine.",ar:"السجل كافٍ لتوجيه التشخيص؛ الأسباب تحتاج تأكيدا على الآلة.",dl:"L'historique ykfi bach ywajhek ; les causes lazem tconfirmihom 3la la machine."});
+  if(ev.flou||!ev.query.components.length&&!ev.query.symptoms.length)questions.push(pick(lang,{fr:"Quel organe est en cause et que constatez-vous exactement (bruit, blocage, alarme, défaut produit) ?",en:"Which part is involved and what exactly do you observe (noise, jam, alarm, product defect)?",ar:"ما هو الجزء المعني وماذا تلاحظ بالضبط (صوت، انسداد، إنذار، عيب في المنتج)؟",dl:"Wachmen partie w wach rak tchouf bdebt (bruit, blocage, alarme, défaut produit) ?"}));
+  const level=ev.niveau_preuve;const tete=headline(ev,plan,lang);
+  const m0=tag?ev.data?.machines.get(tag):null;
+  const precis=ev.flou?pick(lang,{fr:`${tag} (${m0.designation}) : dites-moi ce que fait la machine et je vous donne la solution précise.`,en:`${tag} (${m0.designation}): tell me what the machine does and I will give you the precise solution.`,ar:`${tag} (${m0.designation}): أخبرني ماذا تفعل الآلة لأعطيك الحل الدقيق.`,dl:`${tag} (${m0.designation}) : 9olli wach dir la machine w na3tik la solution.`})+(plan?" "+pick(lang,{fr:"En attendant, commencez par les contrôles ci-dessous.",en:"Meanwhile, start with the checks below.",ar:"في انتظار ذلك، ابدأ بالفحوصات أدناه.",dl:"F had lwa9t, bda b les contrôles li lta7t."}):""):"";
+  // Sans machine reconnue, la première chose utile est de la demander, pas de conclure.
+  const sansMachine=!tag&&eq.statut!=="plusieurs"&&level==="insuffisant"?pick(lang,{fr:"De quelle machine s'agit-il ? Donnez son TAG ou sa marque : je chercherai ses pannes et son manuel.",en:"Which machine is it? Give its TAG or brand and I will search its failures and manual.",ar:"ما هي الآلة؟ أعطني رمز TAG أو العلامة لأبحث في أعطالها ودليلها.",dl:"Wachmen machine ? 9olli le TAG wla la marque bach nchouf les pannes w le manuel ta3ha."})+(plan?" "+pick(lang,{fr:"En attendant, voici les contrôles habituels pour ce défaut.",en:"Meanwhile, here are the usual checks for this fault.",ar:"في انتظار ذلك، هذه الفحوصات المعتادة لهذا العطل.",dl:"F had lwa9t, hadou les contrôles habituels."}):""):"";
+  const reponse=sansMachine||(ev.flou?precis:level==="insuffisant"?insufficient(lang)+" "+(ev.total_equipement?pick(lang,{fr:"Aucun cas comparable n'a été trouvé dans l'historique de votre périmètre.",en:"No comparable case was found in the history of your scope.",ar:"لم يتم العثور على حالة مماثلة في سجل نطاقك.",dl:"Ma l9ina hatta cas kima hada f l'historique ta3ek."}):""):
+    level==="partiel"&&tete?tete+" "+pick(lang,{fr:"Peu de cas connus : à confirmer sur la machine.",en:"Few known cases: confirm on the machine.",ar:"حالات قليلة معروفة: يجب التأكد على الآلة.",dl:"Les cas 9lal : lazem tconfirmi 3la la machine."}):level==="partiel"?pick(lang,{fr:"Preuves partielles : voici ce que montre l'historique, sans conclusion ferme.",en:"Partial evidence: here is what the history shows, without a firm conclusion.",ar:"أدلة جزئية: هذا ما يُظهره السجل، دون استنتاج نهائي.",dl:"Preuves partielles : hada wach ybayen l'historique, bla conclusion."}):
+    tete?tete+" "+pick(lang,{fr:"La cause reste à confirmer sur la machine.",en:"The cause still has to be confirmed on the machine.",ar:"يجب تأكيد السبب على الآلة.",dl:"La cause lazem tconfirmiha 3la la machine."}):pick(lang,{fr:"Historique suffisant pour orienter le diagnostic ; les causes restent à confirmer sur la machine.",en:"Enough history to guide the diagnosis; causes still need to be confirmed on the machine.",ar:"السجل كافٍ لتوجيه التشخيص؛ الأسباب تحتاج تأكيدا على الآلة.",dl:"L'historique ykfi bach ywajhek ; les causes lazem tconfirmihom 3la la machine."}));
   return {comprehension,equipement:tag||"",informations_verifiees:facts,historique:hist,analyse,causes_possibles:causes,verifications:verifs,actions_correctives:acts,
-    securite:safety,informations_manquantes:ev.manquantes,contradictions:ev.contradictions,questions,niveau_preuve:level,reponse,memoire:{}};
+    securite:safety,informations_manquantes:ev.manquantes,contradictions:ev.contradictions,questions,niveau_preuve:level,reponse,plan,memoire:{}};
 }
 
 /** Contexte de validation commun (clés réelles, équipements, nombres calculés). */
@@ -466,5 +523,5 @@ export function validationContext(data,ev,{kb=[],lang="fr",safety}){
   for(const c of ev.equipement.candidats)sourceTags.add(c.tag);
   const m=ev.equipement.machine?data.machines.get(ev.equipement.machine):null;
   return {validKeys:keys,knownTags:new Set(data.machines.keys()),targets:ev.equipement.machines,sourceTags,numbers:nums,docPages:new Set((ev.manuels||[]).map(d=>d.page)),cap:ev.plafond_confiance,level:ev.niveau_preuve,
-    contradictions:ev.contradictions,manquantes:ev.manquantes,lang,safety,equipementLabel:m?`${m.tag} · ${m.designation} · ${m.unite}`:ev.equipement.machines.join(", ")};
+    flou:ev.flou||ev.equipement.statut!=="ambigu"&&!ev.equipement.machines.length,contradictions:ev.contradictions,manquantes:ev.manquantes,lang,safety,equipementLabel:m?`${m.tag} · ${m.designation} · ${m.unite}`:ev.equipement.machines.join(", ")};
 }

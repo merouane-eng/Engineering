@@ -25,7 +25,7 @@ function Usage(){
     </div>
     <div className="aimi-grid2">
       <Card title={t("Consommation par jour (30 derniers jours)","Daily usage (last 30 days)")}>
-        {d.parJour.length?<ResponsiveContainer width="100%" height={200}><BarChart data={d.parJour}><XAxis dataKey="date" tick={{fontSize:10,fill:"#8d9ab3"}} tickFormatter={v=>String(v).slice(5)}/><YAxis allowDecimals={false} tick={{fontSize:10,fill:"#8d9ab3"}}/>
+        {d.parJour.length?<ResponsiveContainer width="100%" height={200}><BarChart data={d.parJour}><XAxis dataKey="date" tick={{fontSize:10,fill:"var(--apx-muted)"}} tickFormatter={v=>String(v).slice(5)}/><YAxis allowDecimals={false} tick={{fontSize:10,fill:"var(--apx-muted)"}}/>
           <Tooltip {...CHART.tooltip} formatter={(v,k)=>k==="cout"?"$"+fmtNum(v,4):v}/><Bar dataKey="requetes" name={t("Requêtes","Requests")} fill={CHART.blue} isAnimationActive={false}/></BarChart></ResponsiveContainer>:<Empty>{t("Aucune requête IA pour le moment.","No AI request yet.")}</Empty>}
       </Card>
       <Card title={t("Historique des requêtes","Request history")}>
@@ -65,7 +65,7 @@ function Settings({reloadStatus}){
     <Card title={t("Clé API (serveur uniquement)","API key (server only)")} icon={KeyRound}>
       <div className={"aimi-banner "+(data.cle.presente?"ai":"warn")}><ShieldCheck/><span>{data.cle.presente?
         t(`Clé active (${data.cle.source==="environnement"?"variable d'environnement du serveur":"chiffrée dans la base"}) : ${data.cle.apercu||"••••"}`,`Active key (${data.cle.source==="environnement"?"server environment variable":"encrypted in database"}): ${data.cle.apercu||"••••"}`)
-        :t("Moteur IA non configuré : aucune clé API. Les moteurs statistiques fonctionnent sans clé.","AI engine not configured: no API key. Statistical engines work without a key.")}</span></div>
+        :t("Aucune clé API lisible sur cette version. La version test et la production gardent chacune leur clé : saisissez-la une fois ici.","No readable API key on this version. The test version and production each keep their own key: enter it once here.")}</span></div>
       {data.cle.modifieeLe&&<p className="aimi-note">{t("Dernière modification","Last change")} : {fmtDate(data.cle.modifieeLe)} — {data.cle.modifieePar}</p>}
       <div className="aimi-filters">
         <label><span>{t("Fournisseur","Provider")}</span><select value={keyProvider} onChange={e=>setKeyProvider(e.target.value)}>{data.fournisseurs.map(f=><option key={f.id} value={f.id}>{f.label}</option>)}</select></label>
@@ -107,8 +107,8 @@ function Settings({reloadStatus}){
   </div>;
 }
 
-export default function UsageSettings({reloadStatus}){
-  const t=useT();const [tab,setTab]=useState("usage");
+export default function UsageSettings({reloadStatus,focus}){
+  const t=useT();const [tab,setTab]=useState(focus?.onglet||"usage");
   return <div className="aimi-section">
     <div className="aimi-head"><h2>AI Usage & Settings</h2><p>{t("Consommation, coûts, quotas et configuration du moteur IA. Accès réservé à Admin et Admin2.","Usage, costs, quotas and AI engine configuration. Restricted to Admin and Admin2.")}</p></div>
     <div className="aimi-reptypes">{[["usage",t("Consommation","Usage")],["settings","AI Settings"]].map(([id,l])=><button type="button" key={id} className={tab===id?"active":""} onClick={()=>setTab(id)}>{l}</button>)}</div>

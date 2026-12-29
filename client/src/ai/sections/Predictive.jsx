@@ -36,7 +36,7 @@ export default function Predictive({options,focus,go}){
           <h4>{t("Facteurs de risque","Risk factors")}</h4>
           {current.facteurs.length?<ul className="aimi-factors">{current.facteurs.map(f=><li key={f.key}><span>{f.label}</span><em>{String(f.value)}</em><b>+{f.points}</b></li>)}</ul>:<p className="aimi-note">{t("Aucun facteur significatif.","No significant factor.")}</p>}
           <h4>{t("Évolution du risque (6 mois)","Risk trend (6 months)")}</h4>
-          <ResponsiveContainer width="100%" height={150}><LineChart data={current.historique}><XAxis dataKey="date" tick={{fontSize:10,fill:"#8d9ab3"}} tickFormatter={v=>String(v).slice(0,7)}/><YAxis domain={[0,100]} tick={{fontSize:10,fill:"#8d9ab3"}}/>
+          <ResponsiveContainer width="100%" height={150}><LineChart data={current.historique}><XAxis dataKey="date" tick={{fontSize:10,fill:"var(--apx-muted)"}} tickFormatter={v=>String(v).slice(0,7)}/><YAxis domain={[0,100]} tick={{fontSize:10,fill:"var(--apx-muted)"}}/>
             <ReferenceLine y={60} stroke={CHART.red} strokeDasharray="4 4"/><ReferenceLine y={40} stroke={CHART.orange} strokeDasharray="4 4"/><Tooltip {...CHART.tooltip}/><Line dataKey="score" stroke={CHART.blue} strokeWidth={2} isAnimationActive={false}/></LineChart></ResponsiveContainer>
           <h4>{t("Historique utilisé","History used")}</h4>
           <p className="aimi-note">{current.donnees.pannes} WO ({fmtDate(current.donnees.premiere)} → {fmtDate(current.donnees.derniere)}) · {current.donnees.releves} {t("relevés Operating Time","Operating Time readings")} · {current.donnees.pm} PM{current.mtbf!=null?" · MTBF 180 j : "+current.mtbf+" h":""}</p>

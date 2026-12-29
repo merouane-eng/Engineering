@@ -19,12 +19,16 @@ const term=(s,prefix)=>{const w=words(s);return w.length?w.length===1?w[0]+(pref
 /** Code d'alarme : « E-24 », « E 24 » et « E24 » désignent la même alarme. */
 const codeTerm=c=>{const m=String(c).toLowerCase().match(/^([a-z]*)[\s-]*(\d+)([a-z]?)$/);return !m?term(c):m[1]?`(${m[1]}${m[2]}${m[3]} | (${m[1]} <-> ${m[2]}${m[3]}))`:m[2]+m[3];};
 export const alarmCodes=text=>[...new Set([...String(text||"").matchAll(/\b(?:alarme?|d[ée]faut|fault|code|err(?:eur|or)?)\s*[:#n°]*\s*([A-Z]{0,3}[\s-]?\d{1,5}[A-Z]?)\b/gi)].map(m=>m[1].trim().toUpperCase()))];
+const FIELD=[[/\b(flou\w*|illisible\w*|baveu\w*|mal imprim\w*|blurred|unreadable|smudg\w*)\b/,"qualite:* | quality | nettoyez | clean:*"],[/\b(decal\w*|shifted|offset)\b/,"position:* | align:* | delai:* | delay:*"],
+  [/\b(demarre\w*|allume\w*|start|starts)\b/,"demarre:* | start:* | alimentation:* | (power <-> supply)"],[/\b(rien ne s imprime|n imprime\w*|nothing is printed|not print\w*)\b/,"(imprime <-> pas) | demarre:* | capteur:* | sensor:*"]];
 /** Groupes de termes français + anglais (dictionnaire des concepts) : une question en français trouve un manuel en anglais. */
 export function manualGroups({text="",concepts=[],alarms=[]}={}){
   const ids=[...new Set([...concepts,...conceptsOf(text)])].filter(id=>CONCEPT_BY_ID[id]).slice(0,8);
   const groups=ids.map(id=>{const c=CONCEPT_BY_ID[id];
     return {q:[...new Set(c.m.map(p=>p.startsWith("=")?term(p.slice(1),false):term(p,true)).filter(Boolean))].join(" | "),p:c.kind==="component"?(GENERIC_COMPONENTS.has(id)?1.2:2):1,concept:id};});
   for(const a of [...new Set([...alarms,...alarmCodes(text)])].slice(0,4)){const q=codeTerm(a);if(q)groups.push({q,p:4,code:a});}
+  // Façons de parler du terrain → mots des manuels.
+  const n=norm(text);for(const [re,q] of FIELD)if(re.test(n))groups.push({q,p:2,mot:q});
   // Mots précis de la question qui ne sont pas déjà couverts par un concept.
   for(const k of [...new Set(keywords(text))].filter(k=>k.length>=4&&!conceptsOf(k).length).slice(0,6)){const q=term(k,true);if(q)groups.push({q,p:1,mot:k});}
   return groups;
@@ -43,11 +47,30 @@ export function excerpt(texte,groups,max=700){
   const end=Math.min(t.length,a+max);
   return (a?"… ":"")+t.slice(a,end).replace(/\s+\S*$/,x=>end<t.length?"":x)+(end<t.length?" …":"");
 }
+// Consignes d'une page de dépannage : une ligne numérotée ou une puce qui commence par un verbe d'action.
+const VERB=/^(assurez|verifiez|verifier|nettoyer|remplacer|controler|veillez|nettoyez|controlez|remplacez|rincez|serrez|debranchez|reglez|mesurez|diminuez|augmentez|purgez|inserez|appuyez|procedez|check|clean|replace|make sure|ensure|verify|inspect|tighten|drain|measure|adjust|reduce|increase|restart|test|correct|connect)\b/;
+/** Étapes concrètes lues dans la page, celles qui parlent du défaut d'abord. */
+export function manualSteps(texte,groups){
+  const lines=String(texte||"").split(/\n+/).map(x=>x.trim()).filter(Boolean);const out=[];let cur="",titre="";
+  const push=()=>{if(cur){const s=cur.replace(/\s+/g," ").replace(/\s*(consulte[rz]|reportez|voir (la|le|appendi|annexe|page|figure|tableau)|refer to|see (the|page|section|below)|pour plus d.informations?)\b.*$/i,"").replace(/(\p{L})-\s(\p{Ll})/gu,"$1$2").trim();if(s.length>=25&&s.length<=260&&/\p{L}\.?$|[.)%°C\d]$/u.test(s))out.push({texte:s.replace(/[,;:]$/,"").replace(/^(vous devez|il faut|you must|please) (\p{L})/iu,(_,a,b)=>b.toUpperCase()),titre});}cur="";};
+  for(const l of lines){
+    const m=l.match(/^(?:\d{1,2}[.)]?|[a-h][.)]|[•·–-])\s+(.+)$/);const body=m?m[1]:l;
+    if((m||/^\p{Lu}/u.test(body))&&VERB.test(norm(body).replace(/^(vous devez|il faut|you must|please|merci de) /,""))){push();cur=body;}
+    else if(m){push();}
+    else if(cur&&!/[.!]$/.test(cur)&&cur.length<240)cur+=" "+l;
+    else{push();if(l.length<70)titre=l;}
+    if(/[.!]$/.test(cur))push();
+  }
+  push();
+  const score=s=>{const n=" "+norm(s)+" ";return groups.reduce((a,g)=>a+((g.q.match(/[a-z0-9]{3,}/g)||[]).some(w=>n.includes(" "+w))?g.p:0),0);};
+  const seen=new Set();
+  return out.map((s,i)=>({texte:s.texte,score:Math.round((score(s.titre)*0.5+score(s.texte)-i*0.05)*100)/100})).filter(s=>s.score>0&&!seen.has(s.texte)&&seen.add(s.texte)).sort((a,b)=>b.score-a.score).slice(0,3);
+}
 /** Pages rapportées par la base → sources citables, avec document et numéro de page. */
 export function toPages(rows,groups,max){
   // Une page beaucoup moins pertinente que la meilleure (liste de pièces, autre chapitre) n'est pas montrée.
   const min=Math.max(MIN_SCORE,0.55*Math.max(0,...(rows||[]).map(r=>Number(r.note)||0)));
-  return (rows||[]).filter(r=>Number(r.note)>=min).map(r=>({cle:docKey(r.manuel_id,r.page),type:"Manuel technique",manuel_id:r.manuel_id,titre:r.titre,page:r.page,extrait:excerpt(r.texte,groups,max)}));
+  return (rows||[]).filter(r=>Number(r.note)>=min).map(r=>({cle:docKey(r.manuel_id,r.page),type:"Manuel technique",manuel_id:r.manuel_id,titre:r.titre,page:r.page,extrait:excerpt(r.texte,groups,max),etapes:manualSteps(r.texte,groups)}));
 }
 /** Ajoute les pages trouvées à l'analyse déterministe : texte des limites, niveau de preuve. */
 export function attachManuals(ev,res,lang){
@@ -84,11 +107,11 @@ export function registerManualRoutes(app,{base,dataFor,lead,isAiAdmin,supabaseRe
     return supabaseRequest("ai_manuels",{query:"?select=id,titre,pages,pages_texte&id=in.("+links.map(l=>Number(l.manuel_id)).join(",")+")&archive=eq.false&statut=eq.pret"});
   }
   /** Pages utiles pour une machine du périmètre (vérifié par l'appelant). Une panne du stockage ne bloque jamais l'analyse. */
-  async function searchManuals({machine,text,concepts,alarms,limit=4,max=700}){
+  async function searchManuals({machine,text,concepts,alarms,limit=4,max=1000}){
     try{
       const documents=await documentsFor(machine);const groups=manualGroups({text,concepts,alarms});
       if(!documents.length||!groups.length)return {documents,pages:[]};
-      const rows=await supabaseRequest("rpc/ai_manuels_rechercher",{method:"POST",body:{p_machine:machine,p_groupes:groups.map(({q,p})=>({q,p})),p_limite:limit}});
+      const rows=await supabaseRequest("rpc/ai_manuels_rechercher_v2",{method:"POST",body:{p_machine:machine,p_groupes:groups.map(({q,p})=>({q,p})),p_limite:limit}});
       return {documents,pages:toPages(rows,groups,max)};
     }catch{return {documents:[],pages:[]};}
   }

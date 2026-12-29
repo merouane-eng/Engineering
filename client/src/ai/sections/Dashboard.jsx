@@ -51,10 +51,10 @@ export default function Dashboard({options,go}){
 
         <Card span={6} icon={BarChart3} title={t("Top 10 des équipements les plus défaillants","Top 10 most failing equipment")} sub={t("Nombre de pannes · cliquer pour voir les pannes répétitives","Failure count · click to see repeated failures")}>
           {d.topMachines.length?<ResponsiveContainer width="100%" height={Math.max(220,d.topMachines.length*30)}><BarChart data={d.topMachines} layout="vertical" margin={{left:0,right:34,top:0,bottom:0}}>{chartDefs()}
-            <CartesianGrid stroke={CHART.grid} horizontal={false}/><XAxis type="number" tick={AX} axisLine={false} tickLine={false} allowDecimals={false}/><YAxis type="category" dataKey="machine" width={84} tick={{...AX,fill:"#c9d3e6"}} axisLine={false} tickLine={false}/>
+            <CartesianGrid stroke={CHART.grid} horizontal={false}/><XAxis type="number" tick={AX} axisLine={false} tickLine={false} allowDecimals={false}/><YAxis type="category" dataKey="machine" width={84} tick={{...AX,fill:"var(--apx-text-2)"}} axisLine={false} tickLine={false}/>
             <Tooltip {...TT} formatter={v=>[v,t("Pannes","Failures")]} labelFormatter={l=>{const m=d.topMachines.find(x=>x.machine===l);return l+" — "+(m?.designation||"");}}/>
             <Bar dataKey="pannes" fill="url(#aimiBarH)" radius={[0,5,5,0]} barSize={16} isAnimationActive={false} onClick={x=>go("failures",{machine:x.machine})} cursor="pointer">
-              <LabelList dataKey="pannes" position="right" fill="#c9d3e6" fontSize={11}/></Bar></BarChart></ResponsiveContainer>:<Empty>{t("Aucune panne sur ce périmètre.","No failures in this scope.")}</Empty>}
+              <LabelList dataKey="pannes" position="right" fill="var(--apx-text-2)" fontSize={11}/></Bar></BarChart></ResponsiveContainer>:<Empty>{t("Aucune panne sur ce périmètre.","No failures in this scope.")}</Empty>}
         </Card>
 
         <Card span={6} icon={Crosshair} title={t("Pareto des types de panne","Failure type Pareto")} sub={t("Les types en bleu expliquent 80 % des pannes","Blue types explain 80% of failures")}
@@ -71,8 +71,8 @@ export default function Dashboard({options,go}){
           actions={<Legend2 items={[[t("À traiter","Act now"),CHART.red],[t("À surveiller","Watch"),CHART.amber],[t("Fiable","Reliable"),CHART.green]]}/>}>
           {scatter.length?<ResponsiveContainer width="100%" height={290}><ScatterChart margin={{top:10,right:22,bottom:8,left:-6}}>
             <CartesianGrid stroke={CHART.grid}/><XAxis type="number" dataKey="mtbf" name="MTBF" unit=" h" tick={AX} axisLine={CHART.axisLine} tickLine={false}/><YAxis type="number" dataKey="mttr" name="MTTR" unit=" min" tick={AX} axisLine={false} tickLine={false}/><ZAxis dataKey="pannes" range={[50,320]}/>
-            {medMtbf!=null&&<ReferenceLine x={medMtbf} stroke="#3a4a6c" strokeDasharray="4 4"/>}{medMttr!=null&&<ReferenceLine y={medMttr} stroke="#3a4a6c" strokeDasharray="4 4"/>}
-            <Tooltip cursor={{strokeDasharray:"3 3",stroke:"#3a4a6c"}} content={({payload})=>payload?.[0]?<div className="aimi-tt"><b>{payload[0].payload.machine}</b> {payload[0].payload.designation}<br/>MTBF {payload[0].payload.mtbf} h · MTTR {payload[0].payload.mttr} min · {payload[0].payload.pannes} {t("pannes","failures")}</div>:null}/>
+            {medMtbf!=null&&<ReferenceLine x={medMtbf} stroke="var(--apx-border-strong)" strokeDasharray="4 4"/>}{medMttr!=null&&<ReferenceLine y={medMttr} stroke="var(--apx-border-strong)" strokeDasharray="4 4"/>}
+            <Tooltip cursor={{strokeDasharray:"3 3",stroke:"var(--apx-border-strong)"}} content={({payload})=>payload?.[0]?<div className="aimi-tt"><b>{payload[0].payload.machine}</b> {payload[0].payload.designation}<br/>MTBF {payload[0].payload.mtbf} h · MTTR {payload[0].payload.mttr} min · {payload[0].payload.pannes} {t("pannes","failures")}</div>:null}/>
             <Scatter data={scatter} isAnimationActive={false} onClick={p=>go("predictive",{machine:p.machine})} cursor="pointer">{scatter.map((p,i)=><Cell key={i} fill={quad(p)} fillOpacity={.8} stroke={quad(p)}/>)}</Scatter></ScatterChart></ResponsiveContainer>
             :<Empty>{t("Pas de relevé Operating Time sur ce périmètre : MTBF non calculable.","No Operating Time readings in this scope: MTBF cannot be computed.")}</Empty>}
         </Card>
@@ -88,7 +88,7 @@ export default function Dashboard({options,go}){
         <Card span={4} icon={Factory} title={t("Pannes par unité","Failures by unit")} sub={t("Pannes et heures d'arrêt","Failures and downtime hours")}
           actions={<Legend2 items={[[t("Pannes","Failures"),CHART.blue],[t("Arrêt (h)","Downtime (h)"),CHART.cyan]]}/>}>
           {d.unites.length?<ResponsiveContainer width="100%" height={Math.max(220,d.unites.length*44)}><BarChart data={d.unites} layout="vertical" margin={{left:0,right:12,top:0,bottom:0}} barGap={2}>
-            <CartesianGrid stroke={CHART.grid} horizontal={false}/><XAxis type="number" tick={AX} axisLine={false} tickLine={false}/><YAxis type="category" dataKey="unite" width={64} tick={{...AX,fill:"#c9d3e6"}} axisLine={false} tickLine={false}/><Tooltip {...TT}/>
+            <CartesianGrid stroke={CHART.grid} horizontal={false}/><XAxis type="number" tick={AX} axisLine={false} tickLine={false}/><YAxis type="category" dataKey="unite" width={64} tick={{...AX,fill:"var(--apx-text-2)"}} axisLine={false} tickLine={false}/><Tooltip {...TT}/>
             <Bar dataKey="pannes" name={t("Pannes","Failures")} fill={CHART.blue} radius={[0,4,4,0]} barSize={10} isAnimationActive={false}/>
             <Bar dataKey="heures" name={t("Arrêt (h)","Downtime (h)")} fill={CHART.cyan} radius={[0,4,4,0]} barSize={10} isAnimationActive={false}/></BarChart></ResponsiveContainer>:<Empty>—</Empty>}
         </Card>
@@ -122,7 +122,7 @@ function CopilotCard({go}){
   const TT=CHART.tooltip,AX=CHART.axis;
   const bars=(rows,label)=>rows.some(r=>r.n)?<ResponsiveContainer width="100%" height={150}><BarChart data={rows} layout="vertical" margin={{top:0,right:24,left:0,bottom:0}}>
     <CartesianGrid stroke={CHART.grid} horizontal={false}/><XAxis type="number" tick={AX} axisLine={false} tickLine={false} allowDecimals={false}/><YAxis type="category" dataKey="k" width={150} tick={AX} axisLine={false} tickLine={false}/>
-    <Tooltip {...TT}/><Bar dataKey="n" name={label} radius={[0,5,5,0]} maxBarSize={18} isAnimationActive={false}>{rows.map(r=><Cell key={r.k} fill={r.c}/>)}<LabelList dataKey="n" position="right" fill="#c9d3e6" fontSize={11}/></Bar></BarChart></ResponsiveContainer>
+    <Tooltip {...TT}/><Bar dataKey="n" name={label} radius={[0,5,5,0]} maxBarSize={18} isAnimationActive={false}>{rows.map(r=><Cell key={r.k} fill={r.c}/>)}<LabelList dataKey="n" position="right" fill="var(--apx-text-2)" fontSize={11}/></Bar></BarChart></ResponsiveContainer>
     :<Empty>{t("Données insuffisantes","Insufficient data")}</Empty>;
   return <Card span={12} icon={Bot} title="AI Technician Copilot" sub={t("Diagnostics guidés, vérifications de réparation et mémoire de réparation","Guided diagnoses, repair verification and repair knowledge")}
     actions={<button type="button" className="aimi-btn xs" onClick={()=>go("diagnostic")}>{t("Ouvrir","Open")}<ChevronRight/></button>}>

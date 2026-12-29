@@ -3,7 +3,7 @@ import {ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid
 import {GitBranch, Sparkles, ListChecks, ExternalLink, AlertTriangle, HelpCircle, Wrench, BookOpen} from "lucide-react";
 import {useT, useAi, useFetch, Card, Loading, ErrorBox, Confidence, SourceModal, fmtDate, qs, Empty, CHART, ManualPages, WorkOrderSolutions, sourceOf, isDoc, docLabel} from "../aiShared.jsx";
 
-const AX={fontSize:11,fill:"#8d9ab3"};
+const AX={fontSize:11,fill:"var(--apx-muted)"};
 
 export function SubjectPicker({options,subject,setSubject}){
   const t=useT();

@@ -29,6 +29,10 @@ const NAV=[
 const GROUPS=[["Pilotage","Overview",[0,1]],["Copilot technicien","Technician Copilot",[9,10,11,12,13]],["Analyse","Analysis",[2,3,4,5,6]],["Rapports & réglages","Reports & settings",[7,8]]];
 const COPILOT_GROUPS=[["Copilot technicien","Technician Copilot",[9,10,11,12,13]]];
 
+// Téléphone : barre du bas, les 4 écrans les plus utiles + le menu complet.
+const TABS_FULL=[["dashboard","Tableau","Dashboard",LayoutDashboard],["copilot","Copilot","Copilot",Bot],["failures","Pannes","Failures",Repeat],["manuals","Manuels","Manuals",BookOpen]];
+const TABS=[["copilot","Copilot","Copilot",Bot],["diagnostic","Diagnostic","Diagnosis",Stethoscope],["copilot-history","Historique","History",Search],["manuals","Manuels","Manuals",BookOpen]];
+
 /** Téléphone : chaque cellule porte le nom de sa colonne, pour afficher les tableaux en cartes (voir aiIntelligence.css). */
 function useCardTables(){
   const ref=useRef(null);
@@ -62,12 +66,12 @@ function Shell({onClose,access}){
   const Section={dashboard:Dashboard,assistant:Assistant,failures:Failures,rca:RootCause,actions:Actions,predictive:Predictive,history:Historical,reports:Reports,settings:UsageSettings,
     copilot:Copilot,diagnostic:CopilotDiagnostic,"copilot-history":CopilotHistory,knowledge:CopilotKnowledge,manuals:Manuals}[section];
   const groups=full?GROUPS:COPILOT_GROUPS;
-  const current=NAV.find(n=>n[0]===section);
-  return <div className={"aimi"+(collapsed?" nav-collapsed":"")} role="dialog" aria-label="AI Maintenance Intelligence">
+  const current=NAV.find(n=>n[0]===section);const label=current?(LABELS[current[0]]?t(current[1],LABELS[current[0]]):current[1]):"";
+  return <div data-section={section} className={"aimi"+(collapsed?" nav-collapsed":"")} role="dialog" aria-label="AI Maintenance Intelligence">
     <header className="aimi-top">
       <button type="button" className="aimi-back" onClick={onClose}><ArrowLeft/><span>{t("Retour à SOPHAL GMAO","Back to SOPHAL GMAO")}</span></button>
       <button type="button" className="aimi-icon aimi-burger" aria-label="Menu" onClick={()=>setNavOpen(v=>!v)}>{navOpen?<X/>:<Menu/>}</button>
-      <div className="aimi-brand"><Brain/><div><strong>{full?"AI MAINTENANCE INTELLIGENCE":"AI TECHNICIAN COPILOT"}</strong><small>SOPHAL GMAO · {t("Branche test","Test branch")}</small></div></div>
+      <div className="aimi-brand"><Brain/><div><strong>{full?"AI MAINTENANCE INTELLIGENCE":"AI TECHNICIAN COPILOT"}</strong><small>SOPHAL GMAO · ENGINEERING</small><b className="aimi-brand-here">{label}</b></div></div>
       {full?<div className="aimi-top-right">
         <span className={"aimi-engine "+(s?.moteur?.configure?"on":"off")} title={s?.moteur?.configure?(s.moteur.fournisseurLabel+" · "+s.moteur.modele):t("Aucune clé API : analyses statistiques seulement","No API key: statistical analysis only")}>
           <Cpu/><span>{s?(s.moteur?.configure?t("Moteur IA connecté","AI engine connected")+" · "+s.moteur.modele:t("Moteur IA non configuré","AI engine not configured")):"…"}</span></span>
@@ -85,11 +89,13 @@ function Shell({onClose,access}){
         <button type="button" className="aimi-nav-collapse" onClick={toggleCollapsed} aria-label={collapsed?t("Déplier le menu","Expand menu"):t("Réduire le menu","Collapse menu")}>{collapsed?<PanelLeftOpen/>:<PanelLeftClose/>}<span>{t("Réduire le menu","Collapse menu")}</span></button>
         <p className="aimi-nav-foot">{s?.donnees?t(`${s.donnees.pannes} WO · ${s.donnees.machines} machines · ${s.donnees.releves} relevés`,`${s.donnees.pannes} WOs · ${s.donnees.machines} machines · ${s.donnees.releves} readings`):""}</p></nav>
       <main className="aimi-main" ref={mainRef}>
-        <div className="aimi-crumbs"><span>{full?"AI Intelligence":"AI Copilot"}</span><ChevronRight/><b>{current?(LABELS[current[0]]?t(current[1],LABELS[current[0]]):current[1]):""}</b>{s?.donnees?.charge&&<em>{t("Données du","Data as of")} {fmtDate(s.donnees.charge)}</em>}</div>
+        <div className="aimi-crumbs"><span>{full?"AI Intelligence":"AI Copilot"}</span><ChevronRight/><b>{label}</b>{s?.donnees?.charge&&<em>{t("Données du","Data as of")} {fmtDate(s.donnees.charge)}</em>}</div>
         {status.error&&<ErrorBox error={status.error} onRetry={status.reload}/>}
         {full&&!filtres.data&&filtres.loading?<Loading/>:<Section key={section+(focus?.ts||"")} {...props}/>}
       </main>
     </div>
+    <nav className="aimi-tabs" aria-label={t("Accès rapide","Quick access")}>{(full?TABS_FULL:TABS).map(([id,fr,en,Icon])=><button type="button" key={id} aria-current={section===id?"page":undefined} className={section===id?"active":""} onClick={()=>go(id)}><Icon/><span>{t(fr,en)}</span></button>)}
+      <button type="button" className={navOpen?"active":""} aria-expanded={navOpen} onClick={()=>setNavOpen(v=>!v)}><Menu/><span>{t("Menu","Menu")}</span></button></nav>
   </div>;
 }
 
