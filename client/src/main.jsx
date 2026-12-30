@@ -1221,7 +1221,7 @@ function OperatingTime({ user }) {
     </div>
     <Pager state={opPage} unit="saisie(s)"/>
     {criticalOpen && <CriticalMachines api={api} onClose={()=>setCriticalOpen(false)} onSaved={()=>loadContext()} />}
-    {adding && <OperatingEntry api={api} context={context} rows={rows} showCalculator={isAdmin(user)} onClose={()=>setAdding(false)} onSaved={()=>{setAdding(false);load();}} onRefresh={load} />}
+    {adding && <OperatingEntry api={api} context={context} rows={rows} showCalculator={permissionAllowed(user,"operating_calculatrice")} onClose={()=>setAdding(false)} onSaved={()=>{setAdding(false);load();}} onRefresh={load} />}
     {editing && <div className="modalBack"><form className="modal" onSubmit={save}>
       <div className="modalHead"><h3>Modifier Operating Time</h3><button type="button" className="iconButton" onClick={() => setEditing(null)}><X /></button></div>
       <div className="formGrid">
