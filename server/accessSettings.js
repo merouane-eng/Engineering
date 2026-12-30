@@ -42,6 +42,19 @@ export function createAccessManager({supabaseRequest}){
   // après un enregistrement sur cette instance) : évite un aller-retour Supabase par requête.
   const resolveCache=new Map();
   // Liste nominative d'accès au Stock (stk_acces), relue au plus toutes les 20 s.
+  // Toutes les règles personnalisées (choix des valideurs de PM), relues au plus toutes les 20 s.
+  let ruleList={rows:null,expires:0};
+  async function listRules(){
+    if(ruleList.rows&&ruleList.expires>Date.now())return ruleList.rows;
+    try{
+      const rows=await rpc("list");
+      ruleList={rows:Array.isArray(rows)?rows:[],expires:Date.now()+20000};
+    }catch(e){
+      console.error("[droits] règles indisponibles :",e?.message||e);
+      return ruleList.rows||[]; // dernière liste connue, sinon droits par défaut
+    }
+    return ruleList.rows;
+  }
   let stockList={ids:null,expires:0,promise:null};
   async function stockMembers(){
     if(stockList.ids&&stockList.expires>Date.now())return stockList.ids;
@@ -135,11 +148,11 @@ export function createAccessManager({supabaseRequest}){
           throw new Error("Ce poste n'est pas attribué à une personne active.");
         const rules=sanitizeAccessRules(req.body?.rules);
         const saved=await rpc("set",{p_scope:scope,p_subject:subject,p_rules:rules});
-        resolveCache.clear();
+        resolveCache.clear();ruleList={rows:null,expires:0};
         res.json({ok:true,record:saved});
       }catch(e){fail(res,"Enregistrement des droits refusé : "+e.message);}
     });
   }
-  const clearCache=()=>{resolveCache.clear();stockList={ids:null,expires:0,promise:null};};
-  return {resolve,rpc,register,admin,clearCache};
+  const clearCache=()=>{resolveCache.clear();ruleList={rows:null,expires:0};stockList={ids:null,expires:0,promise:null};};
+  return {resolve,listRules,rpc,register,admin,clearCache};
 }

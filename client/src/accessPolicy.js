@@ -25,6 +25,8 @@ export const ACCESS_MODULES=[
   ["saisie","Déclaration de panne",["view","create"]],
   ["liste","Liste des pannes",["view","edit"]],
   ["pm","Maintenance préventive",["view","create","edit"]],
+  // Valider les PM réalisées : responsables d'office ; délégable à une personne, pour les PM de son service.
+  ["pm_validation","PM — valider les PM de son service",["view"]],
   ["operating","Operating Time",["view","create","edit"]],
   ["sop","SOP",["view","create","edit"]],
   ["stats","Statistiques",["view"]],
@@ -94,6 +96,7 @@ export function defaultPermission(user,module,action="view"){
   if(isAdmin(user))return true;
   if(module==="projets")return false;
   const lead=isLead(user);
+  if(module==="pm_validation")return lead;
   if(module.startsWith("stock")&&isMagasinier(user))return magasinierDefault(module,action);
   // Prix et coûts : superviseurs, managers et admins seulement ; la saisie des prix reste à l'admin (délégable).
   if(module==="stock_couts")return action==="view"&&isSkillsManager(user);
