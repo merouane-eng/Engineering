@@ -76,3 +76,29 @@ export function planEntries({ machine, lines, existing, pannes, operator, now, u
     })
   };
 }
+
+/* Calculatrice d'heures : début et fin en hh:mm, résultat en hh:mm. */
+
+// Minutes depuis minuit, ou null. Accepte 15:00, 1500, 15h00, 7:30 et 24:00.
+export function clockMinutes(value) {
+  const match = /^(\d{1,2})[:hH](\d{2})$|^(\d{1,2})(\d{2})$/.exec(String(value || "").trim());
+  if (!match) return null;
+  const hours = Number(match[1] ?? match[3]), minutes = Number(match[2] ?? match[4]);
+  if (minutes > 59 || hours > 24 || (hours === 24 && minutes)) return null;
+  return hours * 60 + minutes;
+}
+
+export const clockText = minutes => `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
+
+// Fin - début en minutes, ou null. Une fin plus petite que le début est le lendemain (22:00 → 06:00 = 08:00).
+export function clockDiff(start, end) {
+  const from = clockMinutes(start), to = clockMinutes(end);
+  if (from === null || to === null) return null;
+  return to >= from ? to - from : to + 1440 - from;
+}
+
+// Heures et minutes d'une ligne après ajout d'une durée ; null au-delà de 24 h.
+export function addToLine(line, minutes) {
+  const total = Math.round(lineHours(line) * 60) + minutes;
+  return total > 1440 ? null : { hours: String(Math.floor(total / 60)), minutes: String(total % 60) };
+}

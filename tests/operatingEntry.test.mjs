@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createContext, runInContext } from "node:vm";
 import { machineAllowedForEntry, postgrestInList } from "../server/operatingCritical.js";
-import { duplicateDates, lineHours, nextDate, parseLines, planEntries } from "../client/src/operating/entryModel.js";
+import { addToLine, clockDiff, clockMinutes, clockText, duplicateDates, lineHours, nextDate, parseLines, planEntries } from "../client/src/operating/entryModel.js";
 
 const plan = (lines, extra = {}) => planEntries({ machine: "A", lines: parseLines(lines).lines, existing: [], pannes: [], operator: "Benk Leila", now: "N", uuid: () => "new", ...extra });
 const line = (date_jour, heures_marche, extra = {}) => ({ date_jour, heures_marche, ...extra });
@@ -83,4 +83,20 @@ test("route : localisation interdite, machine non critique ou relevé existant :
     assert.equal(res.code, code);
     assert.equal(db.writes.length, 0);
   }
+});
+test("calculatrice : fin - début en hh:mm, passage de minuit, formats invalides", () => {
+  assert.equal(clockText(clockDiff("15:00", "22:00")), "07:00");
+  assert.equal(clockText(clockDiff("22:00", "06:00")), "08:00");
+  assert.equal(clockText(clockDiff("7:45", "1610")), "08:25");
+  assert.equal(clockText(clockDiff("00:00", "24:00")), "24:00");
+  assert.equal(clockDiff("15:00", ""), null);
+  for (const value of ["", "15", "25:00", "24:30", "12:60", "abc"]) assert.equal(clockMinutes(value), null);
+});
+test("calculatrice : la durée s'ajoute à la ligne, jamais au-delà de 24 h", () => {
+  assert.deepEqual(addToLine({ hours: "", minutes: "" }, 420), { hours: "7", minutes: "0" });
+  assert.deepEqual(addToLine({ hours: "4", minutes: "45" }, 210), { hours: "8", minutes: "15" });
+  assert.equal(addToLine({ hours: "20", minutes: "0" }, 300), null);
+});
+test("calculatrice réservée aux administrateurs", () => {
+  assert.match(readFileSync(new URL("../client/src/main.jsx", import.meta.url), "utf8"), /<OperatingEntry [^\n]*showCalculator=\{isAdmin\(user\)\}/);
 });

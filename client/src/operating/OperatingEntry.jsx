@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Plus, Save, Trash2, X } from "lucide-react";
 import LocalisationOptions from "../LocalisationOptions.jsx";
 import { MAX_LINES, duplicateDates, lineHours, nextDate } from "./entryModel.js";
+import HoursCalculator from "./HoursCalculator.jsx";
 import "./operatingEntry.css";
 
 const duration = hours => {
@@ -10,13 +11,14 @@ const duration = hours => {
 };
 
 // Ajout Operating Time : une machine, une ligne par jour, un seul enregistrement.
-export default function OperatingEntry({ api, context, rows, onClose, onSaved, onRefresh }) {
+export default function OperatingEntry({ api, context, rows, showCalculator = false, onClose, onSaved, onRefresh }) {
   const lastId = useRef(1);
   const focusId = useRef(null);
   const box = useRef(null);
   const [unit, setUnit] = useState(context.units[0] || "");
   const [machine, setMachine] = useState("");
   const [lines, setLines] = useState([{ id: 1, date_jour: "", hours: "", minutes: "", commentaire: "" }]);
+  const [activeId, setActiveId] = useState(1); // dernière ligne touchée : c'est elle que la calculatrice remplit
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -81,10 +83,11 @@ export default function OperatingEntry({ api, context, rows, onClose, onSaved, o
       <label>Localisation<select required value={unit} onChange={e => { setUnit(e.target.value); setMachine(""); }}><option value="">Sélectionner...</option><LocalisationOptions codes={context.units} /></select></label>
       <label>Machine<select required value={machine} onChange={e => setMachine(e.target.value)}><option value="">Sélectionner...</option>{machines.map(item => <option key={item.tag} value={item.tag}>{item.tag} — {item.designation || ""}</option>)}</select>{unit && (context.criticalUnits || []).includes(unit) && <small className="criticalFieldHint">Machines critiques uniquement</small>}</label>
     </div>
+    {showCalculator && <HoursCalculator lines={lines} target={lines.find(line => line.id === activeId) || lines[0]} onTarget={setActiveId} onApply={update} />}
     <div className="oe-lines" ref={box}>
       {lines.map((line, index) => {
         const old = existing.get(line.date_jour);
-        return <div className="oe-line" key={line.id} data-line={line.id}>
+        return <div className="oe-line" key={line.id} data-line={line.id} onFocus={() => setActiveId(line.id)}>
           <label className="oe-date"><span>Date</span><input required type="date" value={line.date_jour} onKeyDown={e => onKeyDown(e, index)} onChange={e => update(line.id, { date_jour: e.target.value })} /></label>
           <label className="oe-hours"><span>Heures</span><input required type="number" inputMode="numeric" min="0" max="24" placeholder="0" value={line.hours} onKeyDown={e => onKeyDown(e, index)} onChange={e => update(line.id, { hours: e.target.value })} /></label>
           <label className="oe-minutes"><span>Minutes</span><input type="number" inputMode="numeric" min="0" max="59" placeholder="0" value={line.minutes} onKeyDown={e => onKeyDown(e, index)} onChange={e => update(line.id, { minutes: e.target.value })} /></label>
