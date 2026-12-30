@@ -1,4 +1,4 @@
-import {isAdmin,isInstrumentation,INSTRUMENTATION_PM_LOCATIONS,pmInDepartment,machineInDepartment} from "./accessPolicy.js";
+import {isAdmin,isLead,isInstrumentation,INSTRUMENTATION_PM_LOCATIONS,pmInDepartment,machineInDepartment} from "./accessPolicy.js";
 
 // Les PM historiques sans service ne sont jamais automatiquement réaffectées.
 // Les techniciens comme les responsables peuvent les CONSULTER uniquement dans
@@ -30,4 +30,13 @@ export function pmVisibility(user,pm,allowedLocations,machine){
  if(!machine||machine.unite!==pm.unite||!machineInDepartment(user,machine))
   return {visible:false,readOnly:true,reason:"machine-scope"};
  return {visible:true,readOnly:true,reason:"legacy-unassigned"};
+}
+
+// Techniciens proposés à la réalisation d'une PM : tous pour l'administrateur ;
+// pour un responsable, son équipe affectée à la localisation de la PM (même
+// contrôle que POST /api/pm/:id/realiser). null : pas de choix, son propre nom.
+export function pmTechnicianChoices(user,technicians,unite){
+ const list=technicians||[];
+ if(isAdmin(user))return list;
+ return isLead(user)?list.filter(row=>(row.units||[]).includes(unite)):null;
 }
