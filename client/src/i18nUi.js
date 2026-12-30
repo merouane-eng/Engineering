@@ -110,6 +110,7 @@ const SCREENS_EN = {
   "PM sélectionnées":"Selected PM", "réalisée":"completed",
 
   // Operating Time
+  "Operating Time — calculatrice d'heures":"Operating Time — hours calculator", "Vider":"Clear", "Réduire":"Collapse", "Agrandir":"Expand",
   "Calculatrice d'heures":"Hours calculator", "Durée":"Duration", "Ligne à remplir":"Line to fill", "Ajouter à la ligne":"Add to line",
   "Heure invalide : utilisez le format hh:mm.":"Invalid time: use the hh:mm format.", "Le total de la ligne dépasserait 24 heures.":"The line total would exceed 24 hours.", "Fin comptée le lendemain.":"End counted on the next day.",
   "Ajouter une ligne":"Add a line", "Supprimer la ligne":"Delete the line", "Lignes":"Lines", "Modifier Operating Time":"Edit Operating Time",

@@ -28,6 +28,8 @@ export const ACCESS_MODULES=[
   // Valider les PM réalisées : responsables d'office ; délégable à une personne, pour les PM de son service.
   ["pm_validation","PM — valider les PM de son service",["view"]],
   ["operating","Operating Time",["view","create","edit"]],
+  // Calculatrice d'heures du formulaire d'ajout : admins d'office, autres comptes sur décision de l'admin.
+  ["operating_calculatrice","Operating Time — calculatrice d'heures",["view"]],
   ["sop","SOP",["view","create","edit"]],
   ["stats","Statistiques",["view"]],
   // Module Stock : Voir / Ajouter / Modifier prennent un sens propre à chaque ligne (voir STOCK_RIGHTS).
@@ -97,7 +99,7 @@ export function defaultPermission(user,module,action="view"){
   if(module==="operating"&&isInstrumentation(user))return false;
   if(module==="ai_copilot")return false; // jamais par défaut : droit donné par l'admin (Admin et Admin2 vérifiés côté serveur)
   if(isAdmin(user))return true;
-  if(module==="projets")return false;
+  if(module==="projets"||module==="operating_calculatrice")return false;
   const lead=isLead(user);
   if(module==="pm_validation")return lead;
   if(module==="stock_configuration")return true;

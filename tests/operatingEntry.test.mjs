@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createContext, runInContext } from "node:vm";
 import { machineAllowedForEntry, postgrestInList } from "../server/operatingCritical.js";
+import { permissionAllowed, resolvePermissions } from "../client/src/accessPolicy.js";
 import { addToLine, clockDiff, clockMinutes, clockText, duplicateDates, lineHours, nextDate, parseLines, planEntries } from "../client/src/operating/entryModel.js";
 
 const plan = (lines, extra = {}) => planEntries({ machine: "A", lines: parseLines(lines).lines, existing: [], pannes: [], operator: "Benk Leila", now: "N", uuid: () => "new", ...extra });
@@ -97,6 +98,16 @@ test("calculatrice : la durée s'ajoute à la ligne, jamais au-delà de 24 h", (
   assert.deepEqual(addToLine({ hours: "4", minutes: "45" }, 210), { hours: "8", minutes: "15" });
   assert.equal(addToLine({ hours: "20", minutes: "0" }, 300), null);
 });
-test("calculatrice réservée aux administrateurs", () => {
-  assert.match(readFileSync(new URL("../client/src/main.jsx", import.meta.url), "utf8"), /<OperatingEntry [^\n]*showCalculator=\{isAdmin\(user\)\}/);
+test("calculatrice : admins, et personnes choisies par l'admin seulement", () => {
+  assert.match(readFileSync(new URL("../client/src/main.jsx", import.meta.url), "utf8"), /<OperatingEntry [^\n]*showCalculator=\{permissionAllowed\(user,"operating_calculatrice"\)\}/);
+  const rules = [{ scope: "personne", subject: "p1", rules: { operating_calculatrice: { view: true } } }];
+  const seen = user => permissionAllowed({ ...user, permissions: resolvePermissions(user, rules) }, "operating_calculatrice");
+  const base = { role: "technicien", fonction: "Maintenance Shift Leader", service: "Maintenance" };
+  assert.equal(seen({ ...base, id: "p1" }), true);
+  assert.equal(seen({ ...base, id: "p2" }), false);
+  assert.equal(seen({ id: "p3", role: "superviseur" }), false);
+  assert.equal(seen({ id: "a", role: "admin" }), true);
+  // Le droit donné ne change rien d'autre.
+  const strip = ({ operating_calculatrice, ...rest }) => rest;
+  assert.deepEqual(strip(resolvePermissions({ ...base, id: "p1" }, rules)), strip(resolvePermissions({ ...base, id: "p2" }, rules)));
 });
