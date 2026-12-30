@@ -32,7 +32,7 @@ const SCREENS_EN = {
   "novembre": "November",
   "décembre": "December",
   // Données de référence affichées telles quelles
-  "Électricité":"Electrical", "Froid et Climatisation":"Refrigeration & HVAC", "Climatisation":"HVAC", "Services généraux":"General services",
+  "Électricité":"Electrical", "Froid et Climatisation":"Refrigeration & HVAC", "Froid et Climatisation OSD":"Refrigeration & HVAC OSD", "Climatisation":"HVAC", "Services généraux":"General services",
   "Microbiologie":"Microbiology", "Traitement d’eau":"Water treatment", "Traitement d’air":"Air treatment", "Stérile":"Sterile", "Utilités":"Utilities", "Autres":"Other",
   "Apprenti":"Apprentice", "coordinatrice maintenance":"Maintenance coordinator", "technicien 2 climatisation":"HVAC Technician 2",
   "Ingénieur Maintenance Machines Industrielles":"Industrial Machinery Maintenance Engineer", "Maintenance Manager of Sterille":"Sterile Maintenance Manager",
