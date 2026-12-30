@@ -600,3 +600,18 @@ test("Rubrique Configuration masquée à une personne : écrans et écritures fe
   assert.equal((await call("post","/api/stock/magasins/:id/emplacements",closed,{params:{id:1},body:{code:"A-01"}})).status,201,"le plan reste utilisable");
   assert.equal((await call("get","/api/stock/pieces",closed)).body.length,1);
 });
+
+test("Emplacements : le magasinier crée, modifie et supprime dans son magasin seulement", async()=>{
+  const {call,f}=harness({...seed,stk_emplacements:[{id:70,magasin_id:2,code:"B-01"}]}),all={view:true,create:true,edit:true};
+  const user={id:"mag",role:"magasinier",fonction:"Technicien",nom:"Mag",permissions:{stock:all,stock_magasins:all,stock_configuration:{view:false}}};
+  const path="/api/stock/magasins/:id/emplacements",one="/api/stock/emplacements/:id";
+  const made=await call("post",path,user,{params:{id:1},body:{code:"a-01"}});
+  assert.equal(made.status,201,JSON.stringify(made.body));
+  assert.equal((await call("put",one,user,{params:{id:made.body.id},body:{nom:"Étagère 1"}})).status,200);
+  assert.equal((await call("put","/api/stock/magasins/:id/plan",user,{params:{id:1},body:{colonnes:10,lignes:6}})).status,200);
+  assert.equal((await call("delete",one,user,{params:{id:made.body.id}})).status,200);
+  assert.equal((await call("post",path,user,{params:{id:2},body:{code:"X"}})).status,403);
+  assert.equal((await call("put",one,user,{params:{id:70},body:{nom:"X"}})).status,403);
+  assert.equal((await call("put","/api/stock/magasins/:id/plan",user,{params:{id:2},body:{}})).status,403);
+  assert.equal(f.db.stk_emplacements.length,1);
+});

@@ -249,6 +249,7 @@ export function registerStockExcel(app,h){
       const s=await scope(user),errors=[];let crees=0,maj=0;
       for(const {ligne,v} of rows){try{
         const m=s.mags.find(x=>x.code===txt(v.magasin,30).toUpperCase());if(!m)throw new Error("Magasin inconnu : "+txt(v.magasin));
+        if(!s.ids.has(m.id))throw new Error("Magasin "+m.code+" hors de votre périmètre.");
         const code=txt(v.code,40).toUpperCase();if(!code)throw new Error("Code obligatoire.");
         const col=txt(v.colonne)?num(v.colonne):null,lig=txt(v.ligne)?num(v.ligne):null;
         if((col!=null&&!(col>=1))||(lig!=null&&!(lig>=1)))throw new Error("Colonne et ligne doivent être des nombres à partir de 1.");

@@ -745,6 +745,7 @@ export function registerStockRoutes(app,deps){
   app.post("/api/stock/magasins/:id/emplacements",requireAuth,need("stock_magasins","create"),async(req,res)=>{
     try{
       const code=txt(req.body.code,40).toUpperCase();if(!code)return res.status(400).json({error:"Code d'emplacement obligatoire."});
+      if(!await inScope(req.user,req.params.id))return res.status(403).json({error:"Magasin hors de votre périmètre."});
       const row=(await post("stk_emplacements",[{magasin_id:Number(req.params.id),code,nom:txt(req.body.nom,120)||null,...placeBody(req.body)}]))[0];
       audit(req.user,"emplacement_cree","stk_emplacements",row.id,{code});res.status(201).json(row);
     }catch(e){/duplicate|23505/.test(e.message)?res.status(409).json({error:"Cet emplacement existe déjà dans ce magasin."}):fail(res,e,"Création impossible");}
@@ -754,6 +755,8 @@ export function registerStockRoutes(app,deps){
       const body={...placeBody(req.body)};
       if(req.body.nom!==undefined)body.nom=txt(req.body.nom,120)||null;
       if(req.body.actif!==undefined)body.actif=req.body.actif!==false;
+      const cible=(await get("stk_emplacements","?select=id,magasin_id&id=eq."+Number(req.params.id)+"&limit=1"))[0];
+      if(cible&&!await inScope(req.user,cible.magasin_id))return res.status(403).json({error:"Magasin hors de votre périmètre."});
       const rows=await patch("stk_emplacements","?id=eq."+Number(req.params.id)+"&select=*",body);
       if(!rows.length)return res.status(404).json({error:"Emplacement introuvable."});
       audit(req.user,"emplacement_modifie","stk_emplacements",req.params.id,body);res.json(rows[0]);
@@ -780,6 +783,7 @@ export function registerStockRoutes(app,deps){
   // ---------- Plan 2D des magasins ----------
   app.put("/api/stock/magasins/:id/plan",requireAuth,need("stock_magasins","edit"),async(req,res)=>{
     try{
+      if(!await inScope(req.user,req.params.id))return res.status(403).json({error:"Magasin hors de votre périmètre."});
       const body={plan_colonnes:clampInt(req.body.colonnes,2,40,12),plan_lignes:clampInt(req.body.lignes,2,40,8)};
       const rows=await patch("stk_magasins","?id=eq."+Number(req.params.id)+"&select=*",body);
       if(!rows.length)return res.status(404).json({error:"Magasin introuvable."});
