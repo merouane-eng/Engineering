@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Users, Plus, Save, X, Search, RotateCcw, Layers, MapPin, CheckCircle2, CalendarDays, TrendingUp, BarChart3, ArrowUpRight, CircleAlert, Filter, Activity } from "lucide-react";
 import "./styles.css";
+import "./effectifForm.css";
 import ModuleHead from "./layout/ModuleHead.jsx";
 import { usePager, Pager, Paged } from "./table/Pager.jsx";
 import {permissionAllowed} from "./accessPolicy.js";
@@ -240,32 +241,45 @@ function EffectifRH({ user, api }) {
         {admin&&<div className="ef-personFoot">{!row.username&&<button type="button" onClick={()=>activateLogin(row)}><Users/> Activer la connexion</button>}<button onClick={()=>editForm(row)}><Save/> Modifier</button><button type="button" className="dangerText" onClick={()=>removeEmployee(row)}><X/> Supprimer</button></div>}
       </article>;
     })}</section>:<div className="ef-empty"><Users/><strong>Aucun collaborateur ne correspond aux filtres.</strong><span>Modifie les critères ou efface les filtres.</span></div>)}
-    {form&&<div className="modalBack" role="presentation"><form className="modal ef-rhModal" onSubmit={save}>
-      <div className="modalHead"><div><span className="ef-eyebrow">FICHE PERSONNEL</span><h3>{form.id?"Modifier un collaborateur":"Ajouter un collaborateur"}</h3></div><button type="button" className="iconButton" onClick={()=>setForm(null)} aria-label="Fermer"><X/></button></div>
-      {!admin&&<p className="hint">Pour les comptes non administrateurs, la modification des fiches existantes est limitée à l’initiale et aux coordonnées. Les créations sont inactives jusqu’à validation par un administrateur.</p>}
-      <div className="formGrid">
-        <label>Matricule *<input required disabled={!admin&&Boolean(form.id)} value={form.matricule||""} onChange={e=>patch("matricule",e.target.value)}/></label>
-        <label>Nom *<input required disabled={!admin&&Boolean(form.id)} value={form.nom||""} onChange={e=>patch("nom",e.target.value)}/></label>
-        <label>Prénom<input disabled={!admin&&Boolean(form.id)} value={form.prenom||""} onChange={e=>patch("prenom",e.target.value)}/></label>
-        <label>Initiale <small>facultatif</small><input placeholder="Ex. MR" value={form.initiale||""} onChange={e=>patch("initiale",e.target.value)}/></label>
-        <label>Service *<select required disabled={!admin&&Boolean(form.id)} value={form.service||""} onChange={e=>patch("service",e.target.value)}><option value="">Sélectionner</option>{unique([...context.services,form.service]).map(v=><option key={v} value={v}>{v}</option>)}</select></label>
-        <label>Fonction *<select required disabled={!admin&&Boolean(form.id)} value={form.fonction||""} onChange={e=>patch("fonction",e.target.value)}><option value="">Sélectionner</option>{unique([...context.functions,form.fonction]).map(v=><option key={v} value={v}>{v}</option>)}</select></label>
-        <label>Type de contrat<select disabled={!admin&&Boolean(form.id)} value={form.type_contrat||""} onChange={e=>setForm(old=>({...old,type_contrat:e.target.value,date_fin_contrat:e.target.value==="CDI"?"":old.date_fin_contrat}))}><option value="">Non renseigné</option><option value="CDI">CDI</option><option value="CDD">CDD</option><option value="APPRENTISSAGE">Apprentissage</option><option value="AUTRE">Autre</option></select></label>
-        <label>Début de contrat<input type="date" disabled={!admin&&Boolean(form.id)} value={form.date_debut_contrat||""} onChange={e=>patch("date_debut_contrat",e.target.value)}/></label>
-        <label>Fin de contrat {form.type_contrat==="CDD"?"*":""}<input type="date" required={form.type_contrat==="CDD"} disabled={form.type_contrat==="CDI"||(!admin&&Boolean(form.id))} value={form.date_fin_contrat||""} onChange={e=>patch("date_fin_contrat",e.target.value)}/></label>
-        <label>Date de recrutement<input type="date" disabled={!admin&&Boolean(form.id)} value={form.date_recrutement||""} onChange={e=>patch("date_recrutement",e.target.value)}/></label>
-        <label>Date de départ<input type="date" disabled={!admin&&Boolean(form.id)} value={form.date_depart||""} onChange={e=>patch("date_depart",e.target.value)}/></label>
-        <label className="fullField">Motif de sortie / commentaire<textarea rows={3} disabled={!admin&&Boolean(form.id)} value={form.commentaire_depart||""} onChange={e=>patch("commentaire_depart",e.target.value)} placeholder="Démission, fin de contrat ou autre motif renseigné..."/></label>
-        <label>Téléphone<input value={form.telephone||""} onChange={e=>patch("telephone",e.target.value)}/></label>
-        <label>Email<input type="email" value={form.email||""} onChange={e=>patch("email",e.target.value)}/></label>
-        <label>Site<select value={explicitSite} disabled={selectedSites.length>0||(!admin&&Boolean(form.id))} onChange={e=>patch("site",e.target.value)}><option value="">Non renseigné</option>{SITES.map(s=><option key={s} value={s}>{s}</option>)}<option value="Site 01; Site 02">Les deux sites</option></select><small>Automatique si des localisations sont affectées.</small></label>
+    {form&&<div className="modalBack" role="presentation"><form className="modal ef-rhModal ef-form" onSubmit={save}>
+      <div className="modalHead ef-formHead"><div><span className="ef-eyebrow">FICHE PERSONNEL</span><h3>{form.id?"Modifier un collaborateur":"Ajouter un collaborateur"}</h3></div><button type="button" className="iconButton" onClick={()=>setForm(null)} aria-label="Fermer"><X/></button></div>
+      <div className="ef-formBody">
+        {!admin&&<p className="hint">Pour les comptes non administrateurs, la modification des fiches existantes est limitée à l’initiale et aux coordonnées. Les créations sont inactives jusqu’à validation par un administrateur.</p>}
+        <section className="ef-formSection"><h4>Identité</h4>
+        <div className="formGrid">
+          <label className="ef-short">Matricule *<input required disabled={!admin&&Boolean(form.id)} value={form.matricule||""} onChange={e=>patch("matricule",e.target.value)}/></label>
+          <label className="ef-short"><span>Initiale <small>facultatif</small></span><input placeholder="Ex. MR" value={form.initiale||""} onChange={e=>patch("initiale",e.target.value)}/></label>
+          <label>Nom *<input required disabled={!admin&&Boolean(form.id)} value={form.nom||""} onChange={e=>patch("nom",e.target.value)}/></label>
+          <label>Prénom<input disabled={!admin&&Boolean(form.id)} value={form.prenom||""} onChange={e=>patch("prenom",e.target.value)}/></label>
+          <label>Service *<select required disabled={!admin&&Boolean(form.id)} value={form.service||""} onChange={e=>patch("service",e.target.value)}><option value="">Sélectionner</option>{unique([...context.services,form.service]).map(v=><option key={v} value={v}>{v}</option>)}</select></label>
+          <label>Fonction *<select required disabled={!admin&&Boolean(form.id)} value={form.fonction||""} onChange={e=>patch("fonction",e.target.value)}><option value="">Sélectionner</option>{unique([...context.functions,form.fonction]).map(v=><option key={v} value={v}>{v}</option>)}</select></label>
+        </div></section>
+        <section className="ef-formSection"><h4>Contrat</h4>
+        <div className="formGrid">
+          <label className="ef-short">Type de contrat<select disabled={!admin&&Boolean(form.id)} value={form.type_contrat||""} onChange={e=>setForm(old=>({...old,type_contrat:e.target.value,date_fin_contrat:e.target.value==="CDI"?"":old.date_fin_contrat}))}><option value="">Non renseigné</option><option value="CDI">CDI</option><option value="CDD">CDD</option><option value="APPRENTISSAGE">Apprentissage</option><option value="AUTRE">Autre</option></select></label>
+          <label className="ef-short">Date de recrutement<input type="date" disabled={!admin&&Boolean(form.id)} value={form.date_recrutement||""} onChange={e=>patch("date_recrutement",e.target.value)}/></label>
+          <label className="ef-short">Début de contrat<input type="date" disabled={!admin&&Boolean(form.id)} value={form.date_debut_contrat||""} onChange={e=>patch("date_debut_contrat",e.target.value)}/></label>
+          <label className="ef-short"><span>Fin de contrat{form.type_contrat==="CDD"?" *":""}</span><input type="date" required={form.type_contrat==="CDD"} disabled={form.type_contrat==="CDI"||(!admin&&Boolean(form.id))} value={form.date_fin_contrat||""} onChange={e=>patch("date_fin_contrat",e.target.value)}/></label>
+          <label className="ef-short">Date de départ<input type="date" disabled={!admin&&Boolean(form.id)} value={form.date_depart||""} onChange={e=>patch("date_depart",e.target.value)}/></label>
+          <label className="fullField">Motif de sortie / commentaire<textarea rows={3} disabled={!admin&&Boolean(form.id)} value={form.commentaire_depart||""} onChange={e=>patch("commentaire_depart",e.target.value)} placeholder="Démission, fin de contrat ou autre motif renseigné..."/></label>
+        </div></section>
+        <section className="ef-formSection"><h4>Coordonnées</h4>
+        <div className="formGrid">
+          <label>Téléphone<input type="tel" inputMode="tel" autoComplete="off" value={form.telephone||""} onChange={e=>patch("telephone",e.target.value)}/></label>
+          <label>Email<input type="email" autoComplete="off" value={form.email||""} onChange={e=>patch("email",e.target.value)}/></label>
+          <label>Site<select value={explicitSite} disabled={selectedSites.length>0||(!admin&&Boolean(form.id))} onChange={e=>patch("site",e.target.value)}><option value="">Non renseigné</option>{SITES.map(s=><option key={s} value={s}>{s}</option>)}<option value="Site 01; Site 02">Les deux sites</option></select><small>Automatique si des localisations sont affectées.</small></label>
+        </div></section>
+        <fieldset className="ef-formSection ef-formUnits" disabled={!admin&&Boolean(form.id)}><legend>Affectations aux localisations</legend>
+          <div className="ef-checks"><label><input type="checkbox" checked={Boolean(form.toutes_unites)} onChange={e=>patch("toutes_unites",e.target.checked)}/> Toutes les localisations</label></div>
+          {!form.toutes_unites&&<div className="ef-checks ef-unitChecks">{allUnitOptions.map(u=><label key={u}><input type="checkbox" checked={form.units.includes(u)} onChange={()=>toggleUnit(u)}/>{localisationName(u,{withSite:true})}</label>)}</div>}
+        </fieldset>
+        <section className="ef-formSection"><h4>Statut et accès</h4>
+        <div className="ef-checks"><label><input type="checkbox" disabled={!admin} checked={Boolean(form.actif)} onChange={e=>patch("actif",e.target.checked)}/> Actif</label><label><input type="checkbox" disabled={!admin} checked={Boolean(form.is_admin)} onChange={e=>patch("is_admin",e.target.checked)}/> Administrateur</label>{admin&&<label title="Personne non technicienne : invisible pour les autres comptes dans le module Effectif"><input type="checkbox" checked={Boolean(form.masquer_effectif)} onChange={e=>patch("masquer_effectif",e.target.checked)}/> Masquer de l’effectif (visible seulement par les administrateurs)</label>}</div></section>
       </div>
-      <fieldset className="unitPicker" disabled={!admin&&Boolean(form.id)}><legend>Affectations aux localisations</legend><label><input type="checkbox" checked={Boolean(form.toutes_unites)} onChange={e=>patch("toutes_unites",e.target.checked)}/> Toutes les localisations</label>
-        {!form.toutes_unites&&<div className="unitGrid">{allUnitOptions.map(u=><label key={u}><input type="checkbox" checked={form.units.includes(u)} onChange={()=>toggleUnit(u)}/>{localisationName(u,{withSite:true})}</label>)}</div>}
-      </fieldset>
-      <div className="formGrid"><label><input type="checkbox" disabled={!admin} checked={Boolean(form.actif)} onChange={e=>patch("actif",e.target.checked)}/> Actif</label><label><input type="checkbox" disabled={!admin} checked={Boolean(form.is_admin)} onChange={e=>patch("is_admin",e.target.checked)}/> Administrateur</label>{admin&&<label title="Personne non technicienne : invisible pour les autres comptes dans le module Effectif"><input type="checkbox" checked={Boolean(form.masquer_effectif)} onChange={e=>patch("masquer_effectif",e.target.checked)}/> Masquer de l’effectif (visible seulement par les administrateurs)</label>}</div>
-      {error&&<div className="formError" role="alert">{error}</div>}
-      <div className="modalActions"><button type="button" onClick={()=>setForm(null)}>Annuler</button><button className="primary" type="submit" disabled={saving}><Save/>{saving?"Enregistrement…":"Enregistrer"}</button></div>
+      <div className="ef-formFoot">
+        {error&&<div className="formError" role="alert">{error}</div>}
+        <div className="modalActions"><button type="button" onClick={()=>setForm(null)}>Annuler</button><button className="primary" type="submit" disabled={saving}><Save/>{saving?"Enregistrement…":"Enregistrer"}</button></div>
+      </div>
     </form></div>}
   </div>;
 }
