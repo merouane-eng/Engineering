@@ -38,6 +38,8 @@ export const ACCESS_MODULES=[
   ["stock_inventaire","Stock — inventaire physique",["view","create","edit"]],
   ["stock_bons","Stock — demandes de pièces (bons de sortie)",["view","create","edit"]],
   ["stock_couts","Stock — prix des pièces et coûts de maintenance",["view","edit"]],
+  // Ouvert par défaut (chaque écran garde ses propres droits) ; l'admin peut masquer la rubrique à une personne.
+  ["stock_configuration","Stock — rubrique Configuration",["view"]],
   // Skill matrix : Voir = consulter, Ajouter = évaluer les niveaux, Modifier = configurer machines/compétences.
   ["skills","Skill matrix",["view","create","edit"]],
   // AI Technician Copilot : donné compte par compte par l'admin (Admin et Admin2 y ont toujours accès).
@@ -60,7 +62,8 @@ export const STOCK_RIGHTS={
   stock_transferts:{view:"Voir les transferts",create:"Demander un transfert",edit:"Approuver, expédier, réceptionner"},
   stock_inventaire:{view:"Voir les inventaires",create:"Réaliser les comptages",edit:"Valider les ajustements"},
   stock_bons:{view:"Voir ses demandes de pièces",create:"Demander des pièces (bon de sortie)",edit:"Magasinier : valider et sortir les bons approuvés"},
-  stock_couts:{view:"Voir les prix des pièces et les coûts de maintenance",edit:"Saisir et modifier les prix unitaires"}
+  stock_couts:{view:"Voir les prix des pièces et les coûts de maintenance",edit:"Saisir et modifier les prix unitaires"},
+  stock_configuration:{view:"Voir la rubrique Configuration (magasins, catégories, rapports, paramètres)"}
 };
 function stockDefault(module,action,lead){
   if(module==="stock")return action==="edit"?lead:true;
@@ -97,6 +100,7 @@ export function defaultPermission(user,module,action="view"){
   if(module==="projets")return false;
   const lead=isLead(user);
   if(module==="pm_validation")return lead;
+  if(module==="stock_configuration")return true;
   if(module.startsWith("stock")&&isMagasinier(user))return magasinierDefault(module,action);
   // Prix et coûts : superviseurs, managers et admins seulement ; la saisie des prix reste à l'admin (délégable).
   if(module==="stock_couts")return action==="view"&&isSkillsManager(user);

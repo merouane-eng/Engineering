@@ -345,7 +345,7 @@ export function registerStockRoutes(app,deps){
       const [s,cats,unitsMesure,units,machines,fournisseurs]=await Promise.all([scope(req.user),get("stk_categories","?select=*&order=nom.asc"),
         get("stk_unites_mesure","?select=*&order=code.asc"),stockUnits(req.user),visibleMachineRows(req.user),
         get("stk_fournisseurs","?select=id,code,nom,origine,pays,devise,delai_jours,actif&order=nom.asc").catch(()=>[])]);
-      const r={};for(const m of ["stock","stock_mouvements","stock_magasins","stock_transferts","stock_inventaire","stock_bons","stock_couts"])
+      const r={};for(const m of ["stock","stock_mouvements","stock_magasins","stock_transferts","stock_inventaire","stock_bons","stock_couts","stock_configuration"])
         r[m]=Object.fromEntries(["view","create","edit"].map(a=>[a,can(req.user,m,a)]));
       res.json({categories:cats,unites_mesure:unitsMesure,magasins:s.mags,mes_magasins:[...s.ids],unites:units,
         machines:machines.map(m=>({tag:m.tag,designation:m.designation,unite:m.unite})),fournisseurs,droits:r,
@@ -646,14 +646,14 @@ export function registerStockRoutes(app,deps){
   });
 
   // ---------- Catégories et unités ----------
-  app.post("/api/stock/categories",requireAuth,need("stock","edit"),async(req,res)=>{
+  app.post("/api/stock/categories",requireAuth,need("stock_configuration","view"),need("stock","edit"),async(req,res)=>{
     try{
       const nom=txt(req.body.nom,80);if(!nom)return res.status(400).json({error:"Nom obligatoire."});
       const row=(await post("stk_categories",[{nom,parent_id:Number(req.body.parent_id)||null}]))[0];
       audit(req.user,"categorie_creee","stk_categories",row.id,{nom});res.status(201).json(row);
     }catch(e){/duplicate|23505/.test(e.message)?res.status(409).json({error:"Cette catégorie existe déjà."}):fail(res,e,"Création impossible");}
   });
-  app.put("/api/stock/categories/:id",requireAuth,need("stock","edit"),async(req,res)=>{
+  app.put("/api/stock/categories/:id",requireAuth,need("stock_configuration","view"),need("stock","edit"),async(req,res)=>{
     try{
       const id=Number(req.params.id),body={};if(req.body.nom!=null)body.nom=txt(req.body.nom,80);if(req.body.actif!=null)body.actif=req.body.actif!==false;
       if(body.nom==="")return res.status(400).json({error:"Nom obligatoire."});
@@ -676,7 +676,7 @@ export function registerStockRoutes(app,deps){
       audit(req.user,"categorie_modifiee","stk_categories",id,body);res.json(rows[0]);
     }catch(e){/duplicate|23505/.test(e.message)?res.status(409).json({error:"Cette catégorie existe déjà."}):fail(res,e,"Modification impossible");}
   });
-  app.post("/api/stock/unites-mesure",requireAuth,need("stock","edit"),async(req,res)=>{
+  app.post("/api/stock/unites-mesure",requireAuth,need("stock_configuration","view"),need("stock","edit"),async(req,res)=>{
     try{
       const code=txt(req.body.code,30);if(!code)return res.status(400).json({error:"Unité obligatoire."});
       const row=(await post("stk_unites_mesure",[{code,libelle:txt(req.body.libelle,60)||code}]))[0];res.status(201).json(row);
@@ -722,7 +722,7 @@ export function registerStockRoutes(app,deps){
     try{res.json(await get("effectif","?select=id,nom,prenom,fonction,service&actif=eq.true&order=nom.asc,prenom.asc"));}
     catch(e){fail(res,e,"Chargement des personnes impossible");}
   });
-  app.post("/api/stock/magasins",requireAuth,need("stock_magasins","create"),async(req,res)=>{
+  app.post("/api/stock/magasins",requireAuth,need("stock_configuration","view"),need("stock_magasins","create"),async(req,res)=>{
     try{
       const code=txt(req.body.code,30).toUpperCase(),body=magBody(req.body);
       if(!code||!body.nom)return res.status(400).json({error:"Code et nom du magasin obligatoires."});
@@ -731,7 +731,7 @@ export function registerStockRoutes(app,deps){
       audit(req.user,"magasin_cree","stk_magasins",row.id,{code,...units,...staff});res.status(201).json(row);
     }catch(e){/duplicate|23505/.test(e.message)?res.status(409).json({error:"Ce code magasin existe déjà."}):fail(res,e,"Création du magasin impossible");}
   });
-  app.put("/api/stock/magasins/:id",requireAuth,need("stock_magasins","edit"),async(req,res)=>{
+  app.put("/api/stock/magasins/:id",requireAuth,need("stock_configuration","view"),need("stock_magasins","edit"),async(req,res)=>{
     try{
       const id=Number(req.params.id),body=magBody(req.body);
       if(!body.nom)return res.status(400).json({error:"Nom obligatoire."});
@@ -1362,7 +1362,7 @@ export function registerStockRoutes(app,deps){
   app.get("/api/stock/pm-besoins",requireAuth,consult,async(req,res)=>{
     try{const x=await intelligence(req.user);res.json({parametres:x.settings,besoins:x.needs});}catch(e){fail(res,e,"Besoins PM indisponibles");}
   });
-  app.put("/api/stock/parametres/analyse",requireAuth,need("stock_magasins","edit"),async(req,res)=>{
+  app.put("/api/stock/parametres/analyse",requireAuth,need("stock_configuration","view"),need("stock_magasins","edit"),async(req,res)=>{
     try{
       const valeur=settingsFrom(req.body||{});
       await supabaseRequest("stk_parametres",{method:"POST",query:"?on_conflict=cle",prefer:"resolution=merge-duplicates,return=minimal",

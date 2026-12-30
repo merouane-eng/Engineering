@@ -167,6 +167,7 @@ export function registerStockExcel(app,h){
     try{
       const key=req.params.key,sheet=SHEETS[key];
       if(!sheet||sheet.exportOnly)return res.status(404).json({error:"Import non disponible pour cet écran."});
+      if(["magasins","categories"].includes(key)&&!can(req.user,"stock_configuration","view"))return res.status(403).json({error:"La rubrique Configuration du stock ne vous est pas ouverte."});
       if(!can(req.user,...sheet.right))return res.status(403).json({error:"Vous n'avez pas le droit d'importer dans cet écran."});
       const buffer=Buffer.from(String(req.body?.file||""),"base64");
       if(!buffer.length||buffer.length>3*1024*1024)return res.status(400).json({error:"Fichier Excel manquant ou supérieur à 3 Mo."});

@@ -50,7 +50,7 @@ export default function StockModule({api,user,preset,onNavigate,tools}){
   if(!ctx)return <div className="stk"><div className="stk-skel"/><div className="stk-skel tall"/></div>;
   // Techniciens (par défaut) : seulement « Demandes de pièces », sans tableau de bord ni consultation du stock.
   const seule=stockDemandeSeule(ctx.droits);
-  const groups=GROUPS.map(([g,items])=>[g,items.filter(t=>t[3](ctx.droits,user)&&(!seule||t[0]==="bons"))]).filter(([,items])=>items.length);
+  const groups=GROUPS.map(([g,items])=>[g,items.filter(t=>(g!=="Configuration"||ctx.droits.stock_configuration?.view!==false)&&t[3](ctx.droits,user)&&(!seule||t[0]==="bons"))]).filter(([,items])=>items.length);
   const flat=groups.flatMap(([,items])=>items);
   const current=flat.some(t=>t[0]===tab)?tab:flat[0]?.[0];
   const label=flat.find(t=>t[0]===current)?.[1];

@@ -585,3 +585,18 @@ test("Magasinier d'un magasin : gère le stock de ses unités sans les avoir dan
   assert.equal((await call("put","/api/stock/magasins/:id",other,{params:{id:2},body:{nom:"B",unites:["U1"]}})).status,200);
   assert.deepEqual(f.db.stk_magasin_unites.filter(x=>x.magasin_id===2).map(x=>x.unite).sort(),["U1","U2","U3"]);
 });
+
+test("Rubrique Configuration masquée à une personne : écrans et écritures fermés, le reste du stock continue", async()=>{
+  const {call}=harness(seed),base={id:"mag",supabase_id:"mag",role:"magasinier",fonction:"Technicien",nom:"Mag"};
+  const all={view:true,create:true,edit:true};
+  const rules=hidden=>[{scope:"personne",subject:"mag",rules:{stock:all,stock_magasins:all,...(hidden?{stock_configuration:{view:false}}:{})}}];
+  const open={...base,permissions:resolvePermissions(base,rules(false))},closed={...base,permissions:resolvePermissions(base,rules(true))};
+  assert.equal((await call("get","/api/stock/context",open)).body.droits.stock_configuration.view,true,"inchangé pour les autres");
+  assert.equal((await call("get","/api/stock/context",closed)).body.droits.stock_configuration.view,false);
+  assert.equal((await call("post","/api/stock/categories",open,{body:{nom:"Filtres"}})).status,201);
+  assert.equal((await call("post","/api/stock/categories",closed,{body:{nom:"Joints"}})).status,403);
+  assert.equal((await call("put","/api/stock/magasins/:id",closed,{params:{id:1},body:{nom:"A"}})).status,403);
+  assert.equal((await call("post","/api/stock/excel/:key/import",closed,{params:{key:"magasins"},body:{file:"eA=="}})).status,403);
+  assert.equal((await call("post","/api/stock/magasins/:id/emplacements",closed,{params:{id:1},body:{code:"A-01"}})).status,201,"le plan reste utilisable");
+  assert.equal((await call("get","/api/stock/pieces",closed)).body.length,1);
+});
