@@ -272,6 +272,14 @@ export function registerStockRoutes(app,deps){
     const units=new Set(await allowedUnitsForUser(user)),me=who(user).id;
     return {mags,ids:new Set(mags.filter(m=>m.statut==="Actif"&&(m.responsable_id===me||isStaff(m,me)||m.unites.some(u=>units.has(u)))).map(m=>m.id))};
   }
+  // Unités du stock : celles de la personne, plus celles des magasins dont elle est responsable ou magasinier.
+  // Ne sert qu'au stock : pannes, machines, PM et Operating Time gardent les unités de sa fiche.
+  async function stockUnits(user){
+    const own=await allowedUnitsForUser(user);
+    if(isAdmin(user))return own;
+    const me=who(user).id;
+    return [...new Set([...own,...(await magasinsWithUnits()).filter(m=>m.statut==="Actif"&&(m.responsable_id===me||isStaff(m,me))).flatMap(m=>m.unites)])].sort();
+  }
   const inScope=async(user,...magIds)=>{const s=await scope(user);return magIds.every(id=>s.ids.has(Number(id)));};
   // Personnalisation : une pièce dédiée à une unité et/ou un magasin n'est vue (et demandée) que par les utilisateurs
   // de cette unité ou de ce magasin. Une pièce sans affectation est commune à tous. L'admin voit tout.
@@ -279,7 +287,7 @@ export function registerStockRoutes(app,deps){
   const stockIn=(soldes,ids)=>new Set(soldes.filter(x=>ids.has(Number(x.magasin_id))&&(num(x.qte_physique)>0||num(x.qte_reservee)>0)).map(x=>Number(x.piece_id)));
   async function pieceVisibility(user){
     if(isAdmin(user))return ()=>true;
-    const [s,units,soldes]=await Promise.all([scope(user),allowedUnitsForUser(user),get("stk_soldes","?select=piece_id,magasin_id,qte_physique,qte_reservee")]);
+    const [s,units,soldes]=await Promise.all([scope(user),stockUnits(user),get("stk_soldes","?select=piece_id,magasin_id,qte_physique,qte_reservee")]);
     const u=new Set(units),withStock=stockIn(soldes,s.ids);
     return p=>isPieceVisible(p,u,s.ids,withStock);
   }
@@ -287,7 +295,7 @@ export function registerStockRoutes(app,deps){
   async function snapshot(user){
     const [pieces,soldes,cats]=await Promise.all([all("stk_pieces","?select=*&order=id.asc"),get("stk_soldes","?select=*"),get("stk_categories","?select=*&order=nom.asc")]);
     if(!user||isAdmin(user))return {pieces,soldes,cats,totals:totalsByPiece(soldes)};
-    const [s,units]=await Promise.all([scope(user),allowedUnitsForUser(user)]);
+    const [s,units]=await Promise.all([scope(user),stockUnits(user)]);
     const mine=soldes.filter(x=>s.ids.has(Number(x.magasin_id))),u=new Set(units),withStock=stockIn(soldes,s.ids);
     return {pieces:pieces.filter(p=>isPieceVisible(p,u,s.ids,withStock)),soldes:mine,cats,totals:totalsByPiece(mine),ids:s.ids};
   }
@@ -335,7 +343,7 @@ export function registerStockRoutes(app,deps){
   app.get("/api/stock/context",requireAuth,need("stock","view"),async(req,res)=>{
     try{
       const [s,cats,unitsMesure,units,machines,fournisseurs]=await Promise.all([scope(req.user),get("stk_categories","?select=*&order=nom.asc"),
-        get("stk_unites_mesure","?select=*&order=code.asc"),allowedUnitsForUser(req.user),visibleMachineRows(req.user),
+        get("stk_unites_mesure","?select=*&order=code.asc"),stockUnits(req.user),visibleMachineRows(req.user),
         get("stk_fournisseurs","?select=id,code,nom,origine,pays,devise,delai_jours,actif&order=nom.asc").catch(()=>[])]);
       const r={};for(const m of ["stock","stock_mouvements","stock_magasins","stock_transferts","stock_inventaire","stock_bons","stock_couts"])
         r[m]=Object.fromEntries(["view","create","edit"].map(a=>[a,can(req.user,m,a)]));
@@ -445,7 +453,7 @@ export function registerStockRoutes(app,deps){
     const wanted=[...new Set((Array.isArray(b.unites_affectees)?b.unites_affectees:b.unite_affectee?[b.unite_affectee]:[]).map(u=>txt(u,40)).filter(Boolean))].slice(0,40);
     if(wanted.length&&!isAdmin(user)){
       // Un non-admin ajoute seulement ses unités ; celles déjà affectées par un autre sont conservées.
-      const mine=new Set(await allowedUnitsForUser(user)),before=new Set(current?pieceUnits(current):[]);
+      const mine=new Set(await stockUnits(user)),before=new Set(current?pieceUnits(current):[]);
       if(wanted.some(u=>!mine.has(u)&&!before.has(u)))throw Object.assign(new Error("Vous ne pouvez dédier une pièce qu'à vos unités."),{status:403});
     }
     body.unites_affectees=wanted;body.unite_affectee=wanted[0]||null;
@@ -677,10 +685,10 @@ export function registerStockRoutes(app,deps){
 
   // ---------- Magasins (créés librement, jamais en dur) ----------
   async function saveUnits(magId,units,user){
-    const allowed=new Set(await allowedUnitsForUser(user));
+    const allowed=new Set(await stockUnits(user));
     const wanted=[...new Set((units||[]).map(u=>txt(u,40)).filter(u=>allowed.has(u)))];
     const current=(await get("stk_magasin_unites","?select=unite&magasin_id=eq."+magId)).map(r=>r.unite);
-    const add=wanted.filter(u=>!current.includes(u)),del=current.filter(u=>!wanted.includes(u));
+    const add=wanted.filter(u=>!current.includes(u)),del=current.filter(u=>allowed.has(u)&&!wanted.includes(u)); // une unité hors de son périmètre n'est jamais retirée
     if(add.length)await post("stk_magasin_unites",add.map(unite=>({magasin_id:magId,unite})),"magasin_id");
     for(const u of del)await supabaseRequest("stk_magasin_unites",{method:"DELETE",query:"?magasin_id=eq."+magId+"&unite=eq."+enc(u),prefer:"return=minimal"});
     return {ajoutees:add,retirees:del};
@@ -1508,8 +1516,8 @@ export function registerStockRoutes(app,deps){
     if(!lignes.length||!can(user,"stock","create"))return [];
     return bonsApi.createBonsForPM(user,pm,{lignes,priorite:b.priorite});
   }
-  const bonsApi=registerBonRoutes(app,{requireAuth,supabaseRequest,need,can,get,post,patch,apply,scope,pieceVisibility,who,audit,isAdmin,allowedUnitsForUser,fail,sendError,numero,recordHistory,notify:()=>{try{deps.notify?.();}catch{}}});
-  registerStockExcel(app,{requireAuth,need,consult,can,get,all,post,patch,apply,scope,pieceVisibility,who,audit,isAdmin,allowedUnitsForUser,fail,supabaseRequest,rates});
+  const bonsApi=registerBonRoutes(app,{requireAuth,supabaseRequest,need,can,get,post,patch,apply,scope,pieceVisibility,who,audit,isAdmin,allowedUnitsForUser:stockUnits,fail,sendError,numero,recordHistory,notify:()=>{try{deps.notify?.();}catch{}}});
+  registerStockExcel(app,{requireAuth,need,consult,can,get,all,post,patch,apply,scope,pieceVisibility,who,audit,isAdmin,allowedUnitsForUser:stockUnits,fail,supabaseRequest,rates});
   // Notifications de la cloche : demandes de pièces + ruptures de pièces critiques (pour les responsables).
   async function notificationsFor(user){
     // Notifications du stock réservées aux personnes qui ont le module Stock (admins + liste « Accès au module »).

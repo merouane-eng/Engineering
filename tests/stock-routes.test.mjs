@@ -566,3 +566,22 @@ test("Nouvelle réception : code ERP facultatif, numéro automatique remplaçabl
   assert.equal((await put(a.body.id,"erp-77")).status,200);assert.equal(ref(a.body.id),"ERP-77");
   await put(a.body.id,"ERP-78");assert.equal(ref(a.body.id),"ERP-77","un vrai code ne change plus");
 });
+
+test("Magasinier d'un magasin : gère le stock de ses unités sans les avoir dans sa fiche, et sans les retirer du magasin", async()=>{
+  const s=JSON.parse(JSON.stringify(seed)),id="1b11779b-96f0-4543-84c1-000000000001";
+  s.stk_magasin_unites.push({magasin_id:2,unite:"U3"});
+  s.stk_magasin_personnes=[{magasin_id:2,effectif_id:id,role:"magasinier",nom:"Mag OSD"}];
+  s.pannes.push({id:51,wo:"WO-51",machine:"M2",unite:"U2",statut:"Open"});
+  const {call,f}=harness(s);
+  const user={id,role:"magasinier",fonction:"Technicien",nom:"Mag OSD",
+    permissions:{stock:{view:true,create:true,edit:true},stock_magasins:{view:true,create:true,edit:true},stock_mouvements:{view:true,create:true,edit:true}}};
+  const ctx=(await call("get","/api/stock/context",user)).body;
+  assert.deepEqual(ctx.unites,["U2","U3"]);assert.deepEqual(ctx.mes_magasins,[2]);
+  assert.equal((await call("post","/api/stock/pieces",user,{body:{reference:"FLT-9",designation:"Filtre",unites_affectees:["U2"],magasin_id:2}})).status,201);
+  assert.equal((await call("post","/api/stock/pieces",user,{body:{reference:"FLT-8",designation:"Filtre",unites_affectees:["U1"],magasin_id:2}})).status,403,"unité d'un autre magasin");
+  assert.equal((await call("get","/api/stock/wo/:id",user,{params:{id:51}})).status,403,"les pannes de ces unités restent fermées");
+  // Un responsable de U1 qui modifie MAG-B ne retire pas U2 et U3, hors de son périmètre.
+  const other={...user,id:"sup"};
+  assert.equal((await call("put","/api/stock/magasins/:id",other,{params:{id:2},body:{nom:"B",unites:["U1"]}})).status,200);
+  assert.deepEqual(f.db.stk_magasin_unites.filter(x=>x.magasin_id===2).map(x=>x.unite).sort(),["U1","U2","U3"]);
+});
