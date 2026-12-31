@@ -303,22 +303,28 @@ test("Emplacements : hauteur réelle et nombre d'étagères enregistrés, valeur
   await put({pos_x:3,pos_y:2});assert.equal(e().hauteur_m,2.4,"un déplacement garde les dimensions");
   for(const bad of [{hauteur_m:0},{hauteur_m:"abc"},{hauteur_m:31},{nb_etageres:0},{nb_etageres:2.5},{nb_etageres:51}])assert.equal((await put(bad)).status,400,JSON.stringify(bad));
   assert.deepEqual([e().hauteur_m,e().nb_etageres],[2.4,6]);
-  await put({longueur_m:"7",largeur_m:"0,6"});assert.deepEqual([e().longueur_m,e().largeur_m,e().largeur,e().hauteur_m],[7,0.6,2,2.4]);
+  await put({longueur_m:"7",largeur_m:"0,6"});assert.deepEqual([e().longueur_m,e().largeur_m,e().hauteur_m],[7,0.6,2.4]);
+  await put({longueur_m:"7",largeur_m:"0,6",orientation:"V",x_m:"8,8",y_m:5.2});
+  assert.deepEqual([e().x_m,e().y_m,e().pos_x,e().pos_y,e().largeur,e().hauteur,e().orientation],[8.8,5.2,8,5,1,7,"V"],"anciennes cases tenues à jour");
+  await put({pos_x:4,pos_y:1});assert.deepEqual([e().x_m,e().y_m],[4,1],"écran d'une ancienne version");
+  assert.equal((await put({x_m:41})).status,400);
+  await put({x_m:null,y_m:null});assert.deepEqual([e().x_m,e().pos_x],[null,null],"retiré du plan");
   for(const bad of [{longueur_m:101},{largeur_m:-1}])assert.equal((await put(bad)).status,400,JSON.stringify(bad));
   await put({hauteur_m:"",nb_etageres:null});assert.deepEqual([e().hauteur_m,e().nb_etageres],[null,null]);
 });
 
 test("Excel emplacements : dimensions exportées et importées ; un ancien fichier ne les efface pas", async()=>{
-  const {call,f}=harness({...seed,stk_emplacements:[{id:5,magasin_id:1,code:"A-01",actif:true,largeur:1,hauteur:1,hauteur_m:2.4,nb_etageres:6}]});
+  const {call,f}=harness({...seed,stk_emplacements:[{id:5,magasin_id:1,code:"A-01",actif:true,pos_x:3,pos_y:2,x_m:3.5,y_m:2,largeur:1,hauteur:1,hauteur_m:2.4,nb_etageres:6}]});
   const e=()=>f.db.stk_emplacements[0],mag=f.db.stk_magasins.find(m=>m.id===1).code;
   const imp=(cols,row)=>call("post","/api/stock/excel/:key/import",admin,{params:{key:"emplacements"},body:{file:makeXlsx(cols,[row]).toString("base64")}});
   const out=readXlsx(Buffer.from((await call("get","/api/stock/excel/:key",admin,{params:{key:"emplacements"}})).body));
   const at=h=>out[0].indexOf(h);assert.equal(Number(out[1][at("Hauteur réelle (m)")]),2.4);assert.equal(Number(out[1][at("Nombre d'étagères")]),6);
   await imp(["Magasin","Code","Largeur","Hauteur"],[mag,"A-01","2","3"]);
-  assert.deepEqual([e().largeur,e().hauteur,e().hauteur_m,e().nb_etageres],[2,3,2.4,6]);
+  assert.deepEqual([e().x_m,e().pos_x,e().hauteur_m,e().nb_etageres],[3.5,3,2.4,6],"un ancien fichier ne déplace rien");
+  await imp(["Magasin","Code","Position depuis la gauche (m)","Position depuis le haut (m)","Sens de la longueur"],[mag,"A-01","8,8","5","Vertical"]);assert.deepEqual([e().x_m,e().y_m,e().pos_x,e().orientation],[8.8,5,8,"V"]);
   await imp(["Magasin","Code","Hauteur réelle (m)","Nombre d'étagères"],[mag,"A-01","3,1","4"]);
   assert.deepEqual([e().hauteur_m,e().nb_etageres],[3.1,4]);
-  await imp(["Magasin","Code","Longueur réelle (m)","Largeur réelle (m)"],[mag,"A-01","7","0,6"]);assert.deepEqual([e().longueur_m,e().largeur_m,e().largeur,e().hauteur_m],[7,0.6,1,3.1]);
+  await imp(["Magasin","Code","Longueur réelle (m)","Largeur réelle (m)"],[mag,"A-01","7","0,6"]);assert.deepEqual([e().longueur_m,e().largeur_m,e().hauteur_m],[7,0.6,3.1]);
   assert.equal((await imp(["Magasin","Code","Nombre d'étagères"],[mag,"A-01","99"])).body.errors.length,1);assert.equal(e().nb_etageres,4);
 });
 
