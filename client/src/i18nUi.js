@@ -4,6 +4,16 @@
 import { SERVER_EN, SERVER_PATTERNS } from "./i18nServer.js";
 
 const SCREENS_EN = {
+  "Base de données : bascule d’urgence":"Database: emergency switch",
+  "Neon garde une copie de secours de Supabase, refaite chaque nuit. En cas de blocage de Supabase, un clic fait travailler toute l’équipe sur Neon.":"Neon keeps a backup copy of Supabase, refreshed every night. If Supabase is blocked, one click moves the whole team to Neon.",
+  "Base active":"Active database", "Copie de secours":"Backup copy", "Basculer":"Switch", "Copier maintenant":"Copy now", "Copie…":"Copying…",
+  "Passer sur Neon":"Switch to Neon", "Revenir sur Supabase":"Return to Supabase", "Bascule…":"Switching…", "Retour…":"Returning…", "Basculer sans dernière copie":"Switch without a final copy",
+  " (imposée par le réglage du déploiement)":" (set by the deployment setting)", " · changement en cours":" · switch in progress",
+  "Revenir sur Supabase : les saisies faites dans Neon sont d’abord recopiées dans Supabase. Les suppressions faites dans Neon ne sont pas reportées.":"Return to Supabase: entries made in Neon are first copied to Supabase. Deletions made in Neon are not carried over.",
+  "Passer sur Neon : dernière copie depuis Supabase si possible, puis toute l’équipe travaille sur Neon. Les fichiers joints restent sur Supabase.":"Switch to Neon: final copy from Supabase if possible, then the whole team works on Neon. Attachments stay on Supabase.",
+  "Environnement de test : le retour ne fait qu’une simulation (Supabase est partagé avec la production).":"Test environment: the return is only simulated (Supabase is shared with production).",
+  "L’équipe travaille maintenant sur Neon.":"The team is now working on Neon.",
+  "Lancer":"Run", "En cours…":"Running…",
   "par jour":"per day", "par semaine":"per week", "par mois":"per month", "par trimestre":"per quarter", "par an":"per year",
   "En attente pièce":"Waiting for part",
   "pièces et demandes":"parts and requests", "entrées et sorties":"receipts and issues", "magasins et paramètres":"warehouses and settings", "demandes de pièces (bons de sortie)":"parts requests (issue vouchers)", "prix des pièces et coûts de maintenance":"part prices and maintenance costs",
