@@ -75,6 +75,13 @@ export async function copyToNeon(step,{neonDb,supabaseFetch,neonActive}){
   if(neonActive)throw new Error("Neon est déjà la base active : copie refusée pour ne pas écraser les données.");
   const tables=await neonTables(neonDb);
   if(!tables.length)throw new Error("Structure absente dans Neon : lancer d'abord l'étape « structure ».");
+  // Liens entre tables et déclencheurs retirés pendant la copie (l'ordre des tables n'est pas celui des liens) ;
+  // l'étape « finaliser » les recrée. Ne touche que la base Neon.
+  const links=await neonDb.raw(`SELECT format('ALTER TABLE %s DROP CONSTRAINT IF EXISTS %I',conrelid::regclass,conname) x FROM pg_constraint
+    WHERE contype='f' AND connamespace IN ('public'::regnamespace,'engineering_private'::regnamespace)
+    UNION ALL SELECT format('DROP TRIGGER IF EXISTS %I ON %s',tgname,tgrelid::regclass) FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid
+    WHERE NOT t.tgisinternal AND c.relnamespace IN ('public'::regnamespace,'engineering_private'::regnamespace)`);
+  for(const {x} of links)await neonDb.raw(x);
   await neonDb.raw("TRUNCATE "+tables.map(t=>`"${t.s}"."${t.t}"`).join(", ")+" RESTART IDENTITY CASCADE");
   const report=[];
   for(const t of tables){
