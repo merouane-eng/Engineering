@@ -10,7 +10,7 @@ import {
   PanelLeftClose, PanelLeftOpen
 } from "lucide-react";
 import { SupabaseHealthPanel } from "./controlCenter/SupabaseHealthPanel.jsx";
-import { NeonCopyPanel } from "./controlCenter/NeonCopyPanel.jsx";
+import { DbSwitchPanel } from "./controlCenter/DbSwitchPanel.jsx";
 import { VercelHealthPanel } from "./controlCenter/VercelHealthPanel.jsx";
 import "./theme/apex.css";
 import "./styles.css";
@@ -1279,7 +1279,7 @@ function ControlCenter({user}) {
     </div>
     <VercelHealthPanel vercel={data?.vercel} loaded={Boolean(data)} bytes={bytes} stamp={stamp} language={languageForUI()}/>
     <SupabaseHealthPanel health={data?.health} loaded={Boolean(data)} bytes={bytes} stamp={stamp}/>
-    <NeonCopyPanel api={api}/>
+    <DbSwitchPanel api={api}/>
     <section className="cc-panel"><div className="cc-panelHead"><div><h2><Server size={18}/> État des services & tables</h2><p>Contrôle direct de l’accès Data API Supabase.</p></div><span className={"cc-statusPill "+(data?.database?.healthy?"ok":"bad")}>{data?.database?.healthy?"Tous les contrôles sont OK":data?"Anomalie détectée":"En attente"}</span></div>
       <div className="cc-tableGrid">{(data?.database?.tables||[]).map(table=><div className="cc-tableState" key={table.name}><span className={table.ok?"cc-check":"cc-fail"}>{table.ok?<CircleCheck size={17}/>:<CircleX size={17}/>}</span><span><strong>{table.name}</strong><small>{table.ok?"Réponse OK":"Accès ou requête en échec"}</small></span><em>{table.latency_ms} ms</em></div>)}</div>
     </section>

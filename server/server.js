@@ -40,7 +40,7 @@ import { parseLines, planEntries } from "../client/src/operating/entryModel.js";
 import { registerAiRoutes } from "./ai/routes.js";
 import { MANUALS_BUCKET } from "./ai/manuals.js";
 import { createNeonDatabase } from "./neonDatabase.js";
-import { copyToNeon } from "./neonCopy.js";
+import { createDbSwitch } from "./dbSwitch.js";
 import { registerProductionRoutes } from "./production.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -80,13 +80,14 @@ function isPrivateSupabaseKey(key) {
 }
 const SUPABASE_KEY = serverKey || (process.env.VERCEL ? "" : SUPABASE_ANON_KEY);
 const sessionSecret = process.env.SESSION_SECRET || (process.env.VERCEL ? "" : "engineering-local-session");
-// Base Neon : NEON_DATABASE_URL permet la copie depuis Supabase ; ENGINEERING_DB_PROVIDER=neon
-// fait lire et écrire l'app dans Neon (la clé Supabase ne sert plus alors qu'aux fichiers joints).
-const neonActive = Boolean(process.env.NEON_DATABASE_URL) && String(process.env.ENGINEERING_DB_PROVIDER||"").toLowerCase() === "neon";
-const hasRemoteDatabase = Boolean(SUPABASE_URL && SUPABASE_KEY) || neonActive;
+// Base Neon : NEON_DATABASE_URL active la copie de secours et la bascule d'urgence (Centre de contrôle).
+// ENGINEERING_DB_PROVIDER=neon|supabase impose une base et désactive la bascule.
+const forcedProvider = ["neon","supabase"].includes(String(process.env.ENGINEERING_DB_PROVIDER||"").toLowerCase()) ? String(process.env.ENGINEERING_DB_PROVIDER).toLowerCase() : null;
+const forcedNeon = Boolean(process.env.NEON_DATABASE_URL) && forcedProvider === "neon";
+const hasRemoteDatabase = Boolean(SUPABASE_URL && SUPABASE_KEY) || forcedNeon;
 const invalidVercelSettings = [];
-if (!neonActive && !SUPABASE_URL) invalidVercelSettings.push("SUPABASE_URL absente");
-if (!neonActive && !isPrivateSupabaseKey(serverKey)) invalidVercelSettings.push("Clé serveur Supabase absente ou invalide");
+if (!forcedNeon && !SUPABASE_URL) invalidVercelSettings.push("SUPABASE_URL absente");
+if (!forcedNeon && !isPrivateSupabaseKey(serverKey)) invalidVercelSettings.push("Clé serveur Supabase absente ou invalide");
 if (sessionSecret.length < 32 || sessionSecret === serverKey || sessionSecret === SUPABASE_ANON_KEY)
   invalidVercelSettings.push("SESSION_SECRET invalide");
 
@@ -256,19 +257,25 @@ async function supabaseRequest(table, options = {}) {
 }
 
 const neonDb = process.env.NEON_DATABASE_URL ? createNeonDatabase(process.env.NEON_DATABASE_URL) : null;
+const dbSwitch = createDbSwitch({
+  neonDb, supabaseRestFetch, supabaseConfigured: Boolean(SUPABASE_URL && SUPABASE_KEY),
+  forced: forcedProvider === "neon" && !neonDb ? null : forcedProvider, production: process.env.VERCEL_ENV === "production",
+  // Changement de base : les caches de lecture et de calcul de cette instance repartent de zéro.
+  onChange: () => { readCache.clear(); personCache.clear(); calcCache.bump(null); }
+});
+const usingNeon = async () => Boolean(neonDb) && (await dbSwitch.current()).base === "neon";
 
-// Mots de passe : avec Neon, bcrypt est calculé par la base (pgcrypto) au lieu de la fonction,
-// car Cloudflare gratuit coupe une requête après 10 ms de calcul. Sinon : bcryptjs comme avant.
+// Mots de passe : avec Neon, bcrypt est calculé par la base (pgcrypto) au lieu de la fonction.
 async function passwordMatches(hash, candidates) {
   if (!hash) return candidates.map(() => false);
-  if (neonActive) {
+  if (await usingNeon()) {
     const result = await supabaseRequest("rpc/gmao_verifier_mots_de_passe", { method: "POST", body: { p_hash: String(hash), p_candidats: candidates.map(String) } });
     return candidates.map((_, i) => result?.[i] === true);
   }
   return candidates.map(candidate => bcrypt.compareSync(String(candidate), hash));
 }
 async function hashPassword(password, cost) {
-  if (neonActive) return supabaseRequest("rpc/gmao_hacher_mot_de_passe", { method: "POST", body: { p_mot: String(password), p_cout: cost } });
+  if (await usingNeon()) return supabaseRequest("rpc/gmao_hacher_mot_de_passe", { method: "POST", body: { p_mot: String(password), p_cout: cost } });
   return bcrypt.hashSync(String(password), cost);
 }
 
@@ -276,8 +283,16 @@ async function supabaseFetch(table, method, options) {
   return databaseFetch(table, method, options);
 }
 
+// Écritures internes de suivi, permises pendant une bascule.
+const SWITCH_EXEMPT = new Set(["engineering_control_events","engineering_presence","rpc/engineering_usage_vercel_ajouter","rpc/engineering_sortie_ajouter"]);
 async function databaseFetch(table, method, options) {
-  if (neonActive) {
+  const state = neonDb ? await dbSwitch.current() : { base: "supabase", statut: "normal" };
+  if (state.statut === "transfert" && method !== "GET" && !SWITCH_EXEMPT.has(table) && !readOnlyRpc(table, options)) {
+    const error = new Error("Changement de base de données en cours : réessayez dans une minute.");
+    error.status = 503;
+    throw error;
+  }
+  if (state.base === "neon") {
     try { return await neonDb.request(table, method, options); }
     catch (error) {
       if (table !== "engineering_control_events") await recordControlEvent("error","neon",`Neon ${method} ${table}`,{error:String(error?.message||"").slice(0,500)});
@@ -1244,19 +1259,47 @@ app.delete("/api/admin/control-center/events/:id?", requireAuth, requireModule("
   }
 });
 
-// Copie Supabase → Neon (administrateurs, hors production) : ?etape=structure|donnees|finaliser.
-app.post("/api/admin/neon/copie", requireAuth, requireModule("parametres"), async (req,res) => {
-  if(!isAdmin(req.user))return res.status(403).json({error:"Réservé aux administrateurs."});
-  if(process.env.VERCEL_ENV==="production")return res.status(403).json({error:"Copie Neon interdite en production."});
-  if(!neonDb)return res.status(503).json({error:"NEON_DATABASE_URL absente."});
-  try{
-    const result=await copyToNeon(String(req.query.etape||""),{neonDb,supabaseFetch:supabaseRestFetch,neonActive});
-    return res.json({ok:true,etape:req.query.etape,...result});
-  }catch(err){return res.status(400).json({error:String(err?.message||err).slice(0,500)});}
+// Bascule d'urgence Supabase ↔ Neon et copie de secours (administrateurs).
+const switchError = (res, err) => res.status(err?.status || 502).json({ error: String(err?.message || err).slice(0, 600) });
+// Compte administrateur vérifié dans la base active, ou dans Neon si elle ne répond pas :
+// la bascule doit rester possible quand Supabase est bloqué.
+async function requireBaseAdmin(req, res, next) {
+  const tokenUser = currentUser(req);
+  if (!tokenUser) return res.status(401).json({ error: "Session expirée" });
+  const id = tokenUser.supabase_id || tokenUser.id;
+  const query = "?select=id,nom,prenom,username,role,actif&id=eq." + encodeURIComponent(id) + "&limit=1";
+  let person = null;
+  try { person = (await supabaseRequest("effectif", { query }))[0]; }
+  catch { try { person = neonDb ? (await neonDb.request("effectif", "GET", { query }))[0] : null; } catch { person = null; } }
+  if (!person) return res.status(503).json({ error: "Vérification du compte impossible dans Supabase et dans Neon." });
+  if (person.role !== "admin" || person.actif !== true) return res.status(403).json({ error: "Réservé aux administrateurs." });
+  req.user = { ...tokenUser, ...person, supabase_id: person.id };
+  next();
+}
+const whoIs = user => [user?.prenom, user?.nom].filter(Boolean).join(" ") || user?.username || "admin";
+app.get("/api/admin/base/etat", requireBaseAdmin, async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  try { return res.json(await dbSwitch.status()); } catch (err) { return switchError(res, err); }
 });
-app.get("/api/admin/neon/etat", requireAuth, requireModule("parametres"), (req,res) => {
-  if(!isAdmin(req.user))return res.status(403).json({error:"Réservé aux administrateurs."});
-  res.json({neonConfiguree:Boolean(neonDb),neonActive,production:process.env.VERCEL_ENV==="production"});
+app.post("/api/admin/base/copie", requireBaseAdmin, async (req, res) => {
+  if (!neonDb) return res.status(503).json({ error: "NEON_DATABASE_URL absente." });
+  try { return res.json(await dbSwitch.copyNow(whoIs(req.user))); } catch (err) { return switchError(res, err); }
+});
+app.post("/api/admin/base/basculer", requireBaseAdmin, async (req, res) => {
+  if (!neonDb) return res.status(503).json({ error: "NEON_DATABASE_URL absente." });
+  try {
+    const result = await dbSwitch.switchTo(String(req.body?.vers || ""), whoIs(req.user), { sansCopie: req.body?.sansCopie === true });
+    await recordControlEvent("warning", "base", `Base active : ${result.base === "neon" ? "Neon" : "Supabase"} (par ${whoIs(req.user)})`, {});
+    return res.json(result);
+  } catch (err) { return switchError(res, err); }
+});
+// Copie de secours de nuit (Vercel Cron) ; au plus une fois toutes les 20 h.
+app.get("/api/cron/neon-copie", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  if (process.env.CRON_SECRET && req.get("authorization") !== `Bearer ${process.env.CRON_SECRET}`) return res.status(401).json({ error: "Non autorisé." });
+  if (!neonDb) return res.json({ ignoree: "NEON_DATABASE_URL absente." });
+  try { return res.json(await dbSwitch.nightly()); }
+  catch (err) { await recordControlEvent("error", "base", "Copie de secours Neon échouée", { error: String(err?.message || err).slice(0, 500) }); return switchError(res, err); }
 });
 
 app.get("/api/health", (_req, res) => res.json({ ok: true, database: DB_PATH }));
@@ -1323,9 +1366,16 @@ app.post("/api/auth/login", async (req, res) => {
       const tooMany = seconds => res.set("Retry-After", String(seconds)).status(429).json({ error: waitMessage(seconds) });
       const wait = await attempt.check();
       if (wait) return tooMany(wait);
-      const rows = await supabaseRequest("effectif", {
-        query: `?select=*&username=ilike.${encodeURIComponent(username)}&actif=eq.true&limit=1`
-      });
+      const loginQuery = `?select=*&username=ilike.${encodeURIComponent(username)}&actif=eq.true&limit=1`;
+      let rows, secours = false;
+      try { rows = await supabaseRequest("effectif", { query: loginQuery }); }
+      catch (error) {
+        // Base active injoignable : seuls les administrateurs peuvent entrer, depuis la copie Neon, pour basculer.
+        if (!neonDb) throw error;
+        rows = (await neonDb.request("effectif", "GET", { query: loginQuery })).filter(row => row.role === "admin");
+        if (!rows.length) throw error;
+        secours = true;
+      }
       const user = rows[0];
       const [passwordOk, matriculeOk] = await passwordMatches(user?.password_hash, [password, String(user?.matricule || "")]);
       const initial = Boolean(user?.matricule && matriculeOk);
@@ -1344,7 +1394,8 @@ app.post("/api/auth/login", async (req, res) => {
       delete publicUser.password_hash;
       publicUser.must_change_password=initial;
       await attempt.success();
-      publicUser.permissions=await accessManager.resolve(publicUser);
+      publicUser.permissions=secours?null:await accessManager.resolve(publicUser);
+      if(secours)publicUser.connexion_secours=true;
       const token = issueSessionToken(publicUser);
       res.json({ token, user: publicUser });
       return;
