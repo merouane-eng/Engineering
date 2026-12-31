@@ -2,7 +2,8 @@
 import diagnostics from "node:diagnostics_channel";
 import {parseMetrics} from "../client/src/controlCenter/supabaseHealthModel.js";
 
-const FLUSH_BYTES=1024*1024, FLUSH_MS=5*60*1000, METRICS_TTL_MS=50*1000;
+// Écrit au plus une fois par minute : une instance Vercel arrêtée ne perd donc qu'une minute au plus (et rien grâce à SIGTERM).
+const FLUSH_BYTES=256*1024, FLUSH_MS=60*1000, METRICS_TTL_MS=50*1000;
 
 // Compte les octets lus sur les connexions vers Supabase, donc le volume compressé tel qu'il est transféré.
 // Les téléchargements directs du navigateur (documents par URL signée) ne passent pas ici.

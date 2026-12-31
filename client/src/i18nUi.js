@@ -7,7 +7,7 @@ const SCREENS_EN = {
   "Base de données : bascule d’urgence":"Database: emergency switch",
   "Neon garde une copie de secours de Supabase, refaite chaque nuit. En cas de blocage de Supabase, un clic fait travailler toute l’équipe sur Neon.":"Neon keeps a backup copy of Supabase, refreshed every night. If Supabase is blocked, one click moves the whole team to Neon.",
   "Neon garde une copie de secours complète de Supabase (données et fichiers joints), refaite chaque nuit. En cas de blocage de Supabase, un clic fait travailler toute l’équipe sur Neon.":"Neon keeps a full backup copy of Supabase (data and attachments), refreshed every night. If Supabase is blocked, one click moves the whole team to Neon.",
-  "Dernière copie":"Last copy", "Données copiées":"Copied data", "Fichiers joints dans Neon":"Attachments in Neon", "État de Neon":"Neon status", "Stockage utilisé":"Storage used", "Réponse":"Response",
+  "Dernière copie":"Last copy", "Dernière copie : données":"Last copy: data", "Fichiers joints dans Neon":"Attachments in Neon", "État de Neon":"Neon status", "Stockage utilisé":"Storage used", "Réponse":"Response",
   "Met à jour la copie de secours dans Neon (environ 20 s).":"Updates the backup copy in Neon (about 20 s).",
   "Recopie d’abord dans Supabase ce qui a été saisi dans Neon.":"First copies back to Supabase what was entered in Neon.",
   "Urgence : toute l’équipe travaille sur la copie Neon.":"Emergency: the whole team works on the Neon copy.",

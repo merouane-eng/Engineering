@@ -27,6 +27,8 @@ const STATE_SQL=[
     dernier_retour timestamptz, retour_rapport jsonb,
     journal jsonb NOT NULL DEFAULT '[]'::jsonb)`,
   "INSERT INTO gmao_bascule.etat (id) VALUES (true) ON CONFLICT (id) DO NOTHING",
+  "ALTER TABLE gmao_bascule.etat ADD COLUMN IF NOT EXISTS copie_versions jsonb",
+  "ALTER TABLE gmao_bascule.etat ADD COLUMN IF NOT EXISTS copie_complete_le timestamptz",
   // Exécute une liste d'instructions en un seul aller-retour ; renvoie celles qui ont échoué.
   `CREATE OR REPLACE FUNCTION gmao_bascule.executer(p_sql text[]) RETURNS jsonb LANGUAGE plpgsql AS $f$
   DECLARE q text; errs jsonb := '[]'::jsonb;
@@ -192,18 +194,39 @@ export function createDbSwitch({neonDb,supabaseRestFetch,supabaseConfigured,forc
       for(const c of cols){const k=c.s+"."+c.t;if(!map.has(k))map.set(k,{s:c.s,t:c.t,cols:[],pk:[]});map.get(k).cols.push(c.c);}
       tables=[...map.values()];
     }
+    // Copie partielle : seules les tables modifiées dans Supabase depuis la dernière copie sont relues
+    // (compteur de modifications par table). Copie complète si rien n'est connu, après un passage sur Neon,
+    // à la demande (force) ou si la dernière copie complète a plus de 7 jours.
+    const prev=await readState();
+    let versions=null;
+    try{versions=ddl?await supabaseRpc("engineering_table_versions",{}):null;}catch{versions=null;}
+    const existingBefore=await neonColumns();
+    const neonShape=new Map();
+    for(const c of existingBefore){const k=c.s+"."+c.t;neonShape.set(k,(neonShape.get(k)||"")+c.c+":"+c.type+";");}
+    const ddlShape=new Map();
+    for(const c of ddl?.cols||[]){const k=c.s+"."+c.t;ddlShape.set(k,(ddlShape.get(k)||"")+c.c+":"+c.type+";");}
+    const shapeOf=s=>s?s.split(";").filter(Boolean).sort().join(";"):"";
+    const complete=force||!versions||!prev?.copie_versions||!prev?.copie_complete_le||now()-new Date(prev.copie_complete_le).getTime()>7*86400e3;
+    const changed=t=>{
+      const k=t.s+"."+t.t;
+      if(complete||!neonShape.has(k))return true;
+      if(ddl&&shapeOf(ddlShape.get(k))!==shapeOf(neonShape.get(k)))return true;
+      return versions[k]===undefined||prev.copie_versions[k]!==versions[k];
+    };
+    const toCopy=tables.filter(changed);
     const data=new Map();
     try{
-      for(const t of tables){
+      for(const t of toCopy){
         data.set(t.s+"."+t.t,t.s==="engineering_private"?await readPrivateTable(t.t):await readSupabaseTable(t.t,t.pk,t.cols));
       }
     }catch(e){throw new SwitchError(502,"Lecture de Supabase interrompue : la copie de secours Neon n'a pas été modifiée. ("+String(e?.message||e).slice(0,160)+")");}
 
     // Garde-fou : une lecture anormalement vide ne remplace pas une copie de secours pleine.
     const totalSupabase=[...data.values()].reduce((a,r)=>a+r.length,0);
-    if(!force){
+    if(!force&&data.size){
+      const names=[...data.keys()];
       const [{n:totalNeon}]=await neonDb.raw(`SELECT coalesce(sum((xpath('/row/n/text()',query_to_xml(format('SELECT count(*) n FROM %I.%I',n.nspname,c.relname),false,true,'')))[1]::text::bigint),0)::bigint n
-        FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE c.relkind='r' AND n.nspname IN ('public','engineering_private')`);
+        FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE c.relkind='r' AND n.nspname IN ('public','engineering_private') AND n.nspname||'.'||c.relname = ANY($1::text[])`,[names]);
       if(Number(totalNeon)>500&&totalSupabase<Number(totalNeon)*0.5)
         throw new SwitchError(409,`Supabase renvoie ${totalSupabase} lignes contre environ ${totalNeon} dans la copie de secours : copie arrêtée par sécurité, Neon n'a pas été modifié.`);
     }
@@ -216,8 +239,9 @@ export function createDbSwitch({neonDb,supabaseRestFetch,supabaseConfigured,forc
       WHERE NOT t.tgisinternal AND c.relnamespace IN ('public'::regnamespace,'engineering_private'::regnamespace)`);
     await runAll(drops.map(d=>d.x));
     const existing=await neonColumns();
-    const tableNames=[...new Set(existing.map(c=>`"${c.s}"."${c.t}"`))];
-    if(tableNames.length)await neonDb.raw("TRUNCATE "+tableNames.join(", ")+" RESTART IDENTITY CASCADE");
+    const present=new Set(existing.map(c=>c.s+"."+c.t));
+    const tableNames=[...data.keys()].filter(k=>present.has(k)).map(k=>{const [s,t]=k.split(".");return `"${s}"."${t}"`;});
+    if(tableNames.length)await neonDb.raw("TRUNCATE "+tableNames.join(", ")+" RESTART IDENTITY");
     if(ddl){
       const have=new Map(existing.map(c=>[c.s+"."+c.t+"."+c.c,c]));
       for(const col of ddl.cols||[]){
@@ -257,10 +281,18 @@ export function createDbSwitch({neonDb,supabaseRestFetch,supabaseConfigured,forc
     let fichiers=null;
     if(files){try{fichiers=await files.syncFromSupabase();}catch(e){fichiers={erreur:String(e?.message||e).slice(0,200)};}}
     const ecarts=tablesRapport.filter(r=>r.erreur||r.supabase!==r.neon);
-    const rapport={tables:tablesRapport.length,lignes:tablesRapport.reduce((a,r)=>a+(r.supabase||0),0),ecarts,
+    // Versions retenues : celles des tables bien copiées ; une table en erreur sera relue la prochaine fois.
+    let nextVersions=null;
+    if(versions){
+      nextVersions={...(complete?{}:prev?.copie_versions||{})};
+      const failed=new Set(ecarts.map(r=>r.table));
+      for(const t of tables){const k=t.s+"."+t.t;if(data.has(k)){if(failed.has(k))delete nextVersions[k];else if(versions[k]!==undefined)nextVersions[k]=versions[k];}}
+    }
+    const rapport={tables:tables.length,copiees:tablesRapport.length,complete,lignes:tablesRapport.reduce((a,r)=>a+(r.supabase||0),0),ecarts,
       erreurs:[...erreursStructure,...erreursFin].slice(0,30),fichiers,structure:structureSource,duree_s:Math.round((now()-started)/1000)};
     const ok=!ecarts.length&&!rapport.erreurs.length&&!fichiers?.erreur;
-    await patchState({derniere_copie:new Date(),copie_ok:ok,copie_par:who,copie_rapport:rapport},{action:"copie",par:who,ok,lignes:rapport.lignes});
+    await patchState({derniere_copie:new Date(),copie_ok:ok,copie_par:who,copie_rapport:rapport,copie_versions:nextVersions,
+      ...(complete&&ok?{copie_complete_le:new Date()}:{})},{action:"copie",par:who,ok,lignes:rapport.lignes,tables:rapport.copiees});
     return {ok,...rapport};
   }
 
@@ -307,7 +339,7 @@ export function createDbSwitch({neonDb,supabaseRestFetch,supabaseConfigured,forc
           try{copie=await copyToNeon(who);}
           catch(e){await setTransfer(false);throw new SwitchError(502,(e.message||String(e))+" Vous pouvez basculer sans dernière copie : Neon gardera la copie du "+(st.derniere_copie?new Date(st.derniere_copie).toLocaleString("fr-FR",{timeZone:"Africa/Algiers"}):"(aucune)")+".");}
         }else avertissement="Bascule sans dernière copie : Neon contient les données de la dernière copie.";
-        await patchState({base:"neon",statut:"normal",statut_depuis:null,change_le:new Date(),change_par:who},{action:"bascule",vers:"neon",par:who,sansCopie});
+        await patchState({base:"neon",statut:"normal",statut_depuis:null,change_le:new Date(),change_par:who,copie_versions:null},{action:"bascule",vers:"neon",par:who,sansCopie});
         return {base:"neon",copie,avertissement};
       }
       // Retour sur Supabase : saisies de Neon recopiées (en test : simulation, Supabase est partagé avec la production).
