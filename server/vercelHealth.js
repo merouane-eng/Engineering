@@ -4,7 +4,7 @@ import {keepAlive} from "./supabaseHealth.js";
 
 const FLUSH_MS=60*1000, OFFICIAL_TTL_MS=60*1000, API="https://api.vercel.com";
 
-// CPU du processus (démarrage compris), appels, mémoire réservée × durée active et octets échangés.
+// CPU du processus (sans le démarrage, que Vercel ne compte pas : voir start), appels, mémoire réservée × durée active et octets échangés.
 export function createUsageMeter({save,memoryMb=2048,cpuUsage=()=>process.cpuUsage(),now=Date.now,keep=keepAlive}){
   let cpuSent=0,appels=0,octets=0,activeMs=0,inflight=0,activeSince=0,lastFlush=-Infinity,running=null;
   const cpuNow=()=>{const c=cpuUsage();return (c.user+c.system)/1000;};
@@ -24,6 +24,8 @@ export function createUsageMeter({save,memoryMb=2048,cpuUsage=()=>process.cpuUsa
   }
   return {
     flush,
+    // À appeler une fois le serveur chargé : le CPU déjà utilisé n'est pas compté.
+    start(){cpuSent=cpuNow();},
     middleware(req,res,next){
       if(!inflight++)activeSince=now();
       appels++;

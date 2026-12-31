@@ -2908,3 +2908,6 @@ if (!process.env.VERCEL) {
     app.listen(PORT, () => console.log(`Engineering Web API: http://localhost:${PORT}`));
   }).catch(error => { console.error(error); process.exit(1); });
 }
+
+// Le chargement du serveur est terminé : la mesure du CPU commence ici.
+usageMeter?.start();
