@@ -303,6 +303,8 @@ test("Emplacements : hauteur réelle et nombre d'étagères enregistrés, valeur
   await put({pos_x:3,pos_y:2});assert.equal(e().hauteur_m,2.4,"un déplacement garde les dimensions");
   for(const bad of [{hauteur_m:0},{hauteur_m:"abc"},{hauteur_m:31},{nb_etageres:0},{nb_etageres:2.5},{nb_etageres:51}])assert.equal((await put(bad)).status,400,JSON.stringify(bad));
   assert.deepEqual([e().hauteur_m,e().nb_etageres],[2.4,6]);
+  await put({longueur_m:"7",largeur_m:"0,6"});assert.deepEqual([e().longueur_m,e().largeur_m,e().largeur,e().hauteur_m],[7,0.6,2,2.4]);
+  for(const bad of [{longueur_m:101},{largeur_m:-1}])assert.equal((await put(bad)).status,400,JSON.stringify(bad));
   await put({hauteur_m:"",nb_etageres:null});assert.deepEqual([e().hauteur_m,e().nb_etageres],[null,null]);
 });
 
@@ -316,6 +318,7 @@ test("Excel emplacements : dimensions exportées et importées ; un ancien fichi
   assert.deepEqual([e().largeur,e().hauteur,e().hauteur_m,e().nb_etageres],[2,3,2.4,6]);
   await imp(["Magasin","Code","Hauteur réelle (m)","Nombre d'étagères"],[mag,"A-01","3,1","4"]);
   assert.deepEqual([e().hauteur_m,e().nb_etageres],[3.1,4]);
+  await imp(["Magasin","Code","Longueur réelle (m)","Largeur réelle (m)"],[mag,"A-01","7","0,6"]);assert.deepEqual([e().longueur_m,e().largeur_m,e().largeur,e().hauteur_m],[7,0.6,1,3.1]);
   assert.equal((await imp(["Magasin","Code","Nombre d'étagères"],[mag,"A-01","99"])).body.errors.length,1);assert.equal(e().nb_etageres,4);
 });
 

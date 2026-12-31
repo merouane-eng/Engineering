@@ -783,6 +783,8 @@
 :root[data-theme] .stk-place.vert em{writing-mode:horizontal-tb;transform:rotate(180deg)}
 :root[data-theme] .stk-place.vert .stk-placeCode{max-width:none;max-height:100%}
 :root[data-theme] .stk-place.vert.dense small:not(.stk-placeMes){display:none}
+/* Trois lignes au plus sur un petit rack : la pastille indique déjà le nombre de références */
+:root[data-theme] .stk-place.dense.dims small:not(.stk-placeMes){display:none}
 /* Hauteur et étagères : à la suite du code sur les rayonnages étroits, sous le code ailleurs */
 :root[data-theme] .stk-place.vert{flex-direction:row;gap:8px}
 .stk-place .stk-placeMes{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:650}

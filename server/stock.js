@@ -158,13 +158,15 @@ export function categoryCycle(cats,id,parent){
 }
 const clampInt=(v,min,max,dflt)=>{const n=Math.round(Number(v));return Number.isFinite(n)?Math.min(max,Math.max(min,n)):dflt;};
 const PLACE_TYPES=["Rayonnage","Armoire","Étagère","Bac","Zone au sol","Palette","Tiroir"];
-// Dimensions réelles d'un emplacement : hauteur en mètres et nombre d'étagères. Vide = non renseigné ; valeur impossible = refus.
+// Dimensions réelles d'un emplacement : longueur, largeur et hauteur en mètres, nombre d'étagères. Vide = non renseigné ; valeur impossible = refus.
+const PLACE_DIMS=[["longueur_m","La longueur",100],["largeur_m","La largeur",100],["hauteur_m","La hauteur",30]];
 export function placeMeasures(b){
   const out={},vide=v=>v===null||String(v).trim()==="";
-  if(b.hauteur_m!==undefined){
-    const n=vide(b.hauteur_m)?null:Math.round(Number(String(b.hauteur_m).replace(",","."))*100)/100;
-    if(n!==null&&!(n>0&&n<=30))return {error:"La hauteur doit être comprise entre 0,01 et 30 mètres."};
-    out.hauteur_m=n;}
+  for(const [cle,nom,max] of PLACE_DIMS){
+    if(b[cle]===undefined)continue;
+    const n=vide(b[cle])?null:Math.round(Number(String(b[cle]).replace(",","."))*100)/100;
+    if(n!==null&&!(n>0&&n<=max))return {error:nom+" doit être comprise entre 0,01 et "+max+" mètres."};
+    out[cle]=n;}
   if(b.nb_etageres!==undefined){
     const n=vide(b.nb_etageres)?null:Number(String(b.nb_etageres).replace(",","."));
     if(n!==null&&!(Number.isInteger(n)&&n>=1&&n<=50))return {error:"Le nombre d'étagères doit être un nombre entier de 1 à 50."};
