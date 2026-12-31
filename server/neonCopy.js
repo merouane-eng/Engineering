@@ -20,7 +20,7 @@ async function runAll(neonDb,statements){
 async function neonTables(neonDb){
   return neonDb.raw(`SELECT n.nspname AS s, c.relname AS t,
       (SELECT json_agg(a.attname ORDER BY a.attnum) FROM pg_attribute a WHERE a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped AND a.attgenerated='') AS cols,
-      (SELECT json_agg(a.attname ORDER BY k.n) FROM pg_constraint con, unnest(con.conkey) WITH ORDINALITY k(att,n)
+      (SELECT json_agg(a.attname ORDER BY k.n) FROM pg_constraint con CROSS JOIN LATERAL unnest(con.conkey) WITH ORDINALITY k(att,n)
          JOIN pg_attribute a ON a.attrelid=con.conrelid AND a.attnum=k.att WHERE con.conrelid=c.oid AND con.contype='p') AS pk
     FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
     WHERE c.relkind='r' AND n.nspname IN ('public','engineering_private') ORDER BY 1,2`);
