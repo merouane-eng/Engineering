@@ -101,6 +101,8 @@ const remoteResources = new Map([
   ["rpc/engineering_db_health", "POST"],
   ["rpc/engineering_db_versions", "POST"],
   ["rpc/engineering_sortie_ajouter", "POST"],
+  ["rpc/engineering_usage_vercel_ajouter", "POST"],
+  ["rpc/engineering_usage_vercel_lire", "POST"],
   ["rpc/engineering_login_essai", "POST"],
   ["rpc/engineering_login_liberer", "POST"],
   ["rpc/engineering_sauvegarde_complete", "POST"],
@@ -230,7 +232,7 @@ function invalidateReadCache(table){
   if(String(table).startsWith("rpc/")){readCache.clear();return;}
   for(const key of readCache.keys())if(key.startsWith(table+"?")||key===table)readCache.delete(key);
 }
-const readOnlyRpc=(table,options)=>/^rpc\/(?:engineering_(?:db_|sortie_)|ai_manuels_rechercher$)/.test(table)||
+const readOnlyRpc=(table,options)=>/^rpc\/(?:engineering_(?:db_|sortie_|usage_)|ai_manuels_rechercher$)/.test(table)||
   /^rpc\/engineering_permissions_rpc/.test(table)&&["resolve","list"].includes(options?.body?.p_action);
 
 async function supabaseRequest(table, options = {}) {

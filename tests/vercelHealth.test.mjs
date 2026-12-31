@@ -62,3 +62,14 @@ test("les textes du panneau Vercel sont traduits", async () => {
   assert.ok(texts.length > 30);
   assert.deepEqual(texts.filter(text => translateValue(text, "en") === text), []);
 });
+
+test("les fonctions de mesure sont autorisées côté serveur et ne vident pas le cache des calculs", () => {
+  const server = readFileSync(new URL("../server/server.js", import.meta.url), "utf8");
+  const allowed = new Set([...server.matchAll(/\["(rpc\/[a-z0-9_]+)", "POST"\]/g)].map(m => m[1]));
+  const readOnly = new RegExp(server.match(/const readOnlyRpc=\(table,options\)=>\/(.+?)\/\.test\(table\)/)[1]);
+  for (const name of ["rpc/engineering_usage_vercel_ajouter", "rpc/engineering_usage_vercel_lire"]) {
+    assert.ok(server.includes('supabaseRequest("' + name + '"'));
+    assert.ok(allowed.has(name));
+    assert.ok(readOnly.test(name));
+  }
+});
