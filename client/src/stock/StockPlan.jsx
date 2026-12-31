@@ -9,6 +9,10 @@ import {usePager,Pager} from "../table/Pager.jsx";
 export const PLACE_TYPES=["Rayonnage","Armoire","Étagère","Bac","Zone au sol","Palette","Tiroir"];
 const TYPE_TONE={"Rayonnage":"t1","Armoire":"t2","Étagère":"t3","Bac":"t4","Zone au sol":"t5","Palette":"t6","Tiroir":"t7"};
 
+// Dimensions réelles (facultatives) : « 6 ét. · 2,4 m » sur le plan, en toutes lettres dans l'infobulle.
+const measures=e=>[e.nb_etageres?e.nb_etageres+" ét.":"",e.hauteur_m?fmt(e.hauteur_m)+" m":""].filter(Boolean).join(" · ");
+const measuresLong=e=>(e.nb_etageres?" · "+e.nb_etageres+" étagère(s)":"")+(e.hauteur_m?" · "+fmt(e.hauteur_m)+" m de haut":"");
+
 // Cases occupées par les emplacements placés (pour refuser les chevauchements).
 export function occupiedCells(list,exceptId){
   const set=new Set();
@@ -67,8 +71,9 @@ export function StockPlan({api,ctx,reloadCtx,openPiece,focus}){
         :<span key={"c"+i} className="stk-cell" style={{gridColumn:x+1,gridRow:y+1}}/>;})}
     {plan.emplacements.map(e=><button type="button" key={e.id} className={["stk-place",TYPE_TONE[e.type]||"t1",state(e),sel===e.id?"sel":"",mark.has(e.id)?"hit":"",e.actif===false?"off":"",(e.hauteur||1)>=3*(e.largeur||1)&&(e.largeur||1)<=2?"vert":"",cols>24?"dense":""].join(" ")}
       style={{gridColumn:`${e.pos_x+1} / span ${e.largeur||1}`,gridRow:`${e.pos_y+1} / span ${e.hauteur||1}`,...(e.couleur?{"--place":e.couleur}:{})}}
-      onClick={()=>setSel(e.id)} title={e.code+(e.nom?" — "+e.nom:"")+" · "+e.pieces.length+" pièce(s)"}>
+      onClick={()=>setSel(e.id)} title={e.code+(e.nom?" — "+e.nom:"")+" · "+e.pieces.length+" pièce(s)"+measuresLong(e)}>
       <span className="stk-placeCode">{e.code}</span>{(e.hauteur||1)>1||(e.largeur||1)>1?<small>{e.pieces.length?e.pieces.length+" réf.":"vide"}</small>:null}
+      {measures(e)&&<small className="stk-placeMes">{measures(e)}</small>}
       {e.pieces.length>0&&<em>{e.pieces.length}</em>}</button>)}
   </div>;
   const card=()=><PlaceCard e={cur} edit={edit&&canEdit} openPiece={openPiece} onClose={()=>setSel(null)} onEdit={()=>setForm(cur)} onMove={()=>{setPlacing(cur);}} onRemove={async()=>{
@@ -175,7 +180,8 @@ function PlaceCard({e,edit,openPiece,onClose,onEdit,onMove,onRemove,onDelete}){
       <button type="button" className="stk-icon" aria-label="Fermer" onClick={onClose}><X/></button></header>
     {e.nom&&<p>{e.nom}</p>}
     <div className="stk-kpiRow small"><div><span>Références</span><strong>{e.pieces.length}</strong></div><div><span>Quantité</span><strong>{fmt(e.physique)}</strong></div>
-      <div><span>Taille</span><strong>{e.largeur||1} × {e.hauteur||1}</strong></div></div>
+      <div><span>Taille</span><strong>{e.largeur||1} × {e.hauteur||1}</strong></div>
+      <div><span>Hauteur</span><strong>{e.hauteur_m?fmt(e.hauteur_m)+" m":"—"}</strong></div><div><span>Étagères</span><strong>{e.nb_etageres||"—"}</strong></div></div>
     {e.pieces.length?<ul className="stk-placePieces">{e.pieces.map(p=><li key={p.piece_id+(p.vide?"v":"")}><button type="button" className="stk-link" onClick={()=>openPiece(p.piece_id)}>
       <strong>{p.reference}</strong><span>{p.designation}</span></button><b className={p.bas?"neg":""}>{p.vide?"vide":fmt(p.physique)}</b>{p.dedie&&<small className="stk-badge info">Dédiée</small>}</li>)}</ul>
       :<div className="stk-empty small"><Package/>Emplacement vide.</div>}
@@ -204,7 +210,7 @@ function PlaceForm({api,magasin,list,initial,onClose,onDone}){
   const submit=async()=>{setBusy(true);setErr("");try{
     const w=Number(d.largeur)||1,h=Number(d.hauteur)||1;
     if(d.pos_x!=null&&!fits(list,magasin.colonnes,magasin.lignes,{x:Number(d.pos_x),y:Number(d.pos_y),w,h},d.id))throw new Error("Avec cette taille, l'emplacement dépasse du plan ou chevauche un autre emplacement.");
-    const body={nom:d.nom,type:d.type,largeur:w,hauteur:h,couleur:d.couleur||null,pos_x:d.pos_x,pos_y:d.pos_y,actif:d.actif!==false};
+    const body={nom:d.nom,type:d.type,largeur:w,hauteur:h,couleur:d.couleur||null,hauteur_m:d.hauteur_m??null,nb_etageres:d.nb_etageres??null,pos_x:d.pos_x,pos_y:d.pos_y,actif:d.actif!==false};
     const out=d.id?await api("/api/stock/emplacements/"+d.id,{method:"PUT",body:JSON.stringify(body)})
       :await api("/api/stock/magasins/"+magasin.id+"/emplacements",{method:"POST",body:JSON.stringify({...body,code:d.code})});
     onDone(d.id?"Emplacement "+d.code+" modifié.":"Emplacement "+String(d.code).toUpperCase()+" créé dans "+magasin.code+".",out?.id);}
@@ -216,7 +222,9 @@ function PlaceForm({api,magasin,list,initial,onClose,onDone}){
       <Field label="Type"><select value={d.type||"Rayonnage"} onChange={e=>set("type",e.target.value)}>{PLACE_TYPES.map(t=><option key={t} value={t}>{t}</option>)}</select></Field>
       <Field label="Description" full><input value={d.nom||""} onChange={e=>set("nom",e.target.value)} maxLength={120} placeholder="Allée A, étagère 1, niveau 3"/></Field>
       <Field label="Largeur (cases)"><input type="number" min="1" max="40" value={d.largeur||1} onChange={e=>set("largeur",e.target.value)}/></Field>
-      <Field label="Hauteur (cases)"><input type="number" min="1" max="40" value={d.hauteur||1} onChange={e=>set("hauteur",e.target.value)}/></Field>
+      <Field label="Profondeur (cases)"><input type="number" min="1" max="40" value={d.hauteur||1} onChange={e=>set("hauteur",e.target.value)}/></Field>
+      <Field label="Hauteur réelle (m)"><input type="number" min="0.01" max="30" step="0.01" inputMode="decimal" value={d.hauteur_m??""} onChange={e=>set("hauteur_m",e.target.value)} placeholder="ex. 2,4"/></Field>
+      <Field label="Nombre d'étagères"><input type="number" min="1" max="50" step="1" inputMode="numeric" value={d.nb_etageres??""} onChange={e=>set("nb_etageres",e.target.value)} placeholder="ex. 6"/></Field>
       <Field label="Couleur (facultatif)"><div className="stk-inline"><input type="color" value={d.couleur||"#2f6f8f"} onChange={e=>set("couleur",e.target.value)}/>{d.couleur&&<button type="button" className="stk-mini" onClick={()=>set("couleur","")}>Par défaut</button>}</div></Field>
       {d.pos_x!=null&&<Field label="Position"><input value={"Colonne "+(Number(d.pos_x)+1)+", ligne "+(Number(d.pos_y)+1)} disabled/></Field>}
       {d.id&&<label className="stk-check"><input type="checkbox" checked={d.actif!==false} onChange={e=>set("actif",e.target.checked)}/> Emplacement actif</label>}

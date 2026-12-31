@@ -158,6 +158,19 @@ export function categoryCycle(cats,id,parent){
 }
 const clampInt=(v,min,max,dflt)=>{const n=Math.round(Number(v));return Number.isFinite(n)?Math.min(max,Math.max(min,n)):dflt;};
 const PLACE_TYPES=["Rayonnage","Armoire","Étagère","Bac","Zone au sol","Palette","Tiroir"];
+// Dimensions réelles d'un emplacement : hauteur en mètres et nombre d'étagères. Vide = non renseigné ; valeur impossible = refus.
+export function placeMeasures(b){
+  const out={},vide=v=>v===null||String(v).trim()==="";
+  if(b.hauteur_m!==undefined){
+    const n=vide(b.hauteur_m)?null:Math.round(Number(String(b.hauteur_m).replace(",","."))*100)/100;
+    if(n!==null&&!(n>0&&n<=30))return {error:"La hauteur doit être comprise entre 0,01 et 30 mètres."};
+    out.hauteur_m=n;}
+  if(b.nb_etageres!==undefined){
+    const n=vide(b.nb_etageres)?null:Number(String(b.nb_etageres).replace(",","."));
+    if(n!==null&&!(Number.isInteger(n)&&n>=1&&n<=50))return {error:"Le nombre d'étagères doit être un nombre entier de 1 à 50."};
+    out.nb_etageres=n;}
+  return {body:out};
+}
 export function placeBody(b){
   const out={};
   if(b.type!==undefined)out.type=PLACE_TYPES.includes(b.type)?b.type:"Rayonnage";
@@ -746,13 +759,15 @@ export function registerStockRoutes(app,deps){
     try{
       const code=txt(req.body.code,40).toUpperCase();if(!code)return res.status(400).json({error:"Code d'emplacement obligatoire."});
       if(!await inScope(req.user,req.params.id))return res.status(403).json({error:"Magasin hors de votre périmètre."});
-      const row=(await post("stk_emplacements",[{magasin_id:Number(req.params.id),code,nom:txt(req.body.nom,120)||null,...placeBody(req.body)}]))[0];
+      const mes=placeMeasures(req.body);if(mes.error)return res.status(400).json({error:mes.error});
+      const row=(await post("stk_emplacements",[{magasin_id:Number(req.params.id),code,nom:txt(req.body.nom,120)||null,...placeBody(req.body),...mes.body}]))[0];
       audit(req.user,"emplacement_cree","stk_emplacements",row.id,{code});res.status(201).json(row);
     }catch(e){/duplicate|23505/.test(e.message)?res.status(409).json({error:"Cet emplacement existe déjà dans ce magasin."}):fail(res,e,"Création impossible");}
   });
   app.put("/api/stock/emplacements/:id",requireAuth,need("stock_magasins","edit"),async(req,res)=>{
     try{
-      const body={...placeBody(req.body)};
+      const mes=placeMeasures(req.body);if(mes.error)return res.status(400).json({error:mes.error});
+      const body={...placeBody(req.body),...mes.body};
       if(req.body.nom!==undefined)body.nom=txt(req.body.nom,120)||null;
       if(req.body.actif!==undefined)body.actif=req.body.actif!==false;
       const cible=(await get("stk_emplacements","?select=id,magasin_id&id=eq."+Number(req.params.id)+"&limit=1"))[0];

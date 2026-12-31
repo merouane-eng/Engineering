@@ -293,6 +293,32 @@ test("Plan 2D : emplacements placés, contenu, localisation d'une pièce, catég
   assert.equal(ren.status,200);assert.equal(f.db.stk_pieces[0].sous_categorie,"Roulements à billes","les pièces suivent le renommage");
 });
 
+test("Emplacements : hauteur réelle et nombre d'étagères enregistrés, valeurs impossibles refusées", async()=>{
+  const {call,f}=harness({...seed,stk_emplacements:[{id:5,magasin_id:1,code:"A-01",actif:true,pos_x:0,pos_y:0,largeur:2,hauteur:1}]});
+  const path="/api/stock/emplacements/:id",put=body=>call("put",path,admin,{params:{id:5},body}),e=()=>f.db.stk_emplacements[0];
+  assert.equal((await put({hauteur_m:"2,4",nb_etageres:"6"})).status,200);
+  assert.deepEqual([e().hauteur_m,e().nb_etageres,e().hauteur],[2.4,6,1],"la taille sur le plan ne change pas");
+  const plan=(await call("get","/api/stock/plan/:id",admin,{params:{id:1}})).body;
+  assert.deepEqual([plan.emplacements[0].hauteur_m,plan.emplacements[0].nb_etageres],[2.4,6]);
+  await put({pos_x:3,pos_y:2});assert.equal(e().hauteur_m,2.4,"un déplacement garde les dimensions");
+  for(const bad of [{hauteur_m:0},{hauteur_m:"abc"},{hauteur_m:31},{nb_etageres:0},{nb_etageres:2.5},{nb_etageres:51}])assert.equal((await put(bad)).status,400,JSON.stringify(bad));
+  assert.deepEqual([e().hauteur_m,e().nb_etageres],[2.4,6]);
+  await put({hauteur_m:"",nb_etageres:null});assert.deepEqual([e().hauteur_m,e().nb_etageres],[null,null]);
+});
+
+test("Excel emplacements : dimensions exportées et importées ; un ancien fichier ne les efface pas", async()=>{
+  const {call,f}=harness({...seed,stk_emplacements:[{id:5,magasin_id:1,code:"A-01",actif:true,largeur:1,hauteur:1,hauteur_m:2.4,nb_etageres:6}]});
+  const e=()=>f.db.stk_emplacements[0],mag=f.db.stk_magasins.find(m=>m.id===1).code;
+  const imp=(cols,row)=>call("post","/api/stock/excel/:key/import",admin,{params:{key:"emplacements"},body:{file:makeXlsx(cols,[row]).toString("base64")}});
+  const out=readXlsx(Buffer.from((await call("get","/api/stock/excel/:key",admin,{params:{key:"emplacements"}})).body));
+  const at=h=>out[0].indexOf(h);assert.equal(Number(out[1][at("Hauteur réelle (m)")]),2.4);assert.equal(Number(out[1][at("Nombre d'étagères")]),6);
+  await imp(["Magasin","Code","Largeur","Hauteur"],[mag,"A-01","2","3"]);
+  assert.deepEqual([e().largeur,e().hauteur,e().hauteur_m,e().nb_etageres],[2,3,2.4,6]);
+  await imp(["Magasin","Code","Hauteur réelle (m)","Nombre d'étagères"],[mag,"A-01","3,1","4"]);
+  assert.deepEqual([e().hauteur_m,e().nb_etageres],[3.1,4]);
+  assert.equal((await imp(["Magasin","Code","Nombre d'étagères"],[mag,"A-01","99"])).body.errors.length,1);assert.equal(e().nb_etageres,4);
+});
+
 test("Bon de sortie : demande, approbation hiérarchique sans réservation, sortie par le magasinier", async()=>{
   const {call,f}=harness({...seed,stk_bons:[],stk_bon_lignes:[]});
   const mag={id:"mag",role:"technicien",fonction:"Magasinier",nom:"Mag",permissions:{stock_bons:{view:true,create:true,edit:true}}};
