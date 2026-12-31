@@ -5,7 +5,7 @@ import {fournisseurBody} from "./stockFournisseurs.js";
 // Toute variation de quantité importée passe par stk_appliquer (mouvement INITIAL ou ENTREE).
 import crypto from "node:crypto";
 import {makeXlsx,readXlsx} from "./excel.js";
-import {pieceUnits} from "./stock.js";
+import {pieceUnits,placeMeasures} from "./stock.js";
 import {isLead} from "../client/src/accessPolicy.js";
 
 const num=v=>{const n=Number(String(v??"").replace(",","."));return Number.isFinite(n)?n:NaN;};
@@ -78,7 +78,9 @@ export const SHEETS={
     ["description","Description",false,"","Allée A, rayonnage 1"],["type","Type",false,PLACE_TYPES.join(", ")+".","Rayonnage"],
     ["colonne","Colonne sur le plan",false,"Position sur le plan 2D (à partir de 1). Vide = hors plan.","1"],
     ["ligne","Ligne sur le plan",false,"Position sur le plan 2D (à partir de 1).","1"],
-    ["largeur","Largeur",false,"En cases (1 par défaut).","4"],["hauteur","Hauteur",false,"En cases (1 par défaut).","1"]]},
+    ["largeur","Largeur",false,"En cases (1 par défaut).","4"],["hauteur","Hauteur",false,"Profondeur sur le plan, en cases (1 par défaut).","1"],
+    ["hauteur_m","Hauteur réelle (m)",false,"Hauteur du meuble en mètres. Vide = valeur actuelle conservée.","2,4"],
+    ["nb_etageres","Nombre d'étagères",false,"Nombre de niveaux. Vide = valeur actuelle conservée.","6"]]},
   categories:{nom:"Catégories",fichier:"Categories",right:["stock","edit"],cols:[
     ["categorie","Catégorie *",true,"Catégorie principale.","Mécanique"],["sous_categorie","Sous-catégorie",false,"Laisser vide pour créer seulement la catégorie.","Roulements"]]},
   kits:{nom:"Kits PM",fichier:"Kits_PM",right:["stock","edit"],cols:[
@@ -127,7 +129,7 @@ export function registerStockExcel(app,h){
     const myMags=isAdmin(user)?s.mags:s.mags.filter(m=>s.ids.has(m.id));
     if(key==="fournisseurs")return (await get("stk_fournisseurs","?select=*&order=nom.asc")).map(f=>({...f,actif:f.actif===false?"Non":"Oui"}));
     if(key==="magasins")return myMags.map(m=>({code:m.code,nom:m.nom,localisation:m.localisation,responsable:m.responsable_nom,unites:m.unites.join(", "),statut:m.statut,description:m.description}));
-    if(key==="emplacements")return myMags.flatMap(m=>m.emplacements.map(e=>({magasin:m.code,code:e.code,description:e.nom,type:e.type,colonne:e.pos_x==null?"":e.pos_x+1,ligne:e.pos_y==null?"":e.pos_y+1,largeur:e.largeur,hauteur:e.hauteur})));
+    if(key==="emplacements")return myMags.flatMap(m=>m.emplacements.map(e=>({magasin:m.code,code:e.code,description:e.nom,type:e.type,colonne:e.pos_x==null?"":e.pos_x+1,ligne:e.pos_y==null?"":e.pos_y+1,largeur:e.largeur,hauteur:e.hauteur,hauteur_m:e.hauteur_m??"",nb_etageres:e.nb_etageres??""})));
     if(key==="categories"){const cats=await get("stk_categories","?select=*&order=nom.asc");const tops=cats.filter(c=>!c.parent_id);
       return tops.flatMap(t=>{const subs=cats.filter(c=>Number(c.parent_id)===t.id);return subs.length?subs.map(sc=>({categorie:t.nom,sous_categorie:sc.nom})):[{categorie:t.nom,sous_categorie:""}];});}
     if(key==="kits"){const kits=await get("stk_kits_pm","?select=*&order=machine_tag.asc");
@@ -254,6 +256,10 @@ export function registerStockExcel(app,h){
         if((col!=null&&!(col>=1))||(lig!=null&&!(lig>=1)))throw new Error("Colonne et ligne doivent être des nombres à partir de 1.");
         const body={nom:txt(v.description,120)||null,type:PLACE_TYPES.find(t=>t.toLowerCase()===txt(v.type).toLowerCase())||"Rayonnage",
           pos_x:col!=null&&lig!=null?Math.round(col)-1:null,pos_y:col!=null&&lig!=null?Math.round(lig)-1:null,largeur:Math.max(1,Math.round(num(v.largeur))||1),hauteur:Math.max(1,Math.round(num(v.hauteur))||1)};
+        // Un ancien fichier sans ces colonnes n'efface pas les dimensions déjà saisies.
+        const mes=placeMeasures({hauteur_m:txt(v.hauteur_m)||undefined,nb_etageres:txt(v.nb_etageres)||undefined});
+        if(mes.error)throw new Error(mes.error);
+        Object.assign(body,mes.body);
         const e=m.emplacements.find(x=>x.code===code);
         if(e){await patch("stk_emplacements","?id=eq."+e.id,body);maj++;}else{const row=(await post("stk_emplacements",[{magasin_id:m.id,code,...body}]))[0];m.emplacements.push(row);crees++;}
       }catch(e){errors.push({ligne,erreur:e.message});}}

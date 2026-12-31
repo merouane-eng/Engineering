@@ -782,7 +782,11 @@
 :root[data-theme] .stk-place.vert:hover{transform:rotate(180deg) translateY(1px)}
 :root[data-theme] .stk-place.vert em{writing-mode:horizontal-tb;transform:rotate(180deg)}
 :root[data-theme] .stk-place.vert .stk-placeCode{max-width:none;max-height:100%}
-:root[data-theme] .stk-place.vert.dense small{display:none}
+:root[data-theme] .stk-place.vert.dense small:not(.stk-placeMes){display:none}
+/* Hauteur et étagères : à la suite du code sur les rayonnages étroits, sous le code ailleurs */
+:root[data-theme] .stk-place.vert{flex-direction:row;gap:8px}
+.stk-place .stk-placeMes{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:650}
+:root[data-theme] .stk-place.vert .stk-placeMes{max-width:none}
 
 /* Accueil : 6 tuiles Stock (réservation retirée) */
 .stk-homeTiles.six{grid-template-columns:repeat(3,minmax(0,1fr))}
