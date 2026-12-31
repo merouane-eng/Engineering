@@ -217,3 +217,40 @@ body { background: var(--apx-bg); color: var(--apx-text); -webkit-font-smoothing
   :root:root .mobileTopbar > .appLanguage { height: 36px; }
   :root:root .mobileTopbar > .appLanguage button { height: 28px; min-height: 28px !important; padding: 0 6px !important; font-size: 10.5px !important; }
 }
+
+/* ===== Menu réduit aux icônes (31 déc), ordinateur seulement :
+   sur téléphone et tablette le menu reste le tiroir ouvert par ☰ ===== */
+.menuToggle { display: none; }
+@media (min-width: 801px) {
+  .sidebar .menuToggle {
+    position: absolute; top: 36px; right: -15px; z-index: 2; display: grid; place-items: center;
+    width: 30px; height: 30px; padding: 0; border-radius: 9px;
+    border: 1px solid var(--apx-sidebar-border); background: var(--apx-sidebar-2); color: var(--apx-sidebar-strong);
+    box-shadow: 0 4px 12px rgba(4, 10, 22, .28); transition: background .2s ease;
+  }
+  .sidebar .menuToggle:hover { background: var(--apx-sidebar-active); }
+  .sidebar .menuToggle svg { width: 16px; height: 16px; }
+
+  .appShell.menuReduced { grid-template-columns: 76px minmax(0, 1fr); }
+  .menuReduced .sidebar { padding-inline: 10px; }
+  .menuReduced .sidebar .brand { justify-content: center; padding-inline: 0; }
+  .menuReduced .sidebar .brand > span,
+  .menuReduced .sidebar .themePickerLabel,
+  .menuReduced .sidebar .userBlockText,
+  .menuReduced .sidebar .userBlock > .avatar + div { display: none; }
+  .menuReduced .sidebar nav { scrollbar-width: none; }
+  .menuReduced .sidebar nav::-webkit-scrollbar { display: none; }
+  .menuReduced .sidebar nav { gap: 3px; }
+  .menuReduced .sidebar nav button.moduleNav { min-height: 35px; justify-content: center; padding: 0; gap: 0; }
+  /* masqué à l'œil mais toujours lu par les lecteurs d'écran */
+  .menuReduced .sidebar .moduleNavLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .menuReduced .sidebar nav button.moduleNav .moduleNavBadge { position: absolute; top: 2px; right: 2px; margin: 0; min-width: 17px; height: 17px; padding: 0 4px; font-size: 9px; }
+  .menuReduced .sidebar .themePickerOptions { grid-template-columns: minmax(0, 1fr); }
+  /* un seul bouton : celui qui passe à l'autre thème, pour laisser la place aux modules */
+  .menuReduced .sidebar .themePickerOptions button.selected { display: none; }
+  .menuReduced .sidebar .themePickerOptions button { font-size: 0; gap: 0; padding: 4px; }
+  .menuReduced .sidebar .userBlock { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+  .menuReduced .sidebar .userBlockProfile { grid-template-columns: 36px; }
+  .menuReduced .sidebar .profileMenu { right: auto; width: 230px; }
+}
+@media print { .sidebar .menuToggle { display: none; } }
