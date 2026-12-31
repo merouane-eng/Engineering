@@ -13,7 +13,7 @@
 import {buildNeonSchema} from "./neonSchemaBuild.js";
 import {NEON_SCHEMA_BEFORE,NEON_SCHEMA_AFTER} from "./neonSchema.js";
 
-const BATCH=200,IMPORT_BATCH=300,STATE_TTL_MS=10000,SCHEMAS=["public","engineering_private"];
+const BATCH=200,IMPORT_BATCH=300,STATE_TTL_MS=10000,LEASE_MS=15*60e3,SCHEMAS=["public","engineering_private"];
 
 const STATE_SQL=[
   "CREATE SCHEMA IF NOT EXISTS gmao_bascule",
@@ -45,7 +45,7 @@ const STATE_SQL=[
 
 export class SwitchError extends Error{constructor(status,message){super(message);this.status=status;}}
 
-export function createDbSwitch({neonDb,supabaseRestFetch,supabaseConfigured,forced,production,onChange=()=>{},now=Date.now}){
+export function createDbSwitch({neonDb,supabaseRestFetch,supabaseConfigured,forced,production,envKey=production?"production":"test",onChange=()=>{},now=Date.now}){
   const forcedBase=["neon","supabase"].includes(forced)?forced:null;
   let cache=null,cacheAt=0,ready=null,lastBase=null,running=null;
 
@@ -57,19 +57,63 @@ export function createDbSwitch({neonDb,supabaseRestFetch,supabaseConfigured,forc
   }
   function noteBase(base){if(lastBase&&lastBase!==base)onChange(base);lastBase=base;}
 
-  // Base à utiliser pour une requête. Neon injoignable : dernière valeur connue, sinon Supabase.
+  // ---------- Repère dans Supabase (pour ne pas réveiller Neon à chaque requête) ----------
+  // Neon reste l'état complet. Supabase garde un repère par environnement (production / test) :
+  // base active + « confirmé jusqu'à ». Tant que le repère dit Supabase et que la confirmation
+  // est valable, Neon n'est pas interrogé : il ne se réveille que pour la copie de nuit, une
+  // bascule, ou quand le repère n'est plus confirmé (après 15 min sans activité, ou panne de Supabase).
+  const pointerPath="engineering_bascule";
+  async function readPointer(){
+    const rows=await supabaseRestFetch(pointerPath,"GET",{query:"?select=base,statut,statut_depuis,change_le,confirme_jusqua&id=eq."+encodeURIComponent(envKey)+"&limit=1"});
+    return rows?.[0]||null;
+  }
+  async function writePointer(fields){
+    if(!supabaseConfigured)return false;
+    try{
+      await supabaseRestFetch(pointerPath,"POST",{query:"?on_conflict=id",prefer:"resolution=merge-duplicates,return=minimal",
+        body:{id:envKey,...fields,confirme_jusqua:fields.base==="supabase"?new Date(now()+LEASE_MS).toISOString():null,maj_le:new Date().toISOString()}});
+      return true;
+    }catch{return false;}
+  }
+  function renewPointer(){
+    supabaseRestFetch(pointerPath,"PATCH",{query:"?id=eq."+encodeURIComponent(envKey)+"&base=eq.supabase",prefer:"return=minimal",
+      body:{confirme_jusqua:new Date(now()+LEASE_MS).toISOString()}}).catch(()=>{});
+  }
+  function fromRow(row){
+    // Un transfert interrompu (instance arrêtée) ne bloque pas les écritures plus de 10 min.
+    const stale=row.statut==="transfert"&&row.statut_depuis&&now()-new Date(row.statut_depuis).getTime()>600000;
+    return {base:row.base==="neon"?"neon":"supabase",statut:stale?"normal":(row.statut||"normal")};
+  }
+  async function fromNeon(){
+    const row=await readState();
+    // Le repère Supabase suit l'état Neon dès que Supabase répond (ex. après une panne).
+    if(supabaseConfigured)writePointer({base:row.base,statut:row.statut,statut_depuis:row.statut_depuis,change_le:row.change_le});
+    return fromRow(row);
+  }
+
+  // Base à utiliser pour une requête.
   async function current(){
     if(forcedBase)return {base:forcedBase,statut:"normal",force:true};
     if(!neonDb)return {base:"supabase",statut:"normal"};
     if(cache&&now()-cacheAt<STATE_TTL_MS)return cache;
-    try{
-      const row=await readState();
-      // Un transfert interrompu (instance arrêtée) ne bloque pas les écritures plus de 10 min.
-      const stale=row.statut==="transfert"&&row.statut_depuis&&now()-new Date(row.statut_depuis).getTime()>600000;
-      cache={base:row.base,statut:stale?"normal":row.statut};cacheAt=now();
-    }catch{
-      cache=cache||{base:"supabase",statut:"normal"};cacheAt=now()-STATE_TTL_MS+2000;
+    const previous=cache;
+    let next=null;
+    if(supabaseConfigured){
+      try{
+        const p=await readPointer();
+        const confirmed=p&&p.base==="supabase"&&p.confirme_jusqua&&new Date(p.confirme_jusqua).getTime()>now();
+        // Cette instance travaillait sur Neon : on revérifie dans Neon avant de croire le repère.
+        if(p&&(p.base==="neon"||(confirmed&&previous?.base!=="neon"))){
+          next=fromRow(p);
+          if(confirmed&&new Date(p.confirme_jusqua).getTime()-now()<LEASE_MS/2)renewPointer();
+        }
+      }catch{/* Supabase ne répond pas : Neon décide. */}
     }
+    if(!next){
+      try{next=await fromNeon();}
+      catch{next=previous||{base:"supabase",statut:"normal"};cache=next;cacheAt=now()-STATE_TTL_MS+2000;noteBase(next.base);return next;}
+    }
+    cache=next;cacheAt=now();
     noteBase(cache.base);
     return cache;
   }
@@ -81,7 +125,8 @@ export function createDbSwitch({neonDb,supabaseRestFetch,supabaseConfigured,forc
     const sets=keys.map((k,i)=>`"${k}"=$${i+1}`);
     const values=keys.map(k=>fields[k]!==null&&typeof fields[k]==="object"&&!(fields[k] instanceof Date)?JSON.stringify(fields[k]):fields[k]);
     if(entry){sets.push(`journal=(SELECT coalesce(jsonb_agg(e ORDER BY o),'[]'::jsonb) FROM (SELECT e,o FROM jsonb_array_elements(jsonb_build_array($${values.length+1}::jsonb)||journal) WITH ORDINALITY x(e,o) ORDER BY o LIMIT 30) y)`);values.push(JSON.stringify({le:new Date().toISOString(),...entry}));}
-    await neonDb.raw(`UPDATE gmao_bascule.etat SET ${sets.join(", ")} WHERE id`,values);
+    const [row]=await neonDb.raw(`UPDATE gmao_bascule.etat SET ${sets.join(", ")} WHERE id RETURNING base,statut,statut_depuis,change_le`,values);
+    if(row&&("base" in fields||"statut" in fields))await writePointer({base:row.base,statut:row.statut,statut_depuis:row.statut_depuis,change_le:row.change_le});
     forget();
   }
 
@@ -219,7 +264,7 @@ export function createDbSwitch({neonDb,supabaseRestFetch,supabaseConfigured,forc
   // ---------- Retour Neon → Supabase ----------
   async function copyToSupabase(simulate){
     const tables=await neonDb.raw(`SELECT n.nspname s, c.relname t FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-      WHERE c.relkind='r' AND n.nspname IN ('public','engineering_private') ORDER BY 1,2`);
+      WHERE c.relkind='r' AND n.nspname IN ('public','engineering_private') AND c.relname<>'engineering_bascule' ORDER BY 1,2`);
     const report=[];
     for(const {s,t} of tables){
       const name=`"${s}"."${t}"`;
