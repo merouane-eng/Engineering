@@ -115,7 +115,7 @@ const remoteResources = new Map([
   ["pieces", "GET POST"],
   ["machine_pieces", "GET POST DELETE"],
   ["panne_pieces", "GET POST DELETE"],
-  ["pieces_historique", "GET POST DELETE"],
+  ["pieces_historique", "GET POST PATCH DELETE"],
   [STATE_TABLE, "GET POST"],
   [SUB_TABLE, "GET POST DELETE"],
   ["sop", "GET POST PATCH DELETE"],
