@@ -155,6 +155,8 @@ export const EXTRA_EN = {
   "Filtrer par mois": "Filter by month",
   "Thème de l’application": "Application theme",
   "Ouvrir le menu": "Open menu",
+  "Réduire le menu": "Collapse menu",
+  "Agrandir le menu": "Expand menu",
   "Saisie Operating Time": "Operating Time entry",
   "Ajouter Operating Time": "Add Operating Time",
   "Statistiques & Dashboard KPI": "Statistics & KPI Dashboard",
