@@ -17,7 +17,7 @@ export function DbSwitchPanel({ api }) {
     setBusy(key); setError(""); setInfo(""); setCanForce(false);
     try {
       const result = await api(path, { method: "POST", body: body ? JSON.stringify(body) : undefined });
-      if (key === "copie") setInfo(result.ok ? `Copie terminée : ${result.lignes} lignes, ${result.tables} tables${result.fichiers ? `, ${result.fichiers.fichiers} fichiers (${result.fichiers.copies} nouveaux)` : ""}, en ${result.duree_s} s.` : `Copie terminée avec ${result.ecarts?.length || 0} écart(s) et ${result.erreurs?.length || 0} erreur(s).`);
+      if (key === "copie") setInfo(result.ok ? `Copie terminée : ${result.copiees != null && !result.complete ? result.copiees + "/" + result.tables + " tables modifiées recopiées" : "copie complète"}, ${result.lignes} lignes${result.fichiers ? `, ${result.fichiers.fichiers} fichiers (${result.fichiers.copies} nouveaux)` : ""}, en ${result.duree_s} s.` : `Copie terminée avec ${result.ecarts?.length || 0} écart(s) et ${result.erreurs?.length || 0} erreur(s).`);
       else if (result.base === "neon") setInfo("L’équipe travaille maintenant sur Neon." + (result.avertissement ? " " + result.avertissement : ""));
       else setInfo(result.retour?.simulation
         ? `Retour sur Supabase. Environnement de test : ${result.retour.lignes} lignes de Neon comptées, rien n’a été écrit dans Supabase (partagé avec la production).`
@@ -42,7 +42,7 @@ export function DbSwitchPanel({ api }) {
       <span><small>Base active</small><strong>{baseName(state.base)}{state.statut === "transfert" ? " · changement…" : ""}</strong></span>
       <span><small>Depuis</small><strong>{state.change_le ? fmt(state.change_le) : "toujours"}</strong></span>
       <span><small>Dernière copie</small><strong>{fmt(state.derniere_copie)}{state.copie_ok === false ? " ⚠" : ""}</strong></span>
-      <span><small>Données copiées</small><strong>{report.lignes != null ? `${report.lignes.toLocaleString("fr-FR")} lignes · ${report.tables} tables` : report.erreur ? "échec" : "—"}</strong></span>
+      <span><small>Dernière copie : données</small><strong>{report.lignes != null ? (report.copiees != null && !report.complete ? `${report.copiees}/${report.tables} tables modifiées · ${report.lignes.toLocaleString("fr-FR")} lignes` : `complète · ${report.lignes.toLocaleString("fr-FR")} lignes`) : report.erreur ? "échec" : "—"}</strong></span>
       <span><small>Fichiers joints dans Neon</small><strong>{neon.fichiers != null ? `${neon.fichiers} · ${bytes(neon.fichiers_taille)}` : "—"}</strong></span>
       <span><small>Prochaine copie auto</small><strong>{state.production ? "cette nuit, 3 h" : "production seulement"}</strong></span>
     </div>

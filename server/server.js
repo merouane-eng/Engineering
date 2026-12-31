@@ -374,7 +374,7 @@ const usageMeter=process.env.VERCEL&&hasRemoteDatabase?createUsageMeter({
   save:u=>supabaseRequest("rpc/engineering_usage_vercel_ajouter",{method:"POST",body:{p_env:process.env.VERCEL_ENV||"inconnu",
     p_cpu_ms:u.cpu_ms,p_appels:u.appels,p_memoire_mo_ms:u.memoire_mo_ms,p_octets:u.octets}})}):null;
 // Vercel laisse 500 ms avant d'arrêter une instance : le reste non enregistré part à ce moment.
-if(usageMeter)process.on("SIGTERM",()=>{usageMeter.flush(true);});
+if(usageMeter||hasRemoteDatabase)process.on("SIGTERM",()=>{usageMeter?.flush(true);egressMeter.flush(true);});
 const readVercelOfficial=createVercelReader({token:process.env.ENGINEERING_VERCEL_TOKEN||"",teamId:process.env.ENGINEERING_VERCEL_TEAM||"team_KmUtvI7OH07FXXZtaB9bsk1Z"});
 
 const supabaseReadAll=(table,query,options)=>readAllSupabase(supabaseRequest,table,query,options);
@@ -400,6 +400,8 @@ app.use(express.json({ limit: "10mb" }));
 app.use("/api",(req,res,next)=>{
   keepAlive(egressMeter.flush());
   res.on("finish",()=>{
+    // Après la réponse : les octets de cette requête sont comptés tout de suite (instance arrêtée = rien de perdu).
+    keepAlive(egressMeter.flush());
     if(res.statusCode>=500)recordControlEvent("error","api",`HTTP ${res.statusCode} ${req.method} ${req.path}`).catch(()=>{});
   });
   next();
@@ -2929,8 +2931,31 @@ app.delete("/api/tables/:table/:id", requireAuth, async (req, res) => {
 
 registerExcelRoutes(app,{requireAuth,supabaseRequest,remoteEffectifWithUnits,localTimestamp,hashPassword});
 const machineParts=registerMachinePartsRoutes(app,{requireAuth,supabaseRequest,supabaseReadAll,visibleMachineRows,remoteModuleRows,isAdmin,isLead,permittedModule,permissionAllowed,localTimestamp});
+// Alerte des administrateurs avant le blocage Supabase : dès 70 % du quota de sortie (30 jours glissants
+// ou projection sur 7 jours), une notification par palier de 10 % et par mois, avec lien vers la bascule.
+let quotaCache={at:0,percent:null};
+async function egressPercent(){
+  if(Date.now()-quotaCache.at<30*60*1000)return quotaCache.percent;
+  quotaCache={at:Date.now(),percent:quotaCache.percent};
+  try{
+    const health=await supabaseRequest("rpc/engineering_db_health",{method:"POST",body:{}});
+    const risk=blockingRisk({capacity:null,egress:health?.egress,plan:SUPABASE_PLAN_LIMITS});
+    quotaCache.percent=risk.items.find(i=>i.id==="egress")?.percent??null;
+  }catch{}
+  return quotaCache.percent;
+}
+async function quotaAlertItems(user){
+  if(!isAdmin(user))return [];
+  const percent=await egressPercent();
+  if(percent==null||percent<70)return [];
+  const palier=Math.min(100,Math.floor(percent/10)*10),month=algiersDay().slice(0,7);
+  return [{cle:`quota-supabase:${month}:${palier}`,type:"systeme",niveau:"alert",date:algiersDay(),link:{module:"control-center"},
+    titre:`Sortie Supabase à ${Math.round(percent)} % du quota`,
+    message:percent>=90?"Blocage proche : préparez la bascule. Centre de contrôle → « Passer sur Neon » si Supabase bloque."
+      :"Risque de blocage ce mois-ci. Surveillez le Centre de contrôle ; en cas de blocage, « Passer sur Neon »."}];
+}
 const notifications=registerNotificationRoutes(app,{requireAuth,supabaseRequest,remoteModuleRows,canValidatePM,permittedModule,accessManager,localTimestamp,
-  extraItems:async(user,kinds)=>(await Promise.all([kinds.has("stock")?stock.notificationsFor(user).catch(()=>[]):[],kinds.has("projet")?projects.notificationsFor(user).catch(()=>[]):[]])).flat(),
+  extraItems:async(user,kinds)=>(await Promise.all([kinds.has("stock")?stock.notificationsFor(user).catch(()=>[]):[],kinds.has("projet")?projects.notificationsFor(user).catch(()=>[]):[],quotaAlertItems(user)])).flat(),
   todayLocal:()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Algiers",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())});
 registerStockAccessRoutes(app,{requireAuth,accessManager,supabaseRequest});
 const stock=registerStockRoutes(app,{requireAuth,accessManager,supabaseRequest,supabaseReadAll,permissionAllowed,isAdmin,allowedUnitsForUser,visibleMachineRows,localTimestamp,

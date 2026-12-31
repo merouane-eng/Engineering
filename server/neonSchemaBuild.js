@@ -2,7 +2,7 @@
 // exportée en JSON (neon/extract-ddl.sql ou fonction public.engineering_export_ddl).
 const strip=x=>x.trim().replace(/;$/,"");
 // Fonctions propres à Supabase, non recopiées dans Neon.
-const SKIP=/FUNCTION public\.(rls_auto_enable|engineering_export_private(_page)?|engineering_export_ddl|engineering_import_rows|engineering_resync_sequences|tmp_import_\w+)\(/;
+const SKIP=/FUNCTION public\.(rls_auto_enable|engineering_export_private(_page)?|engineering_export_ddl|engineering_import_rows|engineering_resync_sequences|engineering_table_versions|tmp_import_\w+)\(/;
 const NEON_CAPACITY=`CREATE OR REPLACE FUNCTION public.engineering_db_capacity()
  RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public', 'pg_catalog'
 AS $function$
