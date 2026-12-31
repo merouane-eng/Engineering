@@ -15,18 +15,19 @@ const measures=e=>[e.nb_etageres?e.nb_etageres+" ét.":"",e.hauteur_m?"H "+fmt(e
 const measuresLong=e=>(e.nb_etageres?" · "+e.nb_etageres+" étagère(s)":"")+(e.longueur_m?" · "+fmt(e.longueur_m)+" m de long":"")+(e.largeur_m?" · "+fmt(e.largeur_m)+" m de large":"")+(e.hauteur_m?" · "+fmt(e.hauteur_m)+" m de haut":"");
 const metres=v=>v?fmt(v)+" m":"—";
 
-// Cases occupées par les emplacements placés (pour refuser les chevauchements).
-export function occupiedCells(list,exceptId){
-  const set=new Set();
-  for(const e of list){if(e.id===exceptId||e.pos_x==null||e.pos_y==null)continue;
-    for(let x=e.pos_x;x<e.pos_x+(e.largeur||1);x++)for(let y=e.pos_y;y<e.pos_y+(e.hauteur||1);y++)set.add(x+":"+y);}
-  return set;
+// Plan à l'échelle : 1 carré = 1 mètre. Rectangle réel d'un emplacement, en mètres depuis le coin haut gauche.
+// Sans longueur ni largeur saisies, l'ancienne taille en cases sert de taille en mètres.
+export const vertical=e=>e.orientation?e.orientation==="V":(e.hauteur||1)>(e.largeur||1);
+export function footprint(e){
+  const L=Number(e.longueur_m)||0,l=Number(e.largeur_m)||0,x=e.x_m??e.pos_x,y=e.y_m??e.pos_y;
+  const [w,h]=L&&l?(vertical(e)?[l,L]:[L,l]):[e.largeur||1,e.hauteur||1];
+  return {x:x==null?null:Number(x),y:y==null?null:Number(y),w,h};
 }
 export function fits(list,cols,rows,{x,y,w,h},exceptId){
-  if(x<0||y<0||x+w>cols||y+h>rows)return false;
-  const occ=occupiedCells(list,exceptId);
-  for(let i=x;i<x+w;i++)for(let j=y;j<y+h;j++)if(occ.has(i+":"+j))return false;
-  return true;
+  const t=.005; // tolérance : deux racks dos à dos se touchent sans se chevaucher
+  if(x<0||y<0||x+w>cols+t||y+h>rows+t)return false;
+  return !list.some(e=>{if(e.id===exceptId)return false;const f=footprint(e);
+    return f.x!=null&&f.y!=null&&x<f.x+f.w-t&&f.x<x+w-t&&y<f.y+f.h-t&&f.y<y+h-t;});
 }
 
 export function StockPlan({api,ctx,reloadCtx,openPiece,focus}){
@@ -57,35 +58,35 @@ export function StockPlan({api,ctx,reloadCtx,openPiece,focus}){
   const all=plan?[...plan.emplacements,...plan.non_places]:[];
   const cur=all.find(e=>e.id===sel);
   const cols=plan?.magasin.colonnes||12,rows=plan?.magasin.lignes||8;
-  const occ=occupiedCells(plan?.emplacements||[]);
   const clickCell=async(x,y)=>{
-    if(placing){const e=placing;if(!fits(plan.emplacements,cols,rows,{x,y,w:e.largeur||1,h:e.hauteur||1},e.id))return setMsg({err:"L'emplacement ne tient pas ici : il dépasse du plan ou chevauche un autre emplacement."});
-      try{await api("/api/stock/emplacements/"+e.id,{method:"PUT",body:JSON.stringify({pos_x:x,pos_y:y})});setPlacing(null);setSel(e.id);setMsg({ok:e.code+" placé sur le plan."});load();reloadCtx();}catch(er){setMsg({err:er.message});}
+    if(placing){const e=placing;if(!fits(plan.emplacements,cols,rows,{...footprint(e),x,y},e.id))return setMsg({err:"L'emplacement ne tient pas ici : il dépasse du plan ou chevauche un autre emplacement."});
+      try{await api("/api/stock/emplacements/"+e.id,{method:"PUT",body:JSON.stringify({x_m:x,y_m:y})});setPlacing(null);setSel(e.id);setMsg({ok:e.code+" placé sur le plan."});load();reloadCtx();}catch(er){setMsg({err:er.message});}
       return;}
-    if(edit&&canCreate)setForm({code:"",nom:"",type:"Rayonnage",largeur:1,hauteur:1,pos_x:x,pos_y:y});
+    if(edit&&canCreate)setForm({code:"",nom:"",type:"Rayonnage",orientation:"H",x_m:x,y_m:y});
   };
   const state=e=>!e.pieces.length?"vide":e.alerte?"alerte":"plein";
-  const inlineStyle=cols>24?{gridTemplateColumns:`repeat(${cols},minmax(16px,1fr))`,gridTemplateRows:`repeat(${rows},22px)`,gap:"2px"}:{gridTemplateColumns:`repeat(${cols},minmax(46px,1fr))`,gridTemplateRows:`repeat(${rows},46px)`};
-  // Grille du plan : la même dans la page et en plein écran (seule la taille des cases change).
-  const grid=(style=inlineStyle)=><div className={"stk-grid"+(edit||placing?" editing":"")+(cols>24?" dense":"")} style={style} role="grid" aria-label={"Plan du magasin "+plan.magasin.code}>
-    {Array.from({length:cols*rows},(_,i)=>{const x=i%cols,y=Math.floor(i/cols);if(occ.has(x+":"+y))return null;
-      return (edit||placing)?<button type="button" key={"c"+i} className="stk-cell" style={{gridColumn:x+1,gridRow:y+1}} aria-label={"Case "+(x+1)+", "+(y+1)} onClick={()=>clickCell(x,y)}/>
-        :<span key={"c"+i} className="stk-cell" style={{gridColumn:x+1,gridRow:y+1}}/>;})}
-    {plan.emplacements.map(e=><button type="button" key={e.id} className={["stk-place",TYPE_TONE[e.type]||"t1",state(e),sel===e.id?"sel":"",mark.has(e.id)?"hit":"",e.actif===false?"off":"",(e.hauteur||1)>=3*(e.largeur||1)&&(e.largeur||1)<=2?"vert":"",cols>24?"dense":"",sol(e)&&measures(e)?"dims":""].join(" ")}
-      style={{gridColumn:`${e.pos_x+1} / span ${e.largeur||1}`,gridRow:`${e.pos_y+1} / span ${e.hauteur||1}`,...(e.couleur?{"--place":e.couleur}:{})}}
+  const pc=(v,n)=>(v/n*100)+"%",dense=cols>=16;
+  // Dans la page, le plan prend toute la largeur (carrés de 26 px au moins, sinon défilement).
+  const inlineStyle={width:"100%",minWidth:cols*26+"px",maxWidth:cols*90+"px",aspectRatio:cols+" / "+rows};
+  // Dessin du plan : le même dans la page et en plein écran (seule la taille des carrés change).
+  const grid=(style=inlineStyle)=><div className={"stk-grid"+(edit||placing?" editing":"")} style={{...style,backgroundSize:`${100/cols}% ${100/rows}%`}} role="grid" aria-label={"Plan du magasin "+plan.magasin.code}>
+    {(edit||placing)&&Array.from({length:cols*rows},(_,i)=>{const x=i%cols,y=Math.floor(i/cols);
+      return <button type="button" key={"c"+i} className="stk-cell" style={{left:pc(x,cols),top:pc(y,rows),width:pc(1,cols),height:pc(1,rows)}} aria-label={"Case "+(x+1)+", "+(y+1)} onClick={()=>clickCell(x,y)}/>;})}
+    {plan.emplacements.map(e=>{const f=footprint(e);return <button type="button" key={e.id} className={["stk-place",TYPE_TONE[e.type]||"t1",state(e),sel===e.id?"sel":"",mark.has(e.id)?"hit":"",e.actif===false?"off":"",f.h>=1.6*f.w&&f.w<=1.6?"vert":"",dense?"dense":"",sol(e)&&measures(e)?"dims":""].join(" ")}
+      style={{left:pc(f.x,cols),top:pc(f.y,rows),width:pc(f.w,cols),height:pc(f.h,rows),...(e.couleur?{"--place":e.couleur}:{})}}
       onClick={()=>setSel(e.id)} title={e.code+(e.nom?" — "+e.nom:"")+" · "+e.pieces.length+" pièce(s)"+measuresLong(e)}>
-      <span className="stk-placeCode">{e.code}</span>{(e.hauteur||1)>1||(e.largeur||1)>1?<small>{e.pieces.length?e.pieces.length+" réf.":"vide"}</small>:null}
+      <span className="stk-placeCode">{e.code}</span>{f.h>1||f.w>1?<small>{e.pieces.length?e.pieces.length+" réf.":"vide"}</small>:null}
       {sol(e)&&<small className="stk-placeMes">{sol(e)}</small>}
       {measures(e)&&<small className="stk-placeMes">{measures(e)}</small>}
-      {e.pieces.length>0&&<em>{e.pieces.length}</em>}</button>)}
+      {e.pieces.length>0&&<em>{e.pieces.length}</em>}</button>;})}
   </div>;
   const card=()=><PlaceCard e={cur} edit={edit&&canEdit} openPiece={openPiece} onClose={()=>setSel(null)} onEdit={()=>setForm(cur)} onMove={()=>{setPlacing(cur);}} onRemove={async()=>{
-            try{await api("/api/stock/emplacements/"+cur.id,{method:"PUT",body:JSON.stringify({pos_x:null,pos_y:null})});setMsg({ok:cur.code+" retiré du plan (l'emplacement et son stock sont conservés)."});load();}catch(er){setMsg({err:er.message});}}}
+            try{await api("/api/stock/emplacements/"+cur.id,{method:"PUT",body:JSON.stringify({x_m:null,y_m:null})});setMsg({ok:cur.code+" retiré du plan (l'emplacement et son stock sont conservés)."});load();}catch(er){setMsg({err:er.message});}}}
             onDelete={async()=>{
               if(!window.confirm("Supprimer l'emplacement "+cur.code+" ? Il sera aussi retiré des pièces qui y sont rangées."))return;
               try{const r=await api("/api/stock/emplacements/"+cur.id,{method:"DELETE"});setSel(null);
                 setMsg({ok:"Emplacement "+r.code+" supprimé"+(r.pieces?" et retiré de "+r.pieces+" pièce(s).":".")});load();reloadCtx();}catch(er){setMsg({err:er.message});}}}/>;
-  const legend=<div className="stk-legend"><span><i className="vide"/>Vide</span><span><i className="plein"/>En stock</span><span><i className="alerte"/>Sous le minimum</span><span><i className="hit"/>Pièce recherchée</span></div>;
+  const legend=<div className="stk-legend"><span className="stk-echelle"><i/>1 carré = 1 mètre</span><span><i className="vide"/>Vide</span><span><i className="plein"/>En stock</span><span><i className="alerte"/>Sous le minimum</span><span><i className="hit"/>Pièce recherchée</span></div>;
   return <section className="stk-panel stk-plan">
     <div className="stk-toolbar wrap">
       <select value={magId} onChange={e=>{setMagId(Number(e.target.value));setSel(null);setPlacing(null);}} aria-label="Magasin">
@@ -106,11 +107,11 @@ export function StockPlan({api,ctx,reloadCtx,openPiece,focus}){
     {!plan?<div className="stk-skel tall"/>:<div className="stk-planBody">
       <div className="stk-planWrap">
         <div className="stk-planHead">
-          <strong>{plan.magasin.code}</strong><span>{cols} × {rows} cases · {plan.emplacements.length} emplacement(s) sur le plan</span>
+          <strong>{plan.magasin.code}</strong><span>{cols+" × "+rows+" m · "+plan.emplacements.length+" emplacement(s) sur le plan"}</span>
           <button type="button" className="stk-ghost stk-planExpand" onClick={openFull}><Maximize2/> Agrandir</button>
           {edit&&canEdit&&<PlanSize api={api} plan={plan} onDone={()=>{load();reloadCtx();}} onError={m=>setMsg({err:m})}/>}
         </div>
-        {placing&&<div className="stk-planHint"><Move/> Cliquez sur une case libre pour placer <b>{placing.code}</b> ({placing.largeur||1} × {placing.hauteur||1}). <button type="button" className="stk-mini" onClick={()=>setPlacing(null)}>Annuler</button></div>}
+        {placing&&<div className="stk-planHint"><Move/> Cliquez sur une case libre pour placer <b>{placing.code}</b> ({fmt(footprint(placing).w)} × {fmt(footprint(placing).h)} m). <button type="button" className="stk-mini" onClick={()=>setPlacing(null)}>Annuler</button></div>}
         {edit&&!placing&&canCreate&&<div className="stk-planHint"><Plus/> Cliquez sur une case libre pour créer un emplacement à cet endroit.</div>}
         <div className="stk-gridScroll">
           {grid()}
@@ -134,7 +135,7 @@ export function StockPlan({api,ctx,reloadCtx,openPiece,focus}){
 }
 
 // Plan en plein écran : tout le plan tient dans l'écran à l'ouverture, puis zoom (boutons, pincement) et défilement.
-const ZOOM_MAX=6,GAP=2,PAD=6;
+const ZOOM_MAX=6,PAD=6;
 function PlanFullscreen({title,cols,rows,grid,legend,onClose,children}){
   const box=useRef(null),keep=useRef(null),zoomRef=useRef(1);
   const [size,setSize]=useState(null),[zoom,setZoom]=useState(1);
@@ -163,15 +164,14 @@ function PlanFullscreen({title,cols,rows,grid,legend,onClose,children}){
     return ()=>{document.body.classList.remove("stk-planFullOpen");document.removeEventListener("fullscreenchange",fs);document.removeEventListener("keydown",key);
       el.removeEventListener("touchstart",down);el.removeEventListener("touchmove",move);el.removeEventListener("touchend",up);el.removeEventListener("touchcancel",up);};
   },[]);
-  const inner=n=>2*PAD+(n-1)*GAP;
-  const fit=size?Math.max(4,Math.min((size.w-inner(cols))/cols,(size.h-inner(rows))/rows)):0,c=Math.floor(fit*zoom*100)/100;
+  const fit=size?Math.max(4,Math.min((size.w-2*PAD)/cols,(size.h-2*PAD)/rows)):0,c=Math.floor(fit*zoom*100)/100;
   return createPortal(<div className="stk stk-planFull" role="dialog" aria-modal="true" aria-label="Plan en plein écran">
     <header><strong>{title}</strong>
       <div className="stk-planZoom"><button type="button" className="stk-icon" aria-label="Zoom arrière" disabled={zoom<=1} onClick={()=>zoomTo(zoom/1.5)}><ZoomOut/></button>
         <button type="button" className="stk-mini" aria-label="Ajuster à l'écran" title="Ajuster à l'écran" onClick={()=>zoomTo(1)}>{Math.round(zoom*100)} %</button>
         <button type="button" className="stk-icon" aria-label="Zoom avant" disabled={zoom>=ZOOM_MAX} onClick={()=>zoomTo(zoom*1.5)}><ZoomIn/></button></div>
       <button type="button" className="stk-ghost" onClick={onClose} aria-label="Quitter le plein écran"><Minimize2/> <span>Quitter</span></button></header>
-    <div className={"stk-planFullScroll"+(c<16?" tiny":"")} ref={box}>{size&&grid({gridTemplateColumns:`repeat(${cols},${c}px)`,gridTemplateRows:`repeat(${rows},${c}px)`,gap:GAP+"px",padding:PAD+"px","--plan-fs":Math.min(16,Math.max(6,c*.62))+"px"})}</div>
+    <div className={"stk-planFullScroll"+(c<26?" tiny":"")} ref={box}>{size&&grid({width:cols*c+"px",height:rows*c+"px","--plan-fs":Math.min(16,Math.max(6,c*.37))+"px"})}</div>
     <footer>{legend}</footer>
     {children&&<div className="stk-planFullCard">{children}</div>}
   </div>,document.getElementById("root")||document.body); // dans #root : la traduction FR/EN n'observe que cet élément
@@ -183,8 +183,8 @@ function PlaceCard({e,edit,openPiece,onClose,onEdit,onMove,onRemove,onDelete}){
       <button type="button" className="stk-icon" aria-label="Fermer" onClick={onClose}><X/></button></header>
     {e.nom&&<p>{e.nom}</p>}
     <div className="stk-kpiRow small"><div><span>Références</span><strong>{e.pieces.length}</strong></div><div><span>Quantité</span><strong>{fmt(e.physique)}</strong></div>
-      <div><span>Cases</span><strong>{e.largeur||1} × {e.hauteur||1}</strong></div>
-      <div><span>Longueur</span><strong>{metres(e.longueur_m)}</strong></div><div><span>Largeur</span><strong>{metres(e.largeur_m)}</strong></div><div><span>Hauteur</span><strong>{metres(e.hauteur_m)}</strong></div><div><span>Étagères</span><strong>{e.nb_etageres||"—"}</strong></div></div>
+      <div><span>Étagères</span><strong>{e.nb_etageres||"—"}</strong></div>
+      <div><span>Longueur</span><strong>{metres(e.longueur_m)}</strong></div><div><span>Largeur</span><strong>{metres(e.largeur_m)}</strong></div><div><span>Hauteur</span><strong>{metres(e.hauteur_m)}</strong></div></div>
     {e.pieces.length?<ul className="stk-placePieces">{e.pieces.map(p=><li key={p.piece_id+(p.vide?"v":"")}><button type="button" className="stk-link" onClick={()=>openPiece(p.piece_id)}>
       <strong>{p.reference}</strong><span>{p.designation}</span></button><b className={p.bas?"neg":""}>{p.vide?"vide":fmt(p.physique)}</b>{p.dedie&&<small className="stk-badge info">Dédiée</small>}</li>)}</ul>
       :<div className="stk-empty small"><Package/>Emplacement vide.</div>}
@@ -198,22 +198,24 @@ function PlaceCard({e,edit,openPiece,onClose,onEdit,onMove,onRemove,onDelete}){
 function PlanSize({api,plan,onDone,onError}){
   const [c,setC]=useState(plan.magasin.colonnes),[r,setR]=useState(plan.magasin.lignes);
   const save=async()=>{
-    const out=plan.emplacements.find(e=>e.pos_x+(e.largeur||1)>c||e.pos_y+(e.hauteur||1)>r);
+    const out=plan.emplacements.find(e=>{const f=footprint(e);return f.x+f.w>c+.005||f.y+f.h>r+.005;});
     if(out)return onError("Le plan est trop petit pour l'emplacement "+out.code+". Déplacez-le avant de réduire la grille.");
     try{await api("/api/stock/magasins/"+plan.magasin.id+"/plan",{method:"PUT",body:JSON.stringify({colonnes:c,lignes:r})});onDone();}catch(e){onError(e.message);}};
   const changed=c!==plan.magasin.colonnes||r!==plan.magasin.lignes;
-  return <div className="stk-planSize"><label>Colonnes<input type="number" min="2" max="40" value={c} onChange={e=>setC(Number(e.target.value)||2)}/></label>
-    <label>Lignes<input type="number" min="2" max="40" value={r} onChange={e=>setR(Number(e.target.value)||2)}/></label>
+  return <div className="stk-planSize"><label>Longueur (m)<input type="number" min="2" max="40" value={c} onChange={e=>setC(Number(e.target.value)||2)}/></label>
+    <label>Largeur (m)<input type="number" min="2" max="40" value={r} onChange={e=>setR(Number(e.target.value)||2)}/></label>
     {changed&&<button type="button" className="stk-mini" onClick={save}>Appliquer</button>}</div>;
 }
 
 function PlaceForm({api,magasin,list,initial,onClose,onDone}){
-  const [d,setD]=useState({...initial}),[busy,setBusy]=useState(false),[err,setErr]=useState("");
+  // Emplacement sans mesures : sa taille actuelle sur le plan est proposée.
+  const [d,setD]=useState(()=>{const f=footprint(initial),neuf=!initial.id;
+    return {...initial,x_m:f.x,y_m:f.y,orientation:vertical(initial)?"V":"H",longueur_m:initial.longueur_m??(neuf?"":Math.max(f.w,f.h)),largeur_m:initial.largeur_m??(neuf?"":Math.min(f.w,f.h))};}),[busy,setBusy]=useState(false),[err,setErr]=useState("");
   const set=(k,v)=>setD(x=>({...x,[k]:v}));
   const submit=async()=>{setBusy(true);setErr("");try{
-    const w=Number(d.largeur)||1,h=Number(d.hauteur)||1;
-    if(d.pos_x!=null&&!fits(list,magasin.colonnes,magasin.lignes,{x:Number(d.pos_x),y:Number(d.pos_y),w,h},d.id))throw new Error("Avec cette taille, l'emplacement dépasse du plan ou chevauche un autre emplacement.");
-    const body={nom:d.nom,type:d.type,largeur:w,hauteur:h,couleur:d.couleur||null,longueur_m:d.longueur_m??null,largeur_m:d.largeur_m??null,hauteur_m:d.hauteur_m??null,nb_etageres:d.nb_etageres??null,pos_x:d.pos_x,pos_y:d.pos_y,actif:d.actif!==false};
+    const place=d.x_m!=null;
+    if(place&&!fits(list,magasin.colonnes,magasin.lignes,footprint({...d,x_m:Number(d.x_m)||0,y_m:Number(d.y_m)||0}),d.id))throw new Error("Avec cette taille ou cette position, l'emplacement dépasse du plan ou chevauche un autre emplacement.");
+    const body={nom:d.nom,type:d.type,couleur:d.couleur||null,longueur_m:d.longueur_m,largeur_m:d.largeur_m,hauteur_m:d.hauteur_m??null,nb_etageres:d.nb_etageres??null,orientation:d.orientation,x_m:place?Number(d.x_m)||0:null,y_m:place?Number(d.y_m)||0:null,actif:d.actif!==false};
     const out=d.id?await api("/api/stock/emplacements/"+d.id,{method:"PUT",body:JSON.stringify(body)})
       :await api("/api/stock/magasins/"+magasin.id+"/emplacements",{method:"POST",body:JSON.stringify({...body,code:d.code})});
     onDone(d.id?"Emplacement "+d.code+" modifié.":"Emplacement "+String(d.code).toUpperCase()+" créé dans "+magasin.code+".",out?.id);}
@@ -224,14 +226,14 @@ function PlaceForm({api,magasin,list,initial,onClose,onDone}){
       <Field label="Code"><input value={d.code||""} disabled={Boolean(d.id)} onChange={e=>set("code",e.target.value.toUpperCase())} required maxLength={40} placeholder="ex. A-01"/></Field>
       <Field label="Type"><select value={d.type||"Rayonnage"} onChange={e=>set("type",e.target.value)}>{PLACE_TYPES.map(t=><option key={t} value={t}>{t}</option>)}</select></Field>
       <Field label="Description" full><input value={d.nom||""} onChange={e=>set("nom",e.target.value)} maxLength={120} placeholder="Allée A, étagère 1, niveau 3"/></Field>
-      <Field label="Largeur (cases)"><input type="number" min="1" max="40" value={d.largeur||1} onChange={e=>set("largeur",e.target.value)}/></Field>
-      <Field label="Profondeur (cases)"><input type="number" min="1" max="40" value={d.hauteur||1} onChange={e=>set("hauteur",e.target.value)}/></Field>
-      <Field label="Longueur réelle (m)"><input type="number" min="0.01" max="100" step="0.01" inputMode="decimal" value={d.longueur_m??""} onChange={e=>set("longueur_m",e.target.value)} placeholder="ex. 7"/></Field>
-      <Field label="Largeur réelle (m)"><input type="number" min="0.01" max="100" step="0.01" inputMode="decimal" value={d.largeur_m??""} onChange={e=>set("largeur_m",e.target.value)} placeholder="ex. 0,6"/></Field>
+      <Field label="Longueur réelle (m)"><input type="number" min="0.01" max="100" step="0.01" inputMode="decimal" required value={d.longueur_m??""} onChange={e=>set("longueur_m",e.target.value)} placeholder="ex. 7"/></Field>
+      <Field label="Largeur réelle (m)"><input type="number" min="0.01" max="100" step="0.01" inputMode="decimal" required value={d.largeur_m??""} onChange={e=>set("largeur_m",e.target.value)} placeholder="ex. 0,6"/></Field>
       <Field label="Hauteur réelle (m)"><input type="number" min="0.01" max="30" step="0.01" inputMode="decimal" value={d.hauteur_m??""} onChange={e=>set("hauteur_m",e.target.value)} placeholder="ex. 2,4"/></Field>
       <Field label="Nombre d'étagères"><input type="number" min="1" max="50" step="1" inputMode="numeric" value={d.nb_etageres??""} onChange={e=>set("nb_etageres",e.target.value)} placeholder="ex. 6"/></Field>
+      <Field label="Sens de la longueur sur le plan"><select value={d.orientation} onChange={e=>set("orientation",e.target.value)}><option value="H">Horizontal</option><option value="V">Vertical</option></select></Field>
+      {d.x_m!=null&&<><Field label="Position depuis la gauche (m)"><input type="number" min="0" max="40" step="0.01" inputMode="decimal" required value={d.x_m} onChange={e=>set("x_m",e.target.value)}/></Field>
+      <Field label="Position depuis le haut (m)"><input type="number" min="0" max="40" step="0.01" inputMode="decimal" required value={d.y_m} onChange={e=>set("y_m",e.target.value)}/></Field></>}
       <Field label="Couleur (facultatif)"><div className="stk-inline"><input type="color" value={d.couleur||"#2f6f8f"} onChange={e=>set("couleur",e.target.value)}/>{d.couleur&&<button type="button" className="stk-mini" onClick={()=>set("couleur","")}>Par défaut</button>}</div></Field>
-      {d.pos_x!=null&&<Field label="Position"><input value={"Colonne "+(Number(d.pos_x)+1)+", ligne "+(Number(d.pos_y)+1)} disabled/></Field>}
       {d.id&&<label className="stk-check"><input type="checkbox" checked={d.actif!==false} onChange={e=>set("actif",e.target.checked)}/> Emplacement actif</label>}
     </div>
   </Modal>;

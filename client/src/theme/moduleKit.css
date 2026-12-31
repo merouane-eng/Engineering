@@ -772,8 +772,6 @@
 
 /* Plan de magasin : grands plans (plus de 24 colonnes), emplacements colorés même vides, étiquettes verticales */
 :root[data-theme] .stk-place.vide{background:color-mix(in srgb,var(--place) 9%,var(--s-card))}
-:root[data-theme] .stk-grid.dense{padding:6px}
-:root[data-theme] .stk-grid.dense .stk-cell{border-radius:3px}
 :root[data-theme] .stk-place.dense{border-radius:5px;padding:2px;border-width:1.5px;border-style:solid;background:color-mix(in srgb,var(--place) 18%,var(--s-card))}
 :root[data-theme] .stk-place.dense.vide{border-style:solid;background:color-mix(in srgb,var(--place) 12%,var(--s-card))}
 :root[data-theme] .stk-place.dense .stk-placeCode{font-size:10.5px}
@@ -789,6 +787,10 @@
 :root[data-theme] .stk-place.vert{flex-direction:row;gap:8px}
 .stk-place .stk-placeMes{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:650}
 :root[data-theme] .stk-place.vert .stk-placeMes{max-width:none}
+:root[data-theme] .stk-legend .stk-echelle i{border:1px solid var(--apx-border);border-radius:0;background:transparent}
+/* Rack trop bas à l'écran : le code d'abord, puis les mesures s'il reste de la place */
+@container (max-height:34px){.stk-placeMes + .stk-placeMes{display:none}}
+@container (max-height:27px){.stk-placeMes{display:none}}
 
 /* Accueil : 6 tuiles Stock (réservation retirée) */
 .stk-homeTiles.six{grid-template-columns:repeat(3,minmax(0,1fr))}

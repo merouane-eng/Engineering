@@ -171,6 +171,19 @@ export function placeMeasures(b){
     const n=vide(b.nb_etageres)?null:Number(String(b.nb_etageres).replace(",","."));
     if(n!==null&&!(Number.isInteger(n)&&n>=1&&n<=50))return {error:"Le nombre d'étagères doit être un nombre entier de 1 à 50."};
     out.nb_etageres=n;}
+  // Plan à l'échelle (1 carré = 1 m) : position en mètres depuis le coin haut gauche.
+  for(const [cle,ancien] of [["x_m","pos_x"],["y_m","pos_y"]]){
+    if(b[cle]!==undefined){
+      const n=vide(b[cle])?null:Math.round(Number(String(b[cle]).replace(",","."))*100)/100;
+      if(n!==null&&!(n>=0&&n<=40))return {error:"La position sur le plan doit être comprise entre 0 et 40 mètres."};
+      out[cle]=n;out[ancien]=n===null?null:Math.min(39,Math.floor(n));
+    }else if(b[ancien]!==undefined)out[cle]=vide(b[ancien])?null:clampInt(b[ancien],0,39,0); // écran d'une ancienne version
+  }
+  if(b.orientation!==undefined)out.orientation=["H","V"].includes(b.orientation)?b.orientation:null;
+  // Anciennes colonnes en cases entières, tenues à jour (arrondies).
+  if(out.longueur_m&&out.largeur_m){
+    const cases=v=>clampInt(v,1,40,1),v=out.orientation==="V";
+    out.largeur=cases(v?out.largeur_m:out.longueur_m);out.hauteur=cases(v?out.longueur_m:out.largeur_m);}
   return {body:out};
 }
 export function placeBody(b){

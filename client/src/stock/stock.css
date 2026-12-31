@@ -417,12 +417,13 @@ button.stk-chip{cursor:pointer;font:inherit;font-size:11.5px;font-weight:700}
 .stk-planSize input{width:58px;height:30px;border-radius:8px;padding:0 6px;font:inherit}
 .stk-planHint{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border-radius:10px;background:var(--s-teal-soft);color:var(--s-teal);font-size:12.5px;font-weight:650}
 .stk-gridScroll{overflow:auto;padding:2px;border-radius:12px}
-.stk-grid{display:grid;gap:4px;min-width:min-content;padding:8px;border-radius:12px;
-  background-color:var(--s-soft);background-image:radial-gradient(circle,color-mix(in srgb,var(--s-muted) 22%,transparent) 1px,transparent 1.5px);background-size:12px 12px}
-.stk-cell{border:1px dashed color-mix(in srgb,var(--s-line) 80%,transparent);border-radius:7px;background:transparent}
+/* Plan à l'échelle : 1 carré = 1 mètre, traits du quadrillage dessinés en fond (taille fixée par le composant) */
+.stk-grid{position:relative;box-sizing:border-box;background-color:var(--s-soft);border-radius:4px;box-shadow:inset 0 0 0 1px var(--s-line);
+  background-image:linear-gradient(to right,var(--s-line) 1px,transparent 1px),linear-gradient(to bottom,var(--s-line) 1px,transparent 1px)}
+.stk-cell{position:absolute;box-sizing:border-box;padding:0;border:1px solid transparent;border-radius:3px;background:transparent}
 .stk-grid.editing button.stk-cell{cursor:copy;transition:background .12s,border-color .12s}
 .stk-grid.editing button.stk-cell:hover{background:var(--s-teal-soft);border-color:var(--apx-primary);border-style:solid}
-.stk-place{--place:#2f6f8f;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;padding:4px;border:1.5px solid color-mix(in srgb,var(--place) 70%,transparent);border-radius:9px;
+.stk-place{--place:#2f6f8f;position:absolute;box-sizing:border-box;container-type:size;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;padding:4px;border:1.5px solid color-mix(in srgb,var(--place) 70%,transparent);border-radius:9px;
   background:color-mix(in srgb,var(--place) 14%,var(--s-card));color:var(--s-text);font:inherit;cursor:pointer;overflow:hidden;transition:transform .12s var(--s-ease),box-shadow .15s}
 .stk-place:hover{transform:translateY(-1px);box-shadow:0 6px 14px color-mix(in srgb, var(--apx-primary) 12%, transparent)}
 .stk-place.t2{--place:#7c5cc4}.stk-place.t3{--place:#2f8f6f}.stk-place.t4{--place:#c08a1e}.stk-place.t5{--place:#6b7a8c}.stk-place.t6{--place:#b5653a}.stk-place.t7{--place:#3d6fd1}
@@ -437,6 +438,7 @@ button.stk-chip{cursor:pointer;font:inherit;font-size:11.5px;font-weight:700}
 @keyframes stkPulse{0%{box-shadow:0 0 0 0 color-mix(in srgb, var(--apx-danger) 40%, transparent)}70%{box-shadow:0 0 0 8px color-mix(in srgb, var(--apx-danger) 0%, transparent)}100%{box-shadow:0 0 0 0 color-mix(in srgb, var(--apx-danger) 0%, transparent)}}
 .stk-legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:11.5px;color:var(--s-muted)}
 .stk-legend span{display:inline-flex;align-items:center;gap:6px}
+.stk-legend .stk-echelle{font-weight:700;color:var(--s-text)}
 .stk-legend i{width:14px;height:14px;border-radius:4px;border:1.5px solid var(--apx-primary);background:color-mix(in srgb,var(--apx-primary-solid) 14%,transparent)}
 .stk-legend i.vide{border-style:dashed;background:transparent}.stk-legend i.alerte{box-shadow:inset 0 -3px 0 #f59e0b}.stk-legend i.hit{border-color:var(--apx-danger);background:color-mix(in srgb,var(--apx-danger-solid) 16%,transparent)}
 .stk-planSide{display:grid;gap:10px;position:sticky;top:12px}
