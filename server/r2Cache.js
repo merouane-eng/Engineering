@@ -13,6 +13,7 @@ export const R2_CACHED_TABLES=new Set([
 // Tables modifiées par une fonction SQL (rpc) : leur version change aussi.
 const RPC_WRITES={
   "rpc/stk_appliquer":[...R2_CACHED_TABLES].filter(t=>t.startsWith("stk_")),
+  "rpc/stk_ranger":["stk_soldes"],
   "rpc/creer_compte_technicien":["effectif"]
 };
 

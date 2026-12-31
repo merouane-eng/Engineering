@@ -82,7 +82,8 @@ export const SHEETS={
     ["longueur_m","Longueur réelle (m)",false,"Longueur du meuble en mètres. Vide = valeur actuelle conservée.","7"],
     ["largeur_m","Largeur réelle (m)",false,"Largeur (profondeur) du meuble en mètres. Vide = valeur actuelle conservée.","0,6"],
     ["hauteur_m","Hauteur réelle (m)",false,"Hauteur du meuble en mètres. Vide = valeur actuelle conservée.","2,4"],
-    ["nb_etageres","Nombre d'étagères",false,"Nombre de niveaux. Vide = valeur actuelle conservée.","6"]]},
+    ["nb_etageres","Nombre d'étagères",false,"Nombre de niveaux. Vide = valeur actuelle conservée.","6"],
+    ["nb_travees","Nombre de travées",false,"Nombre de sections dans la longueur. Vide = valeur actuelle conservée.","7"]]},
   categories:{nom:"Catégories",fichier:"Categories",right:["stock","edit"],cols:[
     ["categorie","Catégorie *",true,"Catégorie principale.","Mécanique"],["sous_categorie","Sous-catégorie",false,"Laisser vide pour créer seulement la catégorie.","Roulements"]]},
   kits:{nom:"Kits PM",fichier:"Kits_PM",right:["stock","edit"],cols:[
@@ -131,7 +132,7 @@ export function registerStockExcel(app,h){
     const myMags=isAdmin(user)?s.mags:s.mags.filter(m=>s.ids.has(m.id));
     if(key==="fournisseurs")return (await get("stk_fournisseurs","?select=*&order=nom.asc")).map(f=>({...f,actif:f.actif===false?"Non":"Oui"}));
     if(key==="magasins")return myMags.map(m=>({code:m.code,nom:m.nom,localisation:m.localisation,responsable:m.responsable_nom,unites:m.unites.join(", "),statut:m.statut,description:m.description}));
-    if(key==="emplacements")return myMags.flatMap(m=>m.emplacements.map(e=>({magasin:m.code,code:e.code,description:e.nom,type:e.type,x_m:e.x_m??e.pos_x??"",y_m:e.y_m??e.pos_y??"",orientation:e.orientation==="V"?"Vertical":e.orientation==="H"?"Horizontal":"",longueur_m:e.longueur_m??"",largeur_m:e.largeur_m??"",hauteur_m:e.hauteur_m??"",nb_etageres:e.nb_etageres??""})));
+    if(key==="emplacements")return myMags.flatMap(m=>m.emplacements.map(e=>({magasin:m.code,code:e.code,description:e.nom,type:e.type,x_m:e.x_m??e.pos_x??"",y_m:e.y_m??e.pos_y??"",orientation:e.orientation==="V"?"Vertical":e.orientation==="H"?"Horizontal":"",longueur_m:e.longueur_m??"",largeur_m:e.largeur_m??"",hauteur_m:e.hauteur_m??"",nb_etageres:e.nb_etageres??"",nb_travees:e.nb_travees??""})));
     if(key==="categories"){const cats=await get("stk_categories","?select=*&order=nom.asc");const tops=cats.filter(c=>!c.parent_id);
       return tops.flatMap(t=>{const subs=cats.filter(c=>Number(c.parent_id)===t.id);return subs.length?subs.map(sc=>({categorie:t.nom,sous_categorie:sc.nom})):[{categorie:t.nom,sous_categorie:""}];});}
     if(key==="kits"){const kits=await get("stk_kits_pm","?select=*&order=machine_tag.asc");
@@ -259,7 +260,7 @@ export function registerStockExcel(app,h){
         if(sens&&!["H","V"].includes(sens))throw new Error("Sens de la longueur : Horizontal ou Vertical.");
         if(Boolean(ou("x_m"))!==Boolean(ou("y_m"))&&e?.pos_x==null)throw new Error("Indiquez les deux positions (gauche et haut) pour placer l'emplacement.");
         // Cellule vide ou ancien fichier sans la colonne : la valeur déjà enregistrée reste.
-        const mes=placeMeasures({longueur_m:ou("longueur_m"),largeur_m:ou("largeur_m"),hauteur_m:ou("hauteur_m"),nb_etageres:ou("nb_etageres"),x_m:ou("x_m"),y_m:ou("y_m"),orientation:sens||undefined});
+        const mes=placeMeasures({longueur_m:ou("longueur_m"),largeur_m:ou("largeur_m"),hauteur_m:ou("hauteur_m"),nb_etageres:ou("nb_etageres"),nb_travees:ou("nb_travees"),x_m:ou("x_m"),y_m:ou("y_m"),orientation:sens||undefined});
         if(mes.error)throw new Error(mes.error);
         const body={nom:txt(v.description,120)||null,type:PLACE_TYPES.find(t=>t.toLowerCase()===txt(v.type).toLowerCase())||"Rayonnage",...mes.body};
         if(e){await patch("stk_emplacements","?id=eq."+e.id,body);maj++;}else{const row=(await post("stk_emplacements",[{magasin_id:m.id,code,...body}]))[0];m.emplacements.push(row);crees++;}

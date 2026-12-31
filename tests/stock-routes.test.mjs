@@ -18,6 +18,9 @@ function fakeDb(seed){
     if(f.op==="like")return String(x).startsWith(f.val.replace("*",""));if(f.op==="gte")return String(x)>=f.val;if(f.op==="lt")return String(x)<f.val;return false;});
   async function request(table,{method="GET",query="",body}={}){
     if(table==="rpc/stk_appliquer"){rpcCalls.push(body);return applyOps(body);}
+    if(table==="rpc/stk_ranger"){const s=e=>db.stk_soldes.find(x=>x.piece_id===body.p_piece&&x.magasin_id===body.p_magasin&&x.emplacement_id===e);
+      if(!s(body.p_vers))db.stk_soldes.push({piece_id:body.p_piece,magasin_id:body.p_magasin,emplacement_id:body.p_vers,qte_physique:0,qte_reservee:0});
+      s(body.p_depuis).qte_physique-=body.p_quantite;s(body.p_vers).qte_physique+=body.p_quantite;return body.p_quantite;}
     if(!query.startsWith("?")&&query)throw new Error("query");
     // Même refus que supabaseRequest dans server.js.
     if(STOCK_TABLES.includes(table)&&!stockMethods(table).split(" ").includes(method))throw new Error("Opération Supabase non configurée : "+method+" "+table);
@@ -311,6 +314,24 @@ test("Emplacements : hauteur réelle et nombre d'étagères enregistrés, valeur
   await put({x_m:null,y_m:null});assert.deepEqual([e().x_m,e().pos_x],[null,null],"retiré du plan");
   for(const bad of [{longueur_m:101},{largeur_m:-1}])assert.equal((await put(bad)).status,400,JSON.stringify(bad));
   await put({hauteur_m:"",nb_etageres:null});assert.deepEqual([e().hauteur_m,e().nb_etageres],[null,null]);
+});
+
+test("Ranger une pièce : emplacement, étage et travée exacts, sans changer le stock du magasin", async()=>{
+  const {call,f}=harness({...seed,stk_rangements:[],stk_emplacements:[{id:5,magasin_id:1,code:"R1",actif:true,x_m:0,y_m:0,pos_x:0,pos_y:0,nb_etageres:6,nb_travees:7},{id:6,magasin_id:1,code:"Z1",actif:true}]});
+  const ranger=(body,user=admin)=>call("post","/api/stock/magasins/:id/ranger",user,{params:{id:1},body:{piece_id:1,...body}});
+  const total=()=>f.db.stk_soldes.reduce((n,s)=>n+s.qte_physique,0),plan=async()=>(await call("get","/api/stock/plan/:id",admin,{params:{id:1}})).body;
+  assert.equal((await ranger({vers:5,niveau:7})).status,400,"6 étagères seulement");
+  assert.equal((await ranger({vers:5,travee:8})).status,400);
+  assert.equal((await ranger({vers:5,quantite:9})).status,409,"pas plus que le stock");
+  assert.equal((await ranger({vers:5,depuis:5,niveau:1})).status,409,"la pièce n'y est pas");
+  assert.equal((await ranger({vers:99})).status,404);
+  assert.equal((await ranger({vers:5},tech)).status,403);
+  const r=await ranger({vers:5,niveau:2,travee:"3",quantite:4});assert.equal(r.status,200,JSON.stringify(r.body));assert.equal(total(),5);
+  let p=await plan();const x=p.emplacements[0].pieces[0];assert.deepEqual([x.physique,x.niveau,x.travee,p.sans_emplacement[0].physique],[4,2,3,1]);
+  assert.equal((await ranger({vers:6,depuis:5})).status,200);
+  p=await plan();assert.equal(p.emplacements[0].pieces.length,0);assert.equal(p.non_places[0].pieces[0].physique,4);assert.equal(f.db.stk_rangements.length,0,"l'ancienne position est retirée");
+  assert.equal(f.db.stk_mouvements.length,0);
+  await call("put","/api/stock/emplacements/:id",admin,{params:{id:6},body:{nb_travees:"3"}});assert.equal(f.db.stk_emplacements[1].nb_travees,3);
 });
 
 test("Excel emplacements : dimensions exportées et importées ; un ancien fichier ne les efface pas", async()=>{
