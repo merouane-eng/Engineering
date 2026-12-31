@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { SupabaseHealthPanel } from "./controlCenter/SupabaseHealthPanel.jsx";
 import { NeonCopyPanel } from "./controlCenter/NeonCopyPanel.jsx";
+import { VercelHealthPanel } from "./controlCenter/VercelHealthPanel.jsx";
 import "./theme/apex.css";
 import "./styles.css";
 import Effectif from "./EffectifRH.jsx";
@@ -1275,6 +1276,7 @@ function ControlCenter({user}) {
       <article><span className={"cc-kpiIcon "+(data?.database?.healthy?"green":"red")}><Database/></span><small>Supabase</small><strong>{data?(data.database.healthy?"Opérationnel":"Dégradé"):"—"}</strong><em>{data?data.database.tables_ok+"/"+data.database.tables_total+" contrôles OK":"Connexion base"}</em></article>
       <article><span className={"cc-kpiIcon "+(data?.errors?.unresolved_count?"red":"green")}><Bug/></span><small>Erreurs récentes</small><strong>{data?.errors?.unresolved_count??"—"}</strong><em>{data?.errors?.recent_count??"—"} événements</em></article>
     </div>
+    <VercelHealthPanel vercel={data?.vercel} loaded={Boolean(data)} bytes={bytes} stamp={stamp} language={languageForUI()}/>
     <SupabaseHealthPanel health={data?.health} loaded={Boolean(data)} bytes={bytes} stamp={stamp}/>
     <NeonCopyPanel api={api}/>
     <section className="cc-panel"><div className="cc-panelHead"><div><h2><Server size={18}/> État des services & tables</h2><p>Contrôle direct de l’accès Data API Supabase.</p></div><span className={"cc-statusPill "+(data?.database?.healthy?"ok":"bad")}>{data?.database?.healthy?"Tous les contrôles sont OK":data?"Anomalie détectée":"En attente"}</span></div>

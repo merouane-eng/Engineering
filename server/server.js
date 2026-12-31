@@ -1,4 +1,6 @@
 import {createEgressMeter,createMetricsReader,keepAlive} from "./supabaseHealth.js";
+import {createUsageMeter,createVercelReader} from "./vercelHealth.js";
+import {VERCEL_PLAN,vercelUsage} from "../client/src/controlCenter/vercelHealthModel.js";
 import {blockingRisk} from "../client/src/controlCenter/supabaseHealthModel.js";
 import { withLiveStops } from "./operatingStops.js";
 import express from "express";
@@ -98,6 +100,8 @@ const remoteResources = new Map([
   ["rpc/engineering_db_health", "POST"],
   ["rpc/engineering_db_versions", "POST"],
   ["rpc/engineering_sortie_ajouter", "POST"],
+  ["rpc/engineering_usage_vercel_ajouter", "POST"],
+  ["rpc/engineering_usage_vercel_lire", "POST"],
   ["rpc/engineering_login_essai", "POST"],
   ["rpc/engineering_login_liberer", "POST"],
   ["rpc/engineering_sauvegarde_complete", "POST"],
@@ -227,7 +231,7 @@ function invalidateReadCache(table){
   if(String(table).startsWith("rpc/")){readCache.clear();return;}
   for(const key of readCache.keys())if(key.startsWith(table+"?")||key===table)readCache.delete(key);
 }
-const readOnlyRpc=(table,options)=>/^rpc\/(?:engineering_(?:db_|sortie_)|ai_manuels_rechercher$)/.test(table)||
+const readOnlyRpc=(table,options)=>/^rpc\/(?:engineering_(?:db_|sortie_|usage_)|ai_manuels_rechercher$)/.test(table)||
   /^rpc\/engineering_permissions_rpc/.test(table)&&["resolve","list"].includes(options?.body?.p_action);
 
 async function supabaseRequest(table, options = {}) {
@@ -328,6 +332,15 @@ const egressMeter=createEgressMeter({origin:SUPABASE_URL,save:({bytes,count})=>
 if(hasRemoteDatabase)egressMeter.start();
 const readSupabaseMetrics=createMetricsReader({url:SUPABASE_URL,key:SUPABASE_KEY});
 
+// Consommation Vercel : mesurée par le serveur lui-même, puis cumulée par jour (le quota est commun au test et à la production).
+const usageMeter=process.env.VERCEL&&hasRemoteDatabase?createUsageMeter({
+  memoryMb:Number(process.env.AWS_LAMBDA_FUNCTION_MEMORY_SIZE)||2048,
+  save:u=>supabaseRequest("rpc/engineering_usage_vercel_ajouter",{method:"POST",body:{p_env:process.env.VERCEL_ENV||"inconnu",
+    p_cpu_ms:u.cpu_ms,p_appels:u.appels,p_memoire_mo_ms:u.memoire_mo_ms,p_octets:u.octets}})}):null;
+// Vercel laisse 500 ms avant d'arrêter une instance : le reste non enregistré part à ce moment.
+if(usageMeter)process.on("SIGTERM",()=>{usageMeter.flush(true);});
+const readVercelOfficial=createVercelReader({token:process.env.ENGINEERING_VERCEL_TOKEN||"",teamId:process.env.ENGINEERING_VERCEL_TEAM||"team_KmUtvI7OH07FXXZtaB9bsk1Z"});
+
 const supabaseReadAll=(table,query,options)=>readAllSupabase(supabaseRequest,table,query,options);
 const accessManager=createAccessManager({supabaseRequest});
 
@@ -346,6 +359,7 @@ const SUPABASE_TABLES = {
   pieces_historique: "pieces_historique"
 };
 
+if(usageMeter)app.use(usageMeter.middleware);
 app.use(express.json({ limit: "10mb" }));
 app.use("/api",(req,res,next)=>{
   keepAlive(egressMeter.flush());
@@ -1183,17 +1197,22 @@ app.get("/api/admin/control-center", requireAuth, requireModule("parametres"), a
   // Capacité réelle : lecture seule via la fonction engineering_db_capacity (service_role uniquement).
   let capacity=null;
   // Charge, activité et sortie de données : chaque mesure peut manquer sans bloquer les autres.
-  await egressMeter.flush(true);
-  const [capacityResult,healthResult,metrics]=await Promise.all([
+  await Promise.all([egressMeter.flush(true),usageMeter?.flush(true)]);
+  const [capacityResult,healthResult,metrics,vercelRaw,vercelOfficial]=await Promise.all([
     supabaseRequest("rpc/engineering_db_capacity",{method:"POST",body:{}}).catch(()=>null),
     supabaseRequest("rpc/engineering_db_health",{method:"POST",body:{}}).catch(()=>null),
-    readSupabaseMetrics()
+    readSupabaseMetrics(),
+    supabaseRequest("rpc/engineering_usage_vercel_lire",{method:"POST",body:{}}).catch(()=>null),
+    readVercelOfficial()
   ]);
   capacity=capacityResult;
   const risk=blockingRisk({capacity,egress:healthResult?.egress,plan:SUPABASE_PLAN_LIMITS},now);
   // Alerte au journal, une fois par jour tant que le risque dure.
   if(risk.level==="bad"&&!events.some(e=>e.source==="quota-supabase"&&now-Date.parse(e.created_at)<86400000))
     await recordControlEvent("warning","quota-supabase",`Forfait ${SUPABASE_PLAN_LIMITS.name} : risque de blocage Supabase`,{quota:risk.worst,pourcentage:risk.percent});
+  const vercel=vercelUsage(vercelRaw,now);
+  if(vercel?.level==="bad"&&!events.some(e=>e.source==="quota-vercel"&&now-Date.parse(e.created_at)<86400000))
+    await recordControlEvent("warning","quota-vercel",`Forfait ${VERCEL_PLAN.name} : risque de mise en pause Vercel`,{quota:vercel.worst,pourcentage:vercel.percent});
   const cutoff=now-PRESENCE_ONLINE_MS;
   const active=presence.filter(p=>Date.parse(p.last_seen_at||"")>=cutoff);
   const onlineIds=new Set(active.map(p=>String(p.effectif_id)));
@@ -1205,7 +1224,8 @@ app.get("/api/admin/control-center", requireAuth, requireModule("parametres"), a
     users:{total:users.length,enabled:users.filter(u=>u.actif===true).length,disabled:users.filter(u=>u.actif!==true).length,online:active.length,online_users:active.map(p=>({...p,online:true})),recent_presence:presence.slice(0,50).map(p=>({...p,online:Date.parse(p.last_seen_at||"")>=cutoff}))},
     errors:{recent:events,recent_count:events.length,unresolved_count:recentErrors},
     capacity:capacity?{...capacity,plan:SUPABASE_PLAN_LIMITS}:null,
-    health:{metrics,activity:healthResult?.activity||null,egress:healthResult?.egress||null,risk,plan:SUPABASE_PLAN_LIMITS}
+    health:{metrics,activity:healthResult?.activity||null,egress:healthResult?.egress||null,risk,plan:SUPABASE_PLAN_LIMITS},
+    vercel:{usage:vercel,plan:VERCEL_PLAN,official:vercelOfficial,version:(process.env.VERCEL_GIT_COMMIT_SHA||"").slice(0,7)||null}
   });
 });
 

@@ -9,9 +9,9 @@ const VERDICTS = {
   bad: { pill: "Risque de blocage", title: "Un quota Supabase est proche de sa limite ou va la dépasser.", text: "En forfait gratuit, un dépassement prolongé peut bloquer l’application. Les données ne sont pas supprimées." },
   unknown: { pill: "Mesure en cours", title: "Le risque n’est pas encore calculable.", text: "Il faut au moins 24 heures de mesure de la sortie de données pour donner un avis." }
 };
-const pillClass = level => level === "ok" ? "ok" : level === "bad" ? "bad" : "warn";
+export const pillClass = level => level === "ok" ? "ok" : level === "bad" ? "bad" : "warn";
 
-function Gauge({ label, percent, children }) {
+export function Gauge({ label, percent, children }) {
   const level = levelOf(percent), known = percent !== null && percent !== undefined;
   return <div className="cc-gauge">
     <div><strong>{label}</strong><em className={known ? level : ""}>{known ? percent + " %" : "—"}</em></div>

@@ -19,6 +19,8 @@ test("la restauration utilise la clé serveur et préserve la confidentialité E
   const calls = [];
   const upstream = createServer((req, res) => {
     const url = new URL(req.url, "http://localhost");
+    // Mesure de consommation Vercel : envoi technique, sans lecture de données.
+    if (url.pathname.endsWith("/rpc/engineering_usage_vercel_ajouter")) return void res.end();
     calls.push({ path: url.pathname, key: req.headers.apikey, auth: req.headers.authorization });
     let rows = [];
     if (url.pathname.endsWith("/effectif")) {
