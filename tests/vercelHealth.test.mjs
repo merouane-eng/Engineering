@@ -26,6 +26,7 @@ test("compteur : CPU, durée active sans double compte, octets ; rien n'est perd
   const saved = [], kept = [];
   const meter = createUsageMeter({ memoryMb: 2, now: () => clock, cpuUsage: () => ({ user: cpu, system: 0 }), keep: p => kept.push(p), save: async u => { if (fail) throw new Error("x"); saved.push(u); } });
   const request = () => { const res = new EventEmitter(); res.getHeader = () => "100"; let passed = 0; meter.middleware({ headers: { "content-length": "5" } }, res, () => passed++); assert.equal(passed, 1); return res; };
+  cpu = 1000000; meter.start(); cpu += 300000; // le démarrage du serveur n'est pas compté
   const a = request(); clock += 50;
   const b = request(); clock += 50; a.emit("finish"); a.emit("close"); clock += 100; b.emit("close");
   await Promise.all(kept);
