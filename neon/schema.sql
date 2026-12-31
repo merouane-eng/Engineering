@@ -202,6 +202,8 @@ CREATE TABLE IF NOT EXISTS engineering_private.manuels_pages (manuel_id bigint N
 
 CREATE TABLE IF NOT EXISTS public.stk_rangements (piece_id bigint NOT NULL, emplacement_id bigint NOT NULL, niveau integer, travee integer, modifie_par text, modifie_le timestamp with time zone DEFAULT now() NOT NULL);
 
+CREATE TABLE IF NOT EXISTS public.engineering_usage_vercel (jour date NOT NULL, environnement text NOT NULL, cpu_ms bigint DEFAULT 0 NOT NULL, appels bigint DEFAULT 0 NOT NULL, memoire_mo_ms bigint DEFAULT 0 NOT NULL, octets bigint DEFAULT 0 NOT NULL, created_at timestamp with time zone DEFAULT now() NOT NULL, updated_at timestamp with time zone DEFAULT now() NOT NULL);
+
 ALTER SEQUENCE pannes_id_seq OWNED BY public.pannes.id;
 
 ALTER SEQUENCE machines_id_seq OWNED BY public.machines.id;
@@ -707,6 +709,8 @@ ALTER TABLE public.stk_transfert_lignes ADD CONSTRAINT stk_transfert_lignes_qte_
 ALTER TABLE public.stk_transferts ADD CONSTRAINT stk_transferts_check CHECK ((source_magasin_id <> dest_magasin_id));
 
 ALTER TABLE public.stk_transferts ADD CONSTRAINT stk_transferts_statut_check CHECK ((statut = ANY (ARRAY['Brouillon'::text, 'En attente de validation'::text, 'Approuvé'::text, 'En transit'::text, 'Partiellement reçu'::text, 'Reçu'::text, 'Annulé'::text])));
+
+ALTER TABLE public.engineering_usage_vercel ADD CONSTRAINT engineering_usage_vercel_pkey PRIMARY KEY (jour, environnement);
 
 CREATE INDEX idx_effectif_unites_unite ON public.effectif_unites USING btree (unite);
 
@@ -1562,6 +1566,25 @@ BEGIN
 END;
 $function$
 ;
+
+create or replace function public.engineering_usage_vercel_ajouter(p_env text, p_cpu_ms bigint, p_appels bigint, p_memoire_mo_ms bigint, p_octets bigint)
+returns void language sql security invoker set search_path to 'public', 'pg_catalog' as $$
+  insert into public.engineering_usage_vercel as u (jour, environnement, cpu_ms, appels, memoire_mo_ms, octets)
+  values ((now() at time zone 'utc')::date, left(p_env, 20), greatest(p_cpu_ms, 0), greatest(p_appels, 0), greatest(p_memoire_mo_ms, 0), greatest(p_octets, 0))
+  on conflict (jour, environnement) do update set
+    cpu_ms = u.cpu_ms + excluded.cpu_ms, appels = u.appels + excluded.appels,
+    memoire_mo_ms = u.memoire_mo_ms + excluded.memoire_mo_ms, octets = u.octets + excluded.octets, updated_at = now();
+$$;
+
+create or replace function public.engineering_usage_vercel_lire()
+returns jsonb language sql stable security invoker set search_path to 'public', 'pg_catalog' as $$
+  select jsonb_build_object(
+    'since', (select min(created_at) from public.engineering_usage_vercel),
+    'today', (now() at time zone 'utc')::date,
+    'days', coalesce((select jsonb_agg(to_jsonb(d) order by d.jour) from (
+      select jour, sum(cpu_ms)::bigint cpu_ms, sum(appels)::bigint appels, sum(memoire_mo_ms)::bigint memoire_mo_ms, sum(octets)::bigint octets
+      from public.engineering_usage_vercel where jour > (now() at time zone 'utc')::date - 30 group by jour) d), '[]'::jsonb));
+$$;
 
 CREATE OR REPLACE VIEW public.v_pannes_par_mois AS  SELECT SUBSTRING(date_panne FROM 1 FOR 7) AS mois_annee,
     count(*) AS nb_pannes,
