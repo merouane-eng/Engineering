@@ -8,6 +8,22 @@
    ========================================================================== */
 :root, :root[data-theme="dark"] {
   color-scheme: dark;
+  /* Plan des magasins (2D et 3D) */
+  --apx-plan-floor: #1a2739;
+  --apx-plan-line: #26364d;
+  --apx-plan-line-strong: #3b5070;
+  --apx-plan-wall: #6f83a0;
+  --apx-plan-steel: #8295ae;
+  --apx-plan-shelf: #b9c5d4;
+  --apx-plan-ink: #0b1320;
+  --apx-plan-ink-text: #f1f5f9;
+  --apx-plan-rack: #4b8fe0;
+  --apx-plan-armoire: #9a86ea;
+  --apx-plan-etagere: #35b78b;
+  --apx-plan-bac: #dfa43a;
+  --apx-plan-zone: #8b9bb1;
+  --apx-plan-palette: #e0814a;
+  --apx-plan-tiroir: #3fb3c9;
   --apx-bg: #101827;
   --apx-surface: #182437;
   --apx-surface-2: #1d2b40;
@@ -94,6 +110,22 @@
 }
 :root[data-theme="light"] {
   color-scheme: light;
+  /* Plan des magasins (2D et 3D) */
+  --apx-plan-floor: #f8fafc;
+  --apx-plan-line: #e3e9f0;
+  --apx-plan-line-strong: #c3cedb;
+  --apx-plan-wall: #4a5b73;
+  --apx-plan-steel: #7a8aa0;
+  --apx-plan-shelf: #d3dbe5;
+  --apx-plan-ink: #17263c;
+  --apx-plan-ink-text: #ffffff;
+  --apx-plan-rack: #2f6fb8;
+  --apx-plan-armoire: #7458c2;
+  --apx-plan-etagere: #23835f;
+  --apx-plan-bac: #b47c12;
+  --apx-plan-zone: #64748b;
+  --apx-plan-palette: #c25f22;
+  --apx-plan-tiroir: #1f8299;
   --apx-bg: #f3f5f8;
   --apx-surface: #ffffff;
   --apx-surface-2: #f7f9fb;

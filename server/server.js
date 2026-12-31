@@ -124,6 +124,7 @@ const remoteResources = new Map([
   // Module Stock : tables et suppressions autorisées dans server/stock.js.
   ...STOCK_TABLES.map(table=>[table,stockMethods(table)]),
   ["rpc/stk_appliquer", "POST"],
+  ["rpc/stk_ranger", "POST"],
   // Neon : bcrypt calculé par la base (pgcrypto), pour tenir dans les 10 ms de Cloudflare gratuit.
   ["rpc/gmao_verifier_mots_de_passe", "POST"],
   ["rpc/gmao_hacher_mot_de_passe", "POST"],

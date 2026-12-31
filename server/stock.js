@@ -15,11 +15,11 @@ import {settingsFrom,pmNeeds,analyzePieces,summarize,sortBySante,kitFor} from ".
 
 export const STOCK_TABLES=["stk_categories","stk_unites_mesure","stk_pieces","stk_piece_machines","stk_magasins","stk_magasin_unites",
   "stk_emplacements","stk_soldes","stk_demandes","stk_demande_lignes","stk_transferts","stk_transfert_lignes","stk_inventaires",
-  "stk_inventaire_lignes","stk_mouvements","stk_parametres","stk_audit","stk_kits_pm","stk_bons","stk_bon_lignes"];
+  "stk_inventaire_lignes","stk_mouvements","stk_parametres","stk_audit","stk_kits_pm","stk_bons","stk_bon_lignes","stk_rangements"];
 // Lignes liées à une pièce, effacées avec elle.
 const PIECE_CHILD_TABLES=["stk_bon_lignes","stk_demande_lignes","stk_transfert_lignes","stk_inventaire_lignes","stk_soldes","stk_mouvements","stk_kits_pm","stk_piece_machines"];
 // Tables où le serveur a le droit de supprimer (les autres sont refusées par supabaseRequest, dans server.js).
-const STOCK_DELETABLE=new Set([...PIECE_CHILD_TABLES,"stk_pieces","stk_demandes","stk_bons","stk_magasin_unites","stk_emplacements"]);
+const STOCK_DELETABLE=new Set([...PIECE_CHILD_TABLES,"stk_pieces","stk_demandes","stk_bons","stk_magasin_unites","stk_emplacements","stk_rangements"]);
 export const stockMethods=table=>STOCK_DELETABLE.has(table)?"GET POST PATCH DELETE":"GET POST PATCH";
 
 export const MOVE_LABELS={INITIAL:"Stock initial",ENTREE:"Entrée autorisée",SORTIE:"Sortie",RETOUR:"Retour",AJUSTEMENT:"Ajustement",
@@ -167,10 +167,11 @@ export function placeMeasures(b){
     const n=vide(b[cle])?null:Math.round(Number(String(b[cle]).replace(",","."))*100)/100;
     if(n!==null&&!(n>0&&n<=max))return {error:nom+" doit être comprise entre 0,01 et "+max+" mètres."};
     out[cle]=n;}
-  if(b.nb_etageres!==undefined){
-    const n=vide(b.nb_etageres)?null:Number(String(b.nb_etageres).replace(",","."));
-    if(n!==null&&!(Number.isInteger(n)&&n>=1&&n<=50))return {error:"Le nombre d'étagères doit être un nombre entier de 1 à 50."};
-    out.nb_etageres=n;}
+  for(const [cle,nom] of [["nb_etageres","d'étagères"],["nb_travees","de travées"]]){
+    if(b[cle]===undefined)continue;
+    const n=vide(b[cle])?null:Number(String(b[cle]).replace(",","."));
+    if(n!==null&&!(Number.isInteger(n)&&n>=1&&n<=50))return {error:"Le nombre "+nom+" doit être un nombre entier de 1 à 50."};
+    out[cle]=n;}
   // Plan à l'échelle (1 carré = 1 m) : position en mètres depuis le coin haut gauche.
   for(const [cle,ancien] of [["x_m","pos_x"],["y_m","pos_y"]]){
     if(b[cle]!==undefined){
@@ -197,11 +198,13 @@ export function placeBody(b){
   return out;
 }
 // Contenu de chaque emplacement d'un magasin (pièces en stock et pièces qui y sont dédiées).
-export function buildPlan(mag,soldes,pieces,operable){
+export function buildPlan(mag,soldes,pieces,operable,rangements=[]){
   const pById=new Map(pieces.map(p=>[p.id,p]));
   const cells=new Map(mag.emplacements.map(e=>[e.id,{...e,pieces:[],physique:0,alerte:false}]));
   const sansEmplacement=[];
-  const add=(empId,item)=>{const c=cells.get(empId);if(c){c.pieces.push(item);c.physique+=item.physique;if(item.bas)c.alerte=true;}else sansEmplacement.push(item);};
+  // Étage (1 = le plus bas) et travée (1 = à gauche, ou en haut pour un rack vertical) de chaque pièce ; vide = non précisé.
+  const rang=new Map(rangements.map(x=>[x.piece_id+":"+x.emplacement_id,x]));
+  const add=(empId,item)=>{const c=cells.get(empId),pos=rang.get(item.piece_id+":"+empId);if(c){c.pieces.push({...item,niveau:pos?.niveau??null,travee:pos?.travee??null});c.physique+=item.physique;if(item.bas)c.alerte=true;}else sansEmplacement.push(item);};
   const totals=new Map();for(const s of soldes){const t=totals.get(s.piece_id)||0;totals.set(s.piece_id,t+num(s.qte_physique)-num(s.qte_reservee));}
   const seen=new Set();
   for(const s of soldes){
@@ -792,6 +795,36 @@ export function registerStockRoutes(app,deps){
       audit(req.user,"emplacement_modifie","stk_emplacements",req.params.id,body);res.json(rows[0]);
     }catch(e){fail(res,e,"Modification impossible");}
   });
+  // Ranger une pièce : emplacement, puis étage et travée exacts. Le total du magasin ne change pas (aucun mouvement de stock).
+  // « depuis » = emplacement actuel (0 = sans emplacement) ; « vers » = le même pour préciser seulement l'étage et la travée.
+  app.post("/api/stock/magasins/:id/ranger",requireAuth,need("stock_magasins","edit"),async(req,res)=>{
+    try{
+      const magId=Number(req.params.id),b=req.body||{},piece=Number(b.piece_id),depuis=Number(b.depuis)||0,vers=Number(b.vers);
+      if(![magId,piece,vers].every(x=>Number.isInteger(x)&&x>0))return res.status(400).json({error:"Pièce ou emplacement invalide."});
+      if(!await inScope(req.user,magId))return res.status(403).json({error:"Magasin hors de votre périmètre."});
+      const e=(await get("stk_emplacements","?select=*&id=eq."+vers+"&magasin_id=eq."+magId+"&limit=1"))[0];
+      if(!e)return res.status(404).json({error:"Emplacement introuvable."});
+      const lire=v=>v===null||v===undefined||String(v).trim()===""?null:Number(v);
+      const niveau=lire(b.niveau),travee=lire(b.travee),ok=(v,max)=>v===null||Number.isInteger(v)&&v>=1&&v<=max;
+      if(!ok(niveau,e.nb_etageres||1))return res.status(400).json({error:"Cet étage n'existe pas dans l'emplacement "+e.code+"."});
+      if(!ok(travee,e.nb_travees||1))return res.status(400).json({error:"Cette travée n'existe pas dans l'emplacement "+e.code+"."});
+      const [[p],visible,soldes]=await Promise.all([get("stk_pieces","?select=*&id=eq."+piece+"&limit=1"),pieceVisibility(req.user),
+        get("stk_soldes","?select=*&piece_id=eq."+piece+"&magasin_id=eq."+magId)]);
+      if(!p||!visible(p))return res.status(404).json({error:"Pièce introuvable."});
+      const ici=soldes.filter(x=>(Number(x.emplacement_id)||0)===depuis).reduce((n,x)=>n+num(x.qte_physique),0);
+      const quantite=lire(b.quantite)??ici;
+      if(depuis!==vers){
+        if(!(quantite>0)||quantite>ici)return res.status(409).json({error:"Quantité à ranger impossible : "+ici+" disponible(s) à cet endroit."});
+        await supabaseRequest("rpc/stk_ranger",{method:"POST",body:{p_piece:piece,p_magasin:magId,p_depuis:depuis,p_vers:vers,p_quantite:quantite}});
+        if(depuis&&quantite===ici)await supabaseRequest("stk_rangements",{method:"DELETE",query:"?piece_id=eq."+piece+"&emplacement_id=eq."+depuis,prefer:"return=minimal"});
+      }else if(!(ici>0)&&Number(p.emplacement_id)!==vers)return res.status(409).json({error:"Cette pièce n'est pas rangée dans l'emplacement "+e.code+"."});
+      if(niveau===null&&travee===null)await supabaseRequest("stk_rangements",{method:"DELETE",query:"?piece_id=eq."+piece+"&emplacement_id=eq."+vers,prefer:"return=minimal"});
+      else await supabaseRequest("stk_rangements",{method:"POST",query:"?on_conflict=piece_id,emplacement_id",prefer:"resolution=merge-duplicates,return=minimal",
+        body:[{piece_id:piece,emplacement_id:vers,niveau,travee,modifie_par:who(req.user).nom,modifie_le:new Date().toISOString()}]});
+      audit(req.user,"piece_rangee","stk_emplacements",vers,{reference:p.reference,emplacement:e.code,depuis,quantite:depuis===vers?null:quantite,niveau,travee});
+      res.json({piece_id:piece,emplacement_id:vers,niveau,travee});
+    }catch(e){fail(res,e,"Rangement impossible");}
+  });
   // Suppression d'un emplacement : il est retiré des pièces qui y étaient rangées (clé étrangère ON DELETE SET NULL).
   // Refusée s'il contient encore du stock (déplacer le stock d'abord) ; l'historique des mouvements est conservé.
   app.delete("/api/stock/emplacements/:id",requireAuth,need("stock_magasins","edit"),async(req,res)=>{
@@ -824,11 +857,13 @@ export function registerStockRoutes(app,deps){
     try{
       const id=Number(req.params.id),s=await scope(req.user),mag=s.mags.find(m=>m.id===id);
       if(!mag)return res.status(404).json({error:"Magasin introuvable."});
-      const [soldes,dedies]=await Promise.all([get("stk_soldes","?select=*&magasin_id=eq."+id),get("stk_pieces","?select=id&magasin_id=eq."+id)]);
+      const emp=mag.emplacements.map(e=>e.id);
+      const [soldes,dedies,rangements]=await Promise.all([get("stk_soldes","?select=*&magasin_id=eq."+id),get("stk_pieces","?select=id&magasin_id=eq."+id),
+        emp.length?get("stk_rangements","?select=piece_id,emplacement_id,niveau,travee&emplacement_id="+inList(emp)).catch(()=>[]):[]]);
       const pIds=ids([...soldes.map(x=>x.piece_id),...dedies.map(x=>x.id)]);
       const pieces=pIds.length?await get("stk_pieces","?select=id,reference,designation,unite,criticite,stock_min,unite_affectee,unites_affectees,magasin_id,emplacement_id,actif&id="+inList(pIds)):[];
       const visible=await pieceVisibility(req.user);
-      res.json(buildPlan(mag,soldes,pieces.filter(visible),s.ids.has(id)));
+      res.json(buildPlan(mag,soldes,pieces.filter(visible),s.ids.has(id),rangements));
     }catch(e){fail(res,e,"Chargement du plan impossible");}
   });
   // Localiser une pièce : magasins et emplacements où elle se trouve (ou auxquels elle est dédiée).

@@ -90,7 +90,7 @@ const AUDIT_LABELS={ajustement:"Ajustement de stock",correction_quantite:"Correc
   bon_servi:"Sortie validée",bon_refuse:"Demande refusée",bon_annule:"Demande annulée",bon_supprime:"Demande supprimée",categorie_creee:"Catégorie créée",
   categorie_modifiee:"Catégorie modifiée",compatibilite_ajoutee:"Équipement compatible ajouté",compatibilite_retiree:"Équipement compatible retiré",
   demande_creee:"Demande WO créée",demande_validee:"Demande WO validée",demande_rejetee:"Demande WO rejetée",demande_cloturee:"Demande WO clôturée",
-  emplacement_cree:"Emplacement créé",emplacement_modifie:"Emplacement modifié",emplacement_supprime:"Emplacement supprimé",fournisseur_cree:"Fournisseur ajouté",
+  emplacement_cree:"Emplacement créé",emplacement_modifie:"Emplacement modifié",emplacement_supprime:"Emplacement supprimé",piece_rangee:"Pièce rangée",fournisseur_cree:"Fournisseur ajouté",
   fournisseur_modifie:"Fournisseur modifié",fournisseur_supprime:"Fournisseur supprimé",import_excel:"Import Excel",inventaire_cree:"Inventaire ouvert",
   inventaire_valide:"Inventaire validé",kit_retire:"Kit PM retiré",magasin_cree:"Magasin créé",magasin_modifie:"Magasin modifié",parametres_analyse:"Paramètres d'analyse",
   piece_creee:"Pièce créée",piece_modifiee:"Pièce modifiée",plan_modifie:"Plan modifié",seuils_modifies:"Seuils modifiés",taux_change:"Taux de change",

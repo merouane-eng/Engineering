@@ -423,10 +423,10 @@ button.stk-chip{cursor:pointer;font:inherit;font-size:11.5px;font-weight:700}
 .stk-cell{position:absolute;box-sizing:border-box;padding:0;border:1px solid transparent;border-radius:3px;background:transparent}
 .stk-grid.editing button.stk-cell{cursor:copy;transition:background .12s,border-color .12s}
 .stk-grid.editing button.stk-cell:hover{background:var(--s-teal-soft);border-color:var(--apx-primary);border-style:solid}
-.stk-place{--place:#2f6f8f;position:absolute;box-sizing:border-box;container-type:size;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;padding:4px;border:1.5px solid color-mix(in srgb,var(--place) 70%,transparent);border-radius:9px;
+.stk-place{--place:var(--apx-plan-rack);position:absolute;box-sizing:border-box;container-type:size;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;padding:4px;border:1.5px solid color-mix(in srgb,var(--place) 70%,transparent);border-radius:9px;
   background:color-mix(in srgb,var(--place) 14%,var(--s-card));color:var(--s-text);font:inherit;cursor:pointer;overflow:hidden;transition:transform .12s var(--s-ease),box-shadow .15s}
 .stk-place:hover{transform:translateY(-1px);box-shadow:0 6px 14px color-mix(in srgb, var(--apx-primary) 12%, transparent)}
-.stk-place.t2{--place:#7c5cc4}.stk-place.t3{--place:#2f8f6f}.stk-place.t4{--place:#c08a1e}.stk-place.t5{--place:#6b7a8c}.stk-place.t6{--place:#b5653a}.stk-place.t7{--place:#3d6fd1}
+:is(.stk-place,.stk-ghost3,.stk-legend i).t1{--place:var(--apx-plan-rack)}:is(.stk-place,.stk-ghost3,.stk-legend i).t2{--place:var(--apx-plan-armoire)}:is(.stk-place,.stk-ghost3,.stk-legend i).t3{--place:var(--apx-plan-etagere)}:is(.stk-place,.stk-ghost3,.stk-legend i).t4{--place:var(--apx-plan-bac)}:is(.stk-place,.stk-ghost3,.stk-legend i).t5{--place:var(--apx-plan-zone)}:is(.stk-place,.stk-ghost3,.stk-legend i).t6{--place:var(--apx-plan-palette)}:is(.stk-place,.stk-ghost3,.stk-legend i).t7{--place:var(--apx-plan-tiroir)}
 .stk-placeCode{font-size:11.5px;font-weight:850;letter-spacing:.2px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .stk-place small{font-size:10px;color:var(--s-muted)}
 .stk-place em{position:absolute;top:3px;right:4px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--place);color:var(--apx-text);font-size:9.5px;font-style:normal;font-weight:800;line-height:16px;text-align:center}
