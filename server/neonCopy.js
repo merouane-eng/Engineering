@@ -12,7 +12,7 @@ async function runAll(neonDb,statements){
   const errors=[];
   for(const text of statements){
     try{await neonDb.raw(text);}
-    catch(e){if(!/already exists/.test(String(e?.message)))errors.push({sql:text.slice(0,120),error:String(e?.message||e)});}
+    catch(e){if(!/already exists|multiple primary keys/.test(String(e?.message)))errors.push({sql:text.slice(0,120),error:String(e?.message||e)});}
   }
   return {total:statements.length,erreurs:errors};
 }
