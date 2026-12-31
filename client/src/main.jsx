@@ -53,6 +53,7 @@ import "./table/dataTable.css";
 import "./theme/moduleUnify.css";
 import {SITES, localisationSite, localisationLabel, localisationName, localisationsForSite, sortLocalisations} from "./locationModel.js";
 import {isAdmin,isLead,canManageMachines,canPlanPM,permittedModule,permissionAllowed} from "./accessPolicy.js";
+import {pmTechnicianChoices} from "./pmVisibility.js";
 import DesktopSettings from "./DesktopSettings.jsx";
 import AccessPermissions from "./AccessPermissions.jsx";
 import AdminExcelBar from "./AdminExcelBar.jsx";
@@ -981,10 +982,13 @@ function PreventiveMaintenance({ user, preset }) {
 
   const openRealization = row => {
     if(row.consultation_seule){setError("Service non attribué : contactez un administrateur.");return;}
+    const choices = pmTechnicianChoices(user, context.technicians, row.unite);
+    const own = !choices || user.role === "admin" || choices.some(t => t.name === context.technician);
     setRealization(row);
-    setRealizationDraft({ date_debut: "", date_fin: "", commentaire: "", technicien: context.technician, pieces: [] });
+    setRealizationDraft({ date_debut: "", date_fin: "", commentaire: "", technicien: own ? context.technician : "", pieces: [] });
   };
 
+  const realizationTechnicians = realization && pmTechnicianChoices(user, context.technicians, realization.unite);
   const toLocalInput = value => String(value || "").replace(" ", "T").slice(0,16);
   const openRealizationEdit = row => {
     if (!canEditReal(row)) return;
@@ -1111,8 +1115,8 @@ function PreventiveMaintenance({ user, preset }) {
       <div className="formGrid">
         <label>Localisation<input value={localisationName(realization.unite,{withSite:true})} disabled /></label>
         <label>Machine<input value={`${realization.machine_tag} — ${realization.machine_designation || ""}`} disabled /></label>
-        <label>Technicien{user.role === "admin"
-          ? <select required value={realizationDraft.technicien} onChange={e => setRealizationDraft({ ...realizationDraft, technicien: e.target.value })}><option value="">Sélectionner...</option>{realizationDraft.technicien&&!context.technicians.some(t=>t.name===realizationDraft.technicien)&&<option value={realizationDraft.technicien}>{realizationDraft.technicien}</option>}{context.technicians.map(technician => <option key={technician.id} value={technician.name}>{technician.name}</option>)}</select>
+        <label>Technicien{realizationTechnicians
+          ? <select required value={realizationDraft.technicien} onChange={e => setRealizationDraft({ ...realizationDraft, technicien: e.target.value })}><option value="">Sélectionner...</option>{user.role==="admin"&&realizationDraft.technicien&&!realizationTechnicians.some(t=>t.name===realizationDraft.technicien)&&<option value={realizationDraft.technicien}>{realizationDraft.technicien}</option>}{realizationTechnicians.map(technician => <option key={technician.id} value={technician.name}>{technician.name}</option>)}</select>
           : <input value={realization.editing ? realizationDraft.technicien : context.technician} disabled />}</label>
         <label>Date début<input required type="datetime-local" value={realizationDraft.date_debut} onChange={e => setRealizationDraft({ ...realizationDraft, date_debut: e.target.value })} /></label>
         <label>Date fin<input required type="datetime-local" value={realizationDraft.date_fin} onChange={e => setRealizationDraft({ ...realizationDraft, date_fin: e.target.value })} /></label>
