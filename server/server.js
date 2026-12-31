@@ -40,6 +40,7 @@ import { parseLines, planEntries } from "../client/src/operating/entryModel.js";
 import { registerAiRoutes } from "./ai/routes.js";
 import { MANUALS_BUCKET } from "./ai/manuals.js";
 import { createNeonDatabase } from "./neonDatabase.js";
+import { createNeonFiles } from "./neonFiles.js";
 import { createDbSwitch } from "./dbSwitch.js";
 import { registerProductionRoutes } from "./production.js";
 
@@ -194,7 +195,7 @@ async function storageCall(pathPart,{method="POST",body}={}){
   if(!response.ok){await recordControlEvent("error","storage",`Stockage ${method} · HTTP ${response.status}`,{error:String(text||"").slice(0,300)});throw new Error("Stockage des documents indisponible.");}
   return text?JSON.parse(text):null;
 }
-const bucketStorage=bucket=>({
+const supabaseBucket=bucket=>({
   signUpload:async p=>{const r=await storageCall(`object/upload/sign/${bucket}/${storagePath(p)}`,{body:{}});return `${SUPABASE_URL}/storage/v1${r.url}`;},
   signDownload:async(p,name)=>{const r=await storageCall(`object/sign/${bucket}/${storagePath(p)}`,{body:{expiresIn:600}});
     return `${SUPABASE_URL}/storage/v1${r.signedURL||r.signedUrl}`+(name?`&download=${encodeURIComponent(name)}`:"");},
@@ -202,6 +203,25 @@ const bucketStorage=bucket=>({
   size:async p=>{try{const r=await storageCall(`object/info/${bucket}/${storagePath(p)}`,{method:"GET"});return Number(r?.size??r?.metadata?.size)||0;}catch{return 0;}},
   remove:async paths=>storageCall(`object/${bucket}`,{method:"DELETE",body:{prefixes:paths}})
 });
+
+// Stockage d'un bucket : Supabase, ou la copie Neon quand Neon est la base active (bascule d'urgence).
+async function storageFetch(pathPart,{method="POST",body,type="application/json",upsert=false}={}){
+  const response=await fetch(`${SUPABASE_URL}/storage/v1/${pathPart}`,{method,redirect:"error",body,
+    headers:{apikey:SUPABASE_KEY,...(SUPABASE_KEY.startsWith("sb_")?{}:{Authorization:`Bearer ${SUPABASE_KEY}`}),...(body===undefined?{}:{"Content-Type":type}),...(upsert?{"x-upsert":"true"}:{})}});
+  if(!response.ok)throw new Error(`Stockage ${method} ${pathPart.split("/").slice(0,3).join("/")} : HTTP ${response.status}`);
+  return response;
+}
+let neonFiles=null;
+const onNeonNow=async()=>Boolean(neonFiles)&&(await dbSwitch.current()).base==="neon";
+const bucketStorage=bucket=>{
+  const s=supabaseBucket(bucket),n=()=>neonFiles.bucket(bucket);
+  return {
+    signUpload:async p=>(await onNeonNow())?n().signUpload(p):s.signUpload(p),
+    signDownload:async(p,name)=>(await onNeonNow())?n().signDownload(p,name):s.signDownload(p,name),
+    size:async p=>(await onNeonNow())?n().size(p):s.size(p),
+    remove:async paths=>(await onNeonNow())?n().remove(paths):s.remove(paths)
+  };
+};
 
 // Date du jour en Algérie : le serveur tourne en UTC, donc avec une heure de retard autour de minuit.
 const algiersDay=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Algiers",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
@@ -257,8 +277,9 @@ async function supabaseRequest(table, options = {}) {
 }
 
 const neonDb = process.env.NEON_DATABASE_URL ? createNeonDatabase(process.env.NEON_DATABASE_URL) : null;
+neonFiles = neonDb && SUPABASE_URL && SUPABASE_KEY ? createNeonFiles({ neonDb, storageFetch, secret: sessionSecret }) : null;
 const dbSwitch = createDbSwitch({
-  neonDb, supabaseRestFetch, supabaseConfigured: Boolean(SUPABASE_URL && SUPABASE_KEY),
+  neonDb, supabaseRestFetch, files: neonFiles, supabaseConfigured: Boolean(SUPABASE_URL && SUPABASE_KEY),
   forced: forcedProvider === "neon" && !neonDb ? null : forcedProvider, production: process.env.VERCEL_ENV === "production",
   // Changement de base : les caches de lecture et de calcul de cette instance repartent de zéro.
   onChange: () => { readCache.clear(); personCache.clear(); calcCache.bump(null); }
@@ -1277,6 +1298,7 @@ async function requireBaseAdmin(req, res, next) {
   next();
 }
 const whoIs = user => [user?.prenom, user?.nom].filter(Boolean).join(" ") || user?.username || "admin";
+neonFiles?.registerRoutes(app, express);
 app.get("/api/admin/base/etat", requireBaseAdmin, async (req, res) => {
   res.set("Cache-Control", "no-store");
   try { return res.json(await dbSwitch.status()); } catch (err) { return switchError(res, err); }

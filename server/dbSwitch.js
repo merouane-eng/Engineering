@@ -45,7 +45,7 @@ const STATE_SQL=[
 
 export class SwitchError extends Error{constructor(status,message){super(message);this.status=status;}}
 
-export function createDbSwitch({neonDb,supabaseRestFetch,supabaseConfigured,forced,production,envKey=production?"production":"test",onChange=()=>{},now=Date.now}){
+export function createDbSwitch({neonDb,supabaseRestFetch,supabaseConfigured,forced,production,files=null,envKey=production?"production":"test",onChange=()=>{},now=Date.now}){
   const forcedBase=["neon","supabase"].includes(forced)?forced:null;
   let cache=null,cacheAt=0,ready=null,lastBase=null,running=null;
 
@@ -253,10 +253,13 @@ export function createDbSwitch({neonDb,supabaseRestFetch,supabaseConfigured,forc
         EXECUTE format('SELECT setval(%L, coalesce((SELECT max(%I) FROM %s),0)+1, false)', r.seq, r.col, r.tbl);
       END LOOP; END $d$`);
     neonDb.resetMeta?.();
+    // Fichiers joints : seulement les nouveaux ou modifiés. Un échec n'annule pas la copie des données.
+    let fichiers=null;
+    if(files){try{fichiers=await files.syncFromSupabase();}catch(e){fichiers={erreur:String(e?.message||e).slice(0,200)};}}
     const ecarts=tablesRapport.filter(r=>r.erreur||r.supabase!==r.neon);
     const rapport={tables:tablesRapport.length,lignes:tablesRapport.reduce((a,r)=>a+(r.supabase||0),0),ecarts,
-      erreurs:[...erreursStructure,...erreursFin].slice(0,30),structure:structureSource,duree_s:Math.round((now()-started)/1000)};
-    const ok=!ecarts.length&&!rapport.erreurs.length;
+      erreurs:[...erreursStructure,...erreursFin].slice(0,30),fichiers,structure:structureSource,duree_s:Math.round((now()-started)/1000)};
+    const ok=!ecarts.length&&!rapport.erreurs.length&&!fichiers?.erreur;
     await patchState({derniere_copie:new Date(),copie_ok:ok,copie_par:who,copie_rapport:rapport},{action:"copie",par:who,ok,lignes:rapport.lignes});
     return {ok,...rapport};
   }
@@ -278,7 +281,9 @@ export function createDbSwitch({neonDb,supabaseRestFetch,supabaseConfigured,forc
     }
     let compteurs=null;
     if(!simulate)compteurs=await supabaseRpc("engineering_resync_sequences",{});
-    return {simulation:simulate,tables:report.length,lignes:report.reduce((a,r)=>a+(r.neon||0),0),erreurs:report.filter(r=>r.erreur),compteurs};
+    const fichiers=files?await files.pushToSupabase(simulate):null;
+    const erreurs=[...report.filter(r=>r.erreur),...(fichiers?.erreurs||[]).map(e=>({table:"fichier "+e.fichier,erreur:e.erreur}))];
+    return {simulation:simulate,tables:report.length,lignes:report.reduce((a,r)=>a+(r.neon||0),0),erreurs,compteurs,fichiers};
   }
 
   // ---------- Bascule ----------
@@ -327,8 +332,24 @@ export function createDbSwitch({neonDb,supabaseRestFetch,supabaseConfigured,forc
 
   async function status(){
     if(!neonDb)return {neonConfiguree:false,base:forcedBase||"supabase",force:Boolean(forcedBase)};
+    const t0=now();
     const row=await readState();
-    return {neonConfiguree:true,supabaseConfiguree:supabaseConfigured,production,force:Boolean(forcedBase),
+    const latence_ms=now()-t0;
+    let neon={latence_ms};
+    try{
+      const [m]=await neonDb.raw(`SELECT pg_database_size(current_database())::bigint taille, current_setting('server_version') version,
+        (SELECT count(*) FROM pg_stat_activity WHERE datname=current_database())::int connexions,
+        (SELECT count(*) FROM information_schema.tables WHERE table_schema IN ('public','engineering_private'))::int tables,
+        coalesce((SELECT count(*) FROM gmao_bascule.fichiers),0)::int fichiers,
+        coalesce((SELECT sum(taille) FROM gmao_bascule.fichiers),0)::bigint fichiers_taille,
+        coalesce((SELECT count(*) FROM gmao_bascule.fichiers WHERE a_renvoyer),0)::int fichiers_a_renvoyer`);
+      neon={...neon,...m,taille:Number(m.taille),fichiers_taille:Number(m.fichiers_taille),quota:512*1024*1024};
+    }catch(e){
+      // gmao_bascule.fichiers n'existe pas encore (aucune copie de fichiers) : mesure sans les fichiers.
+      try{const [m]=await neonDb.raw("SELECT pg_database_size(current_database())::bigint taille, current_setting('server_version') version");
+        neon={...neon,taille:Number(m.taille),version:m.version,fichiers:0,fichiers_taille:0,quota:512*1024*1024};}catch{}
+    }
+    return {neon,neonConfiguree:true,supabaseConfiguree:supabaseConfigured,production,force:Boolean(forcedBase),
       base:forcedBase||row.base,statut:row.statut,change_le:row.change_le,change_par:row.change_par,
       derniere_copie:row.derniere_copie,copie_ok:row.copie_ok,copie_par:row.copie_par,copie_rapport:row.copie_rapport,
       dernier_retour:row.dernier_retour,retour_rapport:row.retour_rapport,journal:(row.journal||[]).slice(0,10),enCours:Boolean(running)};
