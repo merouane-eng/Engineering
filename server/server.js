@@ -39,7 +39,6 @@ import { registerAiRoutes } from "./ai/routes.js";
 import { MANUALS_BUCKET } from "./ai/manuals.js";
 import { createNeonDatabase } from "./neonDatabase.js";
 import { copyToNeon } from "./neonCopy.js";
-import { createR2Cache } from "./r2Cache.js";
 import { registerProductionRoutes } from "./production.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -269,15 +268,8 @@ async function hashPassword(password, cost) {
   return bcrypt.hashSync(String(password), cost);
 }
 
-// Cache R2 des lectures fréquentes (actif seulement si les variables R2_* sont définies).
-const r2Cache = createR2Cache(process.env, { onError: error => console.warn("R2 :", error?.message) });
-
 async function supabaseFetch(table, method, options) {
-  if (!r2Cache) return databaseFetch(table, method, options);
-  if (method === "GET") return r2Cache.read(table, options.query || "", () => databaseFetch(table, method, options));
-  const result = await databaseFetch(table, method, options);
-  if (!readOnlyRpc(table, options)) await r2Cache.invalidate(table);
-  return result;
+  return databaseFetch(table, method, options);
 }
 
 async function databaseFetch(table, method, options) {
@@ -1244,7 +1236,7 @@ app.post("/api/admin/neon/copie", requireAuth, requireModule("parametres"), asyn
 });
 app.get("/api/admin/neon/etat", requireAuth, requireModule("parametres"), (req,res) => {
   if(!isAdmin(req.user))return res.status(403).json({error:"Réservé aux administrateurs."});
-  res.json({neonConfiguree:Boolean(neonDb),neonActive,r2:r2Cache?{actif:true,...r2Cache.stats}:{actif:false}});
+  res.json({neonConfiguree:Boolean(neonDb),neonActive,production:process.env.VERCEL_ENV==="production"});
 });
 
 app.get("/api/health", (_req, res) => res.json({ ok: true, database: DB_PATH }));

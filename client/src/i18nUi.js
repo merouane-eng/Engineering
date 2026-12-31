@@ -4,6 +4,12 @@
 import { SERVER_EN, SERVER_PATTERNS } from "./i18nServer.js";
 
 const SCREENS_EN = {
+  "Copie vers Neon":"Copy to Neon", "Copie de la base Supabase vers la nouvelle base Neon, à lancer dans l’ordre.":"Copy of the Supabase database to the new Neon database, to run in order.",
+  "1. Structure":"1. Structure", "2. Données":"2. Data", "3. Finaliser":"3. Finalise",
+  "Crée les tables, index et fonctions dans Neon.":"Creates the tables, indexes and functions in Neon.",
+  "Vide les tables Neon puis y recopie les lignes de Supabase (Supabase est seulement lu).":"Empties the Neon tables, then copies the Supabase rows into them (Supabase is only read).",
+  "Ajoute les liens entre tables et recale les compteurs d’identifiants.":"Adds the links between tables and resets the ID counters.",
+  "Lancer":"Run", "En cours…":"Running…",
   "par jour":"per day", "par semaine":"per week", "par mois":"per month", "par trimestre":"per quarter", "par an":"per year",
   "En attente pièce":"Waiting for part",
   "pièces et demandes":"parts and requests", "entrées et sorties":"receipts and issues", "magasins et paramètres":"warehouses and settings", "demandes de pièces (bons de sortie)":"parts requests (issue vouchers)", "prix des pièces et coûts de maintenance":"part prices and maintenance costs",

@@ -6,8 +6,7 @@
 // la base active (ENGINEERING_DB_PROVIDER=neon), pour ne jamais écraser des données réelles.
 import {NEON_SCHEMA_BEFORE,NEON_SCHEMA_AFTER} from "./neonSchema.js";
 
-const PRIVATE_TABLES=["module_permissions","ref_listes","reference_access"];
-const BATCH=500;
+const BATCH=200;
 
 async function runAll(neonDb,statements){
   const errors=[];
@@ -35,6 +34,17 @@ async function readSupabaseTable(supabaseFetch,table,pk,cols){
     const page=await supabaseFetch(table,"GET",{query:`?select=*&order=${order}&limit=1000&offset=${offset}`});
     rows.push(...page);
     if(page.length<1000)return rows;
+  }
+}
+
+// Les tables de engineering_private ne sont pas exposées par l'API REST : lecture page par page
+// par la fonction additive public.engineering_export_private_page (service_role seulement).
+async function readPrivateTable(supabaseFetch,table){
+  const rows=[];
+  for(let offset=0;;offset+=200){
+    const page=await supabaseFetch("rpc/engineering_export_private_page","POST",{body:{p_table:table,p_offset:offset,p_limit:200}});
+    rows.push(...(page||[]));
+    if(!page||page.length<200)return rows;
   }
 }
 
@@ -66,12 +76,11 @@ export async function copyToNeon(step,{neonDb,supabaseFetch,neonActive}){
   const tables=await neonTables(neonDb);
   if(!tables.length)throw new Error("Structure absente dans Neon : lancer d'abord l'étape « structure ».");
   await neonDb.raw("TRUNCATE "+tables.map(t=>`"${t.s}"."${t.t}"`).join(", ")+" RESTART IDENTITY CASCADE");
-  const privateRows=await supabaseFetch("rpc/engineering_export_private","POST",{body:{}});
   const report=[];
   for(const t of tables){
     try{
       const rows=t.s==="engineering_private"
-        ?(PRIVATE_TABLES.includes(t.t)?privateRows?.[t.t]||[]:[])
+        ?await readPrivateTable(supabaseFetch,t.t)
         :await readSupabaseTable(supabaseFetch,t.t,t.pk,t.cols);
       await insertRows(neonDb,t.s,t.t,t.cols,rows);
       const [{n}]=await neonDb.raw(`SELECT count(*)::int n FROM "${t.s}"."${t.t}"`);

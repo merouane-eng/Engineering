@@ -9,6 +9,7 @@ import {
   ShieldCheck, Database, RefreshCw, AlertTriangle, CircleCheck, CircleX, Server, UsersRound, Bug, FolderKanban, Factory
 } from "lucide-react";
 import { SupabaseHealthPanel } from "./controlCenter/SupabaseHealthPanel.jsx";
+import { NeonCopyPanel } from "./controlCenter/NeonCopyPanel.jsx";
 import "./theme/apex.css";
 import "./styles.css";
 import Effectif from "./EffectifRH.jsx";
@@ -1275,6 +1276,7 @@ function ControlCenter({user}) {
       <article><span className={"cc-kpiIcon "+(data?.errors?.unresolved_count?"red":"green")}><Bug/></span><small>Erreurs récentes</small><strong>{data?.errors?.unresolved_count??"—"}</strong><em>{data?.errors?.recent_count??"—"} événements</em></article>
     </div>
     <SupabaseHealthPanel health={data?.health} loaded={Boolean(data)} bytes={bytes} stamp={stamp}/>
+    <NeonCopyPanel api={api}/>
     <section className="cc-panel"><div className="cc-panelHead"><div><h2><Server size={18}/> État des services & tables</h2><p>Contrôle direct de l’accès Data API Supabase.</p></div><span className={"cc-statusPill "+(data?.database?.healthy?"ok":"bad")}>{data?.database?.healthy?"Tous les contrôles sont OK":data?"Anomalie détectée":"En attente"}</span></div>
       <div className="cc-tableGrid">{(data?.database?.tables||[]).map(table=><div className="cc-tableState" key={table.name}><span className={table.ok?"cc-check":"cc-fail"}>{table.ok?<CircleCheck size={17}/>:<CircleX size={17}/>}</span><span><strong>{table.name}</strong><small>{table.ok?"Réponse OK":"Accès ou requête en échec"}</small></span><em>{table.latency_ms} ms</em></div>)}</div>
     </section>
